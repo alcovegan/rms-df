@@ -2,7 +2,7 @@
 
 ### Issue tracker
 
-Specs live as local markdown files under `.scratch/<feature>/`. Implementation work lives in GitHub Issues of `alcovegan/rms-df` and is run by Dark Factory (`godark`), see `.scratch/factory/spec.md`. Conventions for local files: `docs/agents/issue-tracker.md`.
+Specs live as local markdown files under `.scratch/<feature>/`. Implementation work will live in GitHub Issues of `alcovegan/rms-df`. The factory does not exist yet, the plan is in `.scratch/factory/spec.md`. Conventions for local files: `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
