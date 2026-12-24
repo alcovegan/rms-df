@@ -4,12 +4,12 @@
  * Created: 2026-12-24
  * Status: active
  *
- * Purpose: starts the database, applies migrations, starts the server and the web interface, and stops all of them.
+ * Purpose: starts the database, applies migrations, starts the server, the web interface and the training till, and stops all of them.
  * Context: started by scripts/dev.ts, not by a person. It lives in a session of its own because pnpm kills the whole
  *   process group of a script when pnpm itself is killed, for example together with its terminal window. A process
  *   in that group would have no time to stop the database.
  * Inputs: environment variables of .env.example, a pipe on stdin that closes when the starter is gone.
- * Side effects: a container, a network and a volume of Docker, three ports on 127.0.0.1.
+ * Side effects: a container, a network and a volume of Docker, four ports on 127.0.0.1.
  * Safety: touches only the Docker project named in COMPOSE_PROJECT_NAME. Never removes a volume with data.
  * Idempotency: safe to repeat, also after a kill: what the previous start has left is removed first.
  * Related: docs/architecture.md, scripts/README.md
@@ -100,7 +100,17 @@ function createParts(settings: DevSettings): Part[] {
     log: createLog('веб'),
   });
 
-  return [checks, createDatabasePart({ settings, log: databaseLog }), migrations, server, web].map(announce);
+  const till = createProcessPart({
+    name: 'учебная касса',
+    args: ['src/main.ts'],
+    cwd: join(REPOSITORY_ROOT, 'apps/training-till'),
+    // A stranger to RMS: it gets no address of the database.
+    env: { ...process.env, TRAINING_TILL_PORT: String(ports.TRAINING_TILL_PORT) },
+    url: `http://127.0.0.1:${ports.TRAINING_TILL_PORT}/health`,
+    log: createLog('касса'),
+  });
+
+  return [checks, createDatabasePart({ settings, log: databaseLog }), migrations, till, server, web].map(announce);
 }
 
 /** Says what is being started, so that a long wait does not look like a hanging program. */

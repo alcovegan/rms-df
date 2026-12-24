@@ -4,7 +4,7 @@ import { readDevSettings } from './settings.ts';
 
 test('without any variables the system uses its own ports', () => {
   expect(readDevSettings({})).toEqual({
-    ports: { PORT: 14810, WEB_PORT: 14811, DATABASE_PORT: 14812 },
+    ports: { PORT: 14810, WEB_PORT: 14811, DATABASE_PORT: 14812, TRAINING_TILL_PORT: 14813 },
     project: 'rms',
     databaseUrl: 'postgres://rms:rms@127.0.0.1:14812/rms',
   });
@@ -15,10 +15,11 @@ test('every port and the project can be changed', () => {
     PORT: '20001',
     WEB_PORT: '20002',
     DATABASE_PORT: '20003',
+    TRAINING_TILL_PORT: '20004',
     COMPOSE_PROJECT_NAME: 'rms-second',
   });
 
-  expect(settings.ports).toEqual({ PORT: 20001, WEB_PORT: 20002, DATABASE_PORT: 20003 });
+  expect(settings.ports).toEqual({ PORT: 20001, WEB_PORT: 20002, DATABASE_PORT: 20003, TRAINING_TILL_PORT: 20004 });
   expect(settings.project).toBe('rms-second');
   expect(settings.databaseUrl).toContain(':20003/');
 });
