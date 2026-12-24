@@ -14,9 +14,14 @@
   },
   "overrides": [
     {
-      // Playwright requires an empty pattern in fixtures, and one helper wraps the untyped Reflect API.
+      // Playwright requires an empty pattern in fixtures.
       "files": ["scenarios/**"],
-      "rules": { "no-empty-pattern": "off", "typescript/no-unsafe-return": "off" }
+      "rules": { "no-empty-pattern": "off" }
+    },
+    {
+      // Wraps the untyped Reflect API to replace the clock.
+      "files": ["scenarios/support/clock.ts"],
+      "rules": { "typescript/no-unsafe-return": "off" }
     }
   ],
   "ignorePatterns": ["dist", "dist-types", ".stryker-tmp", "reports", "test-results"]
