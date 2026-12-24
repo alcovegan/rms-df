@@ -2,6 +2,7 @@ import {
   CloudAlert,
   DatabaseZap,
   FileQuestionMark,
+  HardDrive,
   KeyRound,
   type LucideIcon,
   ReceiptText,
@@ -16,18 +17,19 @@ import { cn } from '@/lib/utils.ts';
 import { stateTexts } from '@/system/texts.ts';
 import { TextWithCommand } from '@/system/TextWithCommand.tsx';
 
-import type { Shift, ShiftsReport } from './ask-shifts.ts';
+import type { ExchangeReport, Shift, ShiftsReport } from './ask-shifts.ts';
 import { countReceipts, formatDay, formatMoney, formatTime, localDayOf } from './format.ts';
 import { describeNextAttempt, describeUpdate } from './notices.ts';
 import { emptyTexts, pageTexts, problemTexts } from './texts.ts';
-import { isTillProblem, type TillProblem } from './till-problems.ts';
+import { isProblem, type Problem } from './problems.ts';
 import { type ShiftsView, useShifts } from './use-shifts.ts';
 
-const problemIcons: Readonly<Record<TillProblem, LucideIcon>> = {
+const problemIcons: Readonly<Record<Problem, LucideIcon>> = {
   no_free_place: Unplug,
   login_refused: KeyRound,
   till_unavailable: CloudAlert,
   till_answer_wrong: FileQuestionMark,
+  not_saved: HardDrive,
 };
 
 export function ShiftsPage() {
@@ -41,8 +43,11 @@ export function ShiftsPage() {
         <h1 className="text-3xl font-medium tracking-tight">{pageTexts.heading}</h1>
         {update !== undefined && <p className="num text-sm text-muted-foreground">{update}</p>}
       </div>
-      <Trouble {...view} />
-      {state === 'loading' && <Loading />}
+      {/* Always there: a screen reader tells only about changes inside of a block that it knows already. */}
+      <div aria-live="polite" className="empty:hidden">
+        <Trouble {...view} />
+      </div>
+      {state === 'loading' && !report && <Loading />}
       {report && <Shifts report={report} isCurrent={state === 'answered'} now={now} />}
     </main>
   );
@@ -59,7 +64,7 @@ function Trouble({ state, report, now }: ShiftsView) {
       </Notice>
     );
   }
-  if (!report || !isTillProblem(report.exchange.state)) return undefined;
+  if (!report || !isProblem(report.exchange.state)) return undefined;
   const { heading, explanation } = problemTexts[report.exchange.state];
   return (
     <Notice Icon={problemIcons[report.exchange.state]} heading={heading}>
@@ -76,10 +81,7 @@ interface NoticeProps {
 
 function Notice({ Icon, heading, children }: NoticeProps) {
   return (
-    <Card
-      aria-live="polite"
-      className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-3 bg-bad-soft p-5 text-foreground ring-0 sm:gap-y-1 sm:p-6"
-    >
+    <Card className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-3 bg-bad-soft p-5 text-foreground ring-0 sm:gap-y-1 sm:p-6">
       <span className="flex size-11 items-center justify-center rounded-full bg-bad text-bad-soft sm:row-span-2 sm:self-start">
         <Icon aria-hidden className="size-5" />
       </span>
@@ -96,12 +98,17 @@ interface ShiftsProps {
   readonly now: Date;
 }
 
+function emptyReasonOf(state: ExchangeReport['state']): keyof typeof emptyTexts {
+  if (state === 'not_saved') return 'notSaved';
+  return isProblem(state) ? 'trouble' : state;
+}
+
 function Shifts({ report: { exchange, shifts }, isCurrent, now }: ShiftsProps) {
   const [newest, ...earlier] = shifts;
   if (!newest) {
     // Why there is nothing is known only from a fresh answer.
     if (!isCurrent) return undefined;
-    return <Empty {...emptyTexts[isTillProblem(exchange.state) ? 'trouble' : exchange.state]} />;
+    return <Empty {...emptyTexts[emptyReasonOf(exchange.state)]} />;
   }
   const isGoingOn = newest.closedAt === null;
   const listed = isGoingOn ? earlier : shifts;
@@ -140,7 +147,7 @@ function CurrentShift({ shift, now }: { readonly shift: Shift; readonly now: Dat
       </div>
       <p
         className={cn(
-          'num leading-none font-medium tracking-tight',
+          'num leading-none font-medium tracking-tight wrap-anywhere whitespace-normal',
           total.length > LONGEST_LARGE_TOTAL ? 'text-[clamp(1.5rem,7.5vw,4.5rem)]' : 'text-[clamp(2.25rem,11vw,4.5rem)]',
         )}
       >
@@ -171,7 +178,7 @@ function ShiftRow({ shift, now }: { readonly shift: Shift; readonly now: Date })
     <li className="grid gap-y-1 rounded-2xl px-3 py-3 sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1.2fr)_6.5rem_minmax(8rem,auto)] sm:items-baseline sm:gap-x-4 sm:py-3.5 sm:hover:bg-muted">
       <div className="flex items-baseline justify-between gap-4 sm:contents">
         <p className="min-w-0 text-[15px] leading-snug font-medium sm:text-base">{dayOf(shift, now)}</p>
-        <p className="num text-right text-base font-medium sm:order-last sm:text-[17px]">{formatMoney(shift.total)}</p>
+        <p className="num max-w-[70%] shrink-0 text-right text-base font-medium wrap-anywhere whitespace-normal sm:order-last sm:max-w-none sm:text-[17px]">{formatMoney(shift.total)}</p>
       </div>
       <div className="flex items-baseline justify-between gap-4 text-sm text-muted-foreground sm:contents sm:text-[15px]">
         <p className="min-w-0">

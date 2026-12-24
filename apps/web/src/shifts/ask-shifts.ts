@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { askServer, type ServerAnswer } from '../lib/ask-server.ts';
-import { TILL_PROBLEMS } from './till-problems.ts';
+import { PROBLEMS } from './problems.ts';
 
 const SHIFTS_URL = '/api/shifts';
 
@@ -24,7 +24,7 @@ const shiftSchema = z.object({
 
 const reportSchema = z.object({
   exchange: z.object({
-    state: z.enum(['waiting', 'ok', ...TILL_PROBLEMS]),
+    state: z.enum(['waiting', 'ok', ...PROBLEMS]),
     lastSuccessAt: z.iso.datetime().nullable(),
     nextAttemptAt: z.iso.datetime().nullable(),
   }),

@@ -2,8 +2,8 @@ import { expect, test } from 'vitest';
 
 import type { ExchangeReport } from './ask-shifts.ts';
 import { describeNextAttempt, describeUpdate } from './notices.ts';
-import { problemTexts } from './texts.ts';
-import { TILL_PROBLEMS } from './till-problems.ts';
+import { emptyTexts, problemTexts } from './texts.ts';
+import { PROBLEMS } from './problems.ts';
 
 const NOW = new Date('2026-12-24T15:00:00');
 const at = (time: string) => new Date(`2026-12-24T${time}`).toISOString();
@@ -27,10 +27,15 @@ test('a person learns how old the shifts are', () => {
   expect(describeUpdate(report({ lastSuccessAt: null }), NOW)).toBeUndefined();
 });
 
+test('shifts that could not be written do not wait for the till', () => {
+  expect(problemTexts.not_saved.explanation).toMatch(/касс/i);
+  expect(emptyTexts.notSaved.explanation).not.toMatch(/касса ответит/);
+});
+
 test('every problem says what has happened and what to do', () => {
   const advice = /[а-яё]+(йте|ите|ьте)(?![а-яё])/i;
 
-  for (const problem of TILL_PROBLEMS) {
+  for (const problem of PROBLEMS) {
     expect(problemTexts[problem].heading).not.toBe('');
     expect(problemTexts[problem].explanation).toMatch(advice);
   }

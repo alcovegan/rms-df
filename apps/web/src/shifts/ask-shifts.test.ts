@@ -25,6 +25,12 @@ test('the shifts and the state of the exchange', async () => {
   expect(await askShifts(answering(REPORT))).toEqual({ state: 'answered', data: REPORT });
 });
 
+test('RMS that could not save the shifts is an answer too', async () => {
+  const report = { ...REPORT, exchange: { ...REPORT.exchange, state: 'not_saved' } };
+
+  expect(await askShifts(answering(report))).toMatchObject({ state: 'answered' });
+});
+
 test('the server says that the database is unavailable', async () => {
   expect(await askShifts(answering({ error: 'database_unavailable' }, 503))).toEqual({ state: 'database-down' });
 });
