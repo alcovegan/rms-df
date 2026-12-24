@@ -1,4 +1,4 @@
-import { dumpDatabase, readTables } from '../../support/database.js';
+import { changedTables, countRows, dumpDatabase } from '../../support/database.js';
 import { POLL_SECONDS, shareExchange } from '../../support/exchange.js';
 import { expect, test } from '../../support/fixtures.js';
 import { parseUtcTime } from '../../support/status-api.js';
@@ -131,32 +131,22 @@ test.describe('what RMS shows', () => {
 });
 
 test.describe('the same shift again', () => {
-  function countRows(): Map<string, number> {
-    const tables = readTables(exchange().system.databaseContainer);
-    return new Map(Object.entries(tables).map(([name, rows]) => [name, rows.length]));
-  }
-
-  /** Tables that grow although nothing changes in the till, for example a list of attempts. */
-  async function findJournals(): Promise<Set<string>> {
-    const before = countRows();
-    await exchange().api.waitForSuccesses(SEVERAL_POLLS);
-    return new Set([...countRows()].filter(([name, count]) => count !== before.get(name)).map(([name]) => name));
-  }
-
   test('loaded many times it stays one shift, and nothing is written twice', async () => {
-    const { till, api } = exchange();
+    const { till, api, system } = exchange();
     const shift = trainingShift();
-    await api.waitForSuccesses();
-    const journals = await findJournals();
+    // Some tables may grow although nothing changes in the till, for example a list of attempts.
+    const idle = countRows(system.databaseContainer);
+    await api.waitForSuccesses(SEVERAL_POLLS);
+    const journals = changedTables(idle, countRows(system.databaseContainer));
     await till.putShifts(shift);
     const first = await api.waitForShift(shift.number);
-    const rows = countRows();
+    const rows = countRows(system.databaseContainer);
 
     await api.waitForSuccesses(SEVERAL_POLLS);
 
     expect(await api.shiftsWithNumber(shift.number)).toEqual([first]);
-    const written = [...countRows()].filter(([name, count]) => !journals.has(name) && count !== rows.get(name));
-    expect(written, 'tables that have got more rows from the same shift').toEqual([]);
+    const written = changedTables(rows, countRows(system.databaseContainer));
+    expect(written.filter((name) => !journals.includes(name)), 'tables that have got more rows from the same shift').toEqual([]);
   });
 
   test('a corrected shift shows the new numbers in place of the old ones, and the old version is kept', async () => {

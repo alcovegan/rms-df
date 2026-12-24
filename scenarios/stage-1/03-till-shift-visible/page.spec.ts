@@ -246,48 +246,58 @@ test.describe('states of the page', () => {
 });
 
 test.describe('trouble with the till', () => {
-  const troubles = ['no_free_place', 'login_refused', 'till_unavailable', 'till_answer_wrong'] as const;
+  /** What the message is about: the till, or the shifts that RMS could not keep. */
+  const troubles = {
+    no_free_place: /касс/i,
+    login_refused: /касс/i,
+    till_unavailable: /касс/i,
+    till_answer_wrong: /касс/i,
+    not_saved: /сохран|запис/i,
+  } as const;
+  type Trouble = keyof typeof troubles;
+  const states = Object.keys(troubles) as Trouble[];
 
-  for (const state of troubles) {
+  for (const state of states) {
     test(`${state}: a message above the list, and the list stays`, async ({ page }) => {
       const report = reportOf(state, [CLOSED]);
-      await answerWith(page, reportOf('ok', [CLOSED]));
-      const shiftsPage = await openShifts(page);
-      await shiftsPage.waitForBlock(CLOSED_BLOCK);
-      const calmText = await shiftsPage.text();
-
-      await page.unroute(SHIFTS_REQUEST);
       await answerWith(page, report);
+      const shiftsPage = await openShifts(page);
 
+      const shift = await shiftsPage.waitForBlock(CLOSED_BLOCK);
+      const message = await shiftsPage.waitForBlock([troubles[state], ADVICE]);
+      expect(message.text, 'a person cannot read codes').not.toMatch(/[a-z]+_[a-z]+/);
+      expect(message.top, 'the message is above the shift').toBeLessThan(shift.top);
       // When RMS tries again, as a time of the clock or as the time left.
-      const nextAttempt = new Date(report.exchange.nextAttemptAt ?? '');
       const clock = await page.evaluate(
         (iso) => new Date(iso).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }),
-        nextAttempt.toISOString(),
+        report.exchange.nextAttemptAt ?? '',
       );
       await shiftsPage.expectText(new RegExp(`(?<!\\d)${clock}(?!\\d)|через[^.]{0,30}(минут|секунд|мин|сек)`, 'i'));
-      const message = await shiftsPage.waitForBlock([/касс/i, ADVICE]);
-      expect(calmText, 'the message was not there before').not.toContain(message.text);
-      expect(message.text, 'a person cannot read codes').not.toMatch(/[a-z]+_[a-z]+/);
-      const shift = await shiftsPage.waitForBlock(CLOSED_BLOCK);
-      expect(message.top, 'the message is above the shift').toBeLessThan(shift.top);
     });
   }
 
-  test('every trouble has words of its own', async ({ page }) => {
-    const texts: string[] = [];
-    for (const state of troubles) {
+  test('every trouble has words of its own, and they go away together with it', async ({ page }) => {
+    const messages: string[] = [];
+    for (const state of states) {
       const report = reportOf(state, [CLOSED]);
       // The same time everywhere, otherwise it alone would make the texts different.
       const exchangeReport = { ...report.exchange, nextAttemptAt: '2026-12-24T09:00:00.000Z', lastSuccessAt: null };
+      await page.unroute(SHIFTS_REQUEST);
       await answerWith(page, { ...report, exchange: exchangeReport });
       const shiftsPage = await openShifts(page);
-      await shiftsPage.waitForBlock([/касс/i, ADVICE]);
-      texts.push(await shiftsPage.text());
-      await page.unroute(SHIFTS_REQUEST);
+      messages.push((await shiftsPage.waitForBlock([troubles[state], ADVICE])).text);
     }
+    expect(new Set(messages).size).toBe(states.length);
 
-    expect(new Set(texts).size).toBe(troubles.length);
+    // The page that is open already calms down by itself.
+    const lastMessage = messages.at(-1) ?? '';
+    await markAsLoadedOnce(page);
+    await page.unroute(SHIFTS_REQUEST);
+    await answerWith(page, reportOf('ok', [CLOSED]));
+    const shiftsPage = new ShiftsPage(page);
+    await expect.poll(() => shiftsPage.text(), { timeout: PAGE_UPDATE_TIMEOUT_MS }).not.toContain(lastMessage);
+    await shiftsPage.waitForBlock(CLOSED_BLOCK);
+    await expectNotReloaded(page);
   });
 
   test('trouble before the first shift is told as well', async ({ page }) => {
@@ -312,6 +322,7 @@ test.describe('S51: phone, contrast and themes', () => {
     'no shifts': (page) => answerWith(page, reportOf('ok', [])),
     'no free place': (page) => answerWith(page, reportOf('no_free_place', [OPEN, large])),
     'wrong answers of the till': (page) => answerWith(page, reportOf('till_answer_wrong', [OPEN, large])),
+    'shifts that are not saved': (page) => answerWith(page, reportOf('not_saved', [OPEN, large])),
     'a silent server': (page) => page.route(SHIFTS_REQUEST, (route) => route.abort('connectionrefused')),
     'no database': (page) =>
       page.route(SHIFTS_REQUEST, (route) => route.fulfill({ status: 503, json: { error: 'database_unavailable' } })),
@@ -322,6 +333,7 @@ test.describe('S51: phone, contrast and themes', () => {
     'no shifts': EMPTY,
     'no free place': /31 234,50 ₽/,
     'wrong answers of the till': /31 234,50 ₽/,
+    'shifts that are not saved': /31 234,50 ₽/,
     'a silent server': SERVER_SILENT,
     'no database': DATABASE_DOWN,
     loading: /загруж|получа|ждём|провер/i,
