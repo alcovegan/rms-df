@@ -61,6 +61,8 @@ test('wrong numbers, lines, ids and moments are refused, and the same documents 
     'no id': { ...good, id: undefined },
     'a moment ten minutes ahead': { ...good, happenedAt: minutesAgo(-10) },
     'a moment that is not one': { ...good, happenedAt: 'вчера' },
+    'a year that the database does not know': { ...good, happenedAt: '0000-01-01T00:00:00Z' },
+    'long before RMS': { ...good, happenedAt: '1999-12-31T00:00:00Z' },
     'no moment': { ...good, happenedAt: undefined },
     'no document at all': [],
   };
