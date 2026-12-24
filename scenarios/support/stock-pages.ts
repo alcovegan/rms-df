@@ -58,6 +58,7 @@ export const WAREHOUSE = /склад/i;
 export const ITEM = /товар/i;
 const QUANTITY = /колич/i;
 const PRICE = /цена/i;
+const ADD_LINE = /добав|ещё/i;
 const MAIN_BUTTON = /принять|запис|сохран|отправ|повтор|ввести/i;
 
 /** Pages of ticket 05. Buttons and fields are found by their names, like a screen reader does it. */
@@ -161,9 +162,24 @@ export class StockPages extends AppPage {
     });
   }
 
+  /** Whether a person can choose something else there. */
+  isChoiceOpen(name: RegExp, index = 0): Promise<boolean> {
+    return this.choice(name, index).evaluate((element) => {
+      const isOff = (one: Element) => one.matches(':disabled, [aria-disabled="true"], [aria-readonly="true"]');
+      const radios = [...element.querySelectorAll('input[type="radio"], [role="radio"]')];
+      return !isOff(element) && (radios.length === 0 || radios.some((radio) => !isOff(radio)));
+    });
+  }
+
+  /** Without the button there is no way to add a line either. */
+  async canAddLine(): Promise<boolean> {
+    const button = this.main.getByRole('button', { name: ADD_LINE });
+    return (await button.count()) > 0 && (await button.first().isEnabled());
+  }
+
   async addLine(): Promise<void> {
     const before = await this.linesCount;
-    await this.main.getByRole('button', { name: /добав|ещё/i }).click();
+    await this.main.getByRole('button', { name: ADD_LINE }).click();
     await expect(this.quantity(before)).toBeVisible();
   }
 
