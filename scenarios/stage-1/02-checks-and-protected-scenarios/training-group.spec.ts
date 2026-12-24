@@ -131,5 +131,6 @@ test('an unknown group is refused and nothing is written', async ({ launch }) =>
   const { exitCode, output } = await system.runCommand('group:create', 'NO-SUCH-GROUP');
 
   expect(exitCode, output).not.toBe(0);
+  expect(output, 'the command itself exists').not.toContain('"group:create" not found');
   expect(dumpDatabase(system.databaseContainer)).toBe(before);
 });

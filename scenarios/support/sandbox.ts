@@ -174,6 +174,11 @@ export class Sandbox {
   }
 
   run(command: string, ...args: string[]): Promise<CommandResult> {
+    // Node exits with 1 if the script is missing, and that must not look like a check that has caught something.
+    const [script = ''] = args;
+    if (script.startsWith('checks/') && !existsSync(join(this.directory, script))) {
+      throw new Error(`There is no ${script} in the repository`);
+    }
     return run(command, args, {
       cwd: this.directory,
       env: this.#environment(),
