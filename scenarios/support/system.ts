@@ -71,12 +71,10 @@ export interface LaunchOptions {
 }
 
 export async function findFreePorts(): Promise<SystemPorts> {
-  return {
-    server: await findFreePort(),
-    web: await findFreePort(),
-    database: await findFreePort(),
-    till: await findFreePort(),
-  };
+  const ports: [Program, number][] = [];
+  for (const program of Object.values(PORT_VARIABLES)) ports.push([program, await findFreePort()]);
+  // Every program of the table has got its port, which the type of `fromEntries` cannot express.
+  return Object.fromEntries(ports) as SystemPorts;
 }
 
 export function createProjectName(): string {
