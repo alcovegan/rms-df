@@ -27,7 +27,7 @@ const PROJECT_VARIABLE = 'COMPOSE_PROJECT_NAME';
 
 /** What the outer `pnpm test:scenarios`, Playwright or the developer's shell must not pass on to the system. */
 const FOREIGN_VARIABLE =
-  /^(npm_.*|pnpm_config_.*|pnpm_script_.*|init_cwd|compose_.*|port|.*_port|git_.*|database_.*|postgres_.*|pg[a-z]+|node_options|node_env|test_.*|playwright_.*|pw_?test_.*|force_color|debug.*|vite_.*)$/i;
+  /^(npm_.*|pnpm_config_.*|pnpm_script_.*|init_cwd|compose_.*|port|.*_port|git_.*|database_.*|postgres_.*|pg[a-z]+|node_options|node_env|till_.*|training_till_.*|test_.*|playwright_.*|pw_?test_.*|force_color|debug.*|vite_.*)$/i;
 
 /**
  * Every program of `pnpm dev` with a port of its own. The scenarios give each of them a free port, watch that nobody
@@ -68,6 +68,8 @@ export interface LaunchOptions {
   readonly nodeClockOffsetMs?: number;
   /** Path of an ES module that every Node process of the system loads first. */
   readonly preload?: string;
+  /** More variables for `pnpm dev`, for example another till. */
+  readonly environment?: Readonly<Record<string, string>>;
 }
 
 export async function findFreePorts(): Promise<SystemPorts> {
@@ -91,6 +93,7 @@ function systemEnvironment(options: LaunchOptions, project: string, nodeOptions:
     [PROJECT_VARIABLE]: project,
     ...Object.fromEntries(VARIABLES_BY_PROGRAM.map(([name, program]) => [name, String(options.ports[program])])),
     ...(nodeOptions === '' ? {} : { NODE_OPTIONS: nodeOptions }),
+    ...options.environment,
   };
   for (const variable of options.unsetPorts ?? []) delete environment[variable];
   return environment;

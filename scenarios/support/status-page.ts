@@ -2,7 +2,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 import { expect, type Locator, type Page, type Request } from '@playwright/test';
 
-import { isCutByNetworkChange, isStatusRequest, openPage } from './open-page.js';
+import { expectNotReloaded, isCutByNetworkChange, isStatusRequest, markAsLoadedOnce, openPage } from './open-page.js';
 import { parseUtcTime } from './status-api.js';
 
 export const HEADINGS = {
@@ -17,9 +17,8 @@ export type PageState = keyof typeof HEADINGS;
 export const PAGE_UPDATE_TIMEOUT_MS = 10_000;
 
 const RENDER_TIME_MS = 200;
-const NO_RELOAD_MARK = 'scenarioPageWasNotReloaded';
 /** An instruction, not only a statement: "запустите", "проверьте", "подождите" and the like. */
-const ADVICE = /[а-яё]+(йте|ите|ьте)(сь)?(?![а-яё])/i;
+export const ADVICE = /[а-яё]+(йте|ите|ьте)(сь)?(?![а-яё])/i;
 
 /** The page of the ticket: one of its states and the time from the database. */
 export class StatusPage {
@@ -86,13 +85,11 @@ export class StatusPage {
       .filter((line) => line !== '');
   }
 
-  /** Leaves a mark that disappears if the page is loaded again. */
-  async markAsLoadedOnce(): Promise<void> {
-    await this.page.evaluate((mark) => Reflect.set(globalThis, mark, true), NO_RELOAD_MARK);
+  markAsLoadedOnce(): Promise<void> {
+    return markAsLoadedOnce(this.page);
   }
 
-  async expectNotReloaded(): Promise<void> {
-    const isSamePage = await this.page.evaluate((mark) => Reflect.get(globalThis, mark) === true, NO_RELOAD_MARK);
-    expect(isSamePage, 'the page must update itself without a reload').toBe(true);
+  expectNotReloaded(): Promise<void> {
+    return expectNotReloaded(this.page);
   }
 }
