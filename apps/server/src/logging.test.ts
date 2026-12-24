@@ -27,7 +27,7 @@ test('an error of the database is logged without the connection attached to it',
   expect(output).not.toMatch(/very-secret|secretKey|131647238/);
   expect(JSON.parse(output)).toMatchObject({
     msg: 'something broke',
-    err: { type: 'Error', message: 'terminating connection', code: '57P01', stack: expect.stringContaining('Error') },
+    err: { type: 'Error', message: 'terminating connection', code: '57P01', stack: expect.stringContaining('Error') as string },
   });
 });
 
