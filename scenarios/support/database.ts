@@ -21,6 +21,37 @@ export function query(container: string, sql: string): string {
   return inDatabase(container, 'psql', '-X', '-q', '-A', '-t', '-v', 'ON_ERROR_STOP=1', '-c', sql);
 }
 
+/** Result of the SQL as another role of the database, like a program that has logged in under it. */
+export function queryAs(role: string, container: string, sql: string): string {
+  return inDatabase(container, 'psql', '-X', '-q', '-A', '-t', '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=verbose', '-U', role, '-c', sql);
+}
+
+/**
+ * Whose connections the server uses. Scenarios themselves connect from inside of the container, without an address, and
+ * the health check of the container never gets as far as having a name.
+ */
+export function rolesOfServer(container: string): string[] {
+  return query(
+    container,
+    `select distinct usename from pg_stat_activity
+     where datname = current_database() and backend_type = 'client backend' and client_addr is not null and usename is not null`,
+  ).split('\n');
+}
+
+/**
+ * Adds a copy of any row of the table with another id and name. The other columns stay as they are, so the scenario need
+ * not know them.
+ */
+export function addCopyOfRow(container: string, table: string, changes: { readonly id: string; readonly name: string }): void {
+  const values = `jsonb_build_object('id', '${changes.id}', 'name', '${changes.name}')`;
+  const added = query(
+    container,
+    `insert into ${table} select (jsonb_populate_record(t, ${values})).* from ${table} t
+     where id = (select id from ${table} order by id limit 1) returning id`,
+  );
+  if (added !== changes.id) throw new Error(`There is no row in ${table} to copy`);
+}
+
 /** Current time of the database in milliseconds since the epoch. */
 export function databaseClock(container: string): number {
   return Number(query(container, 'select floor(extract(epoch from clock_timestamp()) * 1000)::bigint'));
@@ -59,28 +90,38 @@ export function readMark(container: string): string {
 export type Row = Mapping;
 export type Tables = Readonly<Record<string, readonly Row[]>>;
 
-/** Contents of all tables, rows in a stable order. The queue library and the marks of scenarios are left out. */
-export function readTables(container: string): Tables {
-  const names = query(
+/** The queue library and the marks of scenarios are left out. */
+function tableNames(container: string): string[] {
+  return query(
     container,
     `select format('%I.%I', schemaname, tablename) from pg_tables
      where schemaname not in ('pg_catalog', 'information_schema', '${PROBE_SCHEMA}', '${QUEUE_SCHEMA}') order by 1`,
   )
     .split('\n')
     .filter((name) => name !== '');
-  return Object.fromEntries(
-    names.map((name) => {
-      const rows: Row[] = parseObjects(
-        query(container, `select coalesce(jsonb_agg(to_jsonb(t) order by to_jsonb(t)::text), '[]') from ${name} t`),
-      );
-      return [name, rows];
-    }),
+}
+
+/** Contents of all tables, rows in a stable order. */
+export function readTables(container: string): Tables {
+  return Object.fromEntries(tableNames(container).map((name) => [name, readRows(container, name)]));
+}
+
+export function readRows(container: string, table: string): readonly Row[] {
+  return parseObjects(
+    query(container, `select coalesce(jsonb_agg(to_jsonb(t) order by to_jsonb(t)::text), '[]') from ${table} t`),
   );
 }
 
-/** Number of rows in every table. */
+/** Number of rows in every table, all of them at the same moment. */
 export function countRows(container: string): Map<string, number> {
-  return new Map(Object.entries(readTables(container)).map(([name, rows]) => [name, rows.length]));
+  const counts = tableNames(container).map((name) => `select '${name}', count(*) from ${name}`);
+  const rows = query(container, counts.join(' union all ')).split('\n');
+  return new Map(
+    rows.map((row) => {
+      const [name = '', count = ''] = row.split('|');
+      return [name, Number(count)];
+    }),
+  );
 }
 
 /** Tables whose number of rows has changed. */
