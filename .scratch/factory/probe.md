@@ -1,7 +1,7 @@
 # Проба: справится ли DeepSeek Flash
 
-Status: needs-info
-Ждёт ключ DeepSeek от пользователя.
+Status: wontfix
+Отложено 2026-12-24: решили работать через Claude Code без стороннего софта.
 
 ## Вопрос
 
