@@ -8,8 +8,7 @@ name: verdict
 on:
   workflow_run:
     workflows: [checks]
-    # "requested" does not come when a run is repeated, "in_progress" does.
-    types: [requested, in_progress, completed]
+    types: [requested, completed]
 
 permissions:
   # Also for the history of main, which tells what a push has replaced.
@@ -27,7 +26,8 @@ defaults:
 
 # In both jobs: another file could call its workflow "checks" as well.
 jobs:
-  # Without it the old green status would stay while the checks of the same commit are repeated.
+  # Without it an old green status would stay while the checks of the same commit run once more, for example after a pull
+  # request was opened again. GitHub does not send "requested" when somebody repeats a run by hand, so there it does stay.
   pending:
     if: >-
       ${{ github.event.action != 'completed'
