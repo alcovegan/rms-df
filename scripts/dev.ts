@@ -19,6 +19,10 @@
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
+import { openOutputs } from './dev/terminal.ts';
+
+openOutputs();
+
 const supervisor = spawn(process.execPath, [fileURLToPath(new URL('dev/supervisor.ts', import.meta.url))], {
   detached: true,
   stdio: ['pipe', 'inherit', 'inherit'],
@@ -26,7 +30,6 @@ const supervisor = spawn(process.execPath, [fileURLToPath(new URL('dev/superviso
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
   process.on(signal, () => supervisor.kill(signal));
 }
-// Not process.exit(): it opens the terminal, which hangs forever if the terminal is already closed.
 supervisor.once('exit', (code) => {
   process.exitCode = code ?? 1;
 });
