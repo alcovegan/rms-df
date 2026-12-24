@@ -50,6 +50,14 @@ export class Decimal {
     return new Decimal(this.#value.dividedBy(divisor));
   }
 
+  absolute(): Decimal {
+    return new Decimal(this.#value.abs());
+  }
+
+  isMoreThan(other: Decimal | string): boolean {
+    return this.#value.greaterThan(Decimal.from(other).#value);
+  }
+
   /** Exactly half goes away from zero. */
   roundedTo(decimalPlaces: number): Decimal {
     // ROUND_HALF_UP of decimal.js means "away from zero" for negative numbers too.
