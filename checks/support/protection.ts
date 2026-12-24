@@ -11,10 +11,11 @@ const PROTECTED_FOLDER = /^(scenarios|checks|\.github|\.scratch|docs\/adr)\//i;
 const PROTECTED_FILE = /^(GLOSSARY|CLAUDE)\.md$/i;
 /**
  * Configs of the tools that check the code, in any folder and with any ending the tools understand. pnpm runs its own file
- * while it installs the packages, that is before the checks, and so could change them.
+ * while it installs the packages, that is before the checks, and so could change them. What .gitignore names is seen
+ * neither by git nor by the linter.
  */
 const TOOL_CONFIG =
-  /^(tsconfig[^/]*\.json|vitest\.[^/]+|playwright[^/]*\.config\.[^/]+|\.pnpmfile\.[^/]+|\.?(oxlint|eslint|dependency-cruiser|stryker)[^/]*)$/i;
+  /^(tsconfig[^/]*\.json|vitest\.[^/]+|playwright[^/]*\.config\.[^/]+|\.pnpmfile\.[^/]+|\.gitignore|\.?(oxlint|eslint|dependency-cruiser|stryker)[^/]*)$/i;
 const PACKAGE_TSCONFIG = /^(apps|packages)\/[^/]+\/tsconfig[^/]*\.json$/;
 const PACKAGE_VITEST_CONFIG = /^(apps|packages)\/[^/]+\/vitest\.config\.[^/]+$/;
 const TICKET = /^\.scratch\/[^/]+\/issues\/[^/]+\.md$/;

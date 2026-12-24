@@ -33,6 +33,7 @@ test.each([
   'scripts/tsconfig.json',
   'packages/domain/vitest.config.ts',
   '.pnpmfile.cjs',
+  '.gitignore',
   // On a Mac it is the same file as checks/lint.ts.
   'Checks/lint.ts',
 ])('%s may not be edited together with code', (path) => {
