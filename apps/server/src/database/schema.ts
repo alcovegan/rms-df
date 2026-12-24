@@ -1,11 +1,14 @@
+import { MOVEMENT_KINDS } from '@rms/domain';
 import { sql } from 'drizzle-orm';
 import {
   type AnyPgColumn,
+  bigint,
   boolean,
   check,
   date,
   index,
   integer,
+  jsonb,
   numeric,
   pgSchema,
   primaryKey,
@@ -20,6 +23,11 @@ import {
  * everything in this one belongs to us.
  */
 export const rms = pgSchema('rms');
+
+/*
+ * The server works under the role `rms_app`, and a new table is closed to it. The migration that creates a table also
+ * grants what the server needs there, see docs/conventions.md.
+ */
 
 const id = () => uuid().primaryKey().default(sql`uuidv7()`);
 const moment = () => timestamp({ withTimezone: true });
@@ -156,4 +164,164 @@ export const tillExchange = rms.table(
     lastSuccessAt: moment(),
   },
   (table) => [check('till_exchange_is_only_row', sql`${table.isOnlyRow}`)],
+);
+
+/*
+ * People and goods.
+ */
+
+/** A person who records something. There is no login yet, so a person picks themself from this list. */
+export const users = rms.table('users', {
+  id: id(),
+  name: text().notNull(),
+  position: text().notNull(),
+});
+
+export const UNITS = ['kg', 'l', 'piece'] as const;
+export type Unit = (typeof UNITS)[number];
+
+export const stockItems = rms.table(
+  'stock_items',
+  {
+    id: id(),
+    name: text().notNull(),
+    /** Quantities and prices of the item are always for this unit. */
+    unit: text({ enum: UNITS }).notNull(),
+  },
+  (table) => [check('stock_items_unit', sql`${table.unit} in ('kg', 'l', 'piece')`)],
+);
+
+/*
+ * Documents that people record: goods receipts and stocktakes. They are the source of truth (docs/adr/0005), and the
+ * database lets the server only add to them. A correction will be a new version, the earlier ones stay. Shifts of the
+ * till are documents too, but they live in tables of their own above.
+ */
+
+export const documents = rms.table(
+  'documents',
+  {
+    /** Made by the phone, so that a repeated sending is recognised. */
+    id: uuid().primaryKey(),
+    kind: text({ enum: MOVEMENT_KINDS }).notNull(),
+    /** Decides between documents that happened at the same moment. A correction does not move a document. */
+    recordingOrder: bigint({ mode: 'number' }).notNull().generatedAlwaysAsIdentity(),
+  },
+  (table) => [
+    unique('documents_recording_order').on(table.recordingOrder),
+    check('documents_kind', sql`${table.kind} in ('goods_receipt', 'stocktake')`),
+  ],
+);
+
+/** Quantity and cost of an item, exact numbers as text. */
+export interface StoredBalance {
+  readonly stockItemId: string;
+  readonly quantity: string;
+  readonly cost: string;
+}
+
+export const documentVersions = rms.table(
+  'document_versions',
+  {
+    id: id(),
+    documentId: uuid()
+      .notNull()
+      .references(() => documents.id),
+    /** 1, 2, 3 and so on within the document. */
+    version: integer().notNull(),
+    warehouseId: uuid()
+      .notNull()
+      .references(() => warehouses.id),
+    happenedAt: moment().notNull(),
+    recordedAt: moment().notNull().default(sql`clock_timestamp()`),
+    authorId: uuid()
+      .notNull()
+      .references(() => users.id),
+    /**
+     * What the author was told about the stock. Whoever sends the same document again gets the same answer, also if the
+     * stock has changed since. Nothing is calculated from it.
+     */
+    answeredStock: jsonb().$type<readonly StoredBalance[]>().notNull(),
+  },
+  (table) => [
+    unique('document_versions_document_id_version').on(table.documentId, table.version),
+    index().on(table.warehouseId),
+  ],
+);
+
+export const documentLines = rms.table(
+  'document_lines',
+  {
+    documentVersionId: uuid()
+      .notNull()
+      .references(() => documentVersions.id),
+    /** 1, 2, 3 and so on, as the author has written them. */
+    lineNumber: integer().notNull(),
+    stockItemId: uuid()
+      .notNull()
+      .references(() => stockItems.id),
+    quantity: numeric().notNull(),
+    /** For a unit. */
+    price: numeric().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.documentVersionId, table.lineNumber] }),
+    index().on(table.stockItemId),
+    check('document_lines_not_negative', sql`${table.quantity} >= 0 and ${table.price} >= 0`),
+  ],
+);
+
+/**
+ * Calculated from the documents, never a source of anything: `pnpm stock:recalculate` makes all rows again. The average
+ * price is cost divided by quantity and is not kept.
+ */
+export const stockBalances = rms.table(
+  'stock_balances',
+  {
+    warehouseId: uuid()
+      .notNull()
+      .references(() => warehouses.id),
+    stockItemId: uuid()
+      .notNull()
+      .references(() => stockItems.id),
+    quantity: numeric().notNull(),
+    cost: numeric().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.warehouseId, table.stockItemId] })],
+);
+
+export const AUDIT_ACTIONS = ['goods_receipt_recorded', 'stocktake_recorded'] as const;
+export type AuditAction = (typeof AUDIT_ACTIONS)[number];
+
+/** Names are kept as they were at that moment: a later change of a name must not rewrite the past. */
+export interface AuditedDocument {
+  readonly warehouseName: string;
+  /** ISO 8601 in UTC. */
+  readonly happenedAt: string;
+  readonly lines: readonly {
+    readonly stockItemId: string;
+    readonly name: string;
+    readonly unit: Unit;
+    readonly quantity: string;
+    readonly price: string;
+  }[];
+}
+
+/** Who did what and when. The database lets the server only add and read. */
+export const auditLog = rms.table(
+  'audit_log',
+  {
+    id: id(),
+    /** The order of the entries: two of them may have the same time. */
+    entryOrder: bigint({ mode: 'number' }).notNull().generatedAlwaysAsIdentity(),
+    at: moment().notNull().default(sql`clock_timestamp()`),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id),
+    action: text({ enum: AUDIT_ACTIONS }).notNull(),
+    documentId: uuid()
+      .notNull()
+      .references(() => documents.id),
+    content: jsonb().$type<AuditedDocument>().notNull(),
+  },
+  (table) => [unique('audit_log_entry_order').on(table.entryOrder)],
 );

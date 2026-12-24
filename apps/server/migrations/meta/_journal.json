@@ -22,6 +22,20 @@
       "when": 1798128636430,
       "tag": "0002_till_shifts",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798140571566,
+      "tag": "0003_receipts_and_stock",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798140571824,
+      "tag": "0004_server_role",
+      "breakpoints": true
     }
   ]
 }

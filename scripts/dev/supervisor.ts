@@ -18,6 +18,7 @@
 import { join } from 'node:path';
 
 import { messageOf } from '../messages.ts';
+import { serverDatabaseUrl, withoutDatabaseVariables } from '../server-database.ts';
 import { type DevSettings, loadEnvironmentFile, readDevSettings, REPOSITORY_ROOT } from '../settings.ts';
 import { tillVariables, trainingTillEnvironment, withoutTillVariables } from '../till-variables.ts';
 import { checkDocker, clearEarlierStart, createDatabasePart } from './database.ts';
@@ -46,15 +47,14 @@ const FAREWELLS: Record<RunResult, string> = {
 };
 
 function createParts(settings: DevSettings): Part[] {
-  const { ports, databaseUrl } = settings;
+  const { ports } = settings;
   const databaseLog = createLog('база');
   const env: NodeJS.ProcessEnv = {
-    ...withoutTillVariables(process.env),
+    ...withoutDatabaseVariables(withoutTillVariables(process.env)),
     PORT: String(ports.PORT),
     WEB_PORT: String(ports.WEB_PORT),
     DATABASE_PORT: String(ports.DATABASE_PORT),
     COMPOSE_PROJECT_NAME: settings.project,
-    DATABASE_URL: databaseUrl,
   };
 
   let releaseLock: (() => void) | undefined;
@@ -83,7 +83,7 @@ function createParts(settings: DevSettings): Part[] {
       const log = createLog('миграции');
       const group = startProcessGroup(process.execPath, ['scripts/migrate.ts'], {
         cwd: REPOSITORY_ROOT,
-        env,
+        env: { ...env, DATABASE_APP_PASSWORD: process.env['DATABASE_APP_PASSWORD'] },
         onLine: log,
       });
       stopping.addEventListener('abort', () => void group.stop({ graceMs: MIGRATION_GRACE_MS }), { once: true });
@@ -96,7 +96,11 @@ function createParts(settings: DevSettings): Part[] {
     name: 'сервер',
     args: ['apps/server/src/main.ts'],
     cwd: REPOSITORY_ROOT,
-    env: { ...env, ...tillVariables(process.env, ports.TRAINING_TILL_PORT) },
+    env: {
+      ...env,
+      ...tillVariables(process.env, ports.TRAINING_TILL_PORT),
+      DATABASE_URL: serverDatabaseUrl(process.env, ports.DATABASE_PORT),
+    },
     url: `http://127.0.0.1:${ports.PORT}/api/system/status`,
     log: createLog('сервер'),
   });
@@ -115,7 +119,7 @@ function createParts(settings: DevSettings): Part[] {
     args: ['src/main.ts'],
     cwd: join(REPOSITORY_ROOT, 'apps/training-till'),
     // A stranger to RMS: it gets no address of the database.
-    env: trainingTillEnvironment(process.env, ports.TRAINING_TILL_PORT),
+    env: trainingTillEnvironment(withoutDatabaseVariables(process.env), ports.TRAINING_TILL_PORT),
     url: `http://127.0.0.1:${ports.TRAINING_TILL_PORT}/health`,
     log: createLog('касса'),
   });

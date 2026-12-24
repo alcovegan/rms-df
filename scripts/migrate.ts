@@ -4,12 +4,14 @@
  * Created: 2026-12-24
  * Status: active
  *
- * Purpose: brings the structure of the database up to date with apps/server/migrations.
+ * Purpose: brings the structure of the database up to date with apps/server/migrations and gives the role of the server
+ *   (`rms_app`) its password.
  * When to use: after `pnpm db:generate` while the system is running. "pnpm dev" calls it at every start.
  * When not to use: on a database with real data without a backup.
- * Inputs: DATABASE_PORT from the environment or .env, files in apps/server/migrations.
- * Side effects: changes the structure of the database, writes to its journal `drizzle.__drizzle_migrations`.
- * Safety: every migration runs in a transaction. There is no way back except for a new migration.
+ * Inputs: DATABASE_PORT and DATABASE_APP_PASSWORD from the environment or .env, files in apps/server/migrations.
+ * Side effects: changes the structure of the database, writes to its journal `drizzle.__drizzle_migrations`. A running
+ *   server that was started with another password cannot open new connections any more.
+ * Safety: works as the owner of the database, the password is never printed. Every migration runs in a transaction. There is no way back except for a new migration.
  * Idempotency: safe to repeat, applied migrations are skipped.
  *
  * Usage:
@@ -19,12 +21,13 @@
  */
 import { applyMigrations } from '../apps/server/src/database/migrations.ts';
 import { messageOf } from './messages.ts';
+import { readServerPassword } from './server-database.ts';
 import { loadEnvironmentFile, readDevSettings } from './settings.ts';
 
 try {
   loadEnvironmentFile();
   const { databaseUrl } = readDevSettings(process.env);
-  await applyMigrations(databaseUrl);
+  await applyMigrations({ databaseUrl, serverPassword: readServerPassword(process.env) });
   console.log('Структура базы обновлена.');
 } catch (error) {
   console.error(`Ошибка: ${messageOf(error)}`);

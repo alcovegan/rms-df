@@ -19,6 +19,8 @@ export async function startQueue({ databaseUrl, onError }: QueueOptions): Promis
   const boss = new PgBoss({
     connectionString: databaseUrl,
     schema: QUEUE_SCHEMA,
+    // A migration has made it: the role of the server may not create schemas.
+    createSchema: false,
     connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
   });
   boss.on('error', onError);
