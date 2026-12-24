@@ -30,7 +30,11 @@ export function DocumentFields({ kind, form, formState: { entered, phase }, choi
   const [chosenWarehouseId, setChosenWarehouseId] = useState(readRememberedWarehouse);
   const isChecked = attempts > 0;
   useEffect(() => {
-    if (attempts > 0) fields.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+    const wrong = attempts > 0 && fields.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    if (!wrong) return;
+    wrong.focus({ preventScroll: true });
+    // The browser itself would leave it under the bar at the lower edge. In the middle there is room for the message too.
+    wrong.scrollIntoView({ block: 'center' });
   }, [attempts]);
 
   const texts = documentTexts[kind];
