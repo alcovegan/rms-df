@@ -77,3 +77,35 @@ export function readTables(container: string): Tables {
     }),
   );
 }
+
+/** Number of rows in every table. */
+export function countRows(container: string): Map<string, number> {
+  return new Map(Object.entries(readTables(container)).map(([name, rows]) => [name, rows.length]));
+}
+
+/** Tables whose number of rows has changed. */
+export function changedTables(before: ReadonlyMap<string, number>, after: ReadonlyMap<string, number>): string[] {
+  return [...after].filter(([name, count]) => count !== before.get(name)).map(([name]) => name);
+}
+
+/**
+ * Moves a time that the database keeps somewhere back by the given number of days, as if it had been written then.
+ * The column is found by the value itself, so the scenario need not know where it is.
+ */
+export function moveTimeBack(container: string, isoTime: string, days: number): void {
+  const columns = query(
+    container,
+    `select format('%I.%I|%I', table_schema, table_name, column_name) from information_schema.columns
+     where data_type like 'timestamp%' and table_schema not in ('pg_catalog', 'information_schema', '${QUEUE_SCHEMA}')`,
+  )
+    .split('\n')
+    .filter((name) => name !== '');
+  const moved = columns.filter((name) => {
+    const [table = '', column = ''] = name.split('|');
+    // The API may cut the time to milliseconds.
+    const isSameTime = `abs(extract(epoch from (${column}::timestamptz - '${isoTime}'::timestamptz))) < 0.002`;
+    const change = `update ${table} set ${column} = ${column} - interval '${days} days' where ${isSameTime} returning 1`;
+    return query(container, `set timezone = 'UTC'; ${change}`) !== '';
+  });
+  if (moved.length === 0) throw new Error(`No table of RMS keeps the time ${isoTime}`);
+}

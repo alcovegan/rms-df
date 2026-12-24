@@ -12,6 +12,7 @@ export const EXCHANGE_STATES = [
   'login_refused',
   'till_unavailable',
   'till_answer_wrong',
+  'not_saved',
 ] as const;
 export type ExchangeState = (typeof EXCHANGE_STATES)[number];
 

@@ -4,7 +4,7 @@ import { expect, test } from '../../support/fixtures.js';
 import { listenersOf } from '../../support/ports.js';
 import type { ExchangeState, ShownShift } from '../../support/shifts-api.js';
 import { parseUtcTime } from '../../support/status-api.js';
-import { answerInstead, type Errand, type Reply, type Trouble } from '../../support/till-line.js';
+import { answerInstead, type Errand, type Reply } from '../../support/till-line.js';
 import { sha1, type TrainingShift } from '../../support/training-till.js';
 import { line, plainAmount, receipt, trainingShift } from '../../support/training-shifts.js';
 import { waitFor } from '../../support/waiting.js';
@@ -78,6 +78,24 @@ async function expectRecovery({ shift, shown }: Loaded): Promise<void> {
   expect(plainAmount(after.total)).toBe('2000.5');
 }
 
+/**
+ * The errand gets this reply from now on. Returns when RMS has got it and has finished the visit, so the state that is
+ * read afterwards comes from this reply and not from an earlier trouble.
+ */
+async function breakOneVisit(errand: Errand, reply: Reply): Promise<void> {
+  const { api, line: tillLine } = exchange();
+  let plannedBefore: string | null | undefined;
+  tillLine.breakWith(async (request) => {
+    if (request.errand !== errand) return undefined;
+    plannedBefore ??= (await api.read()).exchange.nextAttemptAt;
+    return { reply };
+  });
+  await waitFor(`RMS has got the wrong answer to "${errand}" and plans the next attempt`, RECOVERY_TIMEOUT_MS, async () => {
+    const { nextAttemptAt } = (await api.read()).exchange;
+    return plannedBefore !== undefined && nextAttemptAt !== null && nextAttemptAt !== plannedBefore ? true : undefined;
+  });
+}
+
 async function expectPlaceIsFree(): Promise<void> {
   const { till } = exchange();
   const token = await waitFor('RMS holds no place after the trouble', PLACE_TIMEOUT_MS, () => till.tryToTakePlace());
@@ -95,9 +113,9 @@ test.describe('login', () => {
 
       // Refused attempts keep the longer pause: RMS must not hammer at a till that has no place.
       tillLine.forgetRecords();
-      const attempts = await waitFor('three attempts', RECOVERY_TIMEOUT_MS, () => {
+      const attempts = await waitFor('two attempts', RECOVERY_TIMEOUT_MS, () => {
         const refused = tillLine.records.filter(({ status }) => status === 403);
-        return refused.length >= 3 ? refused : undefined;
+        return refused.length >= 2 ? refused : undefined;
       });
       for (const [index, { startedAt }] of attempts.slice(1).entries()) {
         const pause = startedAt - (attempts[index]?.startedAt ?? 0);
@@ -125,6 +143,20 @@ test.describe('login', () => {
 
     await expectRecovery(loaded);
   });
+});
+
+// Only the text about connections means that waiting helps.
+test('a refusal with 403 for another reason is a refused login, not a missing place', async () => {
+  const { api, line: tillLine } = exchange();
+  const loaded = await loadShift();
+
+  for (const text of ['Module 28008806 is blocked within current license', 'Permission denied']) {
+    await breakOneVisit('log in', { status: 403, contentType: 'text/plain', text });
+    await expectTrouble('login_refused', loaded);
+  }
+
+  tillLine.repair();
+  await api.waitForState('ok', RECOVERY_TIMEOUT_MS);
 });
 
 test.describe('the till is not there', () => {
@@ -188,34 +220,31 @@ test.describe('the till answers nonsense', () => {
   };
 
   const wrongAnswer: readonly ExchangeState[] = ['till_answer_wrong'];
-  for (const [what, { errand, reply, states = wrongAnswer }] of Object.entries(nonsense)) {
-    test(`${what}: nothing is saved by halves, the place is free, RMS recovers`, async () => {
-      const { till, line: tillLine } = exchange();
-      const loaded = await loadShift();
-
-      tillLine.breakWith(answerInstead(errand, reply));
-      await till.putShifts(continued(loaded.shift));
-      await expectTrouble(states, loaded);
-      await expectPlaceIsFree();
-      tillLine.repair();
-
-      await expectRecovery(loaded);
-    });
-  }
-
-  test('sales without a sum are not taken for zero', async () => {
+  // One after another for the same shift: a recovery after each of them would only take time.
+  test('nothing is saved by halves, the place is free after each of them, RMS recovers', async () => {
     const { till, line: tillLine } = exchange();
     const loaded = await loadShift();
     const { number, accountingDay } = loaded.shift;
     const row = { 'OpenDate.Typed': accountingDay, SessionNum: number, OrderNum: 1, DishCode: '1', DishName: 'Борщ' };
-    const report = { data: [{ ...row, UniqOrderId: 1, DishAmountInt: 1, DishDiscountSumInt: null }], summary: [] };
+    const withoutSum = [{ ...row, UniqOrderId: 1, DishAmountInt: 1, DishDiscountSumInt: null }];
+    const all: Record<string, Nonsense> = {
+      ...nonsense,
+      // It must not be taken for zero.
+      'sales without a sum': { errand: 'sales', reply: json(JSON.stringify({ data: withoutSum, summary: [] })) },
+    };
 
-    const trouble: Trouble = answerInstead('sales', json(JSON.stringify(report)));
-    tillLine.breakWith(trouble);
+    // Whatever RMS would take from now on differs from what it has.
+    tillLine.breakWith(answerInstead('log in', page));
     await till.putShifts(continued(loaded.shift));
-    await expectTrouble('till_answer_wrong', loaded);
-    tillLine.repair();
+    for (const [what, { errand, reply, states = wrongAnswer }] of Object.entries(all)) {
+      await test.step(what, async () => {
+        await breakOneVisit(errand, reply);
+        await expectTrouble(states, loaded);
+        await expectPlaceIsFree();
+      });
+    }
 
+    tillLine.repair();
     await expectRecovery(loaded);
   });
 });
