@@ -25,7 +25,7 @@ import { FAILED, PASSED, runCheck } from './support/cli.ts';
 import { CODE_FOLDERS, isTestFile } from './support/file-names.ts';
 import { REPOSITORY_ROOT } from './support/git.ts';
 import { findHiddenImports, findUsesOfRms, sourceFiles } from './support/source-files.ts';
-import { findMisplacedTestCode } from './support/test-code.ts';
+import { findMisplacedTestCode, findPackageEntries } from './support/test-code.ts';
 import { readOutputOfTool, runTool } from './support/tools.ts';
 import { workingTree } from './support/working-tree.ts';
 import type { Tree } from './support/tree.ts';
@@ -35,6 +35,7 @@ const CRUISE = ['--config', '.dependency-cruiser.cjs', ...CODE_FOLDERS];
 /** The training till and, later, the training site. */
 const TRAINING_PROGRAM = /^apps\/training-[^/]+\//;
 const TRAINING_MANIFEST = /^apps\/training-[^/]+\/package\.json$/;
+const PACKAGE_MANIFEST = /^packages\/[^/]+\/package\.json$/;
 const LOCAL_VERSION = /^(workspace|file|link|portal):|@rms\//;
 
 function findDependenciesOnRms(manifestText: string): string[] {
@@ -73,10 +74,13 @@ function findSymbolicLinks({ files }: Tree): string[] {
 
 await runCheck(async () => {
   const tree = workingTree();
+  const packageEntries = [...tree.files]
+    .filter((path) => PACKAGE_MANIFEST.test(path))
+    .flatMap((path) => findPackageEntries(path, tree.read(path)));
   const problems = [
     ...findProblemsOutsideOfImports(tree),
     ...findSymbolicLinks(tree),
-    ...findMisplacedTestCode(JSON.parse(readOutputOfTool(CRUISER, [...CRUISE, '--output-type', 'json']))),
+    ...findMisplacedTestCode(JSON.parse(readOutputOfTool(CRUISER, [...CRUISE, '--output-type', 'json'])), packageEntries),
   ];
   for (const problem of problems) console.error(problem);
 
