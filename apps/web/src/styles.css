@@ -32,7 +32,8 @@
   --color-good: var(--good);
   --color-good-soft: var(--good-soft);
 
-  --radius-card: 28px;
+  /* The corner of a shadcn/ui card. */
+  --radius-xl: 28px;
   --shadow-card: 0 1px 2px rgb(20 30 25 / 0.04), 0 16px 32px -24px rgb(20 30 25 / 0.16);
 }
 

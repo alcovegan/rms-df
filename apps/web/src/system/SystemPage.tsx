@@ -3,7 +3,7 @@ import { CircleCheck, DatabaseZap, LoaderCircle, type LucideIcon, ServerOff } fr
 import { Card } from '@/components/ui/card.tsx';
 import { cn } from '@/lib/utils.ts';
 
-import { type PageState, pageTexts, stateTexts } from './texts.ts';
+import { type PageState, pageTexts, START_COMMAND, stateTexts } from './texts.ts';
 import { useSystemStatus } from './use-system-status.ts';
 
 interface StateLook {
@@ -33,18 +33,32 @@ export function SystemPage() {
   return (
     <main className="mx-auto flex min-h-dvh max-w-lg flex-col justify-center gap-4 px-4 py-8">
       <p className="px-2 text-sm font-semibold tracking-wide text-muted-foreground">{pageTexts.product}</p>
-      <Card className={cn('gap-6 rounded-card p-6 shadow-card ring-0 transition-colors sm:p-8', card)}>
+      <Card className={cn('gap-6 p-6 shadow-card ring-0 transition-colors sm:p-8', card)}>
         <span className={cn('flex size-12 items-center justify-center rounded-full', icon)}>
           <Icon aria-hidden className={cn('size-6', state === 'loading' && 'animate-spin')} />
         </span>
         <div aria-live="polite" className="flex flex-col gap-2">
           <h1 className="text-3xl leading-tight font-medium tracking-tight text-balance">{heading}</h1>
-          <p className="text-base text-pretty">{explanation}</p>
+          <p className="text-base text-pretty">
+            <TextWithCommand text={explanation} />
+          </p>
         </div>
         {status?.state === 'working' && <DatabaseTime iso={status.databaseTime} />}
       </Card>
       <p className="px-2 text-sm text-muted-foreground">{pageTexts.updatesItself}</p>
     </main>
+  );
+}
+
+/** The command to type stands out and is never broken between two lines. */
+function TextWithCommand({ text }: { readonly text: string }) {
+  const [before, ...after] = text.split(START_COMMAND);
+  return (
+    <>
+      {before}
+      {after.length > 0 && <code className="font-mono text-[0.95em] font-medium whitespace-nowrap">{START_COMMAND}</code>}
+      {after.join(START_COMMAND)}
+    </>
   );
 }
 
