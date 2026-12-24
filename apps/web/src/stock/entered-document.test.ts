@@ -1,7 +1,15 @@
 import { describe, expect, test } from 'vitest';
 
 import type { Choices } from './ask-stock.ts';
-import { type EnteredDocument, type EnteredLine, findMistakes, quantityBefore, sumOfDocument, toDocumentBody } from './entered-document.ts';
+import {
+  type EnteredDocument,
+  type EnteredLine,
+  findForeignWarehouse,
+  findMistakes,
+  quantityBefore,
+  sumOfDocument,
+  toDocumentBody,
+} from './entered-document.ts';
 
 const CHOICES: Choices = {
   users: [{ id: 'anna', name: 'Анна Волкова', position: 'управляющий' }],
@@ -52,6 +60,27 @@ test('zero and an item that stands twice: differently for a receipt and for an o
 
   expect(findMistakes('goods_receipt', twice, CHOICES).lines).toEqual([{ quantity: 'zero' }, {}]);
   expect(findMistakes('stocktake', twice, CHOICES).lines).toEqual([{}, { stockItemId: 'repeated' }]);
+});
+
+describe('a draft and the warehouse that is chosen now', () => {
+  const pizza = { id: 'pizza', name: 'Склад пиццы на Речной', venueName: 'Пицца на Речной' };
+  const sushi = { id: 'sushi', name: 'Склад суши на Речной', venueName: 'Суши на Речной' };
+  const empty = line({ stockItemId: '', quantity: '', price: ' ' });
+
+  test('another one: a person has to know which one the draft is for', () => {
+    expect(findForeignWarehouse(entered(empty, line()), [pizza, sushi], 'sushi')).toEqual(pizza);
+  });
+
+  test.each<[string, EnteredDocument, string | undefined]>([
+    ['the same one', entered(line()), 'pizza'],
+    ['nothing is written yet, so it is not a draft', entered(empty), 'sushi'],
+    ['the draft has no warehouse yet', { ...entered(line()), warehouseId: '' }, 'sushi'],
+    ['the one of the draft is gone, which its field tells', { ...entered(line()), warehouseId: 'closed' }, 'sushi'],
+    ['none has ever been chosen', entered(line()), undefined],
+    ['the chosen one is gone', entered(line()), 'closed'],
+  ])('%s: nothing to say', (_what, draft, chosenId) => {
+    expect(findForeignWarehouse(draft, [pizza, sushi], chosenId)).toBeUndefined();
+  });
 });
 
 describe('numbers', () => {

@@ -2,7 +2,7 @@ import { COUNTED_QUANTITY, type Decimal, decimal, findNumberProblem, type Number
 import { z } from 'zod';
 
 import type { ExactNumber } from '../lib/exact-number.ts';
-import type { Choices, StockRow } from './ask-stock.ts';
+import type { Choices, StockRow, Warehouse } from './ask-stock.ts';
 
 export type DocumentKind = 'goods_receipt' | 'stocktake';
 
@@ -86,6 +86,16 @@ export function findMistakes(kind: DocumentKind, { userId, warehouseId, lines }:
 
 export function hasContent({ stockItemId, quantity, price }: EnteredLine): boolean {
   return [stockItemId, quantity, price].some((text) => text.trim() !== '');
+}
+
+/** The warehouse of a draft that was begun before a person has chosen another one. */
+export function findForeignWarehouse(
+  { warehouseId, lines }: EnteredDocument,
+  warehouses: readonly Warehouse[],
+  chosenId: string | undefined,
+): Warehouse | undefined {
+  if (warehouseId === chosenId || !lines.some(hasContent) || !warehouses.some(({ id }) => id === chosenId)) return undefined;
+  return warehouses.find(({ id }) => id === warehouseId);
 }
 
 /** Exact cost of a line. Undefined while one of its numbers is missing or wrong. */

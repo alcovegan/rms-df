@@ -1,4 +1,4 @@
-import { DatabaseZap, FileQuestionMark, FileWarning, type LucideIcon, Plus, ServerOff } from 'lucide-react';
+import { DatabaseZap, FilePen, FileQuestionMark, FileWarning, type LucideIcon, Plus, ServerOff } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { Notice } from '@/components/Notice.tsx';
@@ -10,10 +10,10 @@ import { cn } from '@/lib/utils.ts';
 import type { Choices } from './ask-stock.ts';
 import type { DocumentForm, FormPhase, FormState } from './document-form.ts';
 import { DocumentLine } from './DocumentLine.tsx';
-import { type DocumentKind, findMistakes, MOST_LINES, sumOfDocument, toExactNumber } from './entered-document.ts';
+import { type DocumentKind, findForeignWarehouse, findMistakes, MOST_LINES, sumOfDocument, toExactNumber } from './entered-document.ts';
 import { ChoiceField } from './fields.tsx';
-import { rememberWarehouse } from './remembered-warehouse.ts';
-import { choiceMistakes, documentTexts, formTexts, refusalTexts, troubleHeadings } from './texts.ts';
+import { readRememberedWarehouse, rememberWarehouse } from './remembered-warehouse.ts';
+import { choiceMistakes, describeForeignDraft, documentTexts, formTexts, refusalTexts, troubleHeadings } from './texts.ts';
 
 interface DocumentFieldsProps {
   readonly kind: DocumentKind;
@@ -26,6 +26,8 @@ export function DocumentFields({ kind, form, formState: { entered, phase }, choi
   const fields = useRef<HTMLFieldSetElement>(null);
   /** How many times somebody has tried to send a document with mistakes. From the first one on all of them are shown. */
   const [attempts, setAttempts] = useState(0);
+  /** The warehouse that was chosen last, here or on the page of the stock. */
+  const [chosenWarehouseId, setChosenWarehouseId] = useState(readRememberedWarehouse);
   const isChecked = attempts > 0;
   useEffect(() => {
     if (attempts > 0) fields.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
@@ -33,6 +35,7 @@ export function DocumentFields({ kind, form, formState: { entered, phase }, choi
 
   const texts = documentTexts[kind];
   const mistakes = findMistakes(kind, entered, choices);
+  const foreignWarehouse = findForeignWarehouse(entered, choices.warehouses, chosenWarehouseId);
   const users = choices.users.map(({ id, name, position }) => ({ id, name: `${name}, ${position}` }));
 
   const send = (): void => {
@@ -50,12 +53,19 @@ export function DocumentFields({ kind, form, formState: { entered, phase }, choi
   };
   const chooseWarehouse = (warehouseId: string): void => {
     rememberWarehouse(warehouseId);
+    setChosenWarehouseId(warehouseId);
     form.choose({ warehouseId });
   };
 
   return (
     <>
       <PhaseNotice kind={kind} phase={phase} onClear={clear} />
+      {foreignWarehouse && phase.name !== 'unknown' && (
+        <Card className="flex-row items-start gap-3 p-4 text-[15px] leading-snug shadow-card ring-0 sm:p-5">
+          <FilePen aria-hidden className="mt-0.5 size-5 shrink-0" />
+          <p className="min-w-0 text-pretty wrap-anywhere">{describeForeignDraft(foreignWarehouse.name)}</p>
+        </Card>
+      )}
       {/* While the fate of the document is not known, nobody may change it. */}
       <fieldset ref={fields} disabled={phase.name !== 'editing'} className="flex min-w-0 flex-col gap-3">
         <Card className="gap-4 p-4 shadow-card ring-0 sm:p-5">

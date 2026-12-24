@@ -56,6 +56,11 @@ export const formTexts = {
   openStock: 'Открыть склад',
 } as const;
 
+/** The draft was begun before another warehouse was chosen. */
+export function describeForeignDraft(warehouseName: string): string {
+  return `Это черновик для склада «${warehouseName}». На странице «Склад» сейчас выбран другой. Проверьте склад, прежде чем отправлять.`;
+}
+
 interface DocumentTexts {
   readonly heading: string;
   readonly explanation: string;
