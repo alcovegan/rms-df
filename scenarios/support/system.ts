@@ -1,5 +1,8 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 
@@ -116,6 +119,8 @@ export class DevSystem {
   readonly #pid: number;
   readonly #directory: string;
   readonly #environment: NodeJS.ProcessEnv;
+  /** Temporary files of the system go here, so that they disappear together with it. */
+  readonly #temporaryDirectory: string;
   readonly #shiftedClock: ShiftedNodeClock | undefined;
   #output = '';
   #hasExited = false;
@@ -132,7 +137,11 @@ export class DevSystem {
       options.nodeClockOffsetMs === undefined ? undefined : prepareShiftedNodeClock(options.nodeClockOffsetMs);
     const preload = options.preload === undefined ? undefined : `--import=${pathToFileURL(options.preload).href}`;
     const nodeOptions = [this.#shiftedClock?.nodeOptions, preload].filter((option) => option !== undefined).join(' ');
-    this.#environment = systemEnvironment(options, this.project, nodeOptions);
+    this.#temporaryDirectory = mkdtempSync(join(tmpdir(), 'rms-scenario-tmp-'));
+    this.#environment = {
+      ...systemEnvironment(options, this.project, nodeOptions),
+      TMPDIR: this.#temporaryDirectory,
+    };
     // Its own process group, like a command started from a terminal.
     this.#child = spawn('pnpm', ['dev'], {
       cwd: this.#directory,
@@ -261,6 +270,7 @@ export class DevSystem {
         projectContainers(this.project).length === 0 &&
         projectVolumes(this.project).length === 0;
       if (isClean) {
+        rmSync(this.#temporaryDirectory, { recursive: true, force: true });
         liveSystems.delete(this);
         return;
       }
