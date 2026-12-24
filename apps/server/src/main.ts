@@ -1,8 +1,11 @@
 import { buildApp } from './app.ts';
 import { openDatabase } from './database/database.ts';
+import { createIikoTill } from './iiko/iiko-till.ts';
 import { createLoggerOptions } from './logging.ts';
 import { startQueue } from './queue.ts';
-import { readServerSettings } from './settings.ts';
+import { readServerSettings, readTillSettings } from './settings.ts';
+import { type Exchange, NOT_ASKED_YET, startExchange } from './till/exchange.ts';
+import { createShiftStore } from './till/shift-store.ts';
 
 /** The system is reachable only from this machine. */
 const HOST = '127.0.0.1';
@@ -17,23 +20,43 @@ process.once('disconnect', () => endWithParent());
 if (process.connected === false) endWithParent();
 
 const { port, databaseUrl } = readServerSettings(process.env);
+const { pollSeconds, retrySeconds, ...tillAccess } = readTillSettings(process.env);
 const database = openDatabase({
   url: databaseUrl,
   onConnectionLost: (error) => app.log.warn({ err: error }, 'lost a connection to the database'),
 });
-const app = await buildApp({ logger: createLoggerOptions(), readDatabaseTime: () => database.readTime() });
+const store = createShiftStore(database);
+let exchange: Exchange | undefined;
+const app = await buildApp({
+  logger: createLoggerOptions(),
+  readDatabaseTime: () => database.readTime(),
+  shifts: { readShifts: () => store.readShifts(), readExchangeReport: () => exchange?.report ?? NOT_ASKED_YET },
+});
 const queue = await startQueue({
   databaseUrl,
   onError: (error) => app.log.error({ err: error }, 'the queue reported an error'),
 });
 await app.listen({ host: HOST, port });
+// Only now: if the port is taken, the till must not be left with a place that nobody gives back.
+exchange = startExchange({
+  till: createIikoTill({
+    ...tillAccess,
+    request: fetch,
+    onPlaceLost: (error) => app.log.warn({ err: error }, 'could not log out of the till, its place is taken until the next visit'),
+  }),
+  store,
+  pollSeconds,
+  retrySeconds,
+  log: app.log,
+});
 
 let isStopping = false;
 async function stop(reason: string): Promise<void> {
   if (isStopping) return;
   isStopping = true;
   app.log.info({ reason }, 'stopping');
-  await app.close();
+  // At once: the till gets its place back even if the rest does not stop in time.
+  await Promise.all([exchange?.stop(), app.close()]);
   await queue.stop();
   await database.close();
 }

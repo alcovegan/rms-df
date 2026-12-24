@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm';
+import { getTableName, sql } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Client } from 'pg';
 
@@ -23,21 +23,21 @@ export type FillResult = 'filled' | 'not-migrated' | 'not-empty';
 
 type Transaction = Parameters<Parameters<NodePgDatabase['transaction']>[0]>[0];
 
-/** Asks the database for its tables, so a table that appears later cannot be forgotten here. */
-async function findProductTables(transaction: Transaction): Promise<string[]> {
+/**
+ * What makes a group. Shifts do not count: RMS asks the till as soon as it starts, before anybody can create a group.
+ * Everything else that a person writes down needs a venue or a legal entity first.
+ */
+const STRUCTURE = [tables.legalEntities, tables.brands, tables.venues, tables.venueBrands, tables.warehouses];
+
+async function isMigrated(transaction: Transaction): Promise<boolean> {
   const { rows } = await transaction.execute<{ name: string }>(
     sql`select tablename as name from pg_tables where schemaname = ${tables.rms.schemaName}`,
   );
-  return rows.map(({ name }) => name);
+  const names = new Set(rows.map(({ name }) => name));
+  return STRUCTURE.every((table) => names.has(getTableName(table)));
 }
 
-async function hasRows(transaction: Transaction, table: string): Promise<boolean> {
-  const name = sql`${sql.identifier(tables.rms.schemaName)}.${sql.identifier(table)}`;
-  const { rows } = await transaction.execute(sql`select 1 from ${name} limit 1`);
-  return rows.length > 0;
-}
-
-/** Fills an empty database. If there is anything in it already, changes nothing: the data may be somebody's work. */
+/** Creates the group in a database without one. If there is any structure already, changes nothing: it may be somebody's work. */
 export async function fillWithTrainingGroup(databaseUrl: string, group: TrainingGroup): Promise<FillResult> {
   const client = new Client({
     connectionString: databaseUrl,
@@ -48,10 +48,9 @@ export async function fillWithTrainingGroup(databaseUrl: string, group: Training
   try {
     return await drizzle(client, { casing: 'snake_case' }).transaction(async (transaction): Promise<FillResult> => {
       await transaction.execute(sql`select pg_advisory_xact_lock(${LOCK_ID})`);
-      const names = await findProductTables(transaction);
-      if (names.length === 0) return 'not-migrated';
-      for (const name of names) {
-        if (await hasRows(transaction, name)) return 'not-empty';
+      if (!(await isMigrated(transaction))) return 'not-migrated';
+      for (const table of STRUCTURE) {
+        if ((await transaction.$count(table)) > 0) return 'not-empty';
       }
       await transaction.insert(tables.legalEntities).values([...group.legalEntities]);
       await transaction.insert(tables.brands).values([...group.brands]);

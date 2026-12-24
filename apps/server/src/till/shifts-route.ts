@@ -1,0 +1,66 @@
+import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
+import { z } from 'zod';
+
+import { apiErrorSchema } from '../api-errors.ts';
+import type { ExchangeReport } from './exchange.ts';
+import type { LoadedShifts } from './shift-store.ts';
+import { TILL_PROBLEMS } from './till.ts';
+
+const exactNumberSchema = z.string().regex(/^-?\d+(\.\d+)?$/);
+
+const shiftSchema = z
+  .object({
+    id: z.uuid(),
+    number: z.int(),
+    accountingDay: z.iso.date().nullable().describe('Set by the till. Empty until the first sale'),
+    openedAt: z.iso.datetime(),
+    closedAt: z.iso.datetime().nullable().describe('Empty while the shift is going on'),
+    receiptCount: z.int().min(0),
+    total: exactNumberSchema.describe('Roubles, an exact number as text'),
+  })
+  .meta({ id: 'Shift' });
+
+const shiftsReportSchema = z
+  .object({
+    exchange: z.object({
+      state: z.enum(['waiting', 'ok', ...TILL_PROBLEMS]).describe('What the till has said last'),
+      lastSuccessAt: z.iso.datetime().nullable(),
+      nextAttemptAt: z.iso.datetime().nullable(),
+    }),
+    shifts: z.array(shiftSchema).describe('The newest first'),
+  })
+  .meta({ id: 'ShiftsReport' });
+
+export interface ShiftsRouteOptions {
+  /** Rejects in a few seconds if the database does not answer. */
+  readonly readShifts: () => Promise<LoadedShifts>;
+  readonly readExchangeReport: () => ExchangeReport;
+}
+
+export const shiftsRoute: FastifyPluginAsyncZod<ShiftsRouteOptions> = async (app, { readShifts, readExchangeReport }) => {
+  app.get(
+    '/api/shifts',
+    {
+      config: { access: { section: 'sales_and_shifts', level: 'sees' } },
+      schema: {
+        summary: 'Shifts loaded from the till, and how the exchange with it is doing',
+        response: { 200: shiftsReportSchema, 503: apiErrorSchema },
+      },
+    },
+    async (request, reply) => {
+      reply.header('cache-control', 'no-store');
+      // Before the shifts: they may be newer than the report says, but not older.
+      const { state, lastSuccessAt, nextAttemptAt } = readExchangeReport();
+      try {
+        const loaded = await readShifts();
+        return {
+          exchange: { state, lastSuccessAt: lastSuccessAt ?? loaded.lastSuccessAt ?? null, nextAttemptAt },
+          shifts: [...loaded.shifts],
+        };
+      } catch (error) {
+        request.log.warn({ reason: String(error) }, 'the database is unavailable');
+        return reply.code(503).send({ error: 'database_unavailable' });
+      }
+    },
+  );
+};

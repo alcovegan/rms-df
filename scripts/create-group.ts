@@ -11,7 +11,7 @@
  * Inputs: the name of the group; DATABASE_PORT from the environment or .env.
  * Outputs: one line; exit code 0 if the group is there, otherwise 1.
  * Side effects: writes rows to the schema `rms`, all of them or none.
- * Safety: changes nothing if the database has any data of the product.
+ * Safety: changes nothing if the database has a venue, a brand or any other part of a group. Shifts of the till do not count.
  * Idempotency: the content is always the same, ids and dates too. A second run is refused, see Safety.
  *
  * Usage:
@@ -36,7 +36,7 @@ const GROUPS = new Map<string, TrainingGroup>([
 
 const PROBLEMS: Readonly<Record<Exclude<FillResult, 'filled'>, string>> = {
   'not-migrated': 'в базе ещё нет таблиц. Выполните pnpm db:migrate и повторите.',
-  'not-empty': 'в базе уже есть данные, ничего не изменено. Группу создают только в пустой базе.',
+  'not-empty': 'в базе уже есть группа, ничего не изменено. Учебную группу создают только там, где группы ещё нет.',
 };
 
 async function createGroup(name: string | undefined): Promise<void> {
