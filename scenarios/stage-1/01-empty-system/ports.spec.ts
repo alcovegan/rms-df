@@ -77,3 +77,5 @@ test('.env.example lists the defaults', ({ checkout }) => {
   }
   expect(example).toContain('COMPOSE_PROJECT_NAME=rms');
 });
+
+// a harmless line in a scenario
