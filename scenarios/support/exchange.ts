@@ -3,7 +3,7 @@ import { findFreePort } from './ports.js';
 import { ShiftsApi } from './shifts-api.js';
 import { type DevSystem, findFreePorts, START_TIMEOUT_MS, startSystem, type SystemPorts } from './system.js';
 import { TillLine } from './till-line.js';
-import { readTillAccess, TrainingTill } from './training-till.js';
+import { readTillAccess, type TillAccess, TrainingTill } from './training-till.js';
 
 export const POLL_SECONDS = 1;
 /** Longer than a poll, so that both can be told apart. */
@@ -13,9 +13,11 @@ export const RETRY_SECONDS = 2;
 const MACHINE_TIME_ZONE = 'America/New_York';
 
 /** Variables that make RMS ask the till at the other end of the line, and often. */
-export function fastExchange(line: TillLine): Record<string, string> {
+export function fastExchange(line: TillLine, { login, password }: TillAccess): Record<string, string> {
   return {
     TILL_URL: line.url,
+    TILL_LOGIN: login,
+    TILL_PASSWORD: password,
     TILL_POLL_SECONDS: String(POLL_SECONDS),
     TILL_RETRY_SECONDS: String(RETRY_SECONDS),
   };
@@ -49,7 +51,7 @@ export function shareExchange(): () => Exchange {
       const system = await startSystem({
         directory: checkout.directory,
         ports,
-        environment: { ...fastExchange(line), TRAINING_TILL_SHIFTS: 'none', TZ: MACHINE_TIME_ZONE },
+        environment: { ...fastExchange(line, till.access), TRAINING_TILL_SHIFTS: 'none', TZ: MACHINE_TIME_ZONE },
       });
       shared = { system, line, till, api: new ShiftsApi(ports.server) };
     } catch (error) {

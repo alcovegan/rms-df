@@ -68,7 +68,7 @@ interface TillReply {
 export class TillLine {
   readonly url: string;
   readonly #port: number;
-  readonly #tillUrl: string;
+  #tillUrl: string;
   readonly #server: Server;
   #records: LineRecord[] = [];
   #trouble: Trouble | undefined;
@@ -106,6 +106,11 @@ export class TillLine {
   /** From now on everything reaches the till again. */
   repair(): void {
     this.#trouble = undefined;
+  }
+
+  /** Puts another till at the far end. RMS does not notice anything. */
+  leadTo(tillUrl: string): void {
+    this.#tillUrl = tillUrl;
   }
 
   async connect(): Promise<void> {
