@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@fontsource-variable/geist": "5.3.1",
+    "@rms/domain": "workspace:*",
     "cn": "0.5.2",
     "lucide-react": "1.96.0",
     "react": "19.3.1",

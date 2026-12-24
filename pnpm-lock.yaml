@@ -93,6 +93,9 @@ importers:
       '@fontsource-variable/geist':
         specifier: 5.3.1
         version: 5.3.1
+      '@rms/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
       cn:
         specifier: 0.5.2
         version: 0.5.2

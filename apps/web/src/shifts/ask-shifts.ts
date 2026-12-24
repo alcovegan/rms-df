@@ -1,14 +1,12 @@
 import { z } from 'zod';
 
 import { askServer, type ServerAnswer } from '../lib/ask-server.ts';
+import { exactNumberSchema } from '../lib/exact-number.ts';
 import { PROBLEMS } from './problems.ts';
 
-const SHIFTS_URL = '/api/shifts';
+export type { ExactNumber } from '../lib/exact-number.ts';
 
-const EXACT_NUMBER = /^-?\d+(\.\d+)?$/;
-/** Text of an exact number: a number of JavaScript could lose a kopeck. */
-export type ExactNumber = `${number}`;
-const exactNumberSchema = z.custom<ExactNumber>((value) => typeof value === 'string' && EXACT_NUMBER.test(value));
+const SHIFTS_URL = '/api/shifts';
 
 const shiftSchema = z.object({
   id: z.string(),

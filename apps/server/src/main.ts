@@ -4,8 +4,11 @@ import { createIikoTill } from './iiko/iiko-till.ts';
 import { createLoggerOptions } from './logging.ts';
 import { startQueue } from './queue.ts';
 import { readServerSettings, readTillSettings } from './settings.ts';
+import { createDocumentRecorder } from './stock/document-store.ts';
+import { createStockReader } from './stock/stock-store.ts';
 import { type Exchange, NOT_ASKED_YET, startExchange } from './till/exchange.ts';
 import { createShiftStore } from './till/shift-store.ts';
+import { createUserStore } from './users/user-store.ts';
 
 /** The system is reachable only from this machine. */
 const HOST = '127.0.0.1';
@@ -31,6 +34,7 @@ const app = await buildApp({
   logger: createLoggerOptions(),
   readDatabaseTime: () => database.readTime(),
   shifts: { readShifts: () => store.readShifts(), readExchangeReport: () => exchange?.report ?? NOT_ASKED_YET },
+  stock: { ...createUserStore(database), reader: createStockReader(database), recordDocument: createDocumentRecorder(database) },
 });
 const queue = await startQueue({
   databaseUrl,

@@ -1,0 +1,113 @@
+import { ChevronDown, CircleAlert } from 'lucide-react';
+import { type ComponentProps, type ReactNode, useId } from 'react';
+
+import { cn } from '@/lib/utils.ts';
+
+/** At least 16 points of text: a smaller field makes an iPhone zoom in. A closed field looks like plain text. */
+const FIELD =
+  'h-13 w-full min-w-0 rounded-2xl border bg-background px-4 text-[17px] text-foreground outline-offset-0 disabled:border-transparent disabled:bg-transparent disabled:px-1 disabled:opacity-100';
+
+interface FieldProps {
+  readonly label: string;
+  readonly mistake?: string | undefined;
+}
+
+interface FieldFrameProps extends FieldProps {
+  readonly id: string;
+  readonly children: ReactNode;
+}
+
+function mistakeId(id: string): string {
+  return `${id}-mistake`;
+}
+
+function FieldFrame({ id, label, mistake, children }: FieldFrameProps) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <label htmlFor={id} className="px-1 text-sm text-muted-foreground">
+        {label}
+      </label>
+      {children}
+      {mistake !== undefined && (
+        <p id={mistakeId(id)} className="flex gap-1.5 px-1 text-sm leading-snug text-bad">
+          <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
+          <span className="min-w-0">{mistake}</span>
+        </p>
+      )}
+    </div>
+  );
+}
+
+function describeMistake(id: string, mistake: string | undefined) {
+  return mistake === undefined ? {} : { 'aria-invalid': true, 'aria-describedby': mistakeId(id) };
+}
+
+interface NumberFieldProps extends FieldProps {
+  readonly value: string;
+  readonly onValue: (value: string) => void;
+  readonly onLeave: () => void;
+}
+
+/** Keeps exactly what was typed: a mistake is named and not corrected in silence. */
+export function NumberField({ label, mistake, value, onValue, onLeave }: NumberFieldProps) {
+  const id = useId();
+  return (
+    <FieldFrame id={id} label={label} mistake={mistake}>
+      <input
+        id={id}
+        type="text"
+        inputMode="decimal"
+        autoComplete="off"
+        value={value}
+        onChange={(event) => onValue(event.target.value)}
+        onBlur={onLeave}
+        {...describeMistake(id, mistake)}
+        className={cn(FIELD, 'num', mistake !== undefined && 'border-bad')}
+      />
+    </FieldFrame>
+  );
+}
+
+export interface Choice {
+  readonly id: string;
+  readonly name: string;
+}
+
+interface ChoiceFieldProps extends FieldProps, Pick<ComponentProps<'select'>, 'className'> {
+  /** An empty text if nothing is chosen. */
+  readonly value: string;
+  readonly choices: readonly Choice[];
+  /** Shown while nothing is chosen. */
+  readonly placeholder?: string;
+  /** Shown if the chosen one is not in the list any more. */
+  readonly goneText?: string;
+  readonly onValue: (id: string) => void;
+}
+
+/** The list of the phone itself: large, scrolls with a thumb and works for a screen reader. */
+export function ChoiceField({ label, mistake, value, choices, placeholder, goneText, onValue, className }: ChoiceFieldProps) {
+  const id = useId();
+  const isGone = value !== '' && !choices.some((choice) => choice.id === value);
+  return (
+    <FieldFrame id={id} label={label} mistake={mistake}>
+      <div className="relative">
+        <select
+          id={id}
+          value={value}
+          onChange={(event) => onValue(event.target.value)}
+          {...describeMistake(id, mistake)}
+          className={cn(FIELD, 'peer appearance-none truncate pr-11', mistake !== undefined && 'border-bad', className)}
+        >
+          {value === '' && <option value="">{placeholder}</option>}
+          {isGone && <option value={value}>{goneText}</option>}
+          {choices.map((choice) => (
+            <option key={choice.id} value={choice.id}>
+              {choice.name}
+            </option>
+          ))}
+        </select>
+        <ChevronDown aria-hidden className="pointer-events-none absolute peer-disabled:hidden top-1/2 right-4 size-5 -translate-y-1/2 text-muted-foreground" />
+      </div>
+    </FieldFrame>
+  );
+}

@@ -2,7 +2,10 @@ import type { SystemStatus } from './check-system.ts';
 
 export type PageState = SystemStatus['state'] | 'loading';
 
-export const START_COMMAND = 'pnpm dev';
+const START_COMMAND = 'pnpm dev';
+export const GROUP_COMMAND = 'pnpm group:create M';
+/** What a person has to type. Every one of them stands out in a text. */
+export const COMMANDS: readonly string[] = [START_COMMAND, GROUP_COMMAND];
 
 interface StateText {
   readonly heading: string;

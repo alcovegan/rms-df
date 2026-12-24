@@ -1,0 +1,139 @@
+import { COUNTED_QUANTITY, type Decimal, decimal, findNumberProblem, type NumberProblem, PRICE, RECEIVED_QUANTITY, sumOf } from '@rms/domain';
+import { z } from 'zod';
+
+import type { ExactNumber } from '../lib/exact-number.ts';
+import type { Choices, StockRow, Warehouse } from './ask-stock.ts';
+
+export type DocumentKind = 'goods_receipt' | 'stocktake';
+
+/** As the server takes it. */
+export const MOST_LINES = 200;
+
+const enteredLineSchema = z.object({
+  /** Only for this page: tells the lines apart while some of them are added and removed. */
+  key: z.string(),
+  stockItemId: z.string(),
+  quantity: z.string(),
+  price: z.string(),
+});
+
+/** What a person has chosen and typed, right or wrong. Nothing chosen is an empty text. */
+export const enteredDocumentSchema = z.object({
+  userId: z.string(),
+  warehouseId: z.string(),
+  lines: z.array(enteredLineSchema).min(1),
+});
+
+export type EnteredLine = z.infer<typeof enteredLineSchema>;
+export type EnteredDocument = z.infer<typeof enteredDocumentSchema>;
+
+export const documentBodySchema = z.object({
+  id: z.string(),
+  warehouseId: z.string(),
+  happenedAt: z.string(),
+  lines: z.array(z.object({ stockItemId: z.string(), quantity: z.string(), price: z.string() })),
+});
+export type DocumentBody = z.infer<typeof documentBodySchema>;
+
+export interface LineMistakes {
+  readonly stockItemId?: 'missing' | 'repeated';
+  readonly quantity?: NumberProblem;
+  readonly price?: NumberProblem;
+}
+
+export interface Mistakes {
+  readonly isUserMissing: boolean;
+  readonly isWarehouseMissing: boolean;
+  /** In the order of the lines. */
+  readonly lines: readonly LineMistakes[];
+  readonly count: number;
+}
+
+/** A keypad of a phone has either a comma or a point, depending on its language. */
+function toNumberText(entered: string): string {
+  return entered.trim().replace(',', '.');
+}
+
+function quantityRule(kind: DocumentKind) {
+  return kind === 'stocktake' ? COUNTED_QUANTITY : RECEIVED_QUANTITY;
+}
+
+function findItemMistake(kind: DocumentKind, lines: readonly EnteredLine[], index: number, { stockItems }: Choices) {
+  const chosen = lines[index]?.stockItemId;
+  if (!stockItems.some(({ id }) => id === chosen)) return 'missing';
+  // An item may arrive at two prices, but it is counted once.
+  const isRepeated = kind === 'stocktake' && lines.slice(0, index).some(({ stockItemId }) => stockItemId === chosen);
+  return isRepeated ? 'repeated' : undefined;
+}
+
+/** Everything that keeps the document from being sent. */
+export function findMistakes(kind: DocumentKind, { userId, warehouseId, lines }: EnteredDocument, choices: Choices): Mistakes {
+  const isUserMissing = !choices.users.some(({ id }) => id === userId);
+  const isWarehouseMissing = !choices.warehouses.some(({ id }) => id === warehouseId);
+  const lineMistakes = lines.map(({ quantity, price }, index): LineMistakes => {
+    const itemMistake = findItemMistake(kind, lines, index, choices);
+    const quantityMistake = findNumberProblem(toNumberText(quantity), quantityRule(kind));
+    const priceMistake = findNumberProblem(toNumberText(price), PRICE);
+    return {
+      ...(itemMistake && { stockItemId: itemMistake }),
+      ...(quantityMistake && { quantity: quantityMistake }),
+      ...(priceMistake && { price: priceMistake }),
+    };
+  });
+  const count = Number(isUserMissing) + Number(isWarehouseMissing) + lineMistakes.flatMap((mistakes) => Object.keys(mistakes)).length;
+  return { isUserMissing, isWarehouseMissing, lines: lineMistakes, count };
+}
+
+export function hasContent({ stockItemId, quantity, price }: EnteredLine): boolean {
+  return [stockItemId, quantity, price].some((text) => text.trim() !== '');
+}
+
+/** The warehouse of a draft that was begun before a person has chosen another one. */
+export function findForeignWarehouse(
+  { warehouseId, lines }: EnteredDocument,
+  warehouses: readonly Warehouse[],
+  chosenId: string | undefined,
+): Warehouse | undefined {
+  if (warehouseId === chosenId || !lines.some(hasContent) || !warehouses.some(({ id }) => id === chosenId)) return undefined;
+  return warehouses.find(({ id }) => id === warehouseId);
+}
+
+/** Exact cost of a line. Undefined while one of its numbers is missing or wrong. */
+export function costOfLine(kind: DocumentKind, { quantity, price }: EnteredLine): Decimal | undefined {
+  const [quantityText, priceText] = [toNumberText(quantity), toNumberText(price)];
+  if (findNumberProblem(quantityText, quantityRule(kind)) || findNumberProblem(priceText, PRICE)) return undefined;
+  return decimal(quantityText).times(priceText);
+}
+
+/** Sum of the lines that can be counted already. */
+export function sumOfDocument(kind: DocumentKind, lines: readonly EnteredLine[]): Decimal {
+  return sumOf(lines.map((line) => costOfLine(kind, line)).filter((cost) => cost !== undefined));
+}
+
+/** For Intl, which reads all digits of a text. */
+export function toExactNumber(number: Decimal): ExactNumber {
+  return number.toString() as ExactNumber;
+}
+
+/**
+ * How much of the item there was right before a receipt. Counted back from the answer: the stock that the page has seen
+ * earlier may have changed since.
+ */
+export function quantityBefore({ lines }: DocumentBody, { stockItemId, quantity }: Pick<StockRow, 'stockItemId' | 'quantity'>): Decimal {
+  const received = lines.filter((line) => line.stockItemId === stockItemId).map((line) => decimal(line.quantity));
+  return decimal(quantity).minus(sumOf(received));
+}
+
+/** Only for a document without mistakes. */
+export function toDocumentBody(id: string, happenedAt: string, { warehouseId, lines }: EnteredDocument): DocumentBody {
+  return {
+    id,
+    warehouseId,
+    happenedAt,
+    lines: lines.map(({ stockItemId, quantity, price }) => ({
+      stockItemId,
+      quantity: toNumberText(quantity),
+      price: toNumberText(price),
+    })),
+  };
+}
