@@ -1,0 +1,59 @@
+import { setTimeout as sleep } from 'node:timers/promises';
+
+import { type Page, type Request, test } from '@playwright/test';
+
+/** Matches the request of the page wherever it goes: to the web address or straight to the server. */
+export const STATUS_REQUEST = '**/api/system/status*';
+const STATUS_PATH = '/api/system/status';
+
+const NETWORK_CHANGED = 'net::ERR_NETWORK_CHANGED';
+const MAX_LOADS = 4;
+/** One start of a container changes the network several times in a row. */
+const PAUSE_BETWEEN_LOADS_MS = 500;
+
+export function isStatusRequest(request: Request): boolean {
+  return new URL(request.url()).pathname === STATUS_PATH;
+}
+
+/**
+ * On Linux Docker adds and removes network interfaces of the machine whenever a container starts or stops, for example
+ * in the scenarios next door. Chromium then drops requests that are on their way, even those to 127.0.0.1.
+ */
+export function isCutByNetworkChange(request: Request): boolean {
+  return request.failure()?.errorText === NETWORK_CHANGED;
+}
+
+/** Loads the address once. Returns the requests of the load that a network change has cut off. */
+async function load(page: Page, url: string): Promise<string[]> {
+  const cut: string[] = [];
+  const remember = (request: Request) => {
+    // The page repeats the question about the status by itself, a new load is not needed for it.
+    if (isCutByNetworkChange(request) && !isStatusRequest(request)) cut.push(request.url());
+  };
+  page.on('requestfailed', remember);
+  try {
+    await page.goto(url);
+  } catch (error) {
+    // Without the page itself there is nothing to load. Any other reason is a failure of the scenario.
+    if (cut.length === 0) throw error;
+  } finally {
+    page.off('requestfailed', remember);
+  }
+  return cut;
+}
+
+/**
+ * The only way for a scenario to open a page. A page that has lost one of its modules stays blank for ever, so the load
+ * is repeated, but only if a request of this very load was cut off by a network change. A page that is blank for any
+ * other reason stays blank, and the scenario fails.
+ */
+export async function openPage(page: Page, url: string): Promise<void> {
+  for (let attempt = 1; ; attempt += 1) {
+    const cut = await load(page, url);
+    if (cut.length === 0) return;
+    const description = `load ${attempt} of ${url}: ${cut.join(', ')}`;
+    if (attempt === MAX_LOADS) throw new Error(`The network of this machine keeps changing, ${description}`);
+    test.info().annotations.push({ type: 'network changed', description });
+    await sleep(PAUSE_BETWEEN_LOADS_MS);
+  }
+}

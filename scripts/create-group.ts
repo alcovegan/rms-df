@@ -1,0 +1,56 @@
+/**
+ * Script: fill the running database with a training group, "pnpm group:create M".
+ *
+ * Created: 2026-12-24
+ * Status: active
+ *
+ * Purpose: gives scenarios and people the same data to work with: venues, brands, a legal entity and warehouses.
+ * Why this exists: decisions are checked on three training groups, section 2 of the product description. M is ready.
+ * When to use: on a clean system started by "pnpm dev".
+ * When not to use: on a database with real data. The command refuses it anyway.
+ * Inputs: the name of the group; DATABASE_PORT from the environment or .env.
+ * Outputs: one line; exit code 0 if the group is there, otherwise 1.
+ * Side effects: writes rows to the schema `rms`, all of them or none.
+ * Safety: changes nothing if the database has any data of the product.
+ * Idempotency: the content is always the same, ids and dates too. A second run is refused, see Safety.
+ *
+ * Usage:
+ *   pnpm group:create M
+ *
+ * Related: apps/server/src/training-groups, scripts/README.md
+ */
+import { groupM } from '../apps/server/src/training-groups/group-m.ts';
+import {
+  fillWithTrainingGroup,
+  type FillResult,
+  type TrainingGroup,
+} from '../apps/server/src/training-groups/training-group.ts';
+import { messageOf } from './messages.ts';
+import { loadEnvironmentFile, readDevSettings } from './settings.ts';
+
+const GROUPS = new Map<string, TrainingGroup>([
+  // Latin and Cyrillic letters look the same here, so both are accepted.
+  ['M', groupM],
+  ['М', groupM],
+]);
+
+const PROBLEMS: Readonly<Record<Exclude<FillResult, 'filled'>, string>> = {
+  'not-migrated': 'в базе ещё нет таблиц. Выполните pnpm db:migrate и повторите.',
+  'not-empty': 'в базе уже есть данные, ничего не изменено. Группу создают только в пустой базе.',
+};
+
+async function createGroup(name: string | undefined): Promise<void> {
+  const group = GROUPS.get(name ?? '');
+  if (!group) throw new Error('укажите учебную группу: pnpm group:create M. Другие группы пока не готовы.');
+  loadEnvironmentFile();
+  const result = await fillWithTrainingGroup(readDevSettings(process.env).databaseUrl, group);
+  if (result !== 'filled') throw new Error(PROBLEMS[result]);
+  console.log('Учебная группа М создана: 3 заведения, 3 бренда под одним зонтичным, 1 юрлицо, 3 склада.');
+}
+
+try {
+  await createGroup(process.argv[2]);
+} catch (error) {
+  console.error(`Ошибка: ${messageOf(error)}`);
+  process.exitCode = 1;
+}

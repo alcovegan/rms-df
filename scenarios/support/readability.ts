@@ -1,0 +1,146 @@
+import type { Page } from '@playwright/test';
+
+/** Requirements of scenario S51 of the product description. */
+export const PHONE_WIDTH = 360;
+export const MIN_CONTRAST = 4.5;
+export const MIN_BUTTON_SIZE = 44;
+
+const BUTTONS = 'button, [role="button"], input[type="button"], input[type="submit"], input[type="reset"], summary';
+
+export interface TextContrast {
+  readonly text: string;
+  readonly ratio: number;
+}
+
+/**
+ * Contrast of every visible text by the WCAG formula. Colours are read back from a canvas, so any CSS notation
+ * (`oklch`, `color-mix` and so on) works. Half-transparent layers and `opacity` are taken into account.
+ */
+export function measureTextContrast(page: Page): Promise<TextContrast[]> {
+  return page.evaluate(() => {
+    type Rgb = [number, number, number];
+    interface Layer {
+      readonly background: { rgb: Rgb; alpha: number };
+      readonly opacity: number;
+    }
+    const context = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true });
+    if (!context) throw new Error('This browser has no 2D canvas');
+
+    const parseColor = (css: string): { rgb: Rgb; alpha: number } => {
+      context.clearRect(0, 0, 1, 1);
+      context.fillStyle = css;
+      context.fillRect(0, 0, 1, 1);
+      const [red = 0, green = 0, blue = 0, alpha = 0] = context.getImageData(0, 0, 1, 1).data;
+      return { rgb: [red, green, blue], alpha: alpha / 255 };
+    };
+    const mix = (below: Rgb, above: Rgb, alpha: number): Rgb => [
+      below[0] + (above[0] - below[0]) * alpha,
+      below[1] + (above[1] - below[1]) * alpha,
+      below[2] + (above[2] - below[2]) * alpha,
+    ];
+    const luminance = (rgb: Rgb): number => {
+      const [red = 0, green = 0, blue = 0] = rgb.map((channel) => {
+        const value = channel / 255;
+        return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+    };
+    const paint = (layers: readonly Layer[], backdrop: Rgb, text: { rgb: Rgb; alpha: number } | undefined): Rgb => {
+      const [layer, ...inner] = layers;
+      if (!layer) return text ? mix(backdrop, text.rgb, text.alpha) : backdrop;
+      const filled = mix(backdrop, layer.background.rgb, layer.background.alpha);
+      return mix(backdrop, paint(inner, filled, text), layer.opacity);
+    };
+    const layersOf = (element: Element): Layer[] => {
+      const layers: Layer[] = [];
+      for (let current: Element | null = element; current; current = current.parentElement) {
+        const style = getComputedStyle(current);
+        if (style.backgroundImage !== 'none') {
+          throw new Error(`Cannot measure contrast of "${element.textContent}": there is an image or a gradient below`);
+        }
+        layers.unshift({ background: parseColor(style.backgroundColor), opacity: Number(style.opacity) });
+      }
+      return layers;
+    };
+
+    // The canvas colour of the browser: white, or almost black if the page declares a dark colour scheme.
+    const probe = document.createElement('div');
+    probe.style.color = 'Canvas';
+    probe.style.colorScheme = getComputedStyle(document.documentElement).colorScheme;
+    document.documentElement.append(probe);
+    const canvas = parseColor(getComputedStyle(probe).color).rgb;
+    probe.remove();
+
+    const results: { text: string; ratio: number }[] = [];
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const text = node.textContent?.trim() ?? '';
+      const element = node.parentElement;
+      if (text === '' || !element || !element.checkVisibility({ visibilityProperty: true })) continue;
+      const { width, height } = element.getBoundingClientRect();
+      if (width <= 1 || height <= 1) continue; // text for screen readers only
+      const layers = layersOf(element);
+      const color = parseColor(getComputedStyle(element).color);
+      const [first = 0, second = 0] = [
+        luminance(paint(layers, canvas, color)),
+        luminance(paint(layers, canvas, undefined)),
+      ].sort((one, other) => other - one);
+      results.push({ text, ratio: (first + 0.05) / (second + 0.05) });
+    }
+    return results;
+  });
+}
+
+/** Brightness of the page background from 0 (black) to 255 (white), taken from what is really painted. */
+export async function measureBackgroundBrightness(page: Page): Promise<number> {
+  const screenshot = await page.screenshot({ animations: 'disabled' });
+  return page.evaluate(async (base64) => {
+    const bytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
+    const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+    const context = new OffscreenCanvas(1, 1).getContext('2d');
+    if (!context) throw new Error('This browser has no 2D canvas');
+    context.drawImage(image, 0, 0, 1, 1, 0, 0, 1, 1);
+    const [red = 0, green = 0, blue = 0] = context.getImageData(0, 0, 1, 1).data;
+    return (red + green + blue) / 3;
+  }, screenshot.toString('base64'));
+}
+
+export interface WidthReport {
+  readonly viewportWidth: number;
+  readonly contentWidth: number;
+  /** Visible texts that stick out of the screen, even if the page hides the scroll bar. */
+  readonly cutTexts: string[];
+}
+
+export function measureWidth(page: Page): Promise<WidthReport> {
+  return page.evaluate(() => {
+    const viewportWidth = document.documentElement.clientWidth;
+    const cutTexts: string[] = [];
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const text = node.textContent?.trim() ?? '';
+      if (text === '' || !node.parentElement?.checkVisibility({ visibilityProperty: true })) continue;
+      const own = node.parentElement.getBoundingClientRect();
+      if (own.width <= 1 || own.height <= 1) continue; // text for screen readers only
+      range.selectNodeContents(node);
+      const { left, right } = range.getBoundingClientRect();
+      if (left < -0.5 || right > viewportWidth + 0.5) cutTexts.push(text);
+    }
+    const contentWidth = Math.max(document.documentElement.scrollWidth, document.body.scrollWidth);
+    return { viewportWidth, contentWidth, cutTexts };
+  });
+}
+
+/** Visible buttons smaller than 44 by 44 points. */
+export function findSmallButtons(page: Page): Promise<string[]> {
+  return page.evaluate(
+    ({ selector, minSize }) =>
+      [...document.querySelectorAll(selector)]
+        .filter((button) => button.checkVisibility({ visibilityProperty: true }))
+        .map((button) => ({ button, box: button.getBoundingClientRect() }))
+        .filter(({ box }) => box.width < minSize || box.height < minSize)
+        .map(({ button, box }) => `${button.textContent?.trim()} ${box.width}x${box.height}`),
+    { selector: BUTTONS, minSize: MIN_BUTTON_SIZE },
+  );
+}

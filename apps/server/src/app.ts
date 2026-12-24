@@ -1,0 +1,68 @@
+import swagger from '@fastify/swagger';
+import Fastify, { type FastifyReply, type FastifyRequest, type FastifyServerOptions, LogController } from 'fastify';
+import {
+  jsonSchemaTransform,
+  jsonSchemaTransformObject,
+  serializerCompiler,
+  validatorCompiler,
+  type ZodTypeProvider,
+} from 'fastify-type-provider-zod';
+import { z } from 'zod';
+
+import { requireAccessDeclarations } from './access-declaration.ts';
+import type { ApiError } from './api-errors.ts';
+import { statusRoute, type StatusRouteOptions } from './system/status-route.ts';
+
+export interface AppOptions extends StatusRouteOptions {
+  readonly logger?: FastifyServerOptions['logger'];
+}
+
+export type App = Awaited<ReturnType<typeof buildApp>>;
+
+const FIRST_CLIENT_MISTAKE = 400;
+const SERVER_FAILURE = 500;
+
+/** Fastify marks a mistake of the client with a code of its own, from broken JSON to data of a wrong type. */
+function answerError(error: unknown, request: FastifyRequest, reply: FastifyReply): void {
+  const status = error instanceof Error && 'statusCode' in error ? Number(error.statusCode) : SERVER_FAILURE;
+  if (status >= FIRST_CLIENT_MISTAKE && status < SERVER_FAILURE) {
+    void reply.code(status).send({ error: 'invalid_request' } satisfies ApiError);
+    return;
+  }
+  request.log.error({ err: error }, 'request failed');
+  void reply.code(SERVER_FAILURE).send({ error: 'internal_error' } satisfies ApiError);
+}
+
+const OPENAPI_VERSION = '3.1.0';
+/** The rest of its content is up to the standard. */
+const openapiDescriptionSchema = z.looseObject({ openapi: z.string() });
+
+/** The whole HTTP interface without a port and without a database, so tests can call it directly. */
+export async function buildApp({ logger = false, readDatabaseTime }: AppOptions) {
+  // The page asks for the status every few seconds: a line for each request would bury everything else.
+  const logController = new LogController({ disableRequestLogging: true });
+  const app = Fastify({ logger, logController, frameworkErrors: answerError }).withTypeProvider<ZodTypeProvider>();
+  requireAccessDeclarations(app);
+  app.setValidatorCompiler(validatorCompiler);
+  app.setSerializerCompiler(serializerCompiler);
+
+  app.setErrorHandler(answerError);
+  app.setNotFoundHandler((_request, reply) => reply.code(404).send({ error: 'not_found' } satisfies ApiError));
+
+  await app.register(swagger, {
+    openapi: { openapi: OPENAPI_VERSION, info: { title: 'RMS API', version: '0.1.0' } },
+    transform: jsonSchemaTransform,
+    transformObject: jsonSchemaTransformObject,
+  });
+  app.get(
+    '/api/openapi.json',
+    {
+      schema: { hide: true, response: { 200: openapiDescriptionSchema } },
+      config: { access: { section: 'system', level: 'sees' } },
+    },
+    () => ({ openapi: OPENAPI_VERSION, ...app.swagger() }),
+  );
+
+  await app.register(statusRoute, { readDatabaseTime });
+  return app;
+}

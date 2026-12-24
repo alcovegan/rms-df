@@ -1,0 +1,33 @@
+# Database for development. "pnpm dev" starts and stops it and passes the variables.
+name: rms
+
+services:
+  database:
+    # Exact on purpose: another ICU inside a new image may sort names differently and spoil existing indexes.
+    image: postgres:19.0-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
+    environment:
+      # Only for this machine: the port below is not reachable from outside.
+      POSTGRES_USER: rms
+      POSTGRES_PASSWORD: rms
+      POSTGRES_DB: rms
+      # Names are sorted the Russian way, "ё" next to "е". Can be chosen only when the database is created.
+      POSTGRES_INITDB_ARGS: --locale-provider=icu --icu-locale=ru-RU
+    labels:
+      # Whose container it is, see scripts/dev/database.ts.
+      rms.dev.pid: ${RMS_DEV_PID:-}
+    ports:
+      - 127.0.0.1:${DATABASE_PORT:-14812}:5432
+    volumes:
+      # Since version 18 the image keeps the data one level higher than /var/lib/postgresql/data.
+      - database-data:/var/lib/postgresql
+    healthcheck:
+      # Over the network on purpose: while the image creates the database, it listens only on a local socket.
+      test: pg_isready --host=127.0.0.1 --username=rms --dbname=rms
+      interval: 5s
+      timeout: 3s
+      retries: 3
+      start_period: 60s
+      start_interval: 500ms
+
+volumes:
+  database-data:

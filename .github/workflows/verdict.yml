@@ -1,0 +1,104 @@
+# Says whether a commit may be merged: sets the one status "checks", which the rules of the branch main demand.
+#
+# GitHub always takes this file from main, so a change cannot edit its own judge. The change is only read through git: it is
+# never checked out, installed or run. If a change deletes or breaks checks.yml, there is no run to judge, no status, and
+# so no merge. How it all works: checks/README.md
+name: verdict
+
+on:
+  workflow_run:
+    workflows: [checks]
+    types: [requested, completed]
+
+permissions:
+  # Also for the history of main, which tells what a push has replaced.
+  contents: read
+  statuses: write
+
+concurrency:
+  # Two runs for one commit take turns, so the later one has the last word.
+  group: verdict-${{ github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+# In both jobs: another file could call its workflow "checks" as well.
+jobs:
+  # Without it an old green status would stay while the checks of the same commit run once more, for example after a pull
+  # request was opened again. GitHub does not send "requested" when somebody repeats a run by hand, so there it does stay.
+  pending:
+    if: >-
+      ${{ github.event.action != 'completed'
+      && startsWith(github.event.workflow_run.path, '.github/workflows/checks.yml') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Set the status
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+        run: |
+          gh api --method POST "repos/$REPOSITORY/statuses/$HEAD_SHA" --silent \
+            -f context=checks \
+            -f state=pending \
+            -f description="Проверки идут" \
+            -f target_url="$RUN_URL"
+
+  verdict:
+    if: >-
+      ${{ github.event.action == 'completed'
+      && startsWith(github.event.workflow_run.path, '.github/workflows/checks.yml') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      # Everything a change can choose reaches the commands only as a variable.
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+      EVENT: ${{ github.event.workflow_run.event }}
+      CHECKS_RESULT: ${{ github.event.workflow_run.conclusion }}
+      BASES: ${{ toJSON(github.event.workflow_run.pull_requests.*.base.ref) }}
+      RUN_URL: ${{ github.event.workflow_run.html_url }}
+      REPOSITORY: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      # Runs the files of checks/ as they are. No packages are installed.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.15.1
+          package-manager-cache: false
+      - name: Judge the commit
+        run: |
+          git fetch --quiet --no-tags origin "$HEAD_SHA"
+          base=origin/main
+          if [ "$EVENT" = push ] && [ "$HEAD_BRANCH" = main ]; then
+            # Main already contains what was pushed to it, so it is compared with its state before the push. The event does
+            # not have it, the history of the branch does. If it is not there, the job fails and there is no green status.
+            base=$(gh api "repos/$REPOSITORY/activity?ref=refs/heads/main&per_page=100" \
+              --jq "map(select(.after == \"$HEAD_SHA\")) | first | .before // empty")
+            [ -n "$base" ]
+            BASES='["main"]'
+          fi
+
+          exit_code=0
+          node checks/protected-files.ts --base "$base" --head "$HEAD_SHA" > "$RUNNER_TEMP/offenders" || exit_code=$?
+          cat "$RUNNER_TEMP/offenders"
+
+          node checks/verdict.ts --base "$base" --head "$HEAD_SHA" --checks-result "$CHECKS_RESULT" \
+            --bases "$BASES" --protected-exit-code "$exit_code" < "$RUNNER_TEMP/offenders" > "$RUNNER_TEMP/verdict"
+          cat "$RUNNER_TEMP/verdict"
+      - name: Set the status
+        run: |
+          gh api --method POST "repos/$REPOSITORY/statuses/$HEAD_SHA" --silent \
+            -f context=checks \
+            -f state="$(jq --raw-output .state "$RUNNER_TEMP/verdict")" \
+            -f description="$(jq --raw-output .description "$RUNNER_TEMP/verdict")" \
+            -f target_url="$RUN_URL"

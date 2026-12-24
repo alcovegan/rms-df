@@ -1,0 +1,40 @@
+{
+  "name": "rms",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.29.1",
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "^26.15.0",
+      "onFail": "download"
+    }
+  },
+  "scripts": {
+    "dev": "node scripts/dev.ts",
+    "db:generate": "cd apps/server && node --run db:generate --",
+    "db:migrate": "node scripts/migrate.ts",
+    "group:create": "node scripts/create-group.ts",
+    "typecheck": "node checks/typecheck.ts",
+    "lint": "node checks/lint.ts",
+    "test": "node checks/unit-tests.ts",
+    "build": "node checks/build.ts",
+    "boundaries": "node checks/boundaries.ts",
+    "mutation": "stryker run",
+    "test:scenarios": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@stryker-mutator/core": "10.2.0",
+    "@stryker-mutator/vitest-runner": "10.2.0",
+    "@types/node": "26.6.12",
+    "dependency-cruiser": "18.9.1",
+    "fast-check": "5.0.1",
+    "oxlint": "1.99.0",
+    "oxlint-tsgolint": "7.1.2000",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2",
+    "yaml": "2.9.1"
+  }
+}
