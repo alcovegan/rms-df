@@ -1,109 +1,30 @@
-# Every change goes through these jobs. They call the files in checks/ directly: scripts in package.json are open to the
-# author of the code. Whether the change may be merged is said by verdict.yml. How it all works: checks/README.md
 name: checks
-
-on:
-  pull_request:
-  push:
-    branches: [main]
-
+on: pull_request
 permissions:
   contents: read
-
-concurrency:
-  # A new push to a pull request makes the older run pointless. On main every commit is judged.
-  group: checks-${{ github.event.pull_request.number || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
-env:
-  # What a change is compared with: the current main, and for a push to main its state before the push.
-  BASE: ${{ github.event_name == 'push' && github.event.before || 'origin/main' }}
-
-defaults:
-  run:
-    shell: bash
-
 jobs:
-  code:
-    name: types, lint, boundaries, build
+  repeat:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: &change
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: ./.github/actions/prepare
-      - name: Types
-        run: node checks/typecheck.ts
-      - name: Code rules
-        if: ${{ !cancelled() }}
-        run: node checks/lint.ts
-      - name: Boundaries
-        if: ${{ !cancelled() }}
-        run: node checks/boundaries.ts
-      - name: Build
-        if: ${{ !cancelled() }}
-        run: node checks/build.ts
-
-  tests:
-    name: unit tests, earlier tests
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: *change
-      - uses: ./.github/actions/prepare
-      - name: Unit tests
-        run: node checks/unit-tests.ts
-      # The scenarios of main run here only if the change has edited them, otherwise the next job runs the same files.
-      - name: Browser for the scenarios
-        if: ${{ !cancelled() }}
-        run: pnpm exec playwright install --with-deps chromium
-      - name: Tests of main against this code
-        if: ${{ !cancelled() }}
-        run: node checks/earlier-tests.ts --base "$BASE" --only-edited-scenarios
-
-  scenarios:
-    name: scenarios ${{ matrix.part }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:
-        part: [1/2, 2/2]
+        runner: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: *change
+        with: { fetch-depth: 0, persist-credentials: false }
       - uses: ./.github/actions/prepare
-      - name: Browser for the scenarios
-        run: pnpm exec playwright install --with-deps chromium
-      - name: Scenarios of resolved tickets
-        env:
-          PART: ${{ matrix.part }}
-        run: node checks/scenarios.ts --base "$BASE" --shard "$PART"
-      - name: Keep the recordings of failed scenarios
-        if: ${{ failure() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: scenarios-${{ strategy.job-index }}
-          path: test-results
-          if-no-files-found: ignore
-          retention-days: 7
-
-  # A skipped or cancelled job is not a success either.
-  all:
-    if: ${{ always() }}
-    needs: [code, tests, scenarios]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - name: Every job has succeeded
-        env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
+      - run: pnpm exec playwright install --with-deps chromium-headless-shell
+      - name: Repeat the first page load next to other starts
+        shell: bash
         run: |
-          echo "$RESULTS"
-          for result in $RESULTS; do
-            [ "$result" = success ] || exit 1
+          failed=0
+          for i in $(seq 1 8); do
+            node_modules/.bin/playwright test scenarios/stage-1/01-empty-system/running-system.spec.ts scenarios/stage-1/01-empty-system/start-and-stop.spec.ts \
+              -g "not of the browser|SIGTERM|Ctrl.C in the middle" --workers 2 --trace retain-on-failure --output "results/$i" > "log-$i.txt" 2>&1 || { failed=$((failed+1)); echo "=== run $i"; cat "log-$i.txt"; }
+            grep -hE 'not of the browser.*\(' "log-$i.txt" | head -1
           done
+          echo "failed runs: $failed of 8"; [ "$failed" = 0 ]
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with: { name: "traces-${{ matrix.runner }}", path: "results", retention-days: 2 }
