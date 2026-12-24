@@ -1,5 +1,6 @@
 import { buildApp } from './app.ts';
 import { openDatabase } from './database/database.ts';
+import { createLoggerOptions } from './logging.ts';
 import { startQueue } from './queue.ts';
 import { readServerSettings } from './settings.ts';
 
@@ -11,7 +12,7 @@ const database = openDatabase({
   url: databaseUrl,
   onConnectionLost: (error) => app.log.warn({ err: error }, 'lost a connection to the database'),
 });
-const app = await buildApp({ logger: true, readDatabaseTime: () => database.readTime() });
+const app = await buildApp({ logger: createLoggerOptions(), readDatabaseTime: () => database.readTime() });
 const queue = await startQueue({
   databaseUrl,
   onError: (error) => app.log.error({ err: error }, 'the queue reported an error'),

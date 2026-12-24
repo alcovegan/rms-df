@@ -24,7 +24,8 @@ export const statusRoute: FastifyPluginAsyncZod<StatusRouteOptions> = async (app
       try {
         return { databaseTime: await readDatabaseTime() };
       } catch (error) {
-        request.log.warn({ err: error }, 'the database is unavailable');
+        // One short line: the page keeps asking, and the reason is the same every time.
+        request.log.warn({ reason: String(error) }, 'the database is unavailable');
         return reply.code(503).send({ error: 'database_unavailable' });
       }
     },
