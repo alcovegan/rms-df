@@ -8,3 +8,5 @@ export function createTill(): Server {
     response.end(JSON.stringify(isHealth ? { status: 'ok' } : { error: 'not_found' }));
   });
 }
+
+// a harmless line of code
