@@ -31,7 +31,6 @@ export const stateTexts: Record<PageState, StateText> = {
 };
 
 export const pageTexts = {
-  product: 'RMS',
   databaseTime: 'Время в базе данных',
   updatesItself: 'Страница обновляется сама',
 } as const;

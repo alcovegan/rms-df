@@ -1,0 +1,37 @@
+import { expect, test } from 'vitest';
+
+import type { ExchangeReport } from './ask-shifts.ts';
+import { describeNextAttempt, describeUpdate } from './notices.ts';
+import { problemTexts } from './texts.ts';
+import { TILL_PROBLEMS } from './till-problems.ts';
+
+const NOW = new Date('2026-12-24T15:00:00');
+const at = (time: string) => new Date(`2026-12-24T${time}`).toISOString();
+const report = (changes: Partial<ExchangeReport>): ExchangeReport => ({
+  state: 'ok',
+  lastSuccessAt: at('14:58:00'),
+  nextAttemptAt: at('15:03:00'),
+  ...changes,
+});
+
+test('a person learns when RMS tries again', () => {
+  expect(describeNextAttempt(report({}), NOW)).toBe('RMS попробует снова в 15:03.');
+});
+
+test.each([at('14:59:59'), null])('an attempt that should have begun is going on now: %s', (nextAttemptAt) => {
+  expect(describeNextAttempt(report({ nextAttemptAt }), NOW)).toBe('RMS пробует снова прямо сейчас.');
+});
+
+test('a person learns how old the shifts are', () => {
+  expect(describeUpdate(report({}), NOW)).toBe('Данные кассы на 14:58');
+  expect(describeUpdate(report({ lastSuccessAt: null }), NOW)).toBeUndefined();
+});
+
+test('every problem says what has happened and what to do', () => {
+  const advice = /[а-яё]+(йте|ите|ьте)(?![а-яё])/i;
+
+  for (const problem of TILL_PROBLEMS) {
+    expect(problemTexts[problem].heading).not.toBe('');
+    expect(problemTexts[problem].explanation).toMatch(advice);
+  }
+});
