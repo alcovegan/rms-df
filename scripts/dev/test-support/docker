@@ -1,0 +1,45 @@
+#!/bin/sh
+# A stand-in for the `docker` program in unit tests. Knows only the commands of scripts/dev and keeps its state in
+# files of $FAKE_DOCKER: "calls" is what was asked, "container" exists while there is one, "volumes/<name>" holds the Compose project of a volume,
+# "health" is the state of the container, "hangs" lists the words of the commands
+# that never return, "fails" of those that end with an error, "hanging" the numbers of their processes.
+calls="$*"
+echo "$calls" >>"$FAKE_DOCKER/calls"
+for word in $(cat "$FAKE_DOCKER/hangs" 2>/dev/null); do
+  case " $calls " in *" $word "*) echo $$ >>"$FAKE_DOCKER/hanging"; exec sleep 600 ;; esac
+done
+for word in $(cat "$FAKE_DOCKER/fails" 2>/dev/null); do
+  case " $calls " in *" $word "*) echo 'Cannot connect to the Docker daemon' >&2; exit 1 ;; esac
+done
+
+volumes() {
+  for file in "$FAKE_DOCKER"/volumes/*; do
+    [ -e "$file" ] || continue
+    case "$calls" in *label=*) [ -s "$file" ] || continue ;; esac
+    basename "$file"
+  done
+}
+
+case " $calls " in
+  *" config --images "*) echo postgres ;;
+  # Like the real one: the list knows nothing about an image that is named with its digest.
+  *" image ls "*) ;;
+  *" image inspect "*) echo image-id ;;
+  *" pull "*) ;;
+  *" volume ls "*) volumes ;;
+  *" volume rm "*) for name in "$@"; do rm -f "$FAKE_DOCKER/volumes/$name"; done ;;
+  *" up "*)
+    echo container-id >"$FAKE_DOCKER/container"
+    volume="$FAKE_DOCKER/volumes/${COMPOSE_PROJECT_NAME}_database-data"
+    [ -e "$volume" ] || echo "$COMPOSE_PROJECT_NAME" >"$volume"
+    ;;
+  *" ps "*) cat "$FAKE_DOCKER/container" 2>/dev/null || true ;;
+  *" inspect "*) cat "$FAKE_DOCKER/health" ;;
+  *" logs "*) echo 'initdb: error: directory exists but is not empty' ;;
+  *" down "*)
+    rm -f "$FAKE_DOCKER/container"
+    case " $calls " in *" --volumes "*) rm -f "$FAKE_DOCKER/volumes/${COMPOSE_PROJECT_NAME}_database-data" ;; esac
+    ;;
+  *" rm "* | *" kill "*) rm -f "$FAKE_DOCKER/container" ;;
+  *) echo "unexpected: docker $calls" >&2; exit 64 ;;
+esac

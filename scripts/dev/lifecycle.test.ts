@@ -71,6 +71,19 @@ test('a stop in the middle of a start interrupts it, starts nothing more and is 
   expect(events).toEqual(['stop database']);
 });
 
+test('a stop that comes when a part has just become ready starts nothing more either', async () => {
+  const { events, stopping, part, run } = createSystem();
+  const last = part('database', {
+    start: async () => {
+      stopping.abort();
+    },
+  });
+
+  expect(await run([last, part('server')])).toBe('stopped');
+
+  expect(events).toEqual(['stop database']);
+});
+
 test('a part that ends by itself takes the whole system down', async () => {
   const { events, part, run } = createSystem();
   const { promise: ended, resolve: end } = Promise.withResolvers<string>();
@@ -106,7 +119,7 @@ test('a part that cannot stop does not keep the others running', async () => {
   await vi.waitFor(() => expect(events).toContain('ready'));
   stopping.abort();
 
-  expect(await result).toBe('failed');
+  expect(await result).toBe('unclean');
   expect(events.slice(-2)).toEqual(['problem: web does not stop', 'stop database']);
 });
 
