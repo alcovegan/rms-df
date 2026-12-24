@@ -93,6 +93,14 @@ function addSeconds(moment: string | number, seconds: number): string {
   return new Date(new Date(moment).getTime() + seconds * 1_000).toISOString();
 }
 
+/** The till has answered, and its shifts could not be written. */
+class SaveFailure extends Error {
+  constructor(cause: unknown) {
+    super('could not save', { cause });
+    this.name = 'SaveFailure';
+  }
+}
+
 /** Asks the till again and again: it tells nobody about new sales by itself. Never two visits at once. */
 export function startExchange({ till, store, pollSeconds, retrySeconds, log }: ExchangeOptions): Exchange {
   const stopping = new AbortController();
@@ -105,7 +113,9 @@ export function startExchange({ till, store, pollSeconds, retrySeconds, log }: E
     const answer = await till.readShifts({ visitorId, stopping: stopping.signal, since, openShifts });
     if (answer.leftovers.length > 0) log.warn({ leftovers: answer.leftovers }, 'sales that belong to no shift of the till');
 
-    const { savedAt, changedShifts, refusedShifts } = await store.save(answer);
+    const { savedAt, changedShifts, refusedShifts } = await store.save(answer).catch((error: unknown) => {
+      throw new SaveFailure(error);
+    });
     if (changedShifts > 0) log.info({ shifts: answer.shifts.length, changedShifts }, 'the till has something new');
     const refused = [...answer.refusedShifts, ...refusedShifts];
     if (refused.length === 0) {
@@ -124,8 +134,14 @@ export function startExchange({ till, store, pollSeconds, retrySeconds, log }: E
       report = { ...report, state: error.problem, nextAttemptAt };
       return;
     }
-    log.error({ err: error, nextAttemptAt }, 'could not save the shifts of the till');
-    report = { ...report, state: 'not_saved', nextAttemptAt };
+    if (error instanceof SaveFailure) {
+      log.error({ err: error.cause, nextAttemptAt }, 'could not save the shifts of the till');
+      report = { ...report, state: 'not_saved', nextAttemptAt };
+      return;
+    }
+    // The database did not answer before the till was asked, so there is nothing new to say about the exchange.
+    log.error({ err: error, nextAttemptAt }, 'could not begin to ask the till');
+    report = { ...report, nextAttemptAt };
   }
 
   async function run(): Promise<void> {

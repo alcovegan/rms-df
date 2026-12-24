@@ -133,12 +133,14 @@ test('shifts that could not be written: RMS says so, tries again and then all is
   expect(started.report.state).toBe('ok');
 });
 
-test('without a database the till is left alone', async () => {
-  const { readShifts } = setUp(undefined, { readMemory: () => Promise.reject(new Error('down')) });
+test('without a database the till is left alone, and RMS does not claim that it has answered', async () => {
+  const { exchange: started, readShifts, log } = setUp(undefined, { readMemory: () => Promise.reject(new Error('down')) });
 
   await vi.advanceTimersByTimeAsync(0);
 
   expect(readShifts).not.toHaveBeenCalled();
+  expect(started.report).toEqual({ state: 'waiting', lastSuccessAt: undefined, nextAttemptAt: inSeconds(RETRY_SECONDS) });
+  expect(log.error).toHaveBeenCalledOnce();
 });
 
 test('asks from the last success on, and about the shifts that are still open', async () => {

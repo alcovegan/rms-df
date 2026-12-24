@@ -17,9 +17,9 @@ import { cn } from '@/lib/utils.ts';
 import { stateTexts } from '@/system/texts.ts';
 import { TextWithCommand } from '@/system/TextWithCommand.tsx';
 
-import type { ExchangeReport, Shift, ShiftsReport } from './ask-shifts.ts';
+import type { Shift, ShiftsReport } from './ask-shifts.ts';
 import { countReceipts, formatDay, formatMoney, formatTime, localDayOf } from './format.ts';
-import { describeNextAttempt, describeUpdate } from './notices.ts';
+import { chooseEmptyText, describeNextAttempt, describeUpdate } from './notices.ts';
 import { emptyTexts, pageTexts, problemTexts } from './texts.ts';
 import { isProblem, type Problem } from './problems.ts';
 import { type ShiftsView, useShifts } from './use-shifts.ts';
@@ -98,17 +98,12 @@ interface ShiftsProps {
   readonly now: Date;
 }
 
-function emptyReasonOf(state: ExchangeReport['state']): keyof typeof emptyTexts {
-  if (state === 'not_saved') return 'notSaved';
-  return isProblem(state) ? 'trouble' : state;
-}
-
 function Shifts({ report: { exchange, shifts }, isCurrent, now }: ShiftsProps) {
   const [newest, ...earlier] = shifts;
   if (!newest) {
     // Why there is nothing is known only from a fresh answer.
     if (!isCurrent) return undefined;
-    return <Empty {...emptyTexts[emptyReasonOf(exchange.state)]} />;
+    return <Empty {...emptyTexts[chooseEmptyText(exchange)]} />;
   }
   const isGoingOn = newest.closedAt === null;
   const listed = isGoingOn ? earlier : shifts;

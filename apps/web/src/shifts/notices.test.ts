@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 
 import type { ExchangeReport } from './ask-shifts.ts';
-import { describeNextAttempt, describeUpdate } from './notices.ts';
+import { chooseEmptyText, describeNextAttempt, describeUpdate } from './notices.ts';
 import { emptyTexts, problemTexts } from './texts.ts';
 import { PROBLEMS } from './problems.ts';
 
@@ -30,6 +30,16 @@ test('a person learns how old the shifts are', () => {
 test('shifts that could not be written do not wait for the till', () => {
   expect(problemTexts.not_saved.explanation).toMatch(/касс/i);
   expect(emptyTexts.notSaved.explanation).not.toMatch(/касса ответит/);
+});
+
+test.each<[string, Partial<ExchangeReport>, keyof typeof emptyTexts]>([
+  ['the first attempt is going on', { state: 'waiting', nextAttemptAt: null }, 'waiting'],
+  ['the first attempt could not even begin', { state: 'waiting' }, 'postponed'],
+  ['the till has no shifts', { state: 'ok' }, 'ok'],
+  ['the till does not answer', { state: 'till_unavailable' }, 'trouble'],
+  ['the shifts could not be written', { state: 'not_saved' }, 'notSaved'],
+])('why there are no shifts: %s', (_what, changes, text) => {
+  expect(chooseEmptyText(report(changes))).toBe(text);
 });
 
 test('every problem says what has happened and what to do', () => {
