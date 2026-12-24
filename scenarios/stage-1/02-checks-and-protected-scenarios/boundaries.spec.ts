@@ -95,3 +95,44 @@ test('the training till may use its own files and Node', async ({ sandbox }) => 
 
   expect(exitCode, output).toBe(0);
 });
+
+test.describe('files that only tests use', () => {
+  const ROWS = `export const rows = ['ab'];\n`;
+  const useRows = (file: string) => (current: string) =>
+    `import { rows } from './${file}';\n${current}\nexport const scenarioRows = rows;\n`;
+  const next = (sandbox: Sandbox, file: string) => `${dirname(sandbox.probeTest)}/${file}`;
+
+  test('refused: such a file has an ordinary name', async ({ sandbox }) => {
+    const file = next(sandbox, 'scenario-rows.ts');
+    sandbox.commitToChange({ [file]: ROWS, [sandbox.probeTest]: useRows('scenario-rows.ts') });
+
+    await expectBoundaryBroken(sandbox, file);
+  });
+
+  test('refused: the product uses a file of the tests', async ({ sandbox }) => {
+    sandbox.commitToChange({
+      [next(sandbox, 'scenario-rows.cases.ts')]: ROWS,
+      [sandbox.probeCode]: useRows('scenario-rows.cases.ts'),
+    });
+
+    await expectBoundaryBroken(sandbox, sandbox.probeCode);
+  });
+
+  test('accepted: names of test files, and an ordinary file that the product uses as well', async ({ sandbox }) => {
+    sandbox.commitToChange({
+      [next(sandbox, 'scenario-rows.cases.ts')]: ROWS,
+      [next(sandbox, 'test-support/scenario-rows.ts')]: ROWS,
+      [next(sandbox, 'scenario-shared.ts')]: `export const shared = ['ab'];\n`,
+      [sandbox.probeTest]: (current) =>
+        `import { rows } from './scenario-rows.cases.ts';\nimport { shared } from './scenario-shared.ts';\n` +
+        `import { rows as others } from './test-support/scenario-rows.ts';\n${current}\n` +
+        `test('should have rows', () => {\n  expect([...rows, ...others, ...shared]).toHaveLength(3);\n});\n`,
+      [sandbox.probeCode]: (current) =>
+        `import { shared } from './scenario-shared.ts';\n\n${current}\nexport const firstShared = shared[0];\n`,
+    });
+
+    const { exitCode, output } = await sandbox.run('node', 'checks/boundaries.ts');
+
+    expect(exitCode, output).toBe(0);
+  });
+});

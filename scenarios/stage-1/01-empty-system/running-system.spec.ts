@@ -2,8 +2,9 @@ import type { Page, Route } from '@playwright/test';
 
 import { shiftClock } from '../../support/clock.js';
 import { countTables, databaseClock, dumpDatabase, leaveMark, query, readMark } from '../../support/database.js';
+import { publishedPorts } from '../../support/docker.js';
 import { expect, shareSystem, test } from '../../support/fixtures.js';
-import { acceptsConnections, findExternalAddresses, listenersOf } from '../../support/ports.js';
+import { acceptsConnections, findExternalAddresses, listenersOf, listListeners } from '../../support/ports.js';
 import {
   findSmallButtons,
   measureBackgroundBrightness,
@@ -54,12 +55,12 @@ test.describe('time from the database', () => {
   });
 
   test('the page shows "Система работает" and the time of the database, not of the browser', async ({ page }) => {
-    const { databaseContainer, webUrl } = runningSystem();
+    const { databaseContainer, statusPageUrl } = runningSystem();
     const statusPage = new StatusPage(page);
     await page.addInitScript(shiftClock, BROWSER_CLOCK_OFFSET_MS);
 
     const before = databaseClock(databaseContainer);
-    await page.goto(webUrl);
+    await page.goto(statusPageUrl);
     await statusPage.expectState('working');
     const shownTime = await statusPage.shownTime();
     const after = databaseClock(databaseContainer);
@@ -71,7 +72,7 @@ test.describe('time from the database', () => {
 
   test('a person can read the same time on the page', async ({ page }) => {
     const statusPage = new StatusPage(page);
-    await page.goto(runningSystem().webUrl);
+    await page.goto(runningSystem().statusPageUrl);
     await statusPage.expectState('working');
 
     // Both values come from one element at one moment. Only minutes are compared: they do not depend on the time zone.
@@ -86,7 +87,7 @@ test.describe('time from the database', () => {
 
   test('the time on the page moves forward without a reload', async ({ page }) => {
     const statusPage = new StatusPage(page);
-    await page.goto(runningSystem().webUrl);
+    await page.goto(runningSystem().statusPageUrl);
     await statusPage.expectState('working');
     await statusPage.markAsLoadedOnce();
     const first = await statusPage.shownTime();
@@ -112,14 +113,28 @@ test.describe('ports and Docker project', () => {
     expect(Math.floor(version / 10_000)).toBe(POSTGRES_MAJOR_VERSION);
   });
 
-  test('nothing is reachable from other machines', async () => {
-    const addresses = await findExternalAddresses();
-    test.skip(addresses.length === 0, 'this machine has no network address to try');
+  test('every program listens on its own port and only for this machine', async () => {
+    const system = runningSystem();
+    const pids = new Set(system.processes().map(({ pid }) => pid));
+    const listeners = (await listListeners()).filter(({ pid }) => pids.has(pid));
 
+    const ports = listeners.map(({ port }) => port);
+    expect(ports).toEqual(expect.arrayContaining([system.ports.server, system.ports.web]));
+    const knownPorts: readonly number[] = Object.values(system.ports);
+    expect(
+      ports.filter((port) => !knownPorts.includes(port)),
+      'ports that are missing in PORT_VARIABLES of scenarios/support/system.ts',
+    ).toEqual([]);
+    expect(listeners.filter(({ address }) => address !== '127.0.0.1')).toEqual([]);
+    expect(publishedPorts(system.databaseContainer)).toEqual([`127.0.0.1:${system.ports.database}`]);
+  });
+
+  test('nothing answers on the network addresses of this machine', async () => {
     const reachable: string[] = [];
-    for (const [name, port] of Object.entries(runningSystem().ports)) {
-      for (const address of addresses) {
-        if (await acceptsConnections(port, address)) reachable.push(`${name} on ${address}:${port}`);
+    // A machine without a network has no such address, then the scenario above alone says that nobody can come in.
+    for (const address of await findExternalAddresses()) {
+      for (const [program, port] of Object.entries(runningSystem().ports)) {
+        if (await acceptsConnections(port, address)) reachable.push(`${program} on ${address}:${port}`);
       }
     }
 
@@ -145,11 +160,21 @@ test.describe('migrations', () => {
   });
 });
 
+test.describe('address of the page', () => {
+  test('the start page leads to the page "Система работает"', async ({ page }) => {
+    const system = runningSystem();
+    await page.goto(system.webUrl);
+
+    await expect(page).toHaveURL(system.statusPageUrl);
+    await new StatusPage(page).expectState('working');
+  });
+});
+
 test.describe('states of the page', () => {
   test('while the first answer is on its way, the page says that it is loading', async ({ page }) => {
     const statusPage = new StatusPage(page);
     const held = await holdStatusRequests(page);
-    await page.goto(runningSystem().webUrl);
+    await page.goto(runningSystem().statusPageUrl);
     await held.firstRequest;
 
     await expect(page.locator('body')).toContainText(/[а-яё]{3,}/i);
@@ -168,7 +193,7 @@ test.describe('states of the page', () => {
   test('without a connection to the server the page says so, gives advice and recovers by itself', async ({ page }) => {
     const statusPage = new StatusPage(page);
     await page.route(STATUS_REQUEST, (route) => route.abort('connectionrefused'));
-    await page.goto(runningSystem().webUrl);
+    await page.goto(runningSystem().statusPageUrl);
     await statusPage.expectState('serverDown');
     await statusPage.expectAdvice();
     await statusPage.markAsLoadedOnce();
@@ -184,7 +209,7 @@ test.describe('states of the page', () => {
     const statusPage = new StatusPage(page);
     await page.route(STATUS_REQUEST, (route) => route.fulfill({ status: 502, contentType: 'text/plain', body: '' }));
 
-    await page.goto(runningSystem().webUrl);
+    await page.goto(runningSystem().statusPageUrl);
 
     await statusPage.expectState('serverDown');
   });
@@ -223,7 +248,7 @@ test.describe('S51: phone, contrast and themes', () => {
       for (const [state, answer] of Object.entries(answers)) {
         test(`the page is readable at ${PHONE_WIDTH} px: ${state}`, async ({ page }) => {
           await page.route(STATUS_REQUEST, answer);
-          await page.goto(runningSystem().webUrl);
+          await page.goto(runningSystem().statusPageUrl);
           await expect(page.getByRole('heading', { name: HEADINGS[state as PageState] })).toBeVisible();
 
           await expectReadable(page);
@@ -236,7 +261,7 @@ test.describe('S51: phone, contrast and themes', () => {
 
       test(`the page is readable at ${PHONE_WIDTH} px: loading`, async ({ page }) => {
         const held = await holdStatusRequests(page);
-        await page.goto(runningSystem().webUrl);
+        await page.goto(runningSystem().statusPageUrl);
         await held.firstRequest;
         await expect(page.locator('body')).toContainText(/[а-яё]{3,}/i);
 
@@ -248,7 +273,7 @@ test.describe('S51: phone, contrast and themes', () => {
   test('the page follows the theme of the device', async ({ page }) => {
     const statusPage = new StatusPage(page);
     await page.emulateMedia({ colorScheme: 'light' });
-    await page.goto(runningSystem().webUrl);
+    await page.goto(runningSystem().statusPageUrl);
     await statusPage.expectState('working');
     const light = await measureBackgroundBrightness(page);
 

@@ -4,7 +4,8 @@ import { networkInterfaces } from 'node:os';
 import { lines, run } from './commands.js';
 
 const FIRST_PORT = 20_000;
-const LAST_PORT = 39_999;
+/** Above it Linux takes ports for outgoing connections, so a port found free could be taken a moment later. */
+const LAST_PORT = 32_767;
 const CONNECT_TIMEOUT_MS = 1_000;
 const LOOPBACK = '127.0.0.1';
 /** Checked one by one: on macOS a wildcard bind succeeds while a specific address is taken, and the other way round. */
@@ -51,7 +52,7 @@ export async function takenPorts(ports: readonly number[]): Promise<number[]> {
   return taken;
 }
 
-/** Picks a random free port in 20000-39999. Random, so that parallel workers and parallel runs do not collide. */
+/** Picks a random free port. Random, so that parallel workers and parallel runs do not collide. */
 export async function findFreePort(): Promise<number> {
   for (;;) {
     const port = FIRST_PORT + Math.floor(Math.random() * (LAST_PORT - FIRST_PORT + 1));
@@ -106,8 +107,44 @@ export async function findExternalAddresses(): Promise<string[]> {
   return honest;
 }
 
+export interface Listener {
+  readonly pid: number;
+  /** `127.0.0.1`, `[::1]`, or `*` and `0.0.0.0` for all addresses of the machine. */
+  readonly address: string;
+  readonly port: number;
+}
+
+function toListener(pid: string, socket: string): Listener {
+  const separator = socket.lastIndexOf(':');
+  return { pid: Number(pid), address: socket.slice(0, separator), port: Number(socket.slice(separator + 1)) };
+}
+
+async function listenersOnLinux(): Promise<Listener[]> {
+  const { output } = await run('ss', ['-H', '-l', '-n', '-t', '-p']);
+  return lines(output).flatMap((line) => {
+    const socket = line.split(/\s+/)[3] ?? '';
+    return [...line.matchAll(/pid=(\d+)/g)].map(([, pid = '']) => toListener(pid, socket));
+  });
+}
+
+async function listenersOnMac(): Promise<Listener[]> {
+  const { output } = await run('lsof', ['-nP', '-iTCP', '-sTCP:LISTEN', '-Fpn']);
+  let pid = '';
+  return lines(output).flatMap((line) => {
+    if (line.startsWith('p')) pid = line.slice(1);
+    return line.startsWith('n') ? [toListener(pid, line.slice(1))] : [];
+  });
+}
+
+/** Sockets that wait for connections, those of other users are left out. */
+export function listListeners(): Promise<Listener[]> {
+  return process.platform === 'linux' ? listenersOnLinux() : listenersOnMac();
+}
+
 /** Process ids listening on the port. */
 export async function listenersOf(port: number): Promise<number[]> {
-  const { output } = await run('lsof', ['-nP', '-t', `-iTCP:${port}`, '-sTCP:LISTEN']);
-  return lines(output).map(Number);
+  const listeners = await listListeners();
+  return [...new Set(listeners.filter((listener) => listener.port === port).map(({ pid }) => pid))].toSorted(
+    (one, other) => one - other,
+  );
 }

@@ -10,11 +10,11 @@ import {
   NOTHING_LEFT,
   PORT_VARIABLES,
   type PortVariable,
-  type SystemPorts,
 } from '../../support/system.js';
 
-const DEFAULT_PORTS: SystemPorts = { server: 14810, web: 14811, database: 14812 };
-const VARIABLES = Object.keys(PORT_VARIABLES) as PortVariable[];
+/** The programs of this ticket. Later ones are checked by the scenarios of their own tickets. */
+const DEFAULT_PORTS = { PORT: 14810, WEB_PORT: 14811, DATABASE_PORT: 14812 } as const;
+const VARIABLES = ['PORT', 'WEB_PORT', 'DATABASE_PORT'] as const satisfies readonly PortVariable[];
 /** Includes installing dependencies in a clean copy, but no download of the database image. */
 const REFUSAL_TIMEOUT_MS = 120_000;
 const SAYS_OCCUPIED = /занят|occupied|in use|EADDRINUSE|already|taken|busy/i;
@@ -61,12 +61,11 @@ for (const variable of VARIABLES) {
 
   // The default port is kept occupied, so the scenario cannot collide with the system of a developer: the refusal
   // itself shows which port "pnpm dev" wanted.
-  test(`without ${variable} the system wants port ${DEFAULT_PORTS[PORT_VARIABLES[variable]]}`, async ({ launch }) => {
+  test(`without ${variable} the system wants port ${DEFAULT_PORTS[variable]}`, async ({ launch }) => {
     allowStarts(1);
-    const part = PORT_VARIABLES[variable];
-    const ports = { ...(await findFreePorts()), [part]: DEFAULT_PORTS[part] };
+    const ports = { ...(await findFreePorts()), [PORT_VARIABLES[variable]]: DEFAULT_PORTS[variable] };
 
-    await expectRefusal(launch, { ports, unsetPorts: [variable] }, DEFAULT_PORTS[part]);
+    await expectRefusal(launch, { ports, unsetPorts: [variable] }, DEFAULT_PORTS[variable]);
   });
 }
 
@@ -74,7 +73,7 @@ test('.env.example lists the defaults', ({ checkout }) => {
   const example = readFileSync(join(checkout.directory, '.env.example'), 'utf8').split('\n');
 
   for (const variable of VARIABLES) {
-    expect(example).toContain(`${variable}=${DEFAULT_PORTS[PORT_VARIABLES[variable]]}`);
+    expect(example).toContain(`${variable}=${DEFAULT_PORTS[variable]}`);
   }
   expect(example).toContain('COMPOSE_PROJECT_NAME=rms');
 });

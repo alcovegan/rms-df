@@ -5,7 +5,7 @@ import { type DevSystem, NOTHING_LEFT } from '../../support/system.js';
 import { waitFor } from '../../support/waiting.js';
 
 const REFUSAL_TIMEOUT_MS = 120_000;
-/** Section 5 of the product description, in the order of its table, and the section of the system itself. */
+/** Section 5 of the product description, in the order of its table. The status page has the technical `system`. */
 const SECTIONS = [
   'menu',
   'sale_prices',
@@ -19,7 +19,6 @@ const SECTIONS = [
   'employees_and_roles',
   'period_closing',
   'group_structure',
-  'system',
 ];
 const SECTIONS_WITH_LIMITS = ['sale_prices', 'purchase_orders'];
 const LEVELS = ['sees', 'proposes', 'decides'];
@@ -81,7 +80,7 @@ for (const [what, extra] of Object.entries(refused)) {
   });
 }
 
-test('routes of every section with every level that it has work', async ({ launch }) => {
+test('routes of every section of the product with every level that it has work', async ({ launch }) => {
   allowStarts(1);
   const declarations = SECTIONS.flatMap((section) => {
     const levels = SECTIONS_WITH_LIMITS.includes(section) ? [...LEVELS, 'decides_within'] : LEVELS;

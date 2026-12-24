@@ -1,4 +1,4 @@
-import { type Row, dumpDatabase, readTables, type Tables } from '../../support/database.js';
+import { dumpDatabase, query, readTables, type Row, type Tables } from '../../support/database.js';
 import { allowStarts, expect, test } from '../../support/fixtures.js';
 import type { DevSystem } from '../../support/system.js';
 
@@ -18,11 +18,17 @@ async function createGroup(system: DevSystem): Promise<Tables> {
   );
 }
 
-/** Rows of the table named after a term of the glossary, in singular or plural. */
+/** The table named after a term of the glossary, in singular or plural. */
+function tableNamed(tables: Tables, ...names: string[]): string {
+  const [table, ...others] = Object.keys(tables).filter((name) => names.includes(name.split('.').at(-1) ?? ''));
+  if (!table || others.length > 0) {
+    throw new Error(`Expected a table ${names.join(' or ')} among ${Object.keys(tables).join(', ')}`);
+  }
+  return table;
+}
+
 function rowsOf(tables: Tables, ...names: string[]): readonly Row[] {
-  const found = Object.entries(tables).filter(([name]) => names.includes(name.split('.').at(-1) ?? ''));
-  if (found.length !== 1) throw new Error(`Expected a table ${names.join(' or ')} among ${Object.keys(tables).join(', ')}`);
-  return found.flatMap(([, rows]) => rows);
+  return tables[tableNamed(tables, ...names)] ?? [];
 }
 
 function column(rows: readonly Row[], pattern: RegExp): unknown[] {
@@ -33,7 +39,6 @@ function column(rows: readonly Row[], pattern: RegExp): unknown[] {
 
 const VENUE_ID = /^venue_id$/;
 const BRAND_ID = /^brand_id$/;
-const WAREHOUSE_ID = /^warehouse_id$/;
 const LEGAL_ENTITY_ID = /^legal_entity_id$/;
 const DATE = /^\d{4}-\d{2}-\d{2}/;
 
@@ -90,16 +95,16 @@ test('group M has the structure from the product description and is the same on 
     expect(new Set(column(warehouses, VENUE_ID)).size).toBe(VENUES);
   });
 
-  await test.step('links to brands and legal entities act from a date', () => {
+  await test.step('every warehouse belongs to the legal entity, without a date', () => {
+    const owners = column(rowsOf(group, 'warehouse', 'warehouses'), LEGAL_ENTITY_ID);
+    const [legalEntity] = rowsOf(group, 'legal_entity', 'legal_entities');
+    expect(new Set(owners)).toEqual(new Set([legalEntity?.['id']]));
+  });
+
+  await test.step('brands work in venues from a date', () => {
     const brandLinks = datedLinks(group, VENUE_ID, BRAND_ID);
     expect(new Set(column(brandLinks, VENUE_ID)).size).toBe(VENUES);
     expect(new Set(column(brandLinks, BRAND_ID)).size).toBe(BRANDS_OF_VENUES);
-
-    const warehouses = rowsOf(group, 'warehouse', 'warehouses');
-    const isColumn = hasColumns(warehouses, LEGAL_ENTITY_ID);
-    const owners = isColumn ? warehouses : datedLinks(group, WAREHOUSE_ID, LEGAL_ENTITY_ID);
-    expect(owners).toHaveLength(VENUES);
-    expect(new Set(column(owners, LEGAL_ENTITY_ID)).size).toBe(1);
   });
 
   // Not needed any more: the second database must not depend on anything from the first one.
@@ -109,17 +114,30 @@ test('group M has the structure from the product description and is the same on 
   expect(await createGroup(second)).toEqual(group);
 });
 
-test('a non-empty database is refused and not touched', async ({ launch }) => {
+test('a non-empty database is refused and not touched, and a warehouse cannot lose its owner', async ({ launch }) => {
   allowStarts(1);
   const system = await launch();
   await system.waitUntilReady();
-  await createGroup(system);
+  const group = await createGroup(system);
   const before = dumpDatabase(system.databaseContainer);
 
   const { exitCode, output } = await system.runCommand('group:create', 'M');
 
   expect(exitCode, output).not.toBe(0);
   expect(dumpDatabase(system.databaseContainer)).toBe(before);
+
+  await test.step('the database itself keeps exactly one owner of every warehouse', () => {
+    const container = system.databaseContainer;
+    const warehouses = tableNamed(group, 'warehouse', 'warehouses');
+    const legalEntities = tableNamed(group, 'legal_entity', 'legal_entities');
+    expect(column(rowsOf(group, 'warehouse', 'warehouses'), LEGAL_ENTITY_ID)).toHaveLength(VENUES);
+    const setOwner = (owner: string) => `update ${warehouses} set legal_entity_id = ${owner}`;
+
+    expect(() => query(container, setOwner('null'))).toThrow(/not-null constraint/);
+    expect(() => query(container, `delete from ${legalEntities}`)).toThrow(/foreign key constraint/);
+    query(container, setOwner(`(select id from ${legalEntities})`));
+    expect(dumpDatabase(container), 'the same owner again changes nothing').toBe(before);
+  });
 });
 
 test('an unknown group is refused and nothing is written', async ({ launch }) => {

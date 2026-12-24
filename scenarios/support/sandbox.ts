@@ -5,7 +5,7 @@ import { test as base } from '@playwright/test';
 
 import { createCheckout } from './checkout.js';
 import { type CommandResult, run, runSync } from './commands.js';
-import { firstSourceFile } from './sources.js';
+import { packageEntry } from './sources.js';
 import { cleanEnvironment } from './system.js';
 
 const PREPARE_TIMEOUT_MS = 180_000;
@@ -47,7 +47,11 @@ export const PROBE = {
 export const DONE = 'done\n';
 const NOT_DONE = 'not done\n';
 
-export function ticketText(status: string): string {
+const ALL_TICKED = 2;
+
+/** A ticket with two criteria. A resolved one has both of them ticked, unless the scenario says otherwise. */
+export function ticketText(status: string, ticked = status === 'resolved' ? ALL_TICKED : 0, note = ''): string {
+  const mark = (criterion: number) => (criterion <= ticked ? '[x]' : '[ ]');
   return [
     '# Пробный тикет',
     '',
@@ -55,9 +59,10 @@ export function ticketText(status: string): string {
     '',
     `**Status:** ${status}`,
     '',
-    '- [ ] Первый критерий',
-    '- [ ] Второй критерий',
+    `- ${mark(1)} Первый критерий`,
+    `- ${mark(2)} Второй критерий`,
     '',
+    ...(note === '' ? [] : [note, '']),
   ].join('\n');
 }
 
@@ -93,11 +98,14 @@ export class Sandbox {
   /** A function in `packages/domain` with a unit test next to it. */
   readonly probeCode: string;
   readonly probeTest: string;
+  /** What other packages see of `packages/domain`. It exports the function too, so the function is code in use. */
+  readonly domainEntry: string;
   #start = '';
 
   constructor(directory: string) {
     this.directory = directory;
-    const domainSources = dirname(firstSourceFile(directory, 'packages/domain'));
+    this.domainEntry = packageEntry(directory, 'packages/domain');
+    const domainSources = dirname(this.domainEntry);
     this.probeCode = `${domainSources}/scenario-probe.ts`;
     this.probeTest = `${domainSources}/scenario-probe.test.ts`;
   }
@@ -117,18 +125,19 @@ export class Sandbox {
       [PROBE.laterValue]: NOT_DONE,
       [this.probeCode]: PROBE_CODE,
       [this.probeTest]: PROBE_TEST,
+      [this.domainEntry]: (current) => `${current}\nexport { repeatTwice } from './scenario-probe.ts';\n`,
     });
     this.git('init', '--quiet', `--initial-branch=${BASE}`);
-    this.#commit('chore: prepare the base');
+    this.#commit('chore: prepare the base', {});
     this.#start = this.git('rev-parse', 'HEAD');
     const install = await this.run('pnpm', 'install');
     if (install.exitCode !== 0) throw new Error(`Could not install dependencies:\n${install.output}`);
   }
 
-  /** Forgets everything the previous scenario did. Installed dependencies stay: git ignores them. */
+  /** Forgets everything the previous scenario did, also in files that git ignores. Installed dependencies stay. */
   reset(): void {
     this.git('switch', '--quiet', '--force-create', BASE, '--discard-changes', this.#start);
-    this.git('clean', '--quiet', '-d', '--force');
+    this.git('clean', '--quiet', '-d', '-x', '--force', '--exclude=node_modules');
     if (this.git('branch', '--list', CHANGE) !== '') this.git('branch', '--quiet', '-D', CHANGE);
   }
 
@@ -161,7 +170,7 @@ export class Sandbox {
     const current = this.git('branch', '--show-current');
     this.git('switch', '--quiet', BASE);
     this.write(changes);
-    this.#commit('chore: move main forward');
+    this.#commit('chore: move main forward', changes);
     this.git('switch', '--quiet', current);
   }
 
@@ -170,10 +179,14 @@ export class Sandbox {
     const exists = this.git('branch', '--list', CHANGE) !== '';
     this.git('switch', '--quiet', ...(exists ? [] : ['--create']), CHANGE);
     this.write(changes);
-    this.#commit('feat: change something');
+    this.#commit('feat: change something', changes);
   }
 
   run(command: string, ...args: string[]): Promise<CommandResult> {
+    return this.runWith({}, command, ...args);
+  }
+
+  runWith(variables: NodeJS.ProcessEnv, command: string, ...args: string[]): Promise<CommandResult> {
     // Node exits with 1 if the script is missing, and that must not look like a check that has caught something.
     const [script = ''] = args;
     if (script.startsWith('checks/') && !existsSync(join(this.directory, script))) {
@@ -181,7 +194,7 @@ export class Sandbox {
     }
     return run(command, args, {
       cwd: this.directory,
-      env: this.#environment(),
+      env: { ...this.#environment(), ...variables },
       timeoutMs: COMMAND_TIMEOUT_MS,
     });
   }
@@ -195,8 +208,11 @@ export class Sandbox {
     return { ...cleanEnvironment(), ...GIT_ENVIRONMENT };
   }
 
-  #commit(message: string): void {
+  #commit(message: string, changes: Changes): void {
     this.git('add', '--all');
+    const tracked = new Set(this.trackedFiles());
+    const hidden = Object.keys(changes).filter((file) => changes[file] !== null && !tracked.has(file));
+    if (hidden.length > 0) throw new Error(`git does not see ${hidden.join(', ')}: .gitignore hides them from the change`);
     this.git('commit', '--quiet', '--message', message);
   }
 }

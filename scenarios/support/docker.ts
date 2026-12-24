@@ -41,6 +41,11 @@ export function mountedVolumes(container: string): string[] {
   return lines(docker('inspect', '--format', template, container));
 }
 
+/** Addresses of this machine that lead into the container, `127.0.0.1:14812`. */
+export function publishedPorts(container: string): string[] {
+  return lines(docker('port', container)).map((line) => line.replace(/^.* -> /, ''));
+}
+
 export function removeProject(project: string): void {
   const filter = projectFilter(project);
   const containers = projectContainers(project);
