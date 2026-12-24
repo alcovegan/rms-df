@@ -26,13 +26,14 @@ const PROJECT_VARIABLE = 'COMPOSE_PROJECT_NAME';
 const FOREIGN_VARIABLE =
   /^(npm_.*|pnpm_config_.*|pnpm_script_.*|init_cwd|compose_.*|port|web_port|training_till_port|git_.*|database_.*|postgres_.*|pg[a-z]+|node_options|node_env|test_.*|playwright_.*|pw_?test_.*|force_color|debug.*|vite_.*)$/i;
 
-export interface SystemPorts {
+/** A type alias, not an interface: only then `Object.entries` knows that the values are numbers. */
+export type SystemPorts = {
   readonly server: number;
   readonly web: number;
   readonly database: number;
   /** Absent only where a scenario leaves the training till on a port of its own choice. */
   readonly till?: number;
-}
+};
 
 export interface Leftovers {
   readonly processes: string[];

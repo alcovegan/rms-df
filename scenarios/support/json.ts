@@ -20,6 +20,14 @@ export function parseObject(json: string): Mapping {
   return value;
 }
 
+export function parseObjects(json: string): Mapping[] {
+  const value: unknown = JSON.parse(json);
+  if (!Array.isArray(value) || !value.every(isMapping)) {
+    throw new Error(`Expected a JSON list of objects, got ${json.slice(0, 100)}`);
+  }
+  return value;
+}
+
 /** Changes a `package.json`. */
 export function editManifest(edit: (manifest: Mapping) => Mapping): (current: string) => string {
   return (current) => `${JSON.stringify(edit(parseObject(current)), null, 2)}\n`;

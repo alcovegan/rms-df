@@ -1,4 +1,5 @@
 import { docker } from './docker.js';
+import { type Mapping, parseObjects } from './json.js';
 
 /** Uses the credentials the official image was started with, so the scenarios do not depend on their values. */
 const AS_IMAGE_USER = [
@@ -55,7 +56,7 @@ export function readMark(container: string): string {
   return query(container, `select value from ${PROBE_SCHEMA}.mark`);
 }
 
-export type Row = Readonly<Record<string, unknown>>;
+export type Row = Mapping;
 export type Tables = Readonly<Record<string, readonly Row[]>>;
 
 /** Contents of all tables, rows in a stable order. The queue library and the marks of scenarios are left out. */
@@ -69,7 +70,7 @@ export function readTables(container: string): Tables {
     .filter((name) => name !== '');
   return Object.fromEntries(
     names.map((name) => {
-      const rows: Row[] = JSON.parse(
+      const rows: Row[] = parseObjects(
         query(container, `select coalesce(jsonb_agg(to_jsonb(t) order by to_jsonb(t)::text), '[]') from ${name} t`),
       );
       return [name, rows];
