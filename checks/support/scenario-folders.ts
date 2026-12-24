@@ -1,6 +1,6 @@
-import type { Tree } from './git.ts';
 import { isTicket } from './protection.ts';
 import { isResolved } from './ticket-text.ts';
+import type { Tree } from './tree.ts';
 
 /** `scenarios/<feature>/<NN>-<name>/` belongs to `.scratch/<feature>/issues/<NN>-*.md`. */
 export interface ScenarioFolder {

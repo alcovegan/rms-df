@@ -6,7 +6,9 @@
  *
  * Purpose: builds every program with a page, that is every folder in `apps/` with an `index.html`. The server is not
  *   built: Node runs its sources.
+ * Why this exists: types and tests do not look at `index.html` and styles, so only a build shows that the page is whole.
  * When to use: before a commit; GitHub runs it for every change.
+ * When not to use: to work on the page, `pnpm dev` needs no build.
  * Inputs: the files on the disk. Outputs: `dist/` in the folder of the program, exit code 0 or 1.
  * Side effects: replaces `dist/`, which git ignores. Safe to repeat.
  *

@@ -8,9 +8,11 @@ name: verdict
 on:
   workflow_run:
     workflows: [checks]
-    types: [completed]
+    # "requested" does not come when a run is repeated, "in_progress" does.
+    types: [requested, in_progress, completed]
 
 permissions:
+  # Also for the history of main, which tells what a push has replaced.
   contents: read
   statuses: write
 
@@ -23,10 +25,33 @@ defaults:
   run:
     shell: bash
 
+# In both jobs: another file could call its workflow "checks" as well.
 jobs:
+  # Without it the old green status would stay while the checks of the same commit are repeated.
+  pending:
+    if: >-
+      ${{ github.event.action != 'completed'
+      && startsWith(github.event.workflow_run.path, '.github/workflows/checks.yml') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Set the status
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+        run: |
+          gh api --method POST "repos/$REPOSITORY/statuses/$HEAD_SHA" --silent \
+            -f context=checks \
+            -f state=pending \
+            -f description="Проверки идут" \
+            -f target_url="$RUN_URL"
+
   verdict:
-    # Another file could call its workflow "checks" as well.
-    if: ${{ startsWith(github.event.workflow_run.path, '.github/workflows/checks.yml') }}
+    if: >-
+      ${{ github.event.action == 'completed'
+      && startsWith(github.event.workflow_run.path, '.github/workflows/checks.yml') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
@@ -37,6 +62,8 @@ jobs:
       CHECKS_RESULT: ${{ github.event.workflow_run.conclusion }}
       BASES: ${{ toJSON(github.event.workflow_run.pull_requests.*.base.ref) }}
       RUN_URL: ${{ github.event.workflow_run.html_url }}
+      REPOSITORY: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -52,20 +79,23 @@ jobs:
         run: |
           git fetch --quiet --no-tags origin "$HEAD_SHA"
           base=origin/main
-          # Main already contains a commit that was pushed to it, so it is compared with the state before the merge.
-          if [ "$EVENT" = push ] && [ "$HEAD_BRANCH" = main ]; then base="$HEAD_SHA^1"; fi
+          if [ "$EVENT" = push ] && [ "$HEAD_BRANCH" = main ]; then
+            # Main already contains what was pushed to it, so it is compared with its state before the push. The event does
+            # not have it, the history of the branch does. If it is not there, the job fails and there is no green status.
+            base=$(gh api "repos/$REPOSITORY/activity?ref=refs/heads/main&per_page=100" \
+              --jq "map(select(.after == \"$HEAD_SHA\")) | first | .before // empty")
+            [ -n "$base" ]
+            BASES='["main"]'
+          fi
 
           exit_code=0
           node checks/protected-files.ts --base "$base" --head "$HEAD_SHA" > "$RUNNER_TEMP/offenders" || exit_code=$?
           cat "$RUNNER_TEMP/offenders"
 
-          node checks/verdict.ts --head "$HEAD_SHA" --checks-result "$CHECKS_RESULT" --bases "$BASES" \
-            --protected-exit-code "$exit_code" < "$RUNNER_TEMP/offenders" > "$RUNNER_TEMP/verdict"
+          node checks/verdict.ts --base "$base" --head "$HEAD_SHA" --checks-result "$CHECKS_RESULT" \
+            --bases "$BASES" --protected-exit-code "$exit_code" < "$RUNNER_TEMP/offenders" > "$RUNNER_TEMP/verdict"
           cat "$RUNNER_TEMP/verdict"
       - name: Set the status
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPOSITORY: ${{ github.repository }}
         run: |
           gh api --method POST "repos/$REPOSITORY/statuses/$HEAD_SHA" --silent \
             -f context=checks \

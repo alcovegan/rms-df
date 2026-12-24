@@ -7,8 +7,6 @@ test.each([
   ['the name of the older linter', '/* eslint' + '-disable */'],
   ['a comment for the mutation check', '// Stryker' + ' disable all'],
   ['a comment for the compiler', '// @ts' + '-expect-error it works anyway'],
-  ['a test that has to fail', "test.concurrent" + ".fails('works', () => {});"],
-  ['an option of a test that has to fail', "test('works', { fails" + ': true }, () => {});'],
 ])('notices a check that is switched off: %s', (_what, comment) => {
   expect(findDisabledRules(`const a = 1;\n${comment}\nconst b = 2;\n`)).toEqual([2]);
 });

@@ -4,7 +4,8 @@
  * Created: 2026-12-24
  * Status: active
  *
- * Purpose: runs the TypeScript compiler over every project, and makes sure that no file and no strict option is left out.
+ * Purpose: runs the TypeScript compiler over every project, and makes sure that no source file, wherever it is, and no strict
+ *   option is left out.
  * Why not just `tsc -b`: a new package comes with its own tsconfig.json, which could check nothing or check it loosely.
  * When to use: before a commit; GitHub runs it for every change.
  * When not to use: for the interface alone `tsc -b apps/web` is faster.
@@ -21,6 +22,7 @@ import { join, relative } from 'node:path';
 
 import { FAILED, PASSED, runCheck } from './support/cli.ts';
 import { REPOSITORY_ROOT } from './support/git.ts';
+import { isJavaScript } from './support/file-names.ts';
 import { sourceFiles } from './support/source-files.ts';
 import { runTool } from './support/tools.ts';
 import { workingTree } from './support/working-tree.ts';
@@ -92,7 +94,9 @@ await runCheck(async () => {
   );
   const checked = new Set(projects.flatMap(filesOf));
   for (const path of sourceFiles(tree)) {
-    if (!checked.has(path) && !VITEST_CONFIG.test(path)) problems.push(`${path}: типы этого файла никто не проверяет`);
+    // The compiler can read it, but by default does not check it.
+    if (isJavaScript(path)) problems.push(`${path}: типы в JavaScript не проверяются, нужен TypeScript`);
+    else if (!checked.has(path) && !VITEST_CONFIG.test(path)) problems.push(`${path}: типы этого файла никто не проверяет`);
   }
   for (const problem of problems) console.error(problem);
 

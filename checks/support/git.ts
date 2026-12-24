@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 import { UsageError } from './cli.ts';
-import { type ChangedFile, isTicket } from './protection.ts';
+import type { ChangedFile, Tree } from './tree.ts';
 
 export const REPOSITORY_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 
@@ -19,7 +19,8 @@ export function git(...args: string[]): string {
   return stdout;
 }
 
-function splitNames(output: string): string[] {
+/** git separates names with a zero when it is asked to: a name may contain anything else. */
+export function splitNames(output: string): string[] {
   return output.split('\0').filter((name) => name !== '');
 }
 
@@ -42,12 +43,6 @@ export function findBranchPoint(base: string, head: string): string {
   }
 }
 
-/** Files of the repository at one moment. */
-export interface Tree {
-  readonly files: ReadonlySet<string>;
-  read(path: string): string;
-}
-
 export function treeOfCommit(commit: string): Tree {
   return {
     files: new Set(splitNames(git('ls-tree', '-r', '-z', '--name-only', '--full-tree', commit))),
@@ -60,16 +55,7 @@ export function filesChangedBetween(before: string, after: string): ChangedFile[
   const fields = splitNames(git('diff', '--name-status', '--no-renames', '-z', before, after));
   const changes: ChangedFile[] = [];
   for (let index = 0; index + 1 < fields.length; index += 2) {
-    const path = fields[index + 1] ?? '';
-    const status = STATUS_NAMES[fields[index] ?? ''] ?? 'edited';
-    const isEditedTicket = status === 'edited' && isTicket(path);
-    changes.push({
-      path,
-      status,
-      ...(isEditedTicket
-        ? { ticket: { before: git('show', `${before}:${path}`), after: git('show', `${after}:${path}`) } }
-        : {}),
-    });
+    changes.push({ path: fields[index + 1] ?? '', status: STATUS_NAMES[fields[index] ?? ''] ?? 'edited' });
   }
   return changes;
 }

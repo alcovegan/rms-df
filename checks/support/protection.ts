@@ -1,19 +1,20 @@
 import { posix } from 'node:path';
 
+import { isTestFile } from './file-names.ts';
 import { hasOnlyProgressEdits, isResolved } from './ticket-text.ts';
+import type { ChangedFile, Tree } from './tree.ts';
 
-export interface ChangedFile {
-  readonly path: string;
-  /** A renamed file is a deleted one and an added one. */
-  readonly status: 'added' | 'edited' | 'deleted';
-  /** Both versions of an edited ticket. */
-  readonly ticket?: { readonly before: string; readonly after: string };
-}
-
-const PROTECTED_FOLDER = /^(scenarios|checks|\.github|\.scratch|docs\/adr)\//;
-const PROTECTED_FILES = new Set(['GLOSSARY.md', 'CLAUDE.md']);
-/** Configs of the tools that check the code, in any folder and with any ending the tools understand. */
-const TOOL_CONFIG = /^(tsconfig[^/]*\.json|vitest\.[^/]+|playwright[^/]*\.config\.[^/]+|\.?(oxlint|eslint|dependency-cruiser|stryker)[^/]*)$/;
+/*
+ * The case of the letters is ignored everywhere below: on a Mac `Checks/lint.ts` is the same file as `checks/lint.ts`.
+ */
+const PROTECTED_FOLDER = /^(scenarios|checks|\.github|\.scratch|docs\/adr)\//i;
+const PROTECTED_FILE = /^(GLOSSARY|CLAUDE)\.md$/i;
+/**
+ * Configs of the tools that check the code, in any folder and with any ending the tools understand. pnpm runs its own file
+ * while it installs the packages, that is before the checks, and so could change them.
+ */
+const TOOL_CONFIG =
+  /^(tsconfig[^/]*\.json|vitest\.[^/]+|playwright[^/]*\.config\.[^/]+|\.pnpmfile\.[^/]+|\.?(oxlint|eslint|dependency-cruiser|stryker)[^/]*)$/i;
 const PACKAGE_TSCONFIG = /^(apps|packages)\/[^/]+\/tsconfig[^/]*\.json$/;
 const PACKAGE_VITEST_CONFIG = /^(apps|packages)\/[^/]+\/vitest\.config\.[^/]+$/;
 const TICKET = /^\.scratch\/[^/]+\/issues\/[^/]+\.md$/;
@@ -23,28 +24,42 @@ export function isTicket(path: string): boolean {
 }
 
 /** A new package brings its own configs. Vitest reads one config per package, so a second one would replace the first. */
-function isConfigOfNewPackage({ path, status }: ChangedFile, filesBefore: ReadonlySet<string>): boolean {
+function isConfigOfNewPackage({ path, status }: ChangedFile, before: Tree): boolean {
   if (status !== 'added') return false;
   if (PACKAGE_TSCONFIG.test(path)) return true;
   if (!PACKAGE_VITEST_CONFIG.test(path)) return false;
   const start = `${posix.dirname(path)}/vitest.`;
-  return ![...filesBefore].some((file) => file.startsWith(start));
+  return ![...before.files].some((file) => file.startsWith(start));
 }
 
-function isProtected(file: ChangedFile, filesBefore: ReadonlySet<string>): boolean {
-  if (PROTECTED_FOLDER.test(file.path) || PROTECTED_FILES.has(file.path)) return true;
-  return TOOL_CONFIG.test(posix.basename(file.path)) && !isConfigOfNewPackage(file, filesBefore);
+function isProtected(file: ChangedFile, before: Tree): boolean {
+  if (PROTECTED_FOLDER.test(file.path) || PROTECTED_FILE.test(file.path)) return true;
+  return TOOL_CONFIG.test(posix.basename(file.path)) && !isConfigOfNewPackage(file, before);
 }
 
-function isTicketProgress({ ticket }: ChangedFile): boolean {
-  if (!ticket || !hasOnlyProgressEdits(ticket.before, ticket.after)) return false;
-  return !isResolved(ticket.before) || isResolved(ticket.after);
+/** Everything that is not protected, not a document and not a test. Only code can be fitted to a check, or a check to it. */
+export function hasCode(changes: readonly ChangedFile[], before: Tree): boolean {
+  return changes.some((file) => !isProtected(file, before) && !file.path.endsWith('.md') && !isTestFile(file.path));
 }
 
-/** Protected files that the change may not touch, because it also touches code. */
-export function findOffenders(changes: readonly ChangedFile[], filesBefore: ReadonlySet<string>): string[] {
-  const protectedFiles = changes.filter((file) => isProtected(file, filesBefore));
-  const hasCode = changes.some((file) => !protectedFiles.includes(file) && !file.path.endsWith('.md'));
-  if (!hasCode) return [];
-  return protectedFiles.filter((file) => !isTicketProgress(file)).map(({ path }) => path);
+function isTicketProgress({ path, status }: ChangedFile, before: Tree, after: Tree): boolean {
+  return isTicket(path) && status === 'edited' && hasOnlyProgressEdits(before.read(path), after.read(path));
+}
+
+/** The scenarios of a resolved ticket have to pass from then on. Opening or deleting it would switch them off. */
+function isOpenedAgain({ path, status }: ChangedFile, before: Tree, after: Tree): boolean {
+  if (!isTicket(path) || status === 'added' || !isResolved(before.read(path))) return false;
+  return status === 'deleted' || !isResolved(after.read(path));
+}
+
+/** Files that the change may not touch: protected ones next to code, and resolved tickets that it opens again. */
+export function findOffenders(changes: readonly ChangedFile[], before: Tree, after: Tree): string[] {
+  const isWithCode = hasCode(changes, before);
+  return changes
+    .filter(
+      (file) =>
+        isOpenedAgain(file, before, after) ||
+        (isWithCode && isProtected(file, before) && !isTicketProgress(file, before, after)),
+    )
+    .map(({ path }) => path);
 }

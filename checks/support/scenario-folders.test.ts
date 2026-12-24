@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 
-import type { Tree } from './git.ts';
 import { sortScenarios } from './scenario-folders.ts';
+import type { Tree } from './tree.ts';
 
 function treeOf(files: Readonly<Record<string, string>>): Tree {
   return { files: new Set(Object.keys(files)), read: (path) => files[path] ?? '' };

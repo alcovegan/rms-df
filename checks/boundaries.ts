@@ -7,7 +7,9 @@
  * Purpose: checks the table of dependencies in docs/architecture.md.
  * Why not just `depcruise`: it sees only imports with a plain file name. A training program could still get code of RMS
  *   through its package.json, through a name put together while it runs, or through a symbolic link.
+ *   It also keeps the helpers of tests apart: checks/earlier-tests.ts takes them from `main` and finds them by their names.
  * When to use: before a commit; GitHub runs it for every change.
+ * When not to use: it does not say whether the parts work together, scenarios do.
  * Inputs: the files on the disk. Outputs: messages, exit code 0 or 1.
  * Side effects: none. Safe to repeat.
  *
@@ -20,11 +22,16 @@ import { lstatSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { FAILED, PASSED, runCheck } from './support/cli.ts';
-import { REPOSITORY_ROOT, type Tree } from './support/git.ts';
-import { CODE_FOLDERS, findHiddenImports, findUsesOfRms, isUnitTest, sourceFiles } from './support/source-files.ts';
-import { runTool } from './support/tools.ts';
+import { CODE_FOLDERS, isTestFile } from './support/file-names.ts';
+import { REPOSITORY_ROOT } from './support/git.ts';
+import { findHiddenImports, findUsesOfRms, sourceFiles } from './support/source-files.ts';
+import { findMisplacedTestCode } from './support/test-code.ts';
+import { readOutputOfTool, runTool } from './support/tools.ts';
 import { workingTree } from './support/working-tree.ts';
+import type { Tree } from './support/tree.ts';
 
+const CRUISER = ['dependency-cruiser', 'depcruise'] as const;
+const CRUISE = ['--config', '.dependency-cruiser.cjs', ...CODE_FOLDERS];
 /** The training till and, later, the training site. */
 const TRAINING_PROGRAM = /^apps\/training-[^/]+\//;
 const TRAINING_MANIFEST = /^apps\/training-[^/]+\/package\.json$/;
@@ -44,7 +51,7 @@ function findProblemsOutsideOfImports(tree: Tree): string[] {
   // Scenarios know nothing of the code, but they do name its files to spoil them on purpose.
   const sources = sourceFiles(tree).filter((path) => !path.startsWith('scenarios/') && !path.startsWith('checks/'));
   // A test may write a small program for another process, and there the names are put together.
-  const withPlainImports = sources.filter((path) => !isUnitTest(path) || TRAINING_PROGRAM.test(path));
+  const withPlainImports = sources.filter((path) => !isTestFile(path) || TRAINING_PROGRAM.test(path));
   return [
     ...manifests.flatMap((path) =>
       findDependenciesOnRms(tree.read(path)).map((name) => `${path}: учебной программе нельзя зависеть от ${name}`),
@@ -66,12 +73,13 @@ function findSymbolicLinks({ files }: Tree): string[] {
 
 await runCheck(async () => {
   const tree = workingTree();
-  const problems = [...findProblemsOutsideOfImports(tree), ...findSymbolicLinks(tree)];
+  const problems = [
+    ...findProblemsOutsideOfImports(tree),
+    ...findSymbolicLinks(tree),
+    ...findMisplacedTestCode(JSON.parse(readOutputOfTool(CRUISER, [...CRUISE, '--output-type', 'json']))),
+  ];
   for (const problem of problems) console.error(problem);
 
-  const cruised = await runTool(
-    ['dependency-cruiser', 'depcruise'],
-    ['--config', '.dependency-cruiser.cjs', ...CODE_FOLDERS],
-  );
+  const cruised = await runTool(CRUISER, CRUISE);
   return cruised === PASSED && problems.length === 0 ? PASSED : FAILED;
 });

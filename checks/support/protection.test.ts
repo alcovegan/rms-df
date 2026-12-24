@@ -1,11 +1,18 @@
 import { describe, expect, test } from 'vitest';
 
-import { type ChangedFile, findOffenders } from './protection.ts';
+import { findOffenders, hasCode } from './protection.ts';
+import type { ChangedFile, Tree } from './tree.ts';
 
 const CODE: ChangedFile = { path: 'apps/server/src/app.ts', status: 'edited' };
+const NOTHING = treeOf({});
+
+function treeOf(files: Readonly<Record<string, string>>): Tree {
+  return { files: new Set(Object.keys(files)), read: (path) => files[path] ?? '' };
+}
 
 function offendersNextToCode(file: ChangedFile, filesBefore: readonly string[] = []): string[] {
-  return findOffenders([CODE, file], new Set(filesBefore));
+  const before = treeOf(Object.fromEntries(filesBefore.map((path) => [path, ''])));
+  return findOffenders([CODE, file], before, NOTHING);
 }
 
 test.each([
@@ -25,6 +32,9 @@ test.each([
   'tsconfig.base.json',
   'scripts/tsconfig.json',
   'packages/domain/vitest.config.ts',
+  '.pnpmfile.cjs',
+  // On a Mac it is the same file as checks/lint.ts.
+  'Checks/lint.ts',
 ])('%s may not be edited together with code', (path) => {
   expect(offendersNextToCode({ path, status: 'edited' })).toEqual([path]);
 });
@@ -43,7 +53,8 @@ test('protected files without code are nobody to blame, ordinary documents do no
     { path: 'README.md', status: 'edited' },
   ];
 
-  expect(findOffenders(files, new Set())).toEqual([]);
+  expect(findOffenders(files, NOTHING, NOTHING)).toEqual([]);
+  expect(hasCode(files, NOTHING)).toBe(false);
 });
 
 describe('new configs of a package', () => {
@@ -65,20 +76,45 @@ describe('new configs of a package', () => {
   );
 });
 
+test('tests with their data and helpers are not code', () => {
+  const tests: ChangedFile[] = [
+    { path: 'packages/domain/src/price.test.ts', status: 'deleted' },
+    { path: 'packages/domain/src/price.cases.ts', status: 'edited' },
+    { path: 'scripts/dev/test-support/docker', status: 'edited' },
+    { path: 'GLOSSARY.md', status: 'edited' },
+  ];
+
+  expect(hasCode(tests, NOTHING)).toBe(false);
+  expect(findOffenders(tests, NOTHING, NOTHING)).toEqual([]);
+  expect(hasCode([...tests, CODE], NOTHING)).toBe(true);
+});
+
 describe('tickets', () => {
   const path = '.scratch/stage-1/issues/03-till.md';
   const open = '**Status:** ready-for-agent\n\n- [ ] Критерий\n';
   const resolved = '**Status:** resolved\n\n- [x] Критерий\n';
 
-  test('progress is allowed together with code', () => {
-    expect(offendersNextToCode({ path, status: 'edited', ticket: { before: open, after: resolved } })).toEqual([]);
+  function offendersOf(before: string, after: string | undefined, otherFiles: readonly ChangedFile[] = [CODE]): string[] {
+    const ticket: ChangedFile = { path, status: after === undefined ? 'deleted' : 'edited' };
+    return findOffenders([...otherFiles, ticket], treeOf({ [path]: before }), treeOf(after === undefined ? {} : { [path]: after }));
+  }
+
+  test('progress is allowed together with code, other words are not', () => {
+    expect(offendersOf(open, resolved)).toEqual([]);
+    expect(offendersOf(open, open.replace('Критерий', 'Критерий попроще'))).toEqual([path]);
+    expect(offendersOf(open, open.replace('Критерий', 'Критерий попроще'), [])).toEqual([]);
   });
 
-  test('opening a resolved ticket again is not', () => {
-    expect(offendersNextToCode({ path, status: 'edited', ticket: { before: resolved, after: open } })).toEqual([path]);
+  test.each([
+    ['with code', [CODE]],
+    ['without code', []],
+  ])('a resolved ticket is never opened again or deleted, %s', (_what, otherFiles) => {
+    expect(offendersOf(resolved, open, otherFiles)).toEqual([path]);
+    expect(offendersOf(resolved, undefined, otherFiles)).toEqual([path]);
+    expect(offendersOf(resolved, `${resolved}\nБез сценариев: только документы\n`, [])).toEqual([]);
   });
 
-  test('a new ticket is not', () => {
+  test('a new ticket is not allowed together with code', () => {
     expect(offendersNextToCode({ path, status: 'added' })).toEqual([path]);
   });
 });

@@ -7,18 +7,26 @@ const CLEAN: Findings = {
   protectedFiles: 'clean',
   offenders: [],
   distrustedBases: [],
-  waitingTickets: [],
+  touchedTickets: [],
+  waitingCount: 0,
 };
 
 test('success needs both the checks and clean protected files', () => {
-  expect(decideVerdict(CLEAN)).toEqual({ state: 'success', description: 'Все проверки пройдены' });
+  expect(decideVerdict(CLEAN)).toEqual({ state: 'success', description: 'Проверки пройдены' });
 });
 
-test('names the tickets whose scenarios still wait, each once', () => {
-  const { state, description } = decideVerdict({ ...CLEAN, waitingTickets: ['03', '04', '03'] });
+test('names the tickets of the change first and only counts the others', () => {
+  const touchedTickets = [
+    { name: 'stage-1/03', isResolved: false },
+    { name: 'stage-1/02', isResolved: true },
+  ];
+
+  const { state, description } = decideVerdict({ ...CLEAN, touchedTickets, waitingCount: 5 });
 
   expect(state).toBe('success');
-  expect(description).toBe('Проверки пройдены. Сценарии ждут своих тикетов: 03, 04');
+  expect(description).toBe(
+    'Проверки пройдены. Не закрыт тикет stage-1/03, его сценарии не запускались. Закрыт тикет stage-1/02. Сценарии ждут ещё тикетов: 5',
+  );
 });
 
 test('names the first offending file and the number of the others', () => {

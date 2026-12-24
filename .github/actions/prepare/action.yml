@@ -21,7 +21,7 @@ runs:
         cache: true
         install: false
 
-    # Without scripts: one in package.json could rewrite the checks before they start.
+    # Without scripts and hooks: they are open to the author of the code and could rewrite the checks before they start.
     - name: Install the packages
       shell: bash
-      run: pnpm install --frozen-lockfile --ignore-scripts
+      run: pnpm install --frozen-lockfile --ignore-scripts --ignore-pnpmfile
