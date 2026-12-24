@@ -58,6 +58,14 @@ module.exports = {
       to: { path: ['^(apps|scripts|scenarios)/', '^@rms/(?!domain)'] },
     },
     {
+      name: 'only-main-knows-iiko',
+      comment:
+        'Everything that knows iiko is in one module, docs/adr/0006. The rest of the server, src/till first of all, speaks the words of GLOSSARY.md.',
+      severity: 'error',
+      from: { pathNot: ['^apps/server/src/iiko/', '^apps/server/src/main\\.ts$'] },
+      to: { path: '^apps/server/src/iiko/' },
+    },
+    {
       name: 'interface-blocks-know-no-screens',
       comment: 'Blocks of shadcn/ui are used by all screens and must not depend on one of them.',
       severity: 'error',
