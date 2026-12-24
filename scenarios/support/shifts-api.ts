@@ -24,7 +24,8 @@ export interface ExchangeReport {
 export interface ShownShift {
   readonly id: string;
   readonly number: number;
-  readonly accountingDay: string;
+  /** Null until the first sale of the shift arrives. */
+  readonly accountingDay: string | null;
   readonly openedAt: string;
   readonly closedAt: string | null;
   readonly receiptCount: number;
@@ -43,6 +44,7 @@ type Reader<T> = (value: unknown) => value is T;
 const isText: Reader<string> = (value) => typeof value === 'string';
 const isWhole: Reader<number> = (value): value is number => Number.isInteger(value);
 const isDay: Reader<string> = (value): value is string => isText(value) && DAY.test(value);
+const isDayOrNull: Reader<string | null> = (value): value is string | null => value === null || isDay(value);
 const isTime: Reader<string> = (value): value is string => isText(value) && UTC_TIME.test(value);
 const isTimeOrNull: Reader<string | null> = (value): value is string | null => value === null || isTime(value);
 const isState: Reader<ExchangeState> = (value): value is ExchangeState =>
@@ -58,7 +60,7 @@ function readShift(source: Mapping): ShownShift {
   return {
     id: read(source, 'id', isText),
     number: read(source, 'number', isWhole),
-    accountingDay: read(source, 'accountingDay', isDay),
+    accountingDay: read(source, 'accountingDay', isDayOrNull),
     openedAt: read(source, 'openedAt', isTime),
     closedAt: read(source, 'closedAt', isTimeOrNull),
     receiptCount: read(source, 'receiptCount', isWhole),
