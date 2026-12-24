@@ -54,3 +54,25 @@ export function leaveMark(container: string, mark: string): void {
 export function readMark(container: string): string {
   return query(container, `select value from ${PROBE_SCHEMA}.mark`);
 }
+
+export type Row = Readonly<Record<string, unknown>>;
+export type Tables = Readonly<Record<string, readonly Row[]>>;
+
+/** Contents of all tables, rows in a stable order. The queue library and the marks of scenarios are left out. */
+export function readTables(container: string): Tables {
+  const names = query(
+    container,
+    `select format('%I.%I', schemaname, tablename) from pg_tables
+     where schemaname not in ('pg_catalog', 'information_schema', '${PROBE_SCHEMA}', '${QUEUE_SCHEMA}') order by 1`,
+  )
+    .split('\n')
+    .filter((name) => name !== '');
+  return Object.fromEntries(
+    names.map((name) => {
+      const rows: Row[] = JSON.parse(
+        query(container, `select coalesce(jsonb_agg(to_jsonb(t) order by to_jsonb(t)::text), '[]') from ${name} t`),
+      );
+      return [name, rows];
+    }),
+  );
+}

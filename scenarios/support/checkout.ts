@@ -3,9 +3,10 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
 import { runSync } from './commands.js';
+import { cleanEnvironment } from './system.js';
 
 function repositoryRoot(): string {
-  return runSync('git', ['rev-parse', '--show-toplevel']).trim();
+  return runSync('git', ['rev-parse', '--show-toplevel'], cleanEnvironment()).trim();
 }
 
 export interface Checkout {
@@ -20,7 +21,7 @@ export interface Checkout {
 export function createCheckout(): Checkout {
   const root = repositoryRoot();
   const directory = realpathSync(mkdtempSync(join(tmpdir(), 'rms-scenario-checkout-')));
-  const files = runSync('git', ['-C', root, 'ls-files', '-z', '--cached', '--others', '--exclude-standard'])
+  const files = runSync('git', ['-C', root, 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], cleanEnvironment())
     .split('\0')
     .filter((file) => file !== '' && existsSync(join(root, file)));
   for (const file of files) {

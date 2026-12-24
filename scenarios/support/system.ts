@@ -1,6 +1,7 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
 
 import { prepareShiftedNodeClock, type ShiftedNodeClock } from './clock.js';
 import { type CommandResult, run } from './commands.js';
@@ -23,12 +24,14 @@ const PROJECT_VARIABLE = 'COMPOSE_PROJECT_NAME';
 
 /** What the outer `pnpm test:scenarios`, Playwright or the developer's shell must not pass on to the system. */
 const FOREIGN_VARIABLE =
-  /^(npm_.*|pnpm_config_.*|pnpm_script_.*|init_cwd|compose_.*|port|web_port|database_.*|postgres_.*|pg[a-z]+|node_options|node_env|test_.*|playwright_.*|pw_?test_.*|force_color|debug.*|vite_.*)$/i;
+  /^(npm_.*|pnpm_config_.*|pnpm_script_.*|init_cwd|compose_.*|port|web_port|training_till_port|git_.*|database_.*|postgres_.*|pg[a-z]+|node_options|node_env|test_.*|playwright_.*|pw_?test_.*|force_color|debug.*|vite_.*)$/i;
 
 export interface SystemPorts {
   readonly server: number;
   readonly web: number;
   readonly database: number;
+  /** Absent only where a scenario leaves the training till on a port of its own choice. */
+  readonly till?: number;
 }
 
 export interface Leftovers {
@@ -49,13 +52,21 @@ export interface LaunchOptions {
   readonly unsetPorts?: readonly PortVariable[];
   /** Moves the clock of all Node processes of the system, while the database keeps the real time. */
   readonly nodeClockOffsetMs?: number;
+  /** Path of an ES module that every Node process of the system loads first. */
+  readonly preload?: string;
 }
 
 export const PORT_VARIABLES = { PORT: 'server', WEB_PORT: 'web', DATABASE_PORT: 'database' } as const;
 export type PortVariable = keyof typeof PORT_VARIABLES;
+const TILL_PORT_VARIABLE = 'TRAINING_TILL_PORT';
 
 export async function findFreePorts(): Promise<SystemPorts> {
-  return { server: await findFreePort(), web: await findFreePort(), database: await findFreePort() };
+  return {
+    server: await findFreePort(),
+    web: await findFreePort(),
+    database: await findFreePort(),
+    till: await findFreePort(),
+  };
 }
 
 export function createProjectName(): string {
@@ -66,14 +77,15 @@ export function cleanEnvironment(): NodeJS.ProcessEnv {
   return Object.fromEntries(Object.entries(process.env).filter(([name]) => !FOREIGN_VARIABLE.test(name)));
 }
 
-function systemEnvironment(options: LaunchOptions, project: string, nodeOptions: string | undefined): NodeJS.ProcessEnv {
+function systemEnvironment(options: LaunchOptions, project: string, nodeOptions: string): NodeJS.ProcessEnv {
   const environment: NodeJS.ProcessEnv = {
     ...cleanEnvironment(),
     [PROJECT_VARIABLE]: project,
     PORT: String(options.ports.server),
     WEB_PORT: String(options.ports.web),
     DATABASE_PORT: String(options.ports.database),
-    ...(nodeOptions === undefined ? {} : { NODE_OPTIONS: nodeOptions }),
+    ...(options.ports.till === undefined ? {} : { [TILL_PORT_VARIABLE]: String(options.ports.till) }),
+    ...(nodeOptions === '' ? {} : { NODE_OPTIONS: nodeOptions }),
   };
   for (const variable of options.unsetPorts ?? []) delete environment[variable];
   return environment;
@@ -117,7 +129,9 @@ export class DevSystem {
     this.#directory = options.directory;
     this.#shiftedClock =
       options.nodeClockOffsetMs === undefined ? undefined : prepareShiftedNodeClock(options.nodeClockOffsetMs);
-    this.#environment = systemEnvironment(options, this.project, this.#shiftedClock?.nodeOptions);
+    const preload = options.preload === undefined ? undefined : `--import=${pathToFileURL(options.preload).href}`;
+    const nodeOptions = [this.#shiftedClock?.nodeOptions, preload].filter((option) => option !== undefined).join(' ');
+    this.#environment = systemEnvironment(options, this.project, nodeOptions);
     // Its own process group, like a command started from a terminal.
     this.#child = spawn('pnpm', ['dev'], {
       cwd: this.#directory,
