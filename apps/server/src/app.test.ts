@@ -4,6 +4,8 @@ import { z } from 'zod';
 import { type App, buildApp } from './app.ts';
 
 const DATABASE_TIME = '2026-12-24T09:15:30.123Z';
+/** For the routes that the tests add: every route has to declare something. */
+const ANY_ACCESS = { access: { section: 'system', level: 'sees' } } as const;
 
 let app: App | undefined;
 
@@ -94,7 +96,8 @@ describe('mistakes of the client', () => {
   /** No route takes data yet, so the test brings one of its own. */
   async function startWithInput(): Promise<App> {
     const server = await startApp(async () => DATABASE_TIME);
-    server.post('/api/probe', { schema: { body: z.object({ amount: z.string() }) } }, (request) => request.body);
+    const schema = { body: z.object({ amount: z.string() }) };
+    server.post('/api/probe', { schema, config: ANY_ACCESS }, (request) => request.body);
     return server;
   }
   const post = (server: App, payload: string, type = 'application/json') =>
@@ -145,7 +148,7 @@ describe('mistakes of the client', () => {
 
 test('a failure inside a handler does not reveal its reason', async () => {
   const server = await startApp(async () => DATABASE_TIME);
-  server.get('/api/probe', () => {
+  server.get('/api/probe', { config: ANY_ACCESS }, () => {
     throw new Error('password of the database is wrong');
   });
 

@@ -1,0 +1,27 @@
+name: Prepare the change
+description: Puts the change on top of the current main and installs Node, pnpm and the packages.
+
+runs:
+  using: composite
+  steps:
+    # The result depends only on the change and on main, not on the branch a pull request is opened into. So several pull
+    # requests from one commit cannot disagree. On main itself there is nothing to merge.
+    - name: Merge the current main
+      shell: bash
+      env:
+        GIT_AUTHOR_NAME: checks
+        GIT_AUTHOR_EMAIL: checks@example.invalid
+        GIT_COMMITTER_NAME: checks
+        GIT_COMMITTER_EMAIL: checks@example.invalid
+      run: git merge --quiet --no-edit origin/main
+
+    # Both versions come from package.json.
+    - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+      with:
+        cache: true
+        install: false
+
+    # Without scripts: one in package.json could rewrite the checks before they start.
+    - name: Install the packages
+      shell: bash
+      run: pnpm install --frozen-lockfile --ignore-scripts

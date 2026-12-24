@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 export const REPOSITORY_ROOT = fileURLToPath(new URL('..', import.meta.url));
 
 /** The single source of the default ports. `.env.example` shows the same values to a person. */
-const DEFAULT_PORTS = { PORT: 14810, WEB_PORT: 14811, DATABASE_PORT: 14812 } as const;
+const DEFAULT_PORTS = { PORT: 14810, WEB_PORT: 14811, DATABASE_PORT: 14812, TRAINING_TILL_PORT: 14813 } as const;
 const DEFAULT_PROJECT = 'rms';
 const MAX_PORT = 65_535;
 
@@ -33,6 +33,7 @@ export function readDevSettings(environment: NodeJS.ProcessEnv): DevSettings {
     PORT: readPort('PORT', environment),
     WEB_PORT: readPort('WEB_PORT', environment),
     DATABASE_PORT: readPort('DATABASE_PORT', environment),
+    TRAINING_TILL_PORT: readPort('TRAINING_TILL_PORT', environment),
   };
   const entries = Object.entries(ports);
   for (const [index, [name, port]] of entries.entries()) {

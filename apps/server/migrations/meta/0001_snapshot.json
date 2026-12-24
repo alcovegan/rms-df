@@ -1,0 +1,332 @@
+{
+  "id": "576afaff-3861-4a81-8085-875328425339",
+  "prevId": "d2258675-155e-400d-ae7f-09f01d1e6128",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "rms.brands": {
+      "name": "brands",
+      "schema": "rms",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "umbrella_brand_id": {
+          "name": "umbrella_brand_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "brands_umbrella_brand_id_brands_id_fk": {
+          "name": "brands_umbrella_brand_id_brands_id_fk",
+          "tableFrom": "brands",
+          "tableTo": "brands",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "umbrella_brand_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "brands_not_own_umbrella": {
+          "name": "brands_not_own_umbrella",
+          "value": "\"rms\".\"brands\".\"umbrella_brand_id\" <> \"rms\".\"brands\".\"id\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "rms.legal_entities": {
+      "name": "legal_entities",
+      "schema": "rms",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "rms.venue_brands": {
+      "name": "venue_brands",
+      "schema": "rms",
+      "columns": {
+        "venue_id": {
+          "name": "venue_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "brand_id": {
+          "name": "brand_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "starts_on": {
+          "name": "starts_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ends_on": {
+          "name": "ends_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "venue_brands_venue_id_venues_id_fk": {
+          "name": "venue_brands_venue_id_venues_id_fk",
+          "tableFrom": "venue_brands",
+          "tableTo": "venues",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "venue_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "venue_brands_brand_id_brands_id_fk": {
+          "name": "venue_brands_brand_id_brands_id_fk",
+          "tableFrom": "venue_brands",
+          "tableTo": "brands",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "brand_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "venue_brands_venue_id_brand_id_starts_on_pk": {
+          "name": "venue_brands_venue_id_brand_id_starts_on_pk",
+          "columns": [
+            "venue_id",
+            "brand_id",
+            "starts_on"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "venue_brands_ends_after_start": {
+          "name": "venue_brands_ends_after_start",
+          "value": "\"rms\".\"venue_brands\".\"ends_on\" > \"rms\".\"venue_brands\".\"starts_on\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "rms.venues": {
+      "name": "venues",
+      "schema": "rms",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "city": {
+          "name": "city",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "address": {
+          "name": "address",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "rms.warehouse_legal_entities": {
+      "name": "warehouse_legal_entities",
+      "schema": "rms",
+      "columns": {
+        "warehouse_id": {
+          "name": "warehouse_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "legal_entity_id": {
+          "name": "legal_entity_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "starts_on": {
+          "name": "starts_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "warehouse_legal_entities_warehouse_id_warehouses_id_fk": {
+          "name": "warehouse_legal_entities_warehouse_id_warehouses_id_fk",
+          "tableFrom": "warehouse_legal_entities",
+          "tableTo": "warehouses",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "warehouse_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "warehouse_legal_entities_legal_entity_id_legal_entities_id_fk": {
+          "name": "warehouse_legal_entities_legal_entity_id_legal_entities_id_fk",
+          "tableFrom": "warehouse_legal_entities",
+          "tableTo": "legal_entities",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "legal_entity_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "warehouse_legal_entities_warehouse_id_starts_on_pk": {
+          "name": "warehouse_legal_entities_warehouse_id_starts_on_pk",
+          "columns": [
+            "warehouse_id",
+            "starts_on"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "rms.warehouses": {
+      "name": "warehouses",
+      "schema": "rms",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "venue_id": {
+          "name": "venue_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "warehouses_venue_id_venues_id_fk": {
+          "name": "warehouses_venue_id_venues_id_fk",
+          "tableFrom": "warehouses",
+          "tableTo": "venues",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "venue_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {
+    "rms": "rms"
+  },
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

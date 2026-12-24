@@ -33,7 +33,8 @@ test.each([0, 80, 200, 400, 1_500])('ends when its parent is gone %i ms after th
 
   child.disconnect();
 
-  const [code, signal] = await once(child, 'exit', { signal: AbortSignal.timeout(8_000) });
+  const exit = await once(child, 'exit', { signal: AbortSignal.timeout(8_000) });
+  const [code, signal] = exit as [number | null, NodeJS.Signals | null];
   expect(signal).toBeNull();
   expect(code).not.toBeNull();
 });
