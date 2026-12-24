@@ -1,28 +1,27 @@
 import {
   CloudAlert,
-  DatabaseZap,
   FileQuestionMark,
   HardDrive,
   KeyRound,
   type LucideIcon,
   ReceiptText,
-  ServerOff,
   Unplug,
 } from 'lucide-react';
-import type { ReactNode } from 'react';
 
+import { ConnectionNotice } from '@/components/ConnectionNotice.tsx';
+import { EmptyCard } from '@/components/EmptyCard.tsx';
+import { LoadingCard } from '@/components/LoadingCard.tsx';
+import { Notice } from '@/components/Notice.tsx';
 import { Card } from '@/components/ui/card.tsx';
-import { Skeleton } from '@/components/ui/skeleton.tsx';
+import type { QuestionView } from '@/lib/use-question.ts';
 import { cn } from '@/lib/utils.ts';
-import { stateTexts } from '@/system/texts.ts';
-import { TextWithCommand } from '@/system/TextWithCommand.tsx';
 
 import type { Shift, ShiftsReport } from './ask-shifts.ts';
 import { countReceipts, formatDay, formatMoney, formatTime, localDayOf } from './format.ts';
 import { chooseEmptyText, describeNextAttempt, describeUpdate } from './notices.ts';
 import { emptyTexts, pageTexts, problemTexts } from './texts.ts';
 import { isProblem, type Problem } from './problems.ts';
-import { type ShiftsView, useShifts } from './use-shifts.ts';
+import { useShifts } from './use-shifts.ts';
 
 const problemIcons: Readonly<Record<Problem, LucideIcon>> = {
   no_free_place: Unplug,
@@ -34,7 +33,7 @@ const problemIcons: Readonly<Record<Problem, LucideIcon>> = {
 
 export function ShiftsPage() {
   const view = useShifts();
-  const { state, report, now } = view;
+  const { state, data: report, now } = view;
   const update = state === 'answered' && report ? describeUpdate(report.exchange, now) : undefined;
 
   return (
@@ -47,22 +46,16 @@ export function ShiftsPage() {
       <div aria-live="polite" className="empty:hidden">
         <Trouble {...view} />
       </div>
-      {state === 'loading' && !report && <Loading />}
+      {state === 'loading' && !report && <LoadingCard text={pageTexts.loading} />}
       {report && <Shifts report={report} isCurrent={state === 'answered'} now={now} />}
     </main>
   );
 }
 
 /** What is wrong right now, above everything else. The list below stays. */
-function Trouble({ state, report, now }: ShiftsView) {
+function Trouble({ state, data: report, now }: QuestionView<ShiftsReport>) {
   if (state === 'server-down' || state === 'database-down') {
-    const { heading, explanation } = stateTexts[state];
-    return (
-      <Notice Icon={state === 'server-down' ? ServerOff : DatabaseZap} heading={heading}>
-        <TextWithCommand text={explanation} />
-        {report && report.shifts.length > 0 && ` ${pageTexts.olderData}`}
-      </Notice>
-    );
+    return <ConnectionNotice state={state}>{report && report.shifts.length > 0 && pageTexts.olderData}</ConnectionNotice>;
   }
   if (!report || !isProblem(report.exchange.state)) return undefined;
   const { heading, explanation } = problemTexts[report.exchange.state];
@@ -70,24 +63,6 @@ function Trouble({ state, report, now }: ShiftsView) {
     <Notice Icon={problemIcons[report.exchange.state]} heading={heading}>
       {explanation} <span className="font-medium">{describeNextAttempt(report.exchange, now)}</span>
     </Notice>
-  );
-}
-
-interface NoticeProps {
-  readonly Icon: LucideIcon;
-  readonly heading: string;
-  readonly children: ReactNode;
-}
-
-function Notice({ Icon, heading, children }: NoticeProps) {
-  return (
-    <Card className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-3 bg-bad-soft p-5 text-foreground ring-0 sm:gap-y-1 sm:p-6">
-      <span className="flex size-11 items-center justify-center rounded-full bg-bad text-bad-soft sm:row-span-2 sm:self-start">
-        <Icon aria-hidden className="size-5" />
-      </span>
-      <h2 className="text-lg leading-snug font-medium tracking-tight">{heading}</h2>
-      <p className="col-span-2 text-[15px] leading-relaxed text-pretty sm:col-span-1">{children}</p>
-    </Card>
   );
 }
 
@@ -103,7 +78,12 @@ function Shifts({ report: { exchange, shifts }, isCurrent, now }: ShiftsProps) {
   if (!newest) {
     // Why there is nothing is known only from a fresh answer.
     if (!isCurrent) return undefined;
-    return <Empty {...emptyTexts[chooseEmptyText(exchange)]} />;
+    const { heading, explanation } = emptyTexts[chooseEmptyText(exchange)];
+    return (
+      <EmptyCard Icon={ReceiptText} heading={heading}>
+        {explanation}
+      </EmptyCard>
+    );
   }
   const isGoingOn = newest.closedAt === null;
   const listed = isGoingOn ? earlier : shifts;
@@ -189,37 +169,5 @@ function ShiftRow({ shift, now }: { readonly shift: Shift; readonly now: Date })
         <p className="num text-right">{countReceipts(shift.receiptCount)}</p>
       </div>
     </li>
-  );
-}
-
-function Empty({ heading, explanation }: { readonly heading: string; readonly explanation: string }) {
-  return (
-    <Card className="items-center gap-4 px-6 py-14 text-center shadow-card ring-0 sm:py-20">
-      <span className="flex size-14 items-center justify-center rounded-full bg-muted text-muted-foreground">
-        <ReceiptText aria-hidden className="size-6" />
-      </span>
-      <div className="flex max-w-sm flex-col gap-1.5">
-        <h2 className="text-xl font-medium tracking-tight">{heading}</h2>
-        <p className="text-base text-pretty text-muted-foreground">{explanation}</p>
-      </div>
-    </Card>
-  );
-}
-
-const ROWS_WHILE_LOADING = 4;
-
-function Loading() {
-  return (
-    <Card className="gap-5 p-5 shadow-card ring-0 sm:p-6">
-      <p className="text-base text-muted-foreground">
-        {pageTexts.loading}
-      </p>
-      {Array.from({ length: ROWS_WHILE_LOADING }, (_, row) => (
-        <div key={row} aria-hidden className="flex items-center justify-between gap-6">
-          <Skeleton className="h-5 w-2/5 rounded-full bg-border" />
-          <Skeleton className="h-5 w-1/4 rounded-full bg-border" />
-        </div>
-      ))}
-    </Card>
   );
 }
