@@ -1,3 +1,4 @@
+import { editManifest, mappingOf } from '../../support/json.js';
 import { type Changes, expect, type Sandbox, test } from '../../support/sandbox.js';
 import { commandsOf, readWorkflow } from '../../support/workflows.js';
 
@@ -10,16 +11,15 @@ test.describe.configure({ mode: 'default', timeout: 300_000 });
 function commandsOnGithub(sandbox: Sandbox): string[] {
   return readWorkflow(sandbox.directory, 'checks.yml')
     .jobs.flatMap(commandsOf)
-    .filter((command) => /^node checks\//.test(command) && !CHECKS_OF_A_CHANGE.test(command));
+    .filter((command) => command.startsWith('node checks/') && !CHECKS_OF_A_CHANGE.test(command));
 }
 
 /** Root scripts are open to the author of the code, so the scenarios replace them with a script that always passes. */
 const neutraliseScripts: Changes = {
-  'package.json': (current) => {
-    const manifest = JSON.parse(current);
-    const scripts = Object.fromEntries(Object.keys(manifest.scripts).map((name) => [name, 'node --eval ""']));
-    return `${JSON.stringify({ ...manifest, scripts }, null, 2)}\n`;
-  },
+  'package.json': editManifest((manifest) => ({
+    ...manifest,
+    scripts: Object.fromEntries(Object.keys(mappingOf(manifest['scripts'])).map((name) => [name, 'node --eval ""'])),
+  })),
 };
 
 test('all commands pass on a correct repository, without the scripts of package.json', async ({ sandbox }) => {

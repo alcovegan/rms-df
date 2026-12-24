@@ -20,6 +20,8 @@ test('the training till starts and stops together with the other programs', asyn
   await waitFor(`the training till listens on ${till}`, TILL_START_TIMEOUT_MS, async () =>
     (await acceptsConnections(till, '127.0.0.1')) ? true : undefined,
   );
+  expect((await fetch(`http://127.0.0.1:${till}/health`)).status).toBe(200);
+
   system.terminate();
   await system.waitForExit(STOP_TIMEOUT_MS);
 

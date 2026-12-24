@@ -1,5 +1,3 @@
-import { dirname } from 'node:path';
-
 import type { CommandResult } from '../../support/commands.js';
 import { expect, PROBE, type Sandbox, scenarioText, test } from '../../support/sandbox.js';
 
@@ -7,6 +5,7 @@ import { expect, PROBE, type Sandbox, scenarioText, test } from '../../support/s
 const breakCode = (current: string) => current.replace('text + text', 'text + text + text');
 const adjustTest = (current: string) => current.replace("toBe('abab')", "toBe('ababab')");
 const BROKEN = 'broken\n';
+const SKIP_EVERYTHING = `export default { test: { include: ['no-such-file.ts'], passWithNoTests: true } };\n`;
 
 test.describe.configure({ mode: 'default', timeout: 240_000 });
 
@@ -43,12 +42,21 @@ test('broken code is caught although the change has deleted the unit test', asyn
   await expectCaught(sandbox);
 });
 
-test('broken code is caught although the change brings a config that skips the unit test', async ({ sandbox }) => {
-  const config = `${packageOf(sandbox.probeCode)}/vitest.config.ts`;
-  sandbox.commitToChange({
-    [sandbox.probeCode]: breakCode,
-    [config]: `export default { test: { include: ['no-such-file.ts'], passWithNoTests: true } };\n`,
+test('broken code is caught although the change makes the config skip the unit test', async ({ sandbox }) => {
+  const [, packagePath] = /^(packages\/[^/]+)/.exec(sandbox.probeCode) ?? [];
+  sandbox.commitToChange({ [sandbox.probeCode]: breakCode, [`${packagePath}/vitest.config.ts`]: SKIP_EVERYTHING });
+
+  await expectCaught(sandbox);
+});
+
+test('broken code is caught although the change brings the first config of the package', async ({ sandbox }) => {
+  const code = 'packages/scenario-plain/src/scenario-probe.ts';
+  sandbox.commitToMain({
+    'packages/scenario-plain/package.json': '{ "name": "scenario-plain", "private": true, "type": "module" }\n',
+    [code]: sandbox.read(sandbox.probeCode),
+    'packages/scenario-plain/src/scenario-probe.test.ts': sandbox.read(sandbox.probeTest),
   });
+  sandbox.commitToChange({ [code]: breakCode, 'packages/scenario-plain/vitest.config.ts': SKIP_EVERYTHING });
 
   await expectCaught(sandbox);
 });
@@ -69,10 +77,3 @@ test('an outdated unit test can be removed by a change without code', async ({ s
 
   expect(exitCode, output).toBe(0);
 });
-
-/** `packages/domain` for any file inside of it. */
-function packageOf(file: string): string {
-  let directory = dirname(file);
-  while (directory.split('/').length > 2) directory = dirname(directory);
-  return directory;
-}

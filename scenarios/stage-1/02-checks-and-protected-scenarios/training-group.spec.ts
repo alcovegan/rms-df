@@ -21,13 +21,13 @@ async function createGroup(system: DevSystem): Promise<Tables> {
 /** Rows of the table named after a term of the glossary, in singular or plural. */
 function rowsOf(tables: Tables, ...names: string[]): readonly Row[] {
   const found = Object.entries(tables).filter(([name]) => names.includes(name.split('.').at(-1) ?? ''));
-  if (found.length !== 1) throw new Error(`Expected a table ${names.join(' or ')} among ${Object.keys(tables)}`);
+  if (found.length !== 1) throw new Error(`Expected a table ${names.join(' or ')} among ${Object.keys(tables).join(', ')}`);
   return found.flatMap(([, rows]) => rows);
 }
 
 function column(rows: readonly Row[], pattern: RegExp): unknown[] {
   const name = Object.keys(rows[0] ?? {}).find((candidate) => pattern.test(candidate));
-  if (!name) throw new Error(`Expected a column ${pattern} among ${Object.keys(rows[0] ?? {})}`);
+  if (!name) throw new Error(`Expected a column ${pattern.source} among ${Object.keys(rows[0] ?? {}).join(', ')}`);
   return rows.map((row) => row[name]);
 }
 
@@ -45,7 +45,7 @@ function hasColumns(rows: readonly Row[], ...patterns: RegExp[]): boolean {
 /** Links that act from a date, see `docs/adr/0002`. */
 function datedLinks(tables: Tables, one: RegExp, other: RegExp): readonly Row[] {
   const links = Object.values(tables).filter((rows) => hasColumns(rows, one, other));
-  expect(links, `one table links ${one} and ${other}`).toHaveLength(1);
+  expect(links, `one table links ${one.source} and ${other.source}`).toHaveLength(1);
   const rows = links[0] ?? [];
   for (const row of rows) {
     const dates = Object.values(row).filter((value) => typeof value === 'string' && DATE.test(value));

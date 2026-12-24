@@ -3,17 +3,9 @@ import { join } from 'node:path';
 
 import { parse } from 'yaml';
 
+import { type Mapping, mappingOf, textOf } from './json.js';
+
 export const WORKFLOWS_DIRECTORY = '.github/workflows';
-
-type Mapping = Readonly<Record<string, unknown>>;
-
-function isMapping(value: unknown): value is Mapping {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function mappingOf(value: unknown): Mapping {
-  return isMapping(value) ? value : {};
-}
 
 /** GitHub accepts one name, a list of names or a mapping with settings. */
 function namesOf(value: unknown): string[] {
@@ -53,8 +45,8 @@ export interface Workflow {
 function toStep(value: unknown): Step {
   const step = mappingOf(value);
   return {
-    run: typeof step['run'] === 'string' ? step['run'] : '',
-    uses: typeof step['uses'] === 'string' ? step['uses'] : '',
+    run: textOf(step['run']),
+    uses: textOf(step['uses']),
     with: mappingOf(step['with']),
     continuesOnError: Boolean(step['continue-on-error']),
   };
@@ -67,7 +59,7 @@ function toJob([id, value]: [string, unknown]): Job {
   if (typeof job['uses'] === 'string') steps.push(toStep({ uses: job['uses'] }));
   return {
     id,
-    condition: String(job['if'] ?? ''),
+    condition: textOf(job['if']),
     needs: namesOf(job['needs']),
     permissions: job['permissions'],
     continuesOnError: Boolean(job['continue-on-error']),
@@ -78,10 +70,11 @@ function toJob([id, value]: [string, unknown]): Job {
 
 export function readWorkflow(repository: string, file: string): Workflow {
   const source = readFileSync(join(repository, WORKFLOWS_DIRECTORY, file), 'utf8');
-  const workflow = mappingOf(parse(source));
+  const content: unknown = parse(source);
+  const workflow = mappingOf(content);
   return {
     file,
-    name: String(workflow['name'] ?? `${WORKFLOWS_DIRECTORY}/${file}`),
+    name: textOf(workflow['name'], `${WORKFLOWS_DIRECTORY}/${file}`),
     source,
     triggers: namesOf(workflow['on']),
     permissions: workflow['permissions'],

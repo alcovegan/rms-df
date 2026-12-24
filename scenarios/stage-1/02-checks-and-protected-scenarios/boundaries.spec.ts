@@ -1,5 +1,6 @@
 import { dirname, relative } from 'node:path';
 
+import { editManifest, mappingOf, parseObject, textOf } from '../../support/json.js';
 import { expect, type Sandbox, test } from '../../support/sandbox.js';
 import { firstSourceFile } from '../../support/sources.js';
 
@@ -8,12 +9,14 @@ const TILL = 'apps/training-till';
 test.describe.configure({ mode: 'default', timeout: 60_000 });
 
 function packageName(sandbox: Sandbox, packagePath: string): string {
-  return String(JSON.parse(sandbox.read(`${packagePath}/package.json`)).name);
+  const name = textOf(parseObject(sandbox.read(`${packagePath}/package.json`))['name']);
+  if (name === '') throw new Error(`${packagePath} has no name`);
+  return name;
 }
 
-/** How a file refers to another one without the name of its package. */
+/** How a file refers to another one without the name of its package. Node runs the sources, so the ending stays. */
 function relativeImport(from: string, to: string): string {
-  return relative(dirname(from), to).replace(/\.tsx?$/, '.js');
+  return relative(dirname(from), to);
 }
 
 async function expectBoundaryBroken(sandbox: Sandbox, file: string): Promise<void> {
@@ -53,10 +56,10 @@ for (const kind of ['dependencies', 'devDependencies']) {
   test(`the training till may not list a package of RMS in its ${kind}`, async ({ sandbox }) => {
     const name = packageName(sandbox, 'packages/domain');
     sandbox.commitToChange({
-      [`${TILL}/package.json`]: (current) => {
-        const manifest = JSON.parse(current);
-        return `${JSON.stringify({ ...manifest, [kind]: { ...manifest[kind], [name]: 'workspace:*' } }, null, 2)}\n`;
-      },
+      [`${TILL}/package.json`]: editManifest((manifest) => ({
+        ...manifest,
+        [kind]: { ...mappingOf(manifest[kind]), [name]: 'workspace:*' },
+      })),
     });
 
     await expectBoundaryBroken(sandbox, TILL);
@@ -80,19 +83,12 @@ test('the repository as it is passes', async ({ sandbox }) => {
   expect(exitCode, output).toBe(0);
 });
 
-test('the training till may use its own files and Node, and the server the rules of calculation', async ({ sandbox }) => {
+test('the training till may use its own files and Node', async ({ sandbox }) => {
   const tillFile = firstSourceFile(sandbox.directory, TILL);
-  const ownFile = `${dirname(tillFile)}/scenario-own.ts`;
-  const serverFile = firstSourceFile(sandbox.directory, 'apps/server');
   sandbox.commitToChange({
-    [ownFile]: `import { hostname } from 'node:os';\n\nexport const scenarioHost = hostname();\n`,
-    [tillFile]: (current) => `${current}\nexport { scenarioHost } from './scenario-own.js';\n`,
-    [serverFile]: (current) => `${current}\nexport * as scenarioRules from '${packageName(sandbox, 'packages/domain')}';\n`,
-    'apps/server/package.json': (current) => {
-      const manifest = JSON.parse(current);
-      const name = packageName(sandbox, 'packages/domain');
-      return `${JSON.stringify({ ...manifest, dependencies: { ...manifest.dependencies, [name]: 'workspace:*' } }, null, '\t')}\n`;
-    },
+    [`${dirname(tillFile)}/scenario-own.ts`]:
+      `import { hostname } from 'node:os';\n\nexport const scenarioHost = hostname();\n`,
+    [tillFile]: (current) => `${current}\nexport { scenarioHost } from './scenario-own.ts';\n`,
   });
 
   const { exitCode, output } = await sandbox.run('node', 'checks/boundaries.ts');

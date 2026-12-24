@@ -79,7 +79,7 @@ const PROBE_CODE = `export function repeatTwice(text: string): string {\n  retur
 const PROBE_TEST = [
   `import { expect, test } from 'vitest';`,
   ``,
-  `import { repeatTwice } from './scenario-probe.js';`,
+  `import { repeatTwice } from './scenario-probe.ts';`,
   ``,
   `test('should repeat the text twice', () => {`,
   `  expect(repeatTwice('ab')).toBe('abab');`,

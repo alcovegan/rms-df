@@ -44,8 +44,8 @@ test('a ticket is looked up in its own feature, not by number alone', async ({ s
   expect(isListedOnlyAs(output, 'in-force', 'scenarios/probe/01-resolved'), output).toBe(true);
 });
 
-test('failing scenarios of open tickets are reported as waiting and do not fail the check', async ({ sandbox }) => {
-  sandbox.commitToChange({ 'scenarios/probe/03-later/more.spec.ts': scenarioText(PROBE.laterValue) });
+test('code of an open ticket passes, but the scenarios that still wait are named', async ({ sandbox }) => {
+  sandbox.commitToChange({ 'apps/server/scenario-change.txt': 'unfinished\n' });
 
   const { exitCode, output } = await runScenarios(sandbox);
 
