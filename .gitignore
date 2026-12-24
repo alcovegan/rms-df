@@ -6,5 +6,14 @@
 # Local agent settings
 .claude/settings.local.json
 
+# Dependencies and generated files
+node_modules/
+dist/
+dist-types/
+.stryker-tmp/
+reports/
+test-results/
+playwright-report/
+
 # OS
 .DS_Store

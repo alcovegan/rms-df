@@ -1,0 +1,28 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc", "import", "promise", "react", "jsx-a11y", "vitest"],
+  "categories": { "correctness": "error" },
+  "options": { "typeAware": true, "reportUnusedDisableDirectives": "error" },
+  "rules": {
+    "typescript/no-explicit-any": "error",
+    "typescript/ban-ts-comment": "error",
+    "typescript/no-floating-promises": "error",
+    "typescript/no-misused-promises": "error",
+    "typescript/no-unsafe-return": "error",
+    "typescript/no-unsafe-member-access": "error",
+    "no-empty": ["error", { "allowEmptyCatch": false }]
+  },
+  "overrides": [
+    {
+      // Playwright requires an empty pattern in fixtures.
+      "files": ["scenarios/**"],
+      "rules": { "no-empty-pattern": "off" }
+    },
+    {
+      // Wraps the untyped Reflect API to replace the clock.
+      "files": ["scenarios/support/clock.ts"],
+      "rules": { "typescript/no-unsafe-return": "off" }
+    }
+  ],
+  "ignorePatterns": ["dist", "dist-types", ".stryker-tmp", "reports", "test-results"]
+}
