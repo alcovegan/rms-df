@@ -83,6 +83,14 @@ jobs:
         env:
           PART: ${{ matrix.part }}
         run: node checks/scenarios.ts --base "$BASE" --shard "$PART"
+      - name: Keep the recordings of failed scenarios
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scenarios-${{ strategy.job-index }}
+          path: test-results
+          if-no-files-found: ignore
+          retention-days: 7
 
   # A skipped or cancelled job is not a success either.
   all:
