@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import { z } from 'zod';
 
 import { type App, buildApp } from './app.ts';
 
 const DATABASE_TIME = '2026-12-24T09:15:30.123Z';
+/** For the routes that the tests add: every route has to declare something. */
+const ANY_ACCESS = { access: { section: 'system', level: 'sees' } } as const;
 
 let app: App | undefined;
 
@@ -87,4 +90,70 @@ test('the OpenAPI description is generated from the code', async () => {
     paths: { '/api/system/status': { get: { responses: { 200: {}, 503: {} } } } },
     components: { schemas: { SystemStatus: { properties: { databaseTime: { type: 'string' } } } } },
   });
+});
+
+describe('mistakes of the client', () => {
+  /** No route takes data yet, so the test brings one of its own. */
+  async function startWithInput(): Promise<App> {
+    const server = await startApp(async () => DATABASE_TIME);
+    const schema = { body: z.object({ amount: z.string() }) };
+    server.post('/api/probe', { schema, config: ANY_ACCESS }, (request) => request.body);
+    return server;
+  }
+  const post = (server: App, payload: string, type = 'application/json') =>
+    server.inject({ method: 'POST', url: '/api/probe', headers: { 'content-type': type }, payload });
+
+  test('correct data is accepted', async () => {
+    const response = await post(await startWithInput(), '{"amount":"1.5"}');
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ amount: '1.5' });
+  });
+
+  test.each([
+    ['data that does not fit the described format', '{"amount":5}', 'application/json', 400],
+    ['broken JSON', '{"amount":', 'application/json', 400],
+    ['an unknown type of data', 'amount=5', 'text/csv', 415],
+    ['too much data', `{"amount":"${'1'.repeat(1_100_000)}"}`, 'application/json', 413],
+  ])('%s is an invalid request, not a failure of the server', async (_name, payload, type, status) => {
+    const response = await post(await startWithInput(), payload, type);
+
+    expect(response.statusCode).toBe(status);
+    expect(response.json()).toEqual({ error: 'invalid_request' });
+  });
+
+  test('broken JSON sent to an address without a handler', async () => {
+    const server = await startApp(async () => DATABASE_TIME);
+
+    const response = await server.inject({
+      method: 'POST',
+      url: '/api/nothing-here',
+      headers: { 'content-type': 'application/json' },
+      payload: '{',
+    });
+
+    expect(response.statusCode).toBeLessThan(500);
+    expect(['invalid_request', 'not_found']).toContain(response.json<{ error: string }>().error);
+  });
+
+  test('an address that cannot be read', async () => {
+    const server = await startApp(async () => DATABASE_TIME);
+
+    const response = await server.inject('/api/%');
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toEqual({ error: 'invalid_request' });
+  });
+});
+
+test('a failure inside a handler does not reveal its reason', async () => {
+  const server = await startApp(async () => DATABASE_TIME);
+  server.get('/api/probe', { config: ANY_ACCESS }, () => {
+    throw new Error('password of the database is wrong');
+  });
+
+  const response = await server.inject('/api/probe');
+
+  expect(response.statusCode).toBe(500);
+  expect(response.json()).toEqual({ error: 'internal_error' });
 });

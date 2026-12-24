@@ -18,7 +18,9 @@ function stop(): void {
 
 process.on('SIGINT', stop);
 process.on('SIGTERM', stop);
-// "pnpm dev" keeps this channel open: when it is killed, the till must not stay behind on its port.
+// "pnpm dev" keeps this channel open: when it is killed, the till must not stay behind on its port. If that happened
+// while the modules were loading, only the state tells about it.
 process.once('disconnect', stop);
+if (process.connected === false) process.exit(1);
 
 till.listen(port, HOST, () => console.log(`The training till listens on http://${HOST}:${port}`));

@@ -10,21 +10,22 @@
  *   in that group would have no time to stop the database.
  * Inputs: environment variables of .env.example, a pipe on stdin that closes when the starter is gone.
  * Side effects: a container, a network and a volume of Docker, four ports on 127.0.0.1.
- * Safety: touches only the Docker project named in COMPOSE_PROJECT_NAME. Never removes a volume with data.
+ * Safety: touches only the Docker project named in COMPOSE_PROJECT_NAME. Removes a volume only if this very start has
+ *   created it and was interrupted before the database worked.
  * Idempotency: safe to repeat, also after a kill: what the previous start has left is removed first.
  * Related: docs/architecture.md, scripts/README.md
  */
 import { join } from 'node:path';
 
 import { type DevSettings, loadEnvironmentFile, readDevSettings, REPOSITORY_ROOT } from '../settings.ts';
-import { clearEarlierStart, createDatabasePart } from './database.ts';
-import { docker } from './docker.ts';
-import { type Part, runParts } from './lifecycle.ts';
+import { checkDocker, clearEarlierStart, createDatabasePart } from './database.ts';
+import { type Part, runParts, type RunResult } from './lifecycle.ts';
+import { takeLock } from './lock.ts';
 import { findTakenPorts } from './ports.ts';
 import { startProcessGroup } from './process-group.ts';
 import { createProcessPart } from './process-part.ts';
+import { openOutputs, watchTerminal } from './terminal.ts';
 
-const DOCKER_CHECK_TIMEOUT_MS = 15_000;
 const MIGRATION_GRACE_MS = 5_000;
 
 const clock = new Intl.DateTimeFormat('ru-RU', { timeStyle: 'medium' });
@@ -35,6 +36,12 @@ function createLog(source: string): (line: string) => void {
 }
 
 const say = createLog('система');
+
+const FAREWELLS: Record<RunResult, string> = {
+  stopped: 'Всё остановлено, данные базы сохранены.',
+  failed: 'Из-за ошибки остановлено всё, что запустила эта команда.',
+  unclean: 'Остановить удалось не всё, причина строками выше.',
+};
 
 function createParts(settings: DevSettings): Part[] {
   const { ports, databaseUrl } = settings;
@@ -48,15 +55,12 @@ function createParts(settings: DevSettings): Part[] {
     DATABASE_URL: databaseUrl,
   };
 
+  let releaseLock: (() => void) | undefined;
   const checks: Part = {
     name: 'проверка перед запуском',
     async start({ stopping }) {
-      await docker(['version', '--format', '{{.Server.Version}}'], {
-        signal: stopping,
-        timeoutMs: DOCKER_CHECK_TIMEOUT_MS,
-      }).catch((error: unknown) => {
-        throw new Error('Docker не отвечает. Запустите Docker Desktop и повторите команду.', { cause: error });
-      });
+      releaseLock = takeLock(settings.project);
+      await checkDocker(stopping);
       await clearEarlierStart({ settings, log: say }, stopping);
       const taken = await findTakenPorts(Object.values(ports));
       if (taken.length === 0) return;
@@ -64,6 +68,10 @@ function createParts(settings: DevSettings): Part[] {
         .filter(([, port]) => taken.includes(port))
         .map(([name, port]) => `Порт ${port} уже занят другой программой. Освободите его или задайте другой ${name}.`);
       throw new Error(problems.join('\n'));
+    },
+    // Is called last: until then the container belongs to this process.
+    async stop() {
+      releaseLock?.();
     },
   };
 
@@ -125,8 +133,8 @@ function announce(part: Part): Part {
 }
 
 async function main(): Promise<void> {
-  // The terminal window may be closed while the system is still stopping. Nobody reads the output then.
-  process.stdout.on('error', () => undefined);
+  // The terminal window may be closed while the system is still stopping.
+  openOutputs();
 
   const stopping = new AbortController();
   const hurry = new AbortController();
@@ -140,12 +148,14 @@ async function main(): Promise<void> {
     stopping.abort();
   };
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, requestStop);
-  process.stdin.once('close', () => {
+  const stopOnce = (): void => {
     if (!stopping.signal.aborted) requestStop();
-  });
+  };
+  process.stdin.once('close', stopOnce);
+  watchTerminal(stopOnce);
   process.stdin.resume();
 
-  let result: 'stopped' | 'failed' = 'failed';
+  let result: RunResult = 'failed';
   try {
     loadEnvironmentFile();
     const settings = readDevSettings(process.env);
@@ -158,7 +168,7 @@ async function main(): Promise<void> {
   } catch (error) {
     say(`Ошибка: ${error instanceof Error ? error.message : String(error)}`);
   }
-  say(result === 'stopped' ? 'Всё остановлено, данные базы сохранены.' : 'Из-за ошибки остановлено всё, что запустила эта команда.');
+  say(FAREWELLS[result]);
   process.exit(result === 'stopped' ? 0 : 1);
 }
 

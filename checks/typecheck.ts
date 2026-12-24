@@ -50,8 +50,6 @@ const PARTS_OF_STRICT = [
   'strictPropertyInitialization',
   'useUnknownInCatchVariables',
 ];
-/** Components of shadcn/ui are written without this option. */
-const ALLOWED_RELAXATIONS = new Set(['apps/web/tsconfig.json: exactOptionalPropertyTypes']);
 
 function askCompiler(project: string, question: '--showConfig' | '--listFilesOnly'): string {
   const compiler = join(REPOSITORY_ROOT, 'node_modules/typescript/bin/tsc');
@@ -71,7 +69,7 @@ function findRelaxations(project: string): string[] {
     ...REQUIRED_OPTIONS.filter((option) => compilerOptions[option] !== true),
     ...PARTS_OF_STRICT.filter((option) => compilerOptions[option] === false),
     ...(compilerOptions['noCheck'] === true ? ['noCheck'] : []),
-  ].filter((option) => !ALLOWED_RELAXATIONS.has(`${project}: ${option}`));
+  ];
 }
 
 function filesOf(project: string): string[] {

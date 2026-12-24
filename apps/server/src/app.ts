@@ -1,7 +1,6 @@
 import swagger from '@fastify/swagger';
-import Fastify, { type FastifyServerOptions, LogController } from 'fastify';
+import Fastify, { type FastifyReply, type FastifyRequest, type FastifyServerOptions, LogController } from 'fastify';
 import {
-  hasZodFastifySchemaValidationErrors,
   jsonSchemaTransform,
   jsonSchemaTransformObject,
   serializerCompiler,
@@ -19,22 +18,30 @@ export interface AppOptions extends StatusRouteOptions {
 
 export type App = Awaited<ReturnType<typeof buildApp>>;
 
+const FIRST_CLIENT_MISTAKE = 400;
+const SERVER_FAILURE = 500;
+
+/** Fastify marks a mistake of the client with a code of its own, from broken JSON to data of a wrong type. */
+function answerError(error: unknown, request: FastifyRequest, reply: FastifyReply): void {
+  const status = error instanceof Error && 'statusCode' in error ? Number(error.statusCode) : SERVER_FAILURE;
+  if (status >= FIRST_CLIENT_MISTAKE && status < SERVER_FAILURE) {
+    void reply.code(status).send({ error: 'invalid_request' } satisfies ApiError);
+    return;
+  }
+  request.log.error({ err: error }, 'request failed');
+  void reply.code(SERVER_FAILURE).send({ error: 'internal_error' } satisfies ApiError);
+}
+
 /** The whole HTTP interface without a port and without a database, so tests can call it directly. */
 export async function buildApp({ logger = false, readDatabaseTime }: AppOptions) {
   // The page asks for the status every few seconds: a line for each request would bury everything else.
   const logController = new LogController({ disableRequestLogging: true });
-  const app = Fastify({ logger, logController }).withTypeProvider<ZodTypeProvider>();
+  const app = Fastify({ logger, logController, frameworkErrors: answerError }).withTypeProvider<ZodTypeProvider>();
   requireAccessDeclarations(app);
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
 
-  app.setErrorHandler((error, request, reply) => {
-    if (hasZodFastifySchemaValidationErrors(error)) {
-      return reply.code(400).send({ error: 'invalid_request' } satisfies ApiError);
-    }
-    request.log.error({ err: error }, 'request failed');
-    return reply.code(500).send({ error: 'internal_error' } satisfies ApiError);
-  });
+  app.setErrorHandler(answerError);
   app.setNotFoundHandler((_request, reply) => reply.code(404).send({ error: 'not_found' } satisfies ApiError));
 
   await app.register(swagger, {

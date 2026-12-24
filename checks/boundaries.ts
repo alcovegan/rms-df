@@ -18,7 +18,7 @@
  */
 import { FAILED, PASSED, runCheck } from './support/cli.ts';
 import { git, type Tree, workingTree } from './support/git.ts';
-import { CODE_FOLDERS, findHiddenImports, findUsesOfRms, sourceFiles } from './support/source-files.ts';
+import { CODE_FOLDERS, findHiddenImports, findUsesOfRms, isUnitTest, sourceFiles } from './support/source-files.ts';
 import { runTool } from './support/tools.ts';
 
 /** The training till and, later, the training site. */
@@ -40,11 +40,13 @@ function findProblemsOutsideOfImports(tree: Tree): string[] {
   const manifests = [...tree.files].filter((path) => TRAINING_MANIFEST.test(path));
   // Scenarios know nothing of the code, but they do name its files to spoil them on purpose.
   const sources = sourceFiles(tree).filter((path) => !path.startsWith('scenarios/') && !path.startsWith('checks/'));
+  // A test may write a small program for another process, and there the names are put together.
+  const withPlainImports = sources.filter((path) => !isUnitTest(path) || TRAINING_PROGRAM.test(path));
   return [
     ...manifests.flatMap((path) =>
       findDependenciesOnRms(tree.read(path)).map((name) => `${path}: учебной программе нельзя зависеть от ${name}`),
     ),
-    ...sources.flatMap((path) =>
+    ...withPlainImports.flatMap((path) =>
       findHiddenImports(tree.read(path)).map((line) => `${path}:${line}: не видно, что загружается, нужно имя файла в кавычках`),
     ),
     ...sources
