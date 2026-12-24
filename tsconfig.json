@@ -4,6 +4,7 @@
     { "path": "packages/domain" },
     { "path": "apps/server" },
     { "path": "apps/web" },
+    { "path": "apps/training-till" },
     { "path": "scripts" },
     { "path": "checks" },
     { "path": "tsconfig.scenarios.json" }

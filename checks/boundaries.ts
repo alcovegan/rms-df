@@ -1,0 +1,72 @@
+/**
+ * Script: boundaries between the parts of the repository, "pnpm boundaries".
+ *
+ * Created: 2026-12-24
+ * Status: active
+ *
+ * Purpose: checks the table of dependencies in docs/architecture.md.
+ * Why not just `depcruise`: it sees only imports with a plain file name. A training program could still get code of RMS
+ *   through its package.json, through a name put together while it runs, or through a symbolic link.
+ * When to use: before a commit; GitHub runs it for every change.
+ * Inputs: the files on the disk. Outputs: messages, exit code 0 or 1.
+ * Side effects: none. Safe to repeat.
+ *
+ * Usage:
+ *   node checks/boundaries.ts
+ *
+ * Related: .dependency-cruiser.cjs, docs/architecture.md, docs/adr/0006
+ */
+import { FAILED, PASSED, runCheck } from './support/cli.ts';
+import { git, type Tree, workingTree } from './support/git.ts';
+import { CODE_FOLDERS, findHiddenImports, findUsesOfRms, sourceFiles } from './support/source-files.ts';
+import { runTool } from './support/tools.ts';
+
+/** The training till and, later, the training site. */
+const TRAINING_PROGRAM = /^apps\/training-[^/]+\//;
+const TRAINING_MANIFEST = /^apps\/training-[^/]+\/package\.json$/;
+const LOCAL_VERSION = /^(workspace|file|link|portal):|@rms\//;
+const SYMBOLIC_LINK_MODE = '120000';
+
+function findDependenciesOnRms(manifestText: string): string[] {
+  const manifest = JSON.parse(manifestText) as Readonly<Record<string, unknown>>;
+  return Object.entries(manifest)
+    .filter(([section]) => /dependencies$/i.test(section))
+    .flatMap(([, packages]) => Object.entries(packages ?? {}))
+    .filter(([name, version]) => name.startsWith('@rms/') || LOCAL_VERSION.test(String(version)))
+    .map(([name]) => name);
+}
+
+function findProblemsOutsideOfImports(tree: Tree): string[] {
+  const manifests = [...tree.files].filter((path) => TRAINING_MANIFEST.test(path));
+  // Scenarios know nothing of the code, but they do name its files to spoil them on purpose.
+  const sources = sourceFiles(tree).filter((path) => !path.startsWith('scenarios/') && !path.startsWith('checks/'));
+  return [
+    ...manifests.flatMap((path) =>
+      findDependenciesOnRms(tree.read(path)).map((name) => `${path}: учебной программе нельзя зависеть от ${name}`),
+    ),
+    ...sources.flatMap((path) =>
+      findHiddenImports(tree.read(path)).map((line) => `${path}:${line}: не видно, что загружается, нужно имя файла в кавычках`),
+    ),
+    ...sources
+      .filter((path) => TRAINING_PROGRAM.test(path))
+      .flatMap((path) => findUsesOfRms(tree.read(path)).map((line) => `${path}:${line}: учебной программе нельзя обращаться к коду RMS`)),
+  ];
+}
+
+function findSymbolicLinks(): string[] {
+  return git('ls-files', '--stage', '-z')
+    .split('\0')
+    .filter((entry) => entry.startsWith(SYMBOLIC_LINK_MODE))
+    .map((entry) => `${entry.slice(entry.indexOf('\t') + 1)}: символическая ссылка скрывает, чей это код`);
+}
+
+await runCheck(async () => {
+  const problems = [...findProblemsOutsideOfImports(workingTree()), ...findSymbolicLinks()];
+  for (const problem of problems) console.error(problem);
+
+  const cruised = await runTool(
+    ['dependency-cruiser', 'depcruise'],
+    ['--config', '.dependency-cruiser.cjs', ...CODE_FOLDERS],
+  );
+  return cruised === PASSED && problems.length === 0 ? PASSED : FAILED;
+});
