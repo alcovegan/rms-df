@@ -19,7 +19,7 @@ import { join } from 'node:path';
 
 import { messageOf } from '../messages.ts';
 import { type DevSettings, loadEnvironmentFile, readDevSettings, REPOSITORY_ROOT } from '../settings.ts';
-import { tillVariables, trainingTillEnvironment } from '../till-variables.ts';
+import { tillVariables, trainingTillEnvironment, withoutTillVariables } from '../till-variables.ts';
 import { checkDocker, clearEarlierStart, createDatabasePart } from './database.ts';
 import { type Part, runParts, type RunResult } from './lifecycle.ts';
 import { takeLock } from './lock.ts';
@@ -49,7 +49,7 @@ function createParts(settings: DevSettings): Part[] {
   const { ports, databaseUrl } = settings;
   const databaseLog = createLog('база');
   const env: NodeJS.ProcessEnv = {
-    ...process.env,
+    ...withoutTillVariables(process.env),
     PORT: String(ports.PORT),
     WEB_PORT: String(ports.WEB_PORT),
     DATABASE_PORT: String(ports.DATABASE_PORT),

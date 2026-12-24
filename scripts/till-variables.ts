@@ -15,16 +15,27 @@ export type TillVariables = Readonly<Record<'TILL_URL' | keyof typeof DEFAULTS, 
 
 /** Which till the server works with. The server itself checks the values. */
 export function tillVariables(environment: NodeJS.ProcessEnv, trainingTillPort: number): TillVariables {
-  const defaults: TillVariables = { TILL_URL: `http://127.0.0.1:${trainingTillPort}`, ...DEFAULTS };
+  const trainingUrl = `http://127.0.0.1:${trainingTillPort}`;
+  const { TILL_URL: url, TILL_LOGIN: login, TILL_PASSWORD: password } = environment;
+  if (url && url !== trainingUrl && !(login && password)) {
+    throw new Error(
+      'TILL_URL указывает на вашу кассу. Задайте вместе с ним TILL_LOGIN и TILL_PASSWORD, иначе касса получит логин учебной.',
+    );
+  }
+  const defaults: TillVariables = { TILL_URL: trainingUrl, ...DEFAULTS };
   const given = Object.entries(environment).filter(([name, value]) => Object.hasOwn(defaults, name) && value);
   return { ...defaults, ...Object.fromEntries(given) };
 }
 
+/** Only the server talks to the till, so nobody else has to know its password. */
+export function withoutTillVariables(environment: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return Object.fromEntries(Object.entries(environment).filter(([name]) => !VARIABLE_OF_TILL.test(name)));
+}
+
 /** The training till is a stranger to RMS: it must not see how RMS logs in to a real one. */
 export function trainingTillEnvironment(environment: NodeJS.ProcessEnv, port: number): NodeJS.ProcessEnv {
-  const others = Object.entries(environment).filter(([name]) => !VARIABLE_OF_TILL.test(name));
   return {
-    ...Object.fromEntries(others),
+    ...withoutTillVariables(environment),
     TRAINING_TILL_PORT: String(port),
     TRAINING_TILL_LOGIN: TRAINING_LOGIN.login,
     TRAINING_TILL_PASSWORD: TRAINING_LOGIN.password,
