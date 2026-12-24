@@ -1,13 +1,31 @@
 import { dumpDatabase, query, readTables, type Row, type Tables } from '../../support/database.js';
 import { allowStarts, expect, test } from '../../support/fixtures.js';
+import { mappingOf } from '../../support/json.js';
+import { requestStatus } from '../../support/status-api.js';
 import type { DevSystem } from '../../support/system.js';
+import { waitFor } from '../../support/waiting.js';
 
 const VENUES = 3;
 const BRANDS_OF_VENUES = 3;
+const FIRST_POLL_TIMEOUT_MS = 30_000;
 
 test.describe.configure({ mode: 'default' });
 
+/**
+ * RMS asks the training till as soon as it starts and writes down the shift, so that a late first answer could look like
+ * a part of the group. Before ticket 03 there is no such address and nothing to wait for.
+ */
+async function waitForFirstPoll(system: DevSystem): Promise<void> {
+  await waitFor('RMS has asked the till for the first time', FIRST_POLL_TIMEOUT_MS, async () => {
+    const { status, body } = await requestStatus(`http://127.0.0.1:${system.ports.server}/api/shifts`);
+    if (status === 404) return true;
+    const { state } = mappingOf(mappingOf(body)['exchange']);
+    return status === 200 && state !== 'waiting' ? true : undefined;
+  });
+}
+
 async function createGroup(system: DevSystem): Promise<Tables> {
+  await waitForFirstPoll(system);
   const before = readTables(system.databaseContainer);
   const { exitCode, output } = await system.runCommand('group:create', 'M');
   expect(exitCode, output).toBe(0);

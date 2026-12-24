@@ -20,7 +20,7 @@ interface WorkerFixtures {
   readonly checkout: Checkout;
 }
 
-async function attachOutputOnFailure(testInfo: TestInfo, system: DevSystem): Promise<void> {
+export async function attachOutputOnFailure(testInfo: TestInfo, system: DevSystem): Promise<void> {
   if (testInfo.status === testInfo.expectedStatus) return;
   await testInfo.attach(`pnpm dev, ${system.project}`, { body: system.output, contentType: 'text/plain' });
 }

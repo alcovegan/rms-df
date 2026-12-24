@@ -36,6 +36,7 @@ checks ───> packages/domain        apps/training-till: только сет
 | `scripts-use-only-the-server` | `scripts/` использует из кода только `apps/server` |
 | `scenarios-know-no-code` | `scenarios/` не использует код |
 | `checks-use-only-the-rules-of-calculation` | `checks/` использует из кода только `packages/domain` |
+| `only-main-knows-iiko` | Модуль `apps/server/src/iiko` импортирует только `main.ts` сервера. Обмен с кассой в `apps/server/src/till` про iiko не знает (`docs/adr/0006`) |
 | `interface-blocks-know-no-screens` | Готовые элементы `components/ui` и `lib` не зависят от экранов |
 | `no-circular` | Нет зависимостей по кругу |
 | `no-unresolvable` | Каждый импорт куда-то ведёт |

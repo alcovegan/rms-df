@@ -1,10 +1,14 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 
-import { type Page, type Request, test } from '@playwright/test';
+import { expect, type Page, type Request, test } from '@playwright/test';
 
 /** Matches the request of the page wherever it goes: to the web address or straight to the server. */
 export const STATUS_REQUEST = '**/api/system/status*';
 const STATUS_PATH = '/api/system/status';
+
+/** The question of the page `/shifts`. */
+export const SHIFTS_REQUEST = '**/api/shifts*';
+const SHIFTS_PATH = '/api/shifts';
 
 const NETWORK_CHANGED = 'net::ERR_NETWORK_CHANGED';
 const MAX_LOADS = 4;
@@ -13,6 +17,10 @@ const PAUSE_BETWEEN_LOADS_MS = 500;
 
 export function isStatusRequest(request: Request): boolean {
   return new URL(request.url()).pathname === STATUS_PATH;
+}
+
+export function isShiftsRequest(request: Request): boolean {
+  return new URL(request.url()).pathname === SHIFTS_PATH;
 }
 
 /**
@@ -27,8 +35,9 @@ export function isCutByNetworkChange(request: Request): boolean {
 async function load(page: Page, url: string): Promise<string[]> {
   const cut: string[] = [];
   const remember = (request: Request) => {
-    // The page repeats the question about the status by itself, a new load is not needed for it.
-    if (isCutByNetworkChange(request) && !isStatusRequest(request)) cut.push(request.url());
+    // A page repeats its question to the server by itself, a new load is not needed for it.
+    const isQuestion = isStatusRequest(request) || isShiftsRequest(request);
+    if (isCutByNetworkChange(request) && !isQuestion) cut.push(request.url());
   };
   page.on('requestfailed', remember);
   try {
@@ -56,4 +65,16 @@ export async function openPage(page: Page, url: string): Promise<void> {
     test.info().annotations.push({ type: 'network changed', description });
     await sleep(PAUSE_BETWEEN_LOADS_MS);
   }
+}
+
+const NO_RELOAD_MARK = 'scenarioPageWasNotReloaded';
+
+/** Leaves a mark that disappears if the page is loaded again. */
+export async function markAsLoadedOnce(page: Page): Promise<void> {
+  await page.evaluate((mark) => Reflect.set(globalThis, mark, true), NO_RELOAD_MARK);
+}
+
+export async function expectNotReloaded(page: Page): Promise<void> {
+  const isSamePage = await page.evaluate((mark) => Reflect.get(globalThis, mark) === true, NO_RELOAD_MARK);
+  expect(isSamePage, 'the page must update itself without a reload').toBe(true);
 }
