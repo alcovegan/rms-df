@@ -1,7 +1,5 @@
 import { decimal } from './decimal.ts';
-import { roundToKopecks } from './rounding.ts';
-
-const KOPECK_DECIMAL_PLACES = 2;
+import { KOPECK_DECIMAL_PLACES, roundToKopecks } from './rounding.ts';
 
 /** Takes and returns plain data, because the numbers come from a file. Throws if the input does not fit. */
 export type Calculation = (input: unknown) => unknown;

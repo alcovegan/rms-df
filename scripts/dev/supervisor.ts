@@ -17,6 +17,7 @@
  */
 import { join } from 'node:path';
 
+import { messageOf } from '../messages.ts';
 import { type DevSettings, loadEnvironmentFile, readDevSettings, REPOSITORY_ROOT } from '../settings.ts';
 import { checkDocker, clearEarlierStart, createDatabasePart } from './database.ts';
 import { type Part, runParts, type RunResult } from './lifecycle.ts';
@@ -166,7 +167,7 @@ async function main(): Promise<void> {
       reportProblem: (message) => message.split('\n').forEach((line) => say(`Ошибка: ${line}`)),
     });
   } catch (error) {
-    say(`Ошибка: ${error instanceof Error ? error.message : String(error)}`);
+    say(`Ошибка: ${messageOf(error)}`);
   }
   say(FAREWELLS[result]);
   process.exit(result === 'stopped' ? 0 : 1);

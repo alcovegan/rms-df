@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
 
+import { messageOf } from '../messages.ts';
 import type { DevSettings } from '../settings.ts';
 import { docker, DockerNotInstalledError } from './docker.ts';
 import type { Part } from './lifecycle.ts';
@@ -160,7 +161,7 @@ export function createDatabasePart({ settings, log }: DatabaseOptions): Part {
     } catch (error) {
       throw new Error(
         `Контейнер базы мог остаться и занимать порт ${settings.ports.DATABASE_PORT}. ` +
-          `Его уберёт следующий «pnpm dev».\n${error instanceof Error ? error.message : String(error)}`,
+          `Его уберёт следующий «pnpm dev».\n${messageOf(error)}`,
         { cause: error },
       );
     }

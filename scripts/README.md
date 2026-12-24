@@ -24,4 +24,4 @@
 
 `test-support/docker` подменяет Docker в тестах.
 
-`settings.ts` хранит порты по умолчанию и читает `.env`.
+`settings.ts` хранит порты по умолчанию и читает `.env`, `messages.ts` — текст пойманной ошибки.

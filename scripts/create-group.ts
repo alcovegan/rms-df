@@ -25,6 +25,7 @@ import {
   type FillResult,
   type TrainingGroup,
 } from '../apps/server/src/training-groups/training-group.ts';
+import { messageOf } from './messages.ts';
 import { loadEnvironmentFile, readDevSettings } from './settings.ts';
 
 const GROUPS = new Map<string, TrainingGroup>([
@@ -50,6 +51,6 @@ async function createGroup(name: string | undefined): Promise<void> {
 try {
   await createGroup(process.argv[2]);
 } catch (error) {
-  console.error(`Ошибка: ${error instanceof Error ? error.message : String(error)}`);
+  console.error(`Ошибка: ${messageOf(error)}`);
   process.exitCode = 1;
 }

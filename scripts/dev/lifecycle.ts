@@ -1,3 +1,5 @@
+import { messageOf } from '../messages.ts';
+
 /** One thing the system consists of: a check, a container or a process. */
 export interface Part {
   readonly name: string;
@@ -27,10 +29,6 @@ function whenAborted(signal: AbortSignal): Promise<void> {
     if (signal.aborted) resolve();
     else signal.addEventListener('abort', () => resolve(), { once: true });
   });
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 /**

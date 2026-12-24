@@ -1,6 +1,6 @@
 import type { Decimal } from './decimal.ts';
 
-const KOPECK_DECIMAL_PLACES = 2;
+export const KOPECK_DECIMAL_PLACES = 2;
 
 /** Exactly half a kopeck goes away from zero. Only shown numbers are rounded, never the stored ones. */
 export function roundToKopecks(amount: Decimal): Decimal {

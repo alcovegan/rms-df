@@ -12,7 +12,7 @@ export const SECTIONS = {
   employees_and_roles: 'Сотрудники и выдача ролей',
   period_closing: 'Закрытие месяца и выгрузки',
   group_structure: 'Структура группы и настройка ролей',
-  /** Not in the table: the state of the system itself, for example whether the database answers. */
+  /** Technical, not one of the 12 of the product: whether the system itself works. Never shown where roles are set up. */
   system: 'Система',
 } as const;
 

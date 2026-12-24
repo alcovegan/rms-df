@@ -18,6 +18,7 @@
  * Related: docs/conventions.md, scripts/README.md
  */
 import { applyMigrations } from '../apps/server/src/database/migrations.ts';
+import { messageOf } from './messages.ts';
 import { loadEnvironmentFile, readDevSettings } from './settings.ts';
 
 try {
@@ -26,6 +27,6 @@ try {
   await applyMigrations(databaseUrl);
   console.log('Структура базы обновлена.');
 } catch (error) {
-  console.error(`Ошибка: ${error instanceof Error ? error.message : String(error)}`);
+  console.error(`Ошибка: ${messageOf(error)}`);
   process.exitCode = 1;
 }
