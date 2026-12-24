@@ -4,7 +4,7 @@ import type { ServerAnswer } from './ask-server.ts';
 import { keepAsking } from './keep-asking.ts';
 
 /** With the time limit of one question it keeps the page at most eight seconds behind the server. */
-const PAUSE_MS = 3_000;
+export const PAUSE_MS = 3_000;
 
 /** Outlives the page: whoever comes back sees the same at once, and the browser finds the place in it. */
 export interface Memory<T> {
@@ -19,8 +19,16 @@ export interface QuestionView<T> {
   readonly now: Date;
 }
 
-/** Keeps asking the server while the page is open. `ask` has to be the same function as long as the question is the same. */
-export function useQuestion<T>(memory: Memory<T>, ask: () => Promise<ServerAnswer<T>>): QuestionView<T> {
+/** While something is wrong, a person waits for the page to recover, whatever its usual pause is. */
+export function pauseAfter({ state }: Pick<ServerAnswer<unknown>, 'state'>, usualPauseMs: number): number {
+  return state === 'answered' ? usualPauseMs : PAUSE_MS;
+}
+
+/**
+ * Keeps asking the server while somebody sees the page. `ask` has to be the same function as long as the question is the
+ * same.
+ */
+export function useQuestion<T>(memory: Memory<T>, ask: () => Promise<ServerAnswer<T>>, usualPauseMs = PAUSE_MS): QuestionView<T> {
   const [view, setView] = useState<QuestionView<T>>(() => ({ state: 'loading', data: memory.data, now: new Date() }));
   useEffect(
     () =>
@@ -30,9 +38,10 @@ export function useQuestion<T>(memory: Memory<T>, ask: () => Promise<ServerAnswe
           if (answer.state === 'answered') memory.data = answer.data;
           setView({ state: answer.state, data: memory.data, now: new Date() });
         },
-        pauseMs: PAUSE_MS,
+        pauseAfter: (answer) => pauseAfter(answer, usualPauseMs),
+        page: document,
       }),
-    [memory, ask],
+    [memory, ask, usualPauseMs],
   );
   return view;
 }

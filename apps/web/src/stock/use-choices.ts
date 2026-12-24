@@ -2,11 +2,9 @@ import { useEffect, useState } from 'react';
 
 import type { ServerAnswer } from '@/lib/ask-server.ts';
 import { keepAsking } from '@/lib/keep-asking.ts';
-import type { Memory } from '@/lib/use-question.ts';
+import { type Memory, PAUSE_MS } from '@/lib/use-question.ts';
 
 import { askChoices, type Choices, isComplete } from './ask-stock.ts';
-
-const PAUSE_MS = 3_000;
 
 /** Both forms use the same lists. */
 const memory: Memory<Choices> = { data: undefined };
@@ -32,7 +30,8 @@ export function useChoices(isOutdated: boolean): ChoicesView {
         }
         setView({ state: answer.state, choices: memory.data });
       },
-      pauseMs: PAUSE_MS,
+      pauseAfter: () => PAUSE_MS,
+      page: document,
     });
     return stop;
   }, [isOutdated]);

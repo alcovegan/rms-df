@@ -10,7 +10,7 @@ const PAUSE_MS = 2_000;
 export function useSystemStatus(): SystemStatus | undefined {
   const [status, setStatus] = useState<SystemStatus>();
   useEffect(
-    () => watchSystem({ check: () => checkSystem(fetch), onStatus: setStatus, pauseMs: PAUSE_MS }),
+    () => watchSystem({ check: () => checkSystem(fetch), onStatus: setStatus, pauseMs: PAUSE_MS, page: document }),
     [],
   );
   return status;

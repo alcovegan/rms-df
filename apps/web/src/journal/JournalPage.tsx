@@ -13,9 +13,11 @@ import { actionNames, emptyJournalText, journalTexts } from './texts.ts';
 
 const memory: Memory<{ entries: readonly JournalEntry[] }> = { data: undefined };
 const ask = () => askJournal(fetch);
+/** The whole journal comes every time, and that is a lot for the mobile internet. */
+const USUAL_PAUSE_MS = 30_000;
 
 export function JournalPage() {
-  const { state, data, now } = useQuestion(memory, ask);
+  const { state, data, now } = useQuestion(memory, ask, USUAL_PAUSE_MS);
   const entries = data?.entries;
   const isDown = state === 'server-down' || state === 'database-down';
 
