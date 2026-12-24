@@ -14,7 +14,6 @@ export const statusRoute: FastifyPluginAsyncZod<StatusRouteOptions> = async (app
   app.get(
     '/api/system/status',
     {
-      config: { access: { section: 'system', level: 'sees' } },
       schema: {
         summary: 'Shows that the server and the database work together',
         response: { 200: systemStatusSchema, 503: apiErrorSchema },
