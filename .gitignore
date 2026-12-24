@@ -8,12 +8,15 @@
 
 # Dependencies and generated files
 node_modules/
-dist/
-dist-types/
-.stryker-tmp/
-reports/
-test-results/
-playwright-report/
+# Only where the tools write: a folder "reports" or "dist" among the sources is code
+/apps/*/dist/
+/apps/*/dist-types/
+/packages/*/dist-types/
+/dist-types/
+/.stryker-tmp/
+/reports/
+/test-results/
+/playwright-report/
 
 # OS
 .DS_Store

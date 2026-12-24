@@ -27,5 +27,15 @@
       "rules": { "typescript/no-unsafe-return": "off" }
     }
   ],
-  "ignorePatterns": ["dist", "dist-types", ".stryker-tmp", "reports", "test-results"]
+  // Only where the tools write, as in .gitignore.
+  "ignorePatterns": [
+    "/apps/*/dist",
+    "/apps/*/dist-types",
+    "/packages/*/dist-types",
+    "/dist-types",
+    "/.stryker-tmp",
+    "/reports",
+    "/test-results",
+    "/playwright-report"
+  ]
 }
