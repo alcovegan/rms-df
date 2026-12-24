@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { allowStarts, expect, test } from '../support/fixtures.js';
-import { occupyPort } from '../support/ports.js';
+import { allowStarts, expect, test } from '../../support/fixtures.js';
+import { occupyPort } from '../../support/ports.js';
 import {
   type DevSystem,
   findFreePorts,
@@ -11,7 +11,7 @@ import {
   PORT_VARIABLES,
   type PortVariable,
   type SystemPorts,
-} from '../support/system.js';
+} from '../../support/system.js';
 
 const DEFAULT_PORTS: SystemPorts = { server: 14810, web: 14811, database: 14812 };
 const VARIABLES = Object.keys(PORT_VARIABLES) as PortVariable[];

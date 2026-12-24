@@ -1,9 +1,9 @@
-import { docker } from '../support/docker.js';
-import { expect, shareSystem, test } from '../support/fixtures.js';
-import { listenersOf } from '../support/ports.js';
-import { sendSignal } from '../support/processes.js';
-import { databaseTimeOf, requestStatus, waitForStatus } from '../support/status-api.js';
-import { StatusPage } from '../support/status-page.js';
+import { docker } from '../../support/docker.js';
+import { expect, shareSystem, test } from '../../support/fixtures.js';
+import { listenersOf } from '../../support/ports.js';
+import { sendSignal } from '../../support/processes.js';
+import { databaseTimeOf, requestStatus, waitForStatus } from '../../support/status-api.js';
+import { StatusPage } from '../../support/status-page.js';
 
 /** Real outages of a real system. Every scenario repairs what it has broken, also when it fails. */
 const MAX_OUTAGE_ANSWER_MS = 5_000;
