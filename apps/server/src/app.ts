@@ -1,0 +1,47 @@
+import swagger from '@fastify/swagger';
+import Fastify, { type FastifyServerOptions, LogController } from 'fastify';
+import {
+  hasZodFastifySchemaValidationErrors,
+  jsonSchemaTransform,
+  jsonSchemaTransformObject,
+  serializerCompiler,
+  validatorCompiler,
+  type ZodTypeProvider,
+} from 'fastify-type-provider-zod';
+
+import type { ApiError } from './api-errors.ts';
+import { statusRoute, type StatusRouteOptions } from './system/status-route.ts';
+
+export interface AppOptions extends StatusRouteOptions {
+  readonly logger?: FastifyServerOptions['logger'];
+}
+
+export type App = Awaited<ReturnType<typeof buildApp>>;
+
+/** The whole HTTP interface without a port and without a database, so tests can call it directly. */
+export async function buildApp({ logger = false, readDatabaseTime }: AppOptions) {
+  // The page asks for the status every few seconds: a line for each request would bury everything else.
+  const logController = new LogController({ disableRequestLogging: true });
+  const app = Fastify({ logger, logController }).withTypeProvider<ZodTypeProvider>();
+  app.setValidatorCompiler(validatorCompiler);
+  app.setSerializerCompiler(serializerCompiler);
+
+  app.setErrorHandler((error, request, reply) => {
+    if (hasZodFastifySchemaValidationErrors(error)) {
+      return reply.code(400).send({ error: 'invalid_request' } satisfies ApiError);
+    }
+    request.log.error({ err: error }, 'request failed');
+    return reply.code(500).send({ error: 'internal_error' } satisfies ApiError);
+  });
+  app.setNotFoundHandler((_request, reply) => reply.code(404).send({ error: 'not_found' } satisfies ApiError));
+
+  await app.register(swagger, {
+    openapi: { openapi: '3.1.0', info: { title: 'RMS API', version: '0.1.0' } },
+    transform: jsonSchemaTransform,
+    transformObject: jsonSchemaTransformObject,
+  });
+  app.get('/api/openapi.json', { schema: { hide: true } }, () => app.swagger());
+
+  await app.register(statusRoute, { readDatabaseTime });
+  return app;
+}
