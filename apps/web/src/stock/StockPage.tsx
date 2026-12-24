@@ -28,6 +28,7 @@ export function StockPage() {
   const warehouse = report && chooseWarehouse(report.warehouses, wantedId);
   // Until the answer about another warehouse comes, the items on hand are not the ones of the chosen warehouse.
   const items = warehouse && report.warehouseId === warehouse.id ? report.items : undefined;
+  const isGroupMissing = report && (!warehouse || (items && !report.isGroupComplete));
   const isDown = state === 'server-down' || state === 'database-down';
 
   const choose = (id: string): void => {
@@ -43,8 +44,8 @@ export function StockPage() {
           <ConnectionNotice state={state}>{items && items.length > 0 && stockTexts.olderData}</ConnectionNotice>
         )}
       </div>
-      {report && !warehouse && !isDown && <NoGroup />}
-      {warehouse && (
+      {isGroupMissing && !isDown && <NoGroup />}
+      {warehouse && !isGroupMissing && (
         <Card className="gap-4 p-4 shadow-card ring-0 sm:p-5">
           <ChoiceField label={stockTexts.warehouse} value={warehouse.id} choices={report.warehouses} onValue={choose} />
           <div className="flex flex-col gap-2 sm:flex-row">
@@ -58,7 +59,7 @@ export function StockPage() {
         </Card>
       )}
       {items && items.length > 0 && <StockList items={items} />}
-      {items?.length === 0 && !isDown && (
+      {items?.length === 0 && !isGroupMissing && !isDown && (
         <EmptyCard Icon={PackageOpen} heading={emptyStockText.heading}>
           {emptyStockText.explanation}
         </EmptyCard>

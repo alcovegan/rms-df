@@ -36,6 +36,8 @@ export interface StockReport {
   /** The one that the items belong to. Undefined if there are no warehouses at all. */
   readonly warehouseId: string | undefined;
   readonly items: readonly StockRow[];
+  /** Whether there is everything that a document needs. A group from an earlier version has neither people nor items. */
+  readonly isGroupComplete: boolean;
 }
 
 /** The wanted warehouse, or the first one if that is gone. */
@@ -48,10 +50,16 @@ export async function askStock(request: typeof fetch, wantedId: string | undefin
   if (answer.state !== 'answered') return answer;
   const { warehouses } = answer.data;
   const warehouse = chooseWarehouse(warehouses, wantedId);
-  if (!warehouse) return { state: 'answered', data: { warehouses, warehouseId: undefined, items: [] } };
+  if (!warehouse) return { state: 'answered', data: { warehouses, warehouseId: undefined, items: [], isGroupComplete: false } };
   const stock = await askServer(request, `/api/warehouses/${encodeURIComponent(warehouse.id)}/stock`, stockSchema);
   if (stock.state !== 'answered') return stock;
-  return { state: 'answered', data: { warehouses, warehouseId: warehouse.id, items: stock.data.items } };
+  const { items } = stock.data;
+  const report = { warehouses, warehouseId: warehouse.id, items };
+  // Where something has been recorded, there were people and items to record it with.
+  if (items.length > 0) return { state: 'answered', data: { ...report, isGroupComplete: true } };
+  const choices = await askChoices(request);
+  if (choices.state !== 'answered') return choices;
+  return { state: 'answered', data: { ...report, isGroupComplete: isComplete(choices.data) } };
 }
 
 /** Everything that a document can be put together from. */

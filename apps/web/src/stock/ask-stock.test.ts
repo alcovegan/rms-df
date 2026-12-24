@@ -18,6 +18,8 @@ const databaseDown = () => Response.json({ error: 'database_unavailable' }, { st
 
 describe('the stock', () => {
   const answers = {
+    '/api/users': { users: [{ id: 'anna', name: 'Анна Волкова', position: 'управляющий' }] },
+    '/api/stock-items': { stockItems: [{ id: 'chicken', name: 'Куриное филе', unit: 'kg' }] },
     '/api/warehouses': { warehouses: [PIZZA, SUSHI] },
     '/api/warehouses/pizza/stock': { items: [] },
     '/api/warehouses/sushi/stock': { items: [ROW] },
@@ -26,18 +28,32 @@ describe('the stock', () => {
   test('of the wanted warehouse', async () => {
     expect(await askStock(serverWith(answers), 'sushi')).toEqual({
       state: 'answered',
-      data: { warehouses: [PIZZA, SUSHI], warehouseId: 'sushi', items: [ROW] },
+      data: { warehouses: [PIZZA, SUSHI], warehouseId: 'sushi', items: [ROW], isGroupComplete: true },
     });
   });
 
   test.each([undefined, 'closed-long-ago'])('of the first warehouse if %s was wanted', async (wanted) => {
-    expect(await askStock(serverWith(answers), wanted)).toMatchObject({ data: { warehouseId: 'pizza', items: [] } });
+    expect(await askStock(serverWith(answers), wanted)).toMatchObject({
+      data: { warehouseId: 'pizza', items: [], isGroupComplete: true },
+    });
   });
 
   test('without any warehouse there is nothing to ask about', async () => {
     const answer = await askStock(serverWith({ '/api/warehouses': { warehouses: [] } }), 'pizza');
 
-    expect(answer).toEqual({ state: 'answered', data: { warehouses: [], warehouseId: undefined, items: [] } });
+    expect(answer).toEqual({ state: 'answered', data: { warehouses: [], warehouseId: undefined, items: [], isGroupComplete: false } });
+  });
+
+  test.each(['/api/users', '/api/stock-items'])('of a group from an earlier version: nothing can be recorded without %s', async (address) => {
+    const nobody = { users: [], stockItems: [] };
+
+    expect(await askStock(serverWith({ ...answers, [address]: nobody }), 'pizza')).toMatchObject({ data: { isGroupComplete: false } });
+  });
+
+  test('a stock with something in it is shown without any more questions', async () => {
+    const { '/api/users': _users, '/api/stock-items': _items, ...rest } = answers;
+
+    expect(await askStock(serverWith(rest), 'sushi')).toMatchObject({ data: { items: [ROW], isGroupComplete: true } });
   });
 
   test('a database that goes away between the two questions', async () => {
