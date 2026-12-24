@@ -1,0 +1,26 @@
+import { hasSameContent, type ShiftContent } from './shift-content.ts';
+import type { TillShift } from './till.ts';
+
+export interface StoredVersion {
+  /** 1, 2, 3 and so on within the shift. */
+  readonly version: number;
+  readonly content: ShiftContent;
+}
+
+/** `refuse`: what RMS has stays, and the till has to be asked again. */
+export type ShiftChange = 'none' | 'add' | 'rewrite' | 'refuse';
+
+const hasSales = ({ saleLines }: ShiftContent): boolean => saleLines.length > 0;
+
+/**
+ * While a shift is going on, new sales are not a correction, so its only version grows. That version is frozen from the
+ * moment the shift was seen closed: every later change is a correction and gets a version of its own (docs/adr/0005).
+ */
+export function chooseChange(stored: StoredVersion | undefined, loaded: TillShift): ShiftChange {
+  if (!stored) return 'add';
+  const { version, content } = stored;
+  const isDeclaredEmpty = loaded.declaredTotal?.toString() === '0';
+  if (hasSales(content) && !hasSales(loaded) && !isDeclaredEmpty) return 'refuse';
+  if (hasSameContent(content, loaded)) return 'none';
+  return version === 1 && content.closedAt === null ? 'rewrite' : 'add';
+}

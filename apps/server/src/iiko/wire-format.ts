@@ -8,6 +8,8 @@ import { JsonNumber, parseExactJson } from './exact-json.ts';
  * fit is refused as a whole: a guess about a sum is worse than a sum that comes later.
  */
 
+/** iiko adds up in binary numbers, so a sum may come as 0.30000000000000004. The tail depends on the order of the rows. */
+const MEANINGFUL_PLACES = 9;
 /** What an `integer` of PostgreSQL holds. */
 const MAX_INTEGER = 2_147_483_647;
 const MAX_QUOTED_LENGTH = 200;
@@ -15,15 +17,21 @@ const MAX_QUOTED_LENGTH = 200;
 const LOCAL_TIME = /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d{1,9})?$/;
 
 const exactDecimal = z.instanceof(JsonNumber).transform(({ value }, context) => {
-  if (value !== undefined) return value;
+  if (value !== undefined) return value.roundedTo(MEANINGFUL_PLACES);
   context.addIssue('the number is too large');
   return z.NEVER;
 });
 const integer = exactDecimal
   .transform((value) => Number(value.toString()))
   .pipe(z.int().min(-MAX_INTEGER).max(MAX_INTEGER));
-/** PostgreSQL keeps any text except one with a zero byte. */
-const text = z.string().refine((value) => !value.includes('\0'), 'a zero byte');
+/**
+ * PostgreSQL keeps any text except one with a zero byte. Half of a cut emoji it would keep as another sign, and at the next
+ * visit the dish would look renamed.
+ */
+const text = z
+  .string()
+  .refine((value) => !value.includes('\0'), 'a zero byte')
+  .transform((value) => value.toWellFormed());
 const day = z.iso.date();
 /** The day itself is checked too: there is no February 30. */
 const localTime = z.string().regex(LOCAL_TIME).refine((value) => day.safeParse(value.slice(0, 10)).success, 'no such day');
@@ -36,13 +44,15 @@ const cashShiftsSchema = z
       sessionNumber: integer,
       openDate: localTime,
       closeDate: localTime.nullish(),
+      payOrders: exactDecimal.nullish(),
     }),
   )
   .refine((shifts) => new Set(shifts.map(({ id }) => id)).size === shifts.length, 'one shift comes twice');
 
 const salesGroup = {
   'OpenDate.Typed': day,
-  SessionNum: integer,
+  // Whether iiko has sales outside of any shift is not documented. One such row must not stop the others.
+  SessionNum: integer.nullish(),
   DishAmountInt: exactDecimal,
   DishDiscountSumInt: exactDecimal,
 };

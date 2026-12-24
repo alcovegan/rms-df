@@ -8,6 +8,9 @@ const MAX_QUOTED_LENGTH = 200;
 /** The 36 characters of a UUID. Not every token of iiko follows the versions of the standard. */
 const TOKEN = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
+/** With the same code iiko refuses a missing right or module, and there waiting does not help. */
+const NO_FREE_PLACE = /no connections available/i;
+
 const HTTP_OK = 200;
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_FORBIDDEN = 403;
@@ -116,8 +119,13 @@ export class IikoVisit {
       { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: form.toString() },
       this.#leaving.signal,
     );
-    // The text may name the user, so only the code goes into the message.
-    if (status === HTTP_FORBIDDEN) throw new TillFailure('no_free_place', 'login: the till has no free place');
+    if (status === HTTP_FORBIDDEN) {
+      throw new TillFailure(
+        NO_FREE_PLACE.test(text) ? 'no_free_place' : 'login_refused',
+        `login: the till answered ${status}: ${text.slice(0, MAX_QUOTED_LENGTH)}`,
+      );
+    }
+    // Other texts may name the user, so only the code goes into the message.
     if (status === HTTP_UNAUTHORIZED) throw new TillFailure('login_refused', `login: the till answered ${status}`);
     if (status !== HTTP_OK) throw failureOf({ status, text: '' }, 'login');
     const token = text.trim();

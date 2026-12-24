@@ -22,6 +22,7 @@ const SHIFT: TillShift = {
   closedAt: '2026-12-23T20:00:00.000Z',
   receiptCount: 2,
   saleLines: [line(), TEA],
+  declaredTotal: null,
 };
 
 test('the order of the lines and zeros at the end mean nothing', () => {

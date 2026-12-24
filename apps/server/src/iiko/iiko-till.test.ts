@@ -1,3 +1,7 @@
+import { once } from 'node:events';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { TillFailure, type TillProblem, type TillShift } from '../till/till.ts';
@@ -29,7 +33,9 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function read(iiko: RecordedIiko, options: Partial<IikoTillOptions> = {}, stopping = new AbortController().signal) {
+const WEEK_MS = 7 * 86_400_000;
+
+function visit(iiko: Pick<RecordedIiko, 'request'>, options: Partial<IikoTillOptions> = {}, stopping = new AbortController().signal) {
   const till = createIikoTill({
     url: 'https://iiko.example',
     login: 'exchange',
@@ -39,7 +45,12 @@ function read(iiko: RecordedIiko, options: Partial<IikoTillOptions> = {}, stoppi
     onPlaceLost: () => {},
     ...options,
   });
-  return till.readRecentShifts({ visitorId: VISITOR_ID, stopping });
+  const since = new Date(Date.now() - WEEK_MS).toISOString();
+  return till.readShifts({ visitorId: VISITOR_ID, stopping, since, openShifts: [] });
+}
+
+async function read(...args: Parameters<typeof visit>): Promise<readonly TillShift[]> {
+  return (await visit(...args)).shifts;
 }
 
 async function problemOf(reading: Promise<unknown>): Promise<TillProblem> {
@@ -86,6 +97,19 @@ describe('what a visit brings', () => {
     const shifts = await read(new RecordedIiko(), { timeZone: 'Asia/Vladivostok' });
 
     expect(shiftNumber(shifts, 583).openedAt).toBe('2017-02-20T23:56:32.937Z');
+  });
+
+  test('a shift closed in the hour that comes twice in autumn does not end before it began', async () => {
+    vi.setSystemTime(new Date('2026-10-26T12:00:00Z'));
+    const shift = { id: TOKEN, sessionNumber: 1, openDate: '2026-10-25T02:55:00', closeDate: '2026-10-25T02:10:00' };
+    const iiko = new RecordedIiko({
+      [LIST]: () => json(JSON.stringify([shift])),
+      [REPORT]: () => json('{"data":[],"summary":[]}'),
+    });
+
+    const [found] = await read(iiko, { timeZone: 'Europe/Berlin' });
+
+    expect(found).toMatchObject({ openedAt: '2026-10-25T00:55:00.000Z', closedAt: '2026-10-25T01:10:00.000Z' });
   });
 
   // Java writes numbers from ten million on like this.
@@ -219,6 +243,7 @@ describe('the questions', () => {
     }
   });
 
+  // Two days more than the period: the shifts next to it are needed to tell the sales apart.
   test('shifts opened in the last seven days by the clock of the till', async () => {
     // In Moscow it is already the 23rd.
     vi.setSystemTime(new Date('2017-02-22T21:30:00Z'));
@@ -227,7 +252,7 @@ describe('the questions', () => {
     await read(iiko);
 
     const query = iiko.calls.find(({ errand }) => errand === LIST)?.query;
-    expect(Object.fromEntries(query ?? [])).toEqual({ openDateFrom: '2017-02-16', openDateTo: '2017-02-23', status: 'ANY' });
+    expect(Object.fromEntries(query ?? [])).toEqual({ openDateFrom: '2017-02-14', openDateTo: '2017-02-23', status: 'ANY' });
   });
 
   test('the reports cover the accounting days around, without totals and deleted dishes', async () => {
@@ -235,8 +260,21 @@ describe('the questions', () => {
 
     await read(iiko);
 
-    const questions = iiko.calls.filter(({ errand }) => errand === REPORT).map(({ body }) => JSON.parse(body) as unknown);
-    expect(questions).toHaveLength(2);
+    const reports = iiko.calls.filter(({ errand }) => errand === REPORT);
+    expect(reports.map(({ headers }) => headers.get('content-type'))).toEqual(['application/json', 'application/json']);
+    const questions = reports.map(({ body }) => JSON.parse(body) as unknown);
+    expect(questions).toMatchObject([
+      {
+        groupByRowFields: ['OpenDate.Typed', 'SessionNum'],
+        aggregateFields: ['UniqOrderId', 'DishAmountInt', 'DishDiscountSumInt'],
+        groupByColFields: [],
+      },
+      {
+        groupByRowFields: ['OpenDate.Typed', 'SessionNum', 'OrderNum', 'DishCode', 'DishName'],
+        aggregateFields: ['DishAmountInt', 'DishDiscountSumInt'],
+        groupByColFields: [],
+      },
+    ]);
     for (const question of questions) {
       expect(question).toMatchObject({
         reportType: 'SALES',
@@ -271,8 +309,16 @@ describe('the questions', () => {
       [REPORT]: (call) => json(isLineReport(call) ? '{"data":[],"summary":[]}' : SHIFT_REPORT),
     });
 
-    expect(await problemOf(read(iiko))).toBe('till_answer_wrong');
+    expect(await visit(iiko)).toMatchObject({ shifts: [], refusedShifts: [583, 145] });
     expect(iiko.errands.at(-1)).toBe(LOG_OUT);
+  });
+
+  test('dishes of a shift whose receipts are unknown are no shift either', async () => {
+    const iiko = new RecordedIiko({
+      [REPORT]: (call) => json(isLineReport(call) ? LINE_REPORT : '{"data":[],"summary":[]}'),
+    });
+
+    expect(await visit(iiko)).toMatchObject({ shifts: [], refusedShifts: [583, 145], leftovers: [] });
   });
 
   test('a trace of binary fractions in a sum of iiko is not a disagreement', async () => {
@@ -289,8 +335,11 @@ describe('failures', () => {
 
   test.each<[string, string, () => Response, TillProblem]>([
     ['no free place', LOG_IN, () => text(NO_PLACE, 403), 'no_free_place'],
+    ['a licence without this module', LOG_IN, () => text('Module 28008806 is blocked within current license', 403), 'login_refused'],
+    ['a user without the right', LOG_IN, () => text('Permission denied', 403), 'login_refused'],
     ['a wrong password', LOG_IN, () => text('Неверный логин или пароль', 401), 'login_refused'],
     ['a page instead of a token', LOG_IN, () => text(page), 'till_answer_wrong'],
+    ['a token inside of another text', LOG_IN, () => text(`<string>${TOKEN}</string>`), 'till_answer_wrong'],
     ['a login that has moved', LOG_IN, () => text('', 302), 'till_answer_wrong'],
     ['a server that is starting', LOG_IN, () => text(page, 503), 'till_unavailable'],
     ['no right to see the shifts', LIST, () => text('Permission denied', 403), 'login_refused'],
@@ -315,7 +364,6 @@ describe('failures', () => {
   test.each([
     ['no sum', '"DishDiscountSumInt": 21351,', '"DishDiscountSumInt": null,'],
     ['a sum as a text', '"DishDiscountSumInt": 21351,', '"DishDiscountSumInt": "21351",'],
-    ['a sum without end', '"DishDiscountSumInt": 21351,', '"DishDiscountSumInt": 1E400,'],
     ['half a receipt', '"OrderNum": 2,', '"OrderNum": 2.5,'],
     ['a number that no database keeps', '"OrderNum": 2,', '"OrderNum": 99999999999,'],
     ['a dish name with a zero byte', '"Стейк"', String.raw`"\u0000"`],
@@ -326,6 +374,34 @@ describe('failures', () => {
     const iiko = new RecordedIiko({ [REPORT]: (call) => json(isLineReport(call) ? broken : SHIFT_REPORT) });
 
     expect(await problemOf(read(iiko))).toBe('till_answer_wrong');
+  });
+
+  test('a sum beyond all bounds, although both reports agree about it', async () => {
+    const endless = (body: string) => body.replace(/"DishDiscountSumInt": 0\.1,/, '"DishDiscountSumInt": 1E400,');
+    const iiko = new RecordedIiko({ [REPORT]: (call) => json(endless(isLineReport(call) ? LINE_REPORT : SHIFT_REPORT)) });
+
+    expect(await problemOf(read(iiko))).toBe('till_answer_wrong');
+  });
+
+  test('a login that has moved: another address gets nothing, the password least of all', async () => {
+    vi.useRealTimers();
+    const visitors: string[] = [];
+    const stranger = createServer((request, response) => {
+      visitors.push(request.url ?? '');
+      response.end(TOKEN);
+    }).listen(0, '127.0.0.1');
+    await once(stranger, 'listening');
+    const moved = `http://127.0.0.1:${(stranger.address() as AddressInfo).port}/login`;
+    // Such a redirect repeats the request together with its body.
+    const iiko = createServer((_request, response) => response.writeHead(307, { location: moved }).end()).listen(0, '127.0.0.1');
+    await once(iiko, 'listening');
+    const url = `http://127.0.0.1:${(iiko.address() as AddressInfo).port}`;
+
+    const problem = await problemOf(visit({ request: fetch }, { url }));
+    for (const server of [iiko, stranger]) server.close().closeAllConnections();
+
+    expect(visitors).toEqual([]);
+    expect(problem).toBe('till_answer_wrong');
   });
 
   test('a refused connection', async () => {

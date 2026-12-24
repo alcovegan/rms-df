@@ -40,6 +40,23 @@ export interface TillShift {
   /** Counted by the till: the lines do not tell receipts without a number apart. */
   readonly receiptCount: number;
   readonly saleLines: readonly SaleLine[];
+  /** The sum of the shift as its summary names it. Only to compare with: RMS counts by the lines. Null if it is not named. */
+  readonly declaredTotal: Decimal | null;
+}
+
+/** Sales of one shift number on one day that belong to no shift the till has named. */
+export interface Leftover {
+  /** Empty for sales outside of any shift. */
+  readonly shiftNumber: number | null;
+  readonly accountingDay: string;
+  readonly lines: number;
+}
+
+export interface TillAnswer {
+  readonly shifts: readonly TillShift[];
+  /** Numbers of the shifts about which the till contradicts itself. They are not among `shifts`. */
+  readonly refusedShifts: readonly number[];
+  readonly leftovers: readonly Leftover[];
 }
 
 export interface VisitOptions {
@@ -49,8 +66,15 @@ export interface VisitOptions {
   readonly stopping: AbortSignal;
 }
 
+export interface ReadOptions extends VisitOptions {
+  /** Shifts opened from the day of this moment on, ISO 8601. */
+  readonly since: string;
+  /** Moments of opening of the shifts that RMS still has as open. The older ones are asked about one by one. */
+  readonly openShifts: readonly string[];
+}
+
 /** What RMS needs from a till, whoever has made it. */
 export interface Till {
-  /** Shifts of the last days, each of them whole. Rejects with `TillFailure` if the till did not give all of them. */
-  readRecentShifts(options: VisitOptions): Promise<readonly TillShift[]>;
+  /** Shifts, each of them whole. Rejects with `TillFailure` if the till has not answered all the questions. */
+  readShifts(options: ReadOptions): Promise<TillAnswer>;
 }

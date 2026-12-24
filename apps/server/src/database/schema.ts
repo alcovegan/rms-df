@@ -85,8 +85,9 @@ export const warehouses = rms.table('warehouses', {
 });
 
 /*
- * Exchange with the till. A shift is a document: when the till corrects it, it gets a new version, and the earlier ones
- * stay as they were (docs/adr/0005). The last version is the one in force.
+ * Exchange with the till. A shift is a document: when the till corrects a closed one, it gets a new version, and the earlier
+ * ones stay as they were (docs/adr/0005). While a shift is going on for the first time, its only version grows. The last
+ * version is the one in force.
  */
 
 export const shifts = rms.table(

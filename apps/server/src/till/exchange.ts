@@ -1,12 +1,17 @@
-import { type Till, TillFailure, type TillProblem, type TillShift } from './till.ts';
+import { type Till, type TillAnswer, TillFailure, TILL_PROBLEMS } from './till.ts';
+import { firstMomentToAskAbout } from './till-period.ts';
 
 /** Timers stand still while the computer sleeps, so a long pause looks at the clock from time to time. */
 const CLOCK_CHECK_MS = 5_000;
 
-export type ExchangeState = 'waiting' | 'ok' | TillProblem;
+/**
+ * `waiting`: the till has not been asked since the start. `not_saved`: the till is fine, but RMS could not write its shifts.
+ */
+export const EXCHANGE_STATES = ['waiting', 'ok', ...TILL_PROBLEMS, 'not_saved'] as const;
+export type ExchangeState = (typeof EXCHANGE_STATES)[number];
 
 export interface ExchangeReport {
-  /** What the till has said last. `waiting`: it has not been asked since the start. */
+  /** How the last attempt has ended. */
   readonly state: ExchangeState;
   /** Undefined if there was no success since the start of the server. */
   readonly lastSuccessAt: string | undefined;
@@ -16,18 +21,32 @@ export interface ExchangeReport {
 
 export const NOT_ASKED_YET: ExchangeReport = { state: 'waiting', lastSuccessAt: undefined, nextAttemptAt: null };
 
+/** What RMS remembers from the earlier visits, also after a restart. */
+export interface ExchangeMemory {
+  /** The same UUID for ever. */
+  readonly visitorId: string;
+  /** Undefined before the first success. */
+  readonly lastSuccessAt: string | undefined;
+  /** Moments of opening of the shifts that are open as far as RMS knows. */
+  readonly openShifts: readonly string[];
+}
+
 export interface SaveResult {
   /** By the clock of the database. */
   readonly savedAt: string;
-  /** How many shifts are new or corrected. */
-  readonly newVersions: number;
+  /** How many shifts are new or have changed. */
+  readonly changedShifts: number;
+  /** Numbers of the shifts whose sales have vanished without an explanation. RMS keeps what it had. */
+  readonly refusedShifts: readonly number[];
 }
 
 export interface ShiftStore {
-  /** The same UUID for ever, also after a restart. */
-  readVisitorId(): Promise<string>;
-  /** Saves all of them or nothing. What has not changed is not written again. */
-  save(shifts: readonly TillShift[]): Promise<SaveResult>;
+  readMemory(): Promise<ExchangeMemory>;
+  /**
+   * Saves all the shifts together or none of them. What has not changed is not written again. It is a success to count from
+   * only if no shift was refused, by the till or here.
+   */
+  save(answer: TillAnswer): Promise<SaveResult>;
 }
 
 interface Log {
@@ -79,12 +98,23 @@ export function startExchange({ till, store, pollSeconds, retrySeconds, log }: E
   const stopping = new AbortController();
   let report = NOT_ASKED_YET;
 
-  async function visit(): Promise<void> {
-    const visitorId = await store.readVisitorId();
-    const shifts = await till.readRecentShifts({ visitorId, stopping: stopping.signal });
-    const { savedAt, newVersions } = await store.save(shifts);
-    if (newVersions > 0) log.info({ shifts: shifts.length, newVersions }, 'the till has something new');
-    report = { state: 'ok', lastSuccessAt: savedAt, nextAttemptAt: addSeconds(savedAt, pollSeconds) };
+  /** Returns the pause before the next visit. */
+  async function visit(): Promise<number> {
+    const { visitorId, lastSuccessAt, openShifts } = await store.readMemory();
+    const since = firstMomentToAskAbout(lastSuccessAt, Date.now());
+    const answer = await till.readShifts({ visitorId, stopping: stopping.signal, since, openShifts });
+    if (answer.leftovers.length > 0) log.warn({ leftovers: answer.leftovers }, 'sales that belong to no shift of the till');
+
+    const { savedAt, changedShifts, refusedShifts } = await store.save(answer);
+    if (changedShifts > 0) log.info({ shifts: answer.shifts.length, changedShifts }, 'the till has something new');
+    const refused = [...answer.refusedShifts, ...refusedShifts];
+    if (refused.length === 0) {
+      report = { state: 'ok', lastSuccessAt: savedAt, nextAttemptAt: addSeconds(savedAt, pollSeconds) };
+      return pollSeconds;
+    }
+    report = { ...report, state: 'till_answer_wrong', nextAttemptAt: addSeconds(savedAt, retrySeconds) };
+    log.warn({ shifts: refused, nextAttemptAt: report.nextAttemptAt }, 'the till is not to be believed about these shifts');
+    return retrySeconds;
   }
 
   function noteFailure(error: unknown): void {
@@ -94,21 +124,19 @@ export function startExchange({ till, store, pollSeconds, retrySeconds, log }: E
       report = { ...report, state: error.problem, nextAttemptAt };
       return;
     }
-    // Most likely the database. It says nothing about the till, and the API tells about the database itself.
     log.error({ err: error, nextAttemptAt }, 'could not save the shifts of the till');
-    report = { ...report, nextAttemptAt };
+    report = { ...report, state: 'not_saved', nextAttemptAt };
   }
 
   async function run(): Promise<void> {
     while (!stopping.signal.aborted) {
-      let seconds = pollSeconds;
+      let seconds = retrySeconds;
       try {
-        await visit();
+        seconds = await visit();
       } catch (error) {
         // The visit was cut off by the stop itself.
         if (stopping.signal.aborted) return;
         noteFailure(error);
-        seconds = retrySeconds;
       }
       await pause(seconds * 1_000, stopping.signal);
     }

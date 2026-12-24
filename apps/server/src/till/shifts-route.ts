@@ -2,9 +2,9 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
 import { apiErrorSchema } from '../api-errors.ts';
-import type { ExchangeReport } from './exchange.ts';
+import { reasonOf } from '../logging.ts';
+import { EXCHANGE_STATES, type ExchangeReport } from './exchange.ts';
 import type { LoadedShifts } from './shift-store.ts';
-import { TILL_PROBLEMS } from './till.ts';
 
 const exactNumberSchema = z.string().regex(/^-?\d+(\.\d+)?$/);
 
@@ -23,7 +23,7 @@ const shiftSchema = z
 const shiftsReportSchema = z
   .object({
     exchange: z.object({
-      state: z.enum(['waiting', 'ok', ...TILL_PROBLEMS]).describe('What the till has said last'),
+      state: z.enum(EXCHANGE_STATES).describe('How the last attempt has ended'),
       lastSuccessAt: z.iso.datetime().nullable(),
       nextAttemptAt: z.iso.datetime().nullable(),
     }),
@@ -58,7 +58,7 @@ export const shiftsRoute: FastifyPluginAsyncZod<ShiftsRouteOptions> = async (app
           shifts: [...loaded.shifts],
         };
       } catch (error) {
-        request.log.warn({ reason: String(error) }, 'the database is unavailable');
+        request.log.warn({ reason: reasonOf(error) }, 'the database is unavailable');
         return reply.code(503).send({ error: 'database_unavailable' });
       }
     },
