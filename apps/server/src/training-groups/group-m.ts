@@ -44,21 +44,19 @@ export const groupM: TrainingGroup = {
       id: '019b7000-0000-7000-8000-000000000401',
       name: 'Склад пиццы на Речной',
       venueId: '019b7000-0000-7000-8000-000000000301',
+      legalEntityId: LEGAL_ENTITY,
     },
     {
       id: '019b7000-0000-7000-8000-000000000402',
       name: 'Склад суши на Речной',
       venueId: '019b7000-0000-7000-8000-000000000302',
+      legalEntityId: LEGAL_ENTITY,
     },
     {
       id: '019b7000-0000-7000-8000-000000000403',
       name: 'Склад кофейни на Садовой',
       venueId: '019b7000-0000-7000-8000-000000000303',
+      legalEntityId: LEGAL_ENTITY,
     },
-  ],
-  warehouseLegalEntities: [
-    { warehouseId: '019b7000-0000-7000-8000-000000000401', legalEntityId: LEGAL_ENTITY, startsOn: OPENED_ON },
-    { warehouseId: '019b7000-0000-7000-8000-000000000402', legalEntityId: LEGAL_ENTITY, startsOn: OPENED_ON },
-    { warehouseId: '019b7000-0000-7000-8000-000000000403', legalEntityId: LEGAL_ENTITY, startsOn: OPENED_ON },
   ],
 };

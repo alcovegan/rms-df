@@ -1,5 +1,5 @@
 {
-  "id": "576afaff-3861-4a81-8085-875328425339",
+  "id": "5fc3afc9-7d69-4d57-bccb-4765f0a6f2ef",
   "prevId": "d2258675-155e-400d-ae7f-09f01d1e6128",
   "version": "7",
   "dialect": "postgresql",
@@ -200,74 +200,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "rms.warehouse_legal_entities": {
-      "name": "warehouse_legal_entities",
-      "schema": "rms",
-      "columns": {
-        "warehouse_id": {
-          "name": "warehouse_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "legal_entity_id": {
-          "name": "legal_entity_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "starts_on": {
-          "name": "starts_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "warehouse_legal_entities_warehouse_id_warehouses_id_fk": {
-          "name": "warehouse_legal_entities_warehouse_id_warehouses_id_fk",
-          "tableFrom": "warehouse_legal_entities",
-          "tableTo": "warehouses",
-          "schemaTo": "rms",
-          "columnsFrom": [
-            "warehouse_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "warehouse_legal_entities_legal_entity_id_legal_entities_id_fk": {
-          "name": "warehouse_legal_entities_legal_entity_id_legal_entities_id_fk",
-          "tableFrom": "warehouse_legal_entities",
-          "tableTo": "legal_entities",
-          "schemaTo": "rms",
-          "columnsFrom": [
-            "legal_entity_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "warehouse_legal_entities_warehouse_id_starts_on_pk": {
-          "name": "warehouse_legal_entities_warehouse_id_starts_on_pk",
-          "columns": [
-            "warehouse_id",
-            "starts_on"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "rms.warehouses": {
       "name": "warehouses",
       "schema": "rms",
@@ -290,6 +222,12 @@
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
+        },
+        "legal_entity_id": {
+          "name": "legal_entity_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
         }
       },
       "indexes": {},
@@ -301,6 +239,20 @@
           "schemaTo": "rms",
           "columnsFrom": [
             "venue_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "warehouses_legal_entity_id_legal_entities_id_fk": {
+          "name": "warehouses_legal_entity_id_legal_entities_id_fk",
+          "tableFrom": "warehouses",
+          "tableTo": "legal_entities",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "legal_entity_id"
           ],
           "columnsTo": [
             "id"

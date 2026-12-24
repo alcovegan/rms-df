@@ -11,7 +11,7 @@ const id = () => uuid().primaryKey().default(sql`uuidv7()`);
 
 /*
  * Structure of the group. A venue, a brand and a legal entity do not form a tree, the links between them act from a
- * date: docs/adr/0002.
+ * date, and a warehouse belongs to one legal entity: docs/adr/0002.
  */
 
 export const legalEntities = rms.table('legal_entities', {
@@ -63,19 +63,8 @@ export const warehouses = rms.table('warehouses', {
   name: text().notNull(),
   /** Empty for a warehouse of the whole group. */
   venueId: uuid().references(() => venues.id),
+  /** The one owner of everything in it. Goods do not change their owner by a date: between owners they are sold. */
+  legalEntityId: uuid()
+    .notNull()
+    .references(() => legalEntities.id),
 });
-
-/** A warehouse has exactly one owner: the one with the latest date. So a link needs no end. */
-export const warehouseLegalEntities = rms.table(
-  'warehouse_legal_entities',
-  {
-    warehouseId: uuid()
-      .notNull()
-      .references(() => warehouses.id),
-    legalEntityId: uuid()
-      .notNull()
-      .references(() => legalEntities.id),
-    startsOn: date().notNull(),
-  },
-  (table) => [primaryKey({ columns: [table.warehouseId, table.startsOn] })],
-);

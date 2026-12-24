@@ -17,7 +17,6 @@ export interface TrainingGroup {
   readonly venues: readonly (typeof tables.venues.$inferInsert)[];
   readonly venueBrands: readonly (typeof tables.venueBrands.$inferInsert)[];
   readonly warehouses: readonly (typeof tables.warehouses.$inferInsert)[];
-  readonly warehouseLegalEntities: readonly (typeof tables.warehouseLegalEntities.$inferInsert)[];
 }
 
 export type FillResult = 'filled' | 'not-migrated' | 'not-empty';
@@ -59,7 +58,6 @@ export async function fillWithTrainingGroup(databaseUrl: string, group: Training
       await transaction.insert(tables.venues).values([...group.venues]);
       await transaction.insert(tables.venueBrands).values([...group.venueBrands]);
       await transaction.insert(tables.warehouses).values([...group.warehouses]);
-      await transaction.insert(tables.warehouseLegalEntities).values([...group.warehouseLegalEntities]);
       return 'filled';
     });
   } finally {
