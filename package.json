@@ -13,7 +13,7 @@
   },
   "scripts": {
     "dev": "node scripts/dev.ts",
-    "db:generate": "cd apps/server && node --run db:generate",
+    "db:generate": "cd apps/server && node --run db:generate --",
     "db:migrate": "node scripts/migrate.ts",
     "typecheck": "tsc -b",
     "lint": "oxlint --deny-warnings",

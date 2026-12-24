@@ -14,5 +14,5 @@
     // Components of shadcn/ui are written without this option.
     "exactOptionalPropertyTypes": false
   },
-  "include": ["src", "vite.config.ts", "vitest.config.ts"]
+  "include": ["src", "dev-server.ts", "vite.config.ts", "vitest.config.ts"]
 }

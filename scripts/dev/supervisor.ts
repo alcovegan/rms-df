@@ -1,0 +1,155 @@
+/**
+ * Script: the process behind "pnpm dev".
+ *
+ * Created: 2026-12-24
+ * Status: active
+ *
+ * Purpose: starts the database, applies migrations, starts the server and the web interface, and stops all of them.
+ * Context: started by scripts/dev.ts, not by a person. It lives in a session of its own because pnpm kills the whole
+ *   process group of a script when pnpm itself is killed, for example together with its terminal window. A process
+ *   in that group would have no time to stop the database.
+ * Inputs: environment variables of .env.example, a pipe on stdin that closes when the starter is gone.
+ * Side effects: a container, a network and a volume of Docker, three ports on 127.0.0.1.
+ * Safety: touches only the Docker project named in COMPOSE_PROJECT_NAME. Never removes a volume with data.
+ * Idempotency: safe to repeat, also after a kill: what the previous start has left is removed first.
+ * Related: docs/architecture.md, scripts/README.md
+ */
+import { join } from 'node:path';
+
+import { type DevSettings, loadEnvironmentFile, readDevSettings, REPOSITORY_ROOT } from '../settings.ts';
+import { clearEarlierStart, createDatabasePart } from './database.ts';
+import { docker } from './docker.ts';
+import { type Part, runParts } from './lifecycle.ts';
+import { findTakenPorts } from './ports.ts';
+import { startProcessGroup } from './process-group.ts';
+import { createProcessPart } from './process-part.ts';
+
+const DOCKER_CHECK_TIMEOUT_MS = 15_000;
+const MIGRATION_GRACE_MS = 5_000;
+
+const clock = new Intl.DateTimeFormat('ru-RU', { timeStyle: 'medium' });
+
+/** Every line says when and by whom it was printed. */
+function createLog(source: string): (line: string) => void {
+  return (line) => process.stdout.write(`${clock.format()} [${source}] ${line}\n`);
+}
+
+const say = createLog('система');
+
+function createParts(settings: DevSettings): Part[] {
+  const { ports, databaseUrl } = settings;
+  const databaseLog = createLog('база');
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    PORT: String(ports.PORT),
+    WEB_PORT: String(ports.WEB_PORT),
+    DATABASE_PORT: String(ports.DATABASE_PORT),
+    COMPOSE_PROJECT_NAME: settings.project,
+    DATABASE_URL: databaseUrl,
+  };
+
+  const checks: Part = {
+    name: 'проверка перед запуском',
+    async start({ stopping }) {
+      await docker(['version', '--format', '{{.Server.Version}}'], {
+        signal: stopping,
+        timeoutMs: DOCKER_CHECK_TIMEOUT_MS,
+      }).catch((error: unknown) => {
+        throw new Error('Docker не отвечает. Запустите Docker Desktop и повторите команду.', { cause: error });
+      });
+      await clearEarlierStart({ settings, log: say }, stopping);
+      const taken = await findTakenPorts(Object.values(ports));
+      if (taken.length === 0) return;
+      const problems = Object.entries(ports)
+        .filter(([, port]) => taken.includes(port))
+        .map(([name, port]) => `Порт ${port} уже занят другой программой. Освободите его или задайте другой ${name}.`);
+      throw new Error(problems.join('\n'));
+    },
+  };
+
+  const migrations: Part = {
+    name: 'миграции',
+    async start({ stopping }) {
+      const log = createLog('миграции');
+      const group = startProcessGroup(process.execPath, ['scripts/migrate.ts'], {
+        cwd: REPOSITORY_ROOT,
+        env,
+        onLine: log,
+      });
+      stopping.addEventListener('abort', () => void group.stop({ graceMs: MIGRATION_GRACE_MS }), { once: true });
+      const { code } = await group.exited;
+      if (code !== 0) throw new Error('Не удалось обновить структуру базы, причина строкой выше.');
+    },
+  };
+
+  const server = createProcessPart({
+    name: 'сервер',
+    args: ['apps/server/src/main.ts'],
+    cwd: REPOSITORY_ROOT,
+    env,
+    url: `http://127.0.0.1:${ports.PORT}/api/system/status`,
+    log: createLog('сервер'),
+  });
+
+  const web = createProcessPart({
+    name: 'веб-интерфейс',
+    args: ['dev-server.ts'],
+    cwd: join(REPOSITORY_ROOT, 'apps/web'),
+    env,
+    url: `http://127.0.0.1:${ports.WEB_PORT}/`,
+    log: createLog('веб'),
+  });
+
+  return [checks, createDatabasePart({ settings, log: databaseLog }), migrations, server, web].map(announce);
+}
+
+/** Says what is being started, so that a long wait does not look like a hanging program. */
+function announce(part: Part): Part {
+  return {
+    ...part,
+    start: (signals) => {
+      say(`Запуск: ${part.name}`);
+      return part.start(signals);
+    },
+  };
+}
+
+async function main(): Promise<void> {
+  // The terminal window may be closed while the system is still stopping. Nobody reads the output then.
+  process.stdout.on('error', () => undefined);
+
+  const stopping = new AbortController();
+  const hurry = new AbortController();
+  const requestStop = (): void => {
+    if (stopping.signal.aborted) {
+      say('Останавливаю немедленно.');
+      hurry.abort();
+      return;
+    }
+    say('Останавливаю. Чтобы не ждать, нажмите Ctrl+C ещё раз.');
+    stopping.abort();
+  };
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, requestStop);
+  process.stdin.once('close', () => {
+    if (!stopping.signal.aborted) requestStop();
+  });
+  process.stdin.resume();
+
+  let result: 'stopped' | 'failed' = 'failed';
+  try {
+    loadEnvironmentFile();
+    const settings = readDevSettings(process.env);
+    result = await runParts(createParts(settings), {
+      stopping: stopping.signal,
+      hurry: hurry.signal,
+      onReady: () => say(`Готово. Откройте http://127.0.0.1:${settings.ports.WEB_PORT} — остановить можно через Ctrl+C.`),
+      reportProblem: (message) => message.split('\n').forEach((line) => say(`Ошибка: ${line}`)),
+    });
+  } catch (error) {
+    say(`Ошибка: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  say(result === 'stopped' ? 'Всё остановлено, данные базы сохранены.' : 'Из-за ошибки остановлено всё, что запустила эта команда.');
+  process.exit(result === 'stopped' ? 0 : 1);
+}
+
+await main();
