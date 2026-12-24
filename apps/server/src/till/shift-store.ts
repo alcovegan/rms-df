@@ -1,11 +1,11 @@
+import { decimal, sumOf } from '@rms/domain';
 import { desc, eq, inArray, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { decimal } from '@rms/domain';
 
 import type { Database } from '../database/database.ts';
 import { saleLines, shifts, shiftVersions, tillExchange } from '../database/schema.ts';
 import type { ShiftStore } from './exchange.ts';
-import { hasSameContent, type ShiftContent, totalOf } from './shift-content.ts';
+import { hasSameContent, type ShiftContent } from './shift-content.ts';
 import type { TillShift } from './till.ts';
 
 /** One statement of PostgreSQL takes 65 535 values, a line has six of them. */
@@ -90,7 +90,7 @@ async function writeVersion(
       openedAt: new Date(shift.openedAt),
       closedAt: shift.closedAt === null ? null : new Date(shift.closedAt),
       receiptCount: shift.receiptCount,
-      total: totalOf(shift.saleLines).toString(),
+      total: sumOf(shift.saleLines.map(({ sum }) => sum)).toString(),
     })
     .returning({ id: shiftVersions.id });
   if (!created) throw new Error('The database has not returned the new version');

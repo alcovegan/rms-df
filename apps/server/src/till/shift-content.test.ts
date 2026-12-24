@@ -1,7 +1,7 @@
 import { decimal } from '@rms/domain';
 import { expect, test } from 'vitest';
 
-import { hasSameContent, totalOf } from './shift-content.ts';
+import { hasSameContent } from './shift-content.ts';
 import type { SaleLine, TillShift } from './till.ts';
 
 const line = (changes: Partial<SaleLine> = {}): SaleLine => ({
@@ -23,13 +23,6 @@ const SHIFT: TillShift = {
   receiptCount: 2,
   saleLines: [line(), TEA],
 };
-
-test('the total is the exact sum of the lines', () => {
-  const lines = [line({ sum: decimal('0.1') }), line({ sum: decimal('0.2') }), line({ sum: decimal('-0.05') })];
-
-  expect(totalOf(lines).toString()).toBe('0.25');
-  expect(totalOf([]).toString()).toBe('0');
-});
 
 test('the order of the lines and zeros at the end mean nothing', () => {
   const again = { ...SHIFT, saleLines: [TEA, line({ quantity: decimal('1.000'), sum: decimal('450.00') })] };

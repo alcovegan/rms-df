@@ -1,10 +1,4 @@
-import { type Decimal, decimal } from '@rms/domain';
-
 import type { SaleLine, TillShift } from './till.ts';
-
-export function totalOf(saleLines: readonly SaleLine[]): Decimal {
-  return saleLines.reduce((total, { sum }) => total.plus(sum), decimal('0'));
-}
 
 /** Exact numbers have one spelling here, so equal lines have equal texts. */
 function describeLine({ receiptNumber, dishCode, dishName, quantity, sum }: SaleLine): string {
