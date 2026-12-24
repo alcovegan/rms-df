@@ -12,6 +12,7 @@
  * Inputs: the last commit and the base in git, installed packages. Uncommitted edits are not looked at.
  * Outputs: reports of Vitest and Playwright, exit code 0 or 1, 2 for wrong usage.
  * Side effects: a git worktree in the temporary folder, removed at the end, also after Ctrl+C. Safe to repeat.
+ *   An interrupted run may leave an empty `rms-earlier-tests-*` folder behind: Playwright writes there for one more moment.
  *   After `kill -9`: delete `rms-earlier-tests-*` in the temporary folder and run `git worktree prune`.
  *
  * Usage:
