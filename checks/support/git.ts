@@ -1,6 +1,4 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { UsageError } from './cli.ts';
@@ -54,15 +52,6 @@ export function treeOfCommit(commit: string): Tree {
   return {
     files: new Set(splitNames(git('ls-tree', '-r', '-z', '--name-only', '--full-tree', commit))),
     read: (path) => git('show', `${commit}:${path}`),
-  };
-}
-
-/** The files on the disk, also those that are not committed yet. */
-export function workingTree(): Tree {
-  const listed = splitNames(git('ls-files', '-z', '--cached', '--others', '--exclude-standard'));
-  return {
-    files: new Set(listed.filter((path) => existsSync(join(REPOSITORY_ROOT, path)))),
-    read: (path) => readFileSync(join(REPOSITORY_ROOT, path), 'utf8'),
   };
 }
 

@@ -23,9 +23,10 @@
 import { parseArgs } from 'node:util';
 
 import { FAILED, PASSED, runCheck } from './support/cli.ts';
-import { resolveCommit, treeOfCommit, workingTree } from './support/git.ts';
+import { resolveCommit, treeOfCommit } from './support/git.ts';
 import { runScenarios } from './support/run-scenarios.ts';
 import { sortScenarios } from './support/scenario-folders.ts';
+import { workingTree } from './support/working-tree.ts';
 
 await runCheck(async () => {
   const { values } = parseArgs({

@@ -23,9 +23,10 @@ import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 
 import { FAILED, PASSED, runCheck } from './support/cli.ts';
-import { REPOSITORY_ROOT, workingTree } from './support/git.ts';
+import { REPOSITORY_ROOT } from './support/git.ts';
 import { isUnitTest } from './support/source-files.ts';
 import { runTool } from './support/tools.ts';
+import { workingTree } from './support/working-tree.ts';
 
 /** The part of Vitest's JSON report that is needed here. */
 interface Report {

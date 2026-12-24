@@ -18,8 +18,9 @@
 import { dirname, join } from 'node:path';
 
 import { FAILED, PASSED, runCheck } from './support/cli.ts';
-import { REPOSITORY_ROOT, workingTree } from './support/git.ts';
+import { REPOSITORY_ROOT } from './support/git.ts';
 import { runTool } from './support/tools.ts';
+import { workingTree } from './support/working-tree.ts';
 
 const PAGE = /^apps\/[^/]+\/index\.html$/;
 

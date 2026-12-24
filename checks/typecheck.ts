@@ -20,9 +20,10 @@ import { spawnSync } from 'node:child_process';
 import { join, relative } from 'node:path';
 
 import { FAILED, PASSED, runCheck } from './support/cli.ts';
-import { REPOSITORY_ROOT, workingTree } from './support/git.ts';
+import { REPOSITORY_ROOT } from './support/git.ts';
 import { sourceFiles } from './support/source-files.ts';
 import { runTool } from './support/tools.ts';
+import { workingTree } from './support/working-tree.ts';
 
 const CONFIG = /(^|\/)tsconfig[^/]*\.json$/;
 /** The list of projects, the common part of all of them, and the aliases for dependency-cruiser. */

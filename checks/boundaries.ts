@@ -16,16 +16,19 @@
  *
  * Related: .dependency-cruiser.cjs, docs/architecture.md, docs/adr/0006
  */
+import { lstatSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { FAILED, PASSED, runCheck } from './support/cli.ts';
-import { git, type Tree, workingTree } from './support/git.ts';
+import { REPOSITORY_ROOT, type Tree } from './support/git.ts';
 import { CODE_FOLDERS, findHiddenImports, findUsesOfRms, isUnitTest, sourceFiles } from './support/source-files.ts';
 import { runTool } from './support/tools.ts';
+import { workingTree } from './support/working-tree.ts';
 
 /** The training till and, later, the training site. */
 const TRAINING_PROGRAM = /^apps\/training-[^/]+\//;
 const TRAINING_MANIFEST = /^apps\/training-[^/]+\/package\.json$/;
 const LOCAL_VERSION = /^(workspace|file|link|portal):|@rms\//;
-const SYMBOLIC_LINK_MODE = '120000';
 
 function findDependenciesOnRms(manifestText: string): string[] {
   const manifest = JSON.parse(manifestText) as Readonly<Record<string, unknown>>;
@@ -55,15 +58,15 @@ function findProblemsOutsideOfImports(tree: Tree): string[] {
   ];
 }
 
-function findSymbolicLinks(): string[] {
-  return git('ls-files', '--stage', '-z')
-    .split('\0')
-    .filter((entry) => entry.startsWith(SYMBOLIC_LINK_MODE))
-    .map((entry) => `${entry.slice(entry.indexOf('\t') + 1)}: символическая ссылка скрывает, чей это код`);
+function findSymbolicLinks({ files }: Tree): string[] {
+  return [...files]
+    .filter((path) => lstatSync(join(REPOSITORY_ROOT, path)).isSymbolicLink())
+    .map((path) => `${path}: символическая ссылка скрывает, чей это код`);
 }
 
 await runCheck(async () => {
-  const problems = [...findProblemsOutsideOfImports(workingTree()), ...findSymbolicLinks()];
+  const tree = workingTree();
+  const problems = [...findProblemsOutsideOfImports(tree), ...findSymbolicLinks(tree)];
   for (const problem of problems) console.error(problem);
 
   const cruised = await runTool(

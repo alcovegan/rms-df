@@ -76,11 +76,12 @@ await runCheck(async () => {
   const base = treeOfCommit(baseCommit);
   const change = treeOfCommit(head);
 
+  // A new file changes nothing for the earlier tests.
   const edited = filesChangedBetween(baseCommit, head).filter(({ path, status }) => status !== 'added' && isTakenFromBase(path));
   if (edited.length > 0) console.log('Изменение правит прежние тесты и их настройки, здесь они берутся в прежнем виде:');
   for (const { path, status } of edited) console.log(`  ${status === 'deleted' ? 'удалён' : 'изменён'} ${path}`);
 
-  const areScenariosEdited = filesChangedBetween(baseCommit, head).some(({ path }) => isScenarioFile(path));
+  const areScenariosEdited = edited.some(({ path }) => isScenarioFile(path));
   const isLeftToScenarios = values['only-edited-scenarios'] === true && !areScenariosEdited;
   const scenarios = isLeftToScenarios ? [] : sortScenarios(base, [base, change]).inForce;
   const hasUnitTests = [...base.files].some(isUnitTest);

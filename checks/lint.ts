@@ -16,13 +16,19 @@
  *
  * Related: .oxlintrc.json, checks/README.md
  */
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { FAILED, PASSED, runCheck } from './support/cli.ts';
-import { git, workingTree } from './support/git.ts';
+import { git, REPOSITORY_ROOT } from './support/git.ts';
 import { findDisabledRules, sourceFiles } from './support/source-files.ts';
 import { runTool } from './support/tools.ts';
+import { workingTree } from './support/working-tree.ts';
 
 /** Files that git keeps although `.gitignore` names them: the tools believe `.gitignore` and skip them. */
 function trackedButIgnored(): string[] {
+  // A copy of the sources without the history has nothing tracked.
+  if (!existsSync(join(REPOSITORY_ROOT, '.git'))) return [];
   return git('ls-files', '-z', '--cached', '--ignored', '--exclude-standard')
     .split('\0')
     .filter((path) => path !== '');
