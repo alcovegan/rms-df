@@ -10,12 +10,12 @@ const REST_OF_SCENARIO_MS = 120_000;
 
 type OwnLaunchOptions = Partial<Omit<LaunchOptions, 'directory'>>;
 
-interface TestFixtures {
+export interface TestFixtures {
   /** Runs `pnpm dev` for one scenario without waiting for it, and removes everything it started afterwards. */
   readonly launch: (options?: OwnLaunchOptions) => Promise<DevSystem>;
 }
 
-interface WorkerFixtures {
+export interface WorkerFixtures {
   /** A copy of the repository as on a new machine: nothing is installed until the first `pnpm dev`. */
   readonly checkout: Checkout;
 }

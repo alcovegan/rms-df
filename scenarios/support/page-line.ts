@@ -1,0 +1,125 @@
+import type { Page, Route } from '@playwright/test';
+
+import { type Mapping, mappingOf } from './json.js';
+
+export type PageTrouble =
+  /** Nobody listens at the address of the server. */
+  | 'server silent'
+  /** The answer never comes. */
+  | 'server hangs'
+  /** The development server of Vite answers like this when the API server behind it is dead. */
+  | 'proxy answers'
+  | 'database down'
+  /** The server has done everything, only the page never hears about it. */
+  | 'answer lost';
+
+/** Reading or recording: they are broken separately. */
+type Errand = 'questions' | 'documents';
+
+export interface SentDocument {
+  readonly path: string;
+  readonly userId: string | undefined;
+  readonly body: Mapping;
+}
+
+function errandOf(route: Route): Errand {
+  return route.request().method() === 'GET' ? 'questions' : 'documents';
+}
+
+async function spoil(route: Route, trouble: PageTrouble): Promise<void> {
+  switch (trouble) {
+    case 'server silent':
+      return route.abort('connectionrefused');
+    case 'server hangs':
+      return;
+    case 'proxy answers':
+      return route.fulfill({ status: 502, contentType: 'text/plain', body: '' });
+    case 'database down':
+      return route.fulfill({ status: 503, json: { error: 'database_unavailable' } });
+    case 'answer lost':
+      await route.fetch();
+      return route.abort('connectionreset');
+  }
+}
+
+/**
+ * The way from the page to the server. It belongs to the scenario, so it can be broken, and it remembers what the page
+ * has sent. The requests leave from Node and not from the browser: Docker on Linux changes the network of the machine
+ * all the time, and Chromium drops its own requests then (see `open-page.ts`).
+ */
+export class PageLine {
+  /** Documents that the page has sent, whatever has become of them. */
+  readonly sent: SentDocument[] = [];
+  readonly #page: Page;
+  readonly #troubles = new Map<Errand, PageTrouble>();
+  readonly #answers = new Map<string, unknown>();
+  #barrier: Promise<void> | undefined;
+
+  constructor(page: Page) {
+    this.#page = page;
+  }
+
+  async connect(): Promise<void> {
+    await this.#page.route(
+      ({ pathname }) => pathname.startsWith('/api/'),
+      async (route) => {
+        try {
+          await this.#handle(route);
+        } catch (error) {
+          // The page may give up waiting or go away at any moment. Then there is nobody to answer.
+          if (!this.#page.isClosed() && route.request().failure() === null) throw error;
+        }
+      },
+    );
+  }
+
+  async disconnect(): Promise<void> {
+    await this.#page.unrouteAll({ behavior: 'ignoreErrors' });
+  }
+
+  breakFor(errand: Errand, trouble: PageTrouble): void {
+    this.#troubles.set(errand, trouble);
+  }
+
+  repair(): void {
+    this.#troubles.clear();
+  }
+
+  /** Answers for the server. An address ending with `*` stands for everything that begins like it. */
+  answerWith(answers: Readonly<Record<string, unknown>>): void {
+    for (const [path, json] of Object.entries(answers)) this.#answers.set(path, json);
+  }
+
+  /** Every request waits until the returned function is called. */
+  hold(): () => void {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    this.#barrier = promise;
+    return () => {
+      this.#barrier = undefined;
+      resolve();
+    };
+  }
+
+  async #handle(route: Route): Promise<void> {
+    const request = route.request();
+    const errand = errandOf(route);
+    const { pathname } = new URL(request.url());
+    if (errand === 'documents') {
+      const body: unknown = request.postDataJSON();
+      this.sent.push({ path: pathname, userId: request.headers()['x-rms-user'], body: mappingOf(body) });
+    }
+    await this.#barrier;
+    const trouble = this.#troubles.get(errand);
+    if (trouble) return spoil(route, trouble);
+    const answer = this.#findAnswer(pathname);
+    if (answer !== undefined) return route.fulfill({ json: answer });
+    return route.fulfill({ response: await route.fetch() });
+  }
+
+  #findAnswer(pathname: string): unknown {
+    const exact = this.#answers.get(pathname);
+    if (exact !== undefined) return exact;
+    const pattern = [...this.#answers.keys()].find((key) => key.endsWith('*') && pathname.startsWith(key.slice(0, -1)));
+    return pattern === undefined ? undefined : this.#answers.get(pattern);
+  }
+}

@@ -8,9 +8,9 @@ export interface StatusAnswer {
   readonly durationMs: number;
 }
 
-export async function requestStatus(url: string): Promise<StatusAnswer> {
+export async function requestStatus(url: string, init: RequestInit = {}): Promise<StatusAnswer> {
   const startedAt = performance.now();
-  const response = await fetch(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+  const response = await fetch(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS), ...init });
   const text = await response.text();
   const durationMs = performance.now() - startedAt;
   try {
