@@ -3,7 +3,7 @@ import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Client } from 'pg';
 
 import * as tables from '../database/schema.ts';
-import { findMissingPart, isEmpty, type MissingPart, PEOPLE_AND_GOODS, STRUCTURE, type TrainingGroup } from './group-content.ts';
+import { findMissingPart, isEmpty, type MissingPart, type TrainingGroup } from './group-content.ts';
 
 const CONNECT_TIMEOUT_MS = 5_000;
 const QUERY_TIMEOUT_MS = 10_000;
@@ -17,6 +17,16 @@ export type FillResult =
   | { readonly state: 'not-migrated' }
   | { readonly state: 'not-empty' };
 
+const TABLES = [
+  tables.legalEntities,
+  tables.brands,
+  tables.venues,
+  tables.venueBrands,
+  tables.warehouses,
+  tables.users,
+  tables.stockItems,
+];
+
 type Transaction = Parameters<Parameters<NodePgDatabase['transaction']>[0]>[0];
 
 async function isMigrated(transaction: Transaction): Promise<boolean> {
@@ -24,7 +34,7 @@ async function isMigrated(transaction: Transaction): Promise<boolean> {
     sql`select tablename as name from pg_tables where schemaname = ${tables.rms.schemaName}`,
   );
   const names = new Set(rows.map(({ name }) => name));
-  return [...STRUCTURE, ...PEOPLE_AND_GOODS].every((part) => names.has(getTableName(tables[part])));
+  return TABLES.every((table) => names.has(getTableName(table)));
 }
 
 /**

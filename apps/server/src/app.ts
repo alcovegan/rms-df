@@ -11,13 +11,24 @@ import { z } from 'zod';
 
 import { requireAccessDeclarations } from './access-declaration.ts';
 import type { ApiError } from './api-errors.ts';
+import { documentsRoute, type DocumentsRouteOptions } from './stock/documents-route.ts';
+import { stockRoute } from './stock/stock-route.ts';
+import type { StockReader } from './stock/stock-store.ts';
+import { clockRoute } from './system/clock-route.ts';
 import { statusRoute, type StatusRouteOptions } from './system/status-route.ts';
 import { shiftsRoute, type ShiftsRouteOptions } from './till/shifts-route.ts';
+import { usersRoute, type UsersRouteOptions } from './users/users-route.ts';
 
 export interface AppOptions extends StatusRouteOptions {
   readonly logger?: FastifyServerOptions['logger'];
   /** Without them there is no address of the shifts. */
   readonly shifts?: ShiftsRouteOptions;
+  /** Without them there are neither addresses of the stock nor of the people who record documents. */
+  readonly stock?: StockOptions;
+}
+
+export interface StockOptions extends DocumentsRouteOptions, UsersRouteOptions {
+  readonly reader: StockReader;
 }
 
 export type App = Awaited<ReturnType<typeof buildApp>>;
@@ -41,7 +52,7 @@ const OPENAPI_VERSION = '3.1.0';
 const openapiDescriptionSchema = z.looseObject({ openapi: z.string() });
 
 /** The whole HTTP interface without a port and without a database, so tests can call it directly. */
-export async function buildApp({ logger = false, readDatabaseTime, shifts }: AppOptions) {
+export async function buildApp({ logger = false, readDatabaseTime, shifts, stock }: AppOptions) {
   // The page asks for the status every few seconds: a line for each request would bury everything else.
   const logController = new LogController({ disableRequestLogging: true });
   const app = Fastify({ logger, logController, frameworkErrors: answerError }).withTypeProvider<ZodTypeProvider>();
@@ -67,6 +78,12 @@ export async function buildApp({ logger = false, readDatabaseTime, shifts }: App
   );
 
   await app.register(statusRoute, { readDatabaseTime });
+  await app.register(clockRoute, { readDatabaseTime });
   if (shifts) await app.register(shiftsRoute, shifts);
+  if (stock) {
+    await app.register(usersRoute, { readUsers: stock.readUsers });
+    await app.register(stockRoute, stock.reader);
+    await app.register(documentsRoute, { findUser: stock.findUser, recordDocument: stock.recordDocument });
+  }
   return app;
 }

@@ -3,6 +3,8 @@ import { Pool } from 'pg';
 
 /** Together they keep an answer about a hanging database within the five seconds of the contract. */
 const CONNECT_TIMEOUT_MS = 1_500;
+/** Documents of one warehouse wait for each other. While they do, the questions of the API need connections too. */
+const RECORDING_CONNECTIONS = 5;
 const API_QUERY_TIMEOUT_MS = 1_500;
 /** Nobody waits for the background work, but it must notice a database that hangs. */
 const BACKGROUND_QUERY_TIMEOUT_MS = 10_000;
@@ -19,6 +21,11 @@ export interface Database {
   readonly api: NodePgDatabase;
   /** For background work, on a connection of its own: it must not hold up the API. All of the work is kept, or nothing. */
   inTransaction<T>(work: (transaction: NodePgDatabase) => Promise<T>): Promise<T>;
+  /**
+   * For a document that somebody records and waits for. As short as a question, and all of it is kept, or nothing. If it
+   * rejects, nobody knows whether the document is there: the answer to the commit may be the one that got lost.
+   */
+  inShortTransaction<T>(work: (transaction: NodePgDatabase) => Promise<T>): Promise<T>;
   close(): Promise<void>;
 }
 
@@ -26,6 +33,21 @@ export interface DatabaseOptions {
   readonly url: string;
   /** Called when an idle connection breaks. The pool replaces it by itself. */
   readonly onConnectionLost: (error: Error) => void;
+}
+
+async function runTransaction<T>(pool: Pool, work: (transaction: NodePgDatabase) => Promise<T>): Promise<T> {
+  const client = await pool.connect();
+  try {
+    await client.query('begin');
+    const result = await work(drizzle(client, NAMING));
+    await client.query('commit');
+    client.release();
+    return result;
+  } catch (error) {
+    // Without a rollback: a database that hangs would not answer it either. It rolls back when the connection ends.
+    client.release(true);
+    throw error;
+  }
 }
 
 export function openDatabase({ url, onConnectionLost }: DatabaseOptions): Database {
@@ -36,6 +58,7 @@ export function openDatabase({ url, onConnectionLost }: DatabaseOptions): Databa
     return pool;
   };
   const apiPool = openPool({ query_timeout: API_QUERY_TIMEOUT_MS });
+  const recordingPool = openPool({ max: RECORDING_CONNECTIONS, query_timeout: API_QUERY_TIMEOUT_MS });
   const backgroundPool = openPool({ max: 1, query_timeout: BACKGROUND_QUERY_TIMEOUT_MS });
 
   return {
@@ -46,22 +69,10 @@ export function openDatabase({ url, onConnectionLost }: DatabaseOptions): Databa
       return row.databaseTime;
     },
     api: drizzle(apiPool, NAMING),
-    async inTransaction(work) {
-      const client = await backgroundPool.connect();
-      try {
-        await client.query('begin');
-        const result = await work(drizzle(client, NAMING));
-        await client.query('commit');
-        client.release();
-        return result;
-      } catch (error) {
-        // Without a rollback: a database that hangs would not answer it either. It rolls back when the connection ends.
-        client.release(true);
-        throw error;
-      }
-    },
+    inTransaction: (work) => runTransaction(backgroundPool, work),
+    inShortTransaction: (work) => runTransaction(recordingPool, work),
     async close() {
-      await Promise.all([apiPool.end(), backgroundPool.end()]);
+      await Promise.all([apiPool.end(), recordingPool.end(), backgroundPool.end()]);
     },
   };
 }

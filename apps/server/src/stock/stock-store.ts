@@ -1,0 +1,77 @@
+import { asc, desc, eq } from 'drizzle-orm';
+
+import type { Database } from '../database/database.ts';
+import { type AuditAction, type AuditedDocument, auditLog, stockBalances, stockItems, users, venues, warehouses } from '../database/schema.ts';
+import { describeBalance, type NamedItem, type StockRow } from './balances.ts';
+
+/** What the API shows. Older entries stay in the database. */
+const SHOWN_ENTRIES = 100;
+
+export interface Warehouse {
+  readonly id: string;
+  readonly name: string;
+  /** Null for a warehouse of the whole group. */
+  readonly venueName: string | null;
+}
+
+export interface AuditEntry extends AuditedDocument {
+  readonly id: string;
+  /** When it was recorded, ISO 8601 in UTC. */
+  readonly at: string;
+  readonly userName: string;
+  readonly action: AuditAction;
+  readonly documentId: string;
+}
+
+/** Everything about the stock that is only read. */
+export interface StockReader {
+  readonly readWarehouses: () => Promise<Warehouse[]>;
+  readonly readStockItems: () => Promise<NamedItem[]>;
+  /** Undefined if there is no such warehouse. */
+  readonly readStock: (warehouseId: string) => Promise<StockRow[] | undefined>;
+  /** The newest first. */
+  readonly readAuditLog: () => Promise<AuditEntry[]>;
+}
+
+export function createStockReader({ api }: Pick<Database, 'api'>): StockReader {
+  return {
+    readWarehouses: () =>
+      api
+        .select({ id: warehouses.id, name: warehouses.name, venueName: venues.name })
+        .from(warehouses)
+        .leftJoin(venues, eq(venues.id, warehouses.venueId))
+        .orderBy(asc(warehouses.name), asc(warehouses.id)),
+
+    readStockItems: () => api.select().from(stockItems).orderBy(asc(stockItems.name), asc(stockItems.id)),
+
+    async readStock(warehouseId) {
+      const [[warehouse], rows] = await Promise.all([
+        api.select({ id: warehouses.id }).from(warehouses).where(eq(warehouses.id, warehouseId)),
+        api
+          .select({ item: stockItems, balance: stockBalances })
+          .from(stockBalances)
+          .innerJoin(stockItems, eq(stockItems.id, stockBalances.stockItemId))
+          .where(eq(stockBalances.warehouseId, warehouseId))
+          .orderBy(asc(stockItems.name), asc(stockItems.id)),
+      ]);
+      return warehouse && rows.map(({ item, balance }) => describeBalance(item, balance));
+    },
+
+    async readAuditLog() {
+      const rows = await api
+        .select({ entry: auditLog, userName: users.name })
+        .from(auditLog)
+        .innerJoin(users, eq(users.id, auditLog.userId))
+        .orderBy(desc(auditLog.entryOrder))
+        .limit(SHOWN_ENTRIES);
+      return rows.map(({ entry: { id, at, action, documentId, content }, userName }) => ({
+        ...content,
+        id,
+        at: at.toISOString(),
+        userName,
+        action,
+        documentId,
+      }));
+    },
+  };
+}

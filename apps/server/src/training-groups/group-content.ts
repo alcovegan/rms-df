@@ -12,8 +12,8 @@ export interface TrainingGroup {
   readonly stockItems: readonly (typeof tables.stockItems.$inferInsert)[];
 }
 
-export const STRUCTURE = ['legalEntities', 'brands', 'venues', 'venueBrands', 'warehouses'] as const;
-export const PEOPLE_AND_GOODS = ['users', 'stockItems'] as const;
+const STRUCTURE = ['legalEntities', 'brands', 'venues', 'venueBrands', 'warehouses'] as const;
+const PEOPLE_AND_GOODS = ['users', 'stockItems'] as const;
 
 export type MissingPart = Pick<TrainingGroup, (typeof PEOPLE_AND_GOODS)[number]>;
 

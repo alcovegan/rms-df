@@ -297,7 +297,7 @@ export interface AuditedDocument {
   readonly warehouseName: string;
   /** ISO 8601 in UTC. */
   readonly happenedAt: string;
-  readonly lines: readonly {
+  readonly lines: {
     readonly stockItemId: string;
     readonly name: string;
     readonly unit: Unit;
