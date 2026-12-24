@@ -11,5 +11,5 @@ test.each([
 });
 
 test.each([undefined, null, {}, { amount: 176.505 }, { amount: 'a lot' }])('round-money refuses %j', (input) => {
-  expect(() => calculations['round-money']?.(input)).toThrow(/amount|decimal/);
+  expect(() => calculations['round-money']?.(input)).toThrow(/"amount"|decimal number/);
 });

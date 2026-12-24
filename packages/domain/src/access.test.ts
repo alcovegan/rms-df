@@ -29,7 +29,8 @@ describe('declaration of access', () => {
     ['a section named like a property of every object', { section: 'constructor', level: 'sees' }, /section/],
     ['a section that is not a text', { section: ['menu'], level: 'sees' }, /section/],
     ['no level', { section: 'menu' }, /level/],
-    ['an unknown level', { section: 'menu', level: 'none' }, /level/],
+    ['an unknown level', { section: 'menu', level: 'none' }, /unknown level "none"/],
+    ['a limit where there are none', { section: 'menu', level: 'decides_within' }, /has no level "decides_within"/],
   ])('%s is refused with a reason', (_what, declaration, reason) => {
     expect(findAccessProblem(declaration)).toMatch(reason);
   });
