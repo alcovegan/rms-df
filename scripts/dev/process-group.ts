@@ -29,7 +29,6 @@ export interface StopOptions {
 export interface ProcessGroup {
   /** Never rejects. Resolves when the process has ended, its helpers are killed and its output is read. */
   readonly exited: Promise<ProcessExit>;
-  signal(signal: NodeJS.Signals): void;
   /** Asks politely, waits and then kills. */
   stop(options: StopOptions): Promise<void>;
   kill(): void;
@@ -81,7 +80,6 @@ export function startProcessGroup(
 
   return {
     exited,
-    signal: signalGroup,
     kill: () => signalGroup('SIGKILL'),
     async stop({ graceMs, hurry }) {
       const finished = new AbortController();

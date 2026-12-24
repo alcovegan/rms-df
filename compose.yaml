@@ -3,7 +3,8 @@ name: rms
 
 services:
   database:
-    image: postgres:19-alpine
+    # Exact on purpose: another ICU inside a new image may sort names differently and spoil existing indexes.
+    image: postgres:19.0-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
     environment:
       # Only for this machine: the port below is not reachable from outside.
       POSTGRES_USER: rms

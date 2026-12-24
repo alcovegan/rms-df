@@ -6,6 +6,15 @@ import { readServerSettings } from './settings.ts';
 
 /** The system is reachable only from this machine. */
 const HOST = '127.0.0.1';
+/** The database may hang while the server is stopping, and there may be nobody left to kill the server. */
+const STOP_LIMIT_MS = 5_000;
+
+// "pnpm dev" keeps this channel open: when it is killed, the server must not stay behind on its port. Before anything
+// slow: until the server is ready there is nothing to close. If the parent was gone even earlier, while the modules
+// were loading, the event is lost and only the state tells about it.
+let endWithParent = (): void => process.exit(1);
+process.once('disconnect', () => endWithParent());
+if (process.connected === false) endWithParent();
 
 const { port, databaseUrl } = readServerSettings(process.env);
 const database = openDatabase({
@@ -30,6 +39,7 @@ async function stop(reason: string): Promise<void> {
 }
 
 function stopAndExit(reason: string): void {
+  setTimeout(() => process.exit(1), STOP_LIMIT_MS).unref();
   stop(reason).then(
     () => process.exit(0),
     (error: unknown) => {
@@ -41,5 +51,4 @@ function stopAndExit(reason: string): void {
 
 process.on('SIGINT', () => stopAndExit('SIGINT'));
 process.on('SIGTERM', () => stopAndExit('SIGTERM'));
-// "pnpm dev" keeps this channel open: when it is killed, the server must not stay behind on its port.
-process.once('disconnect', () => stopAndExit('the parent process is gone'));
+endWithParent = () => stopAndExit('the parent process is gone');

@@ -19,7 +19,7 @@
     "verbatimModuleSyntax": true,
     "allowImportingTsExtensions": true,
 
-    // The type declarations of drizzle-orm do not pass a check of their own.
+    // The declarations of drizzle-orm and of tinybench (a part of Vitest) do not pass a check of their own.
     "skipLibCheck": true,
 
     "composite": true,
