@@ -1,9 +1,9 @@
 import type { Page, Route } from '@playwright/test';
 
-import { shiftClock } from '../support/clock.js';
-import { countTables, databaseClock, dumpDatabase, leaveMark, query, readMark } from '../support/database.js';
-import { expect, shareSystem, test } from '../support/fixtures.js';
-import { acceptsConnections, findExternalAddresses, listenersOf } from '../support/ports.js';
+import { shiftClock } from '../../support/clock.js';
+import { countTables, databaseClock, dumpDatabase, leaveMark, query, readMark } from '../../support/database.js';
+import { expect, shareSystem, test } from '../../support/fixtures.js';
+import { acceptsConnections, findExternalAddresses, listenersOf } from '../../support/ports.js';
 import {
   findSmallButtons,
   measureBackgroundBrightness,
@@ -11,9 +11,9 @@ import {
   measureWidth,
   MIN_CONTRAST,
   PHONE_WIDTH,
-} from '../support/readability.js';
-import { databaseTimeOf, requestStatus } from '../support/status-api.js';
-import { HEADINGS, PAGE_UPDATE_TIMEOUT_MS, type PageState, STATUS_REQUEST, StatusPage } from '../support/status-page.js';
+} from '../../support/readability.js';
+import { databaseTimeOf, requestStatus } from '../../support/status-api.js';
+import { HEADINGS, PAGE_UPDATE_TIMEOUT_MS, type PageState, STATUS_REQUEST, StatusPage } from '../../support/status-page.js';
 
 /**
  * Scenarios that share one running system and leave it as it was.

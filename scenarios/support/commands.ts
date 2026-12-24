@@ -36,9 +36,10 @@ export function run(command: string, args: readonly string[], options: CommandOp
 }
 
 /** Synchronous variant for cleanup, which must also work while the worker process is exiting. Returns stdout. */
-export function runSync(command: string, args: readonly string[]): string {
+export function runSync(command: string, args: readonly string[], env: NodeJS.ProcessEnv = process.env): string {
   const result = spawnSync(command, [...args], {
     encoding: 'utf8',
+    env,
     timeout: DEFAULT_TIMEOUT_MS,
     maxBuffer: MAX_OUTPUT_BYTES,
   });

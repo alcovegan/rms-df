@@ -1,9 +1,9 @@
-import { leaveMark, readMark } from '../support/database.js';
-import { projectContainers } from '../support/docker.js';
-import { allowStarts, expect, test } from '../support/fixtures.js';
-import { NOTHING_LEFT, START_TIMEOUT_MS, STOP_TIMEOUT_MS } from '../support/system.js';
-import { StatusPage } from '../support/status-page.js';
-import { waitFor } from '../support/waiting.js';
+import { leaveMark, readMark } from '../../support/database.js';
+import { projectContainers } from '../../support/docker.js';
+import { allowStarts, expect, test } from '../../support/fixtures.js';
+import { NOTHING_LEFT, START_TIMEOUT_MS, STOP_TIMEOUT_MS } from '../../support/system.js';
+import { StatusPage } from '../../support/status-page.js';
+import { waitFor } from '../../support/waiting.js';
 
 test.describe.configure({ mode: 'default' });
 

@@ -1,0 +1,113 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { parse } from 'yaml';
+
+export const WORKFLOWS_DIRECTORY = '.github/workflows';
+
+type Mapping = Readonly<Record<string, unknown>>;
+
+function isMapping(value: unknown): value is Mapping {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function mappingOf(value: unknown): Mapping {
+  return isMapping(value) ? value : {};
+}
+
+/** GitHub accepts one name, a list of names or a mapping with settings. */
+function namesOf(value: unknown): string[] {
+  if (typeof value === 'string') return [value];
+  if (Array.isArray(value)) return value.map(String);
+  return Object.keys(mappingOf(value));
+}
+
+export interface Step {
+  readonly run: string;
+  readonly uses: string;
+  readonly with: Mapping;
+  readonly continuesOnError: boolean;
+}
+
+export interface Job {
+  readonly id: string;
+  readonly condition: string;
+  readonly needs: string[];
+  readonly permissions: unknown;
+  readonly continuesOnError: boolean;
+  readonly steps: Step[];
+  /** The whole job as JSON, to look for expressions wherever they are. */
+  readonly source: string;
+}
+
+export interface Workflow {
+  readonly file: string;
+  readonly name: string;
+  readonly source: string;
+  readonly triggers: string[];
+  readonly permissions: unknown;
+  readonly jobs: Job[];
+  trigger(name: string): Mapping;
+}
+
+function toStep(value: unknown): Step {
+  const step = mappingOf(value);
+  return {
+    run: typeof step['run'] === 'string' ? step['run'] : '',
+    uses: typeof step['uses'] === 'string' ? step['uses'] : '',
+    with: mappingOf(step['with']),
+    continuesOnError: Boolean(step['continue-on-error']),
+  };
+}
+
+function toJob([id, value]: [string, unknown]): Job {
+  const job = mappingOf(value);
+  const steps = Array.isArray(job['steps']) ? job['steps'].map(toStep) : [];
+  // A job may be a call of another workflow, then the call takes the place of its steps.
+  if (typeof job['uses'] === 'string') steps.push(toStep({ uses: job['uses'] }));
+  return {
+    id,
+    condition: String(job['if'] ?? ''),
+    needs: namesOf(job['needs']),
+    permissions: job['permissions'],
+    continuesOnError: Boolean(job['continue-on-error']),
+    steps,
+    source: JSON.stringify(value),
+  };
+}
+
+export function readWorkflow(repository: string, file: string): Workflow {
+  const source = readFileSync(join(repository, WORKFLOWS_DIRECTORY, file), 'utf8');
+  const workflow = mappingOf(parse(source));
+  return {
+    file,
+    name: String(workflow['name'] ?? `${WORKFLOWS_DIRECTORY}/${file}`),
+    source,
+    triggers: namesOf(workflow['on']),
+    permissions: workflow['permissions'],
+    jobs: Object.entries(mappingOf(workflow['jobs'])).map(toJob),
+    trigger: (name) => mappingOf(mappingOf(workflow['on'])[name]),
+  };
+}
+
+export function readWorkflows(repository: string): Workflow[] {
+  return readdirSync(join(repository, WORKFLOWS_DIRECTORY))
+    .filter((file) => /\.ya?ml$/.test(file))
+    .map((file) => readWorkflow(repository, file));
+}
+
+/** Scopes a `permissions` value lets the job write to. */
+export function writableScopes(permissions: unknown): string[] {
+  if (permissions === 'write-all') return ['everything'];
+  return Object.entries(mappingOf(permissions))
+    .filter(([, level]) => level === 'write')
+    .map(([scope]) => scope);
+}
+
+/** Commands of a job, one per line of its `run` steps. */
+export function commandsOf(job: Job): string[] {
+  return job.steps
+    .flatMap((step) => step.run.split('\n'))
+    .map((line) => line.trim())
+    .filter((line) => line !== '' && !line.startsWith('#'));
+}

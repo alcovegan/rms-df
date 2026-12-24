@@ -1,9 +1,9 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { type CommandResult, run } from '../support/commands.js';
-import { expect, test } from '../support/fixtures.js';
-import { cleanEnvironment, createProjectName } from '../support/system.js';
+import { type CommandResult, run } from '../../support/commands.js';
+import { expect, test } from '../../support/fixtures.js';
+import { cleanEnvironment, createProjectName } from '../../support/system.js';
 
 const COMMAND_TIMEOUT_MS = 180_000;
 const PACKAGES = ['apps/server', 'apps/web', 'packages/domain'];
