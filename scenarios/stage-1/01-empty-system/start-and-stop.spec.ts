@@ -16,7 +16,7 @@ test('Ctrl+C stops everything, the page notices it, and the data is there after 
   // The checkout has no installed dependencies and the database is empty: "pnpm dev" is the only command.
   const system = await launch();
   await system.waitUntilReady();
-  await page.goto(system.statusPageUrl);
+  await statusPage.open(system.statusPageUrl);
   await statusPage.expectState('working');
   leaveMark(system.databaseContainer, 'written before the stop');
   const volumes = system.volumes();
