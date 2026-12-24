@@ -9,6 +9,7 @@ import {
   type ZodTypeProvider,
 } from 'fastify-type-provider-zod';
 
+import { requireAccessDeclarations } from './access-declaration.ts';
 import type { ApiError } from './api-errors.ts';
 import { statusRoute, type StatusRouteOptions } from './system/status-route.ts';
 
@@ -23,6 +24,7 @@ export async function buildApp({ logger = false, readDatabaseTime }: AppOptions)
   // The page asks for the status every few seconds: a line for each request would bury everything else.
   const logController = new LogController({ disableRequestLogging: true });
   const app = Fastify({ logger, logController }).withTypeProvider<ZodTypeProvider>();
+  requireAccessDeclarations(app);
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
 
@@ -40,7 +42,11 @@ export async function buildApp({ logger = false, readDatabaseTime }: AppOptions)
     transform: jsonSchemaTransform,
     transformObject: jsonSchemaTransformObject,
   });
-  app.get('/api/openapi.json', { schema: { hide: true } }, () => app.swagger());
+  app.get(
+    '/api/openapi.json',
+    { schema: { hide: true }, config: { access: { section: 'system', level: 'sees' } } },
+    () => app.swagger(),
+  );
 
   await app.register(statusRoute, { readDatabaseTime });
   return app;
