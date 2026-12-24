@@ -8,3 +8,9 @@ export function createTill(): Server {
     response.end(JSON.stringify(isHealth ? { status: 'ok' } : { error: 'not_found' }));
   });
 }
+
+export function swallow(action: () => void): void {
+  try {
+    action();
+  } catch {}
+}

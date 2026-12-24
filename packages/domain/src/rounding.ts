@@ -6,3 +6,5 @@ export const KOPECK_DECIMAL_PLACES = 2;
 export function roundToKopecks(amount: Decimal): Decimal {
   return amount.roundedTo(KOPECK_DECIMAL_PLACES);
 }
+
+export const WRONG_TYPE: number = 'text';
