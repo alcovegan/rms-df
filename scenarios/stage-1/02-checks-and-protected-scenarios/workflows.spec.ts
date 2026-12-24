@@ -1,5 +1,13 @@
 import { expect, test } from '../../support/fixtures.js';
-import { commandsOf, readWorkflow, readWorkflows, type Workflow, writableScopes } from '../../support/workflows.js';
+import {
+  commandsOf,
+  namesOf,
+  readOwnActionSteps,
+  readWorkflow,
+  readWorkflows,
+  type Workflow,
+  writableScopes,
+} from '../../support/workflows.js';
 
 /**
  * GitHub Actions cannot run here, so the workflows are read as data. That they really stop a spoiled change is proved
@@ -16,11 +24,11 @@ function jobsWithRights(workflow: Workflow): string[] {
   );
 }
 
-test.describe('all workflows', () => {
+test.describe('all workflows and actions', () => {
   test('actions are pinned by commit', ({ checkout }) => {
-    const actions = readWorkflows(checkout.directory)
-      .flatMap(({ jobs }) => jobs)
-      .flatMap(({ steps }) => steps)
+    const jobs = readWorkflows(checkout.directory).flatMap((workflow) => workflow.jobs);
+    const steps = [...jobs.flatMap((job) => job.steps), ...readOwnActionSteps(checkout.directory)];
+    const actions = steps
       .map(({ uses }) => uses)
       .filter((uses) => uses !== '' && !uses.startsWith('./'));
 
@@ -28,12 +36,31 @@ test.describe('all workflows', () => {
     expect(actions.filter((uses) => !COMMIT_SHA.test(uses))).toEqual([]);
   });
 
-  test('pull_request_target and secrets are not used', ({ checkout }) => {
+  test('pull_request_target is not used', ({ checkout }) => {
     for (const workflow of readWorkflows(checkout.directory)) {
       expect(workflow.triggers, workflow.file).not.toContain('pull_request_target');
+    }
+  });
+
+  // Other workflows may need them, a deployment for example.
+  test('the checks and the verdict get no secrets', ({ checkout }) => {
+    for (const file of ['checks.yml', 'verdict.yml']) {
       // The parsed jobs, not the text of the file: a comment may well say that there are no secrets.
-      const jobs = workflow.jobs.map(({ source }) => source).join('\n');
-      expect(jobs.replaceAll('secrets.GITHUB_TOKEN', ''), workflow.file).not.toMatch(/\bsecrets\b/);
+      const jobs = readWorkflow(checkout.directory, file)
+        .jobs.map(({ source }) => source)
+        .join('\n');
+      expect(jobs.replaceAll('secrets.GITHUB_TOKEN', ''), file).not.toMatch(/\bsecrets\b/);
+    }
+  });
+
+  test('packages are installed without running anything the change has brought', ({ checkout }) => {
+    const jobs = readWorkflows(checkout.directory).flatMap((workflow) => workflow.jobs);
+    const commands = [...jobs, { steps: readOwnActionSteps(checkout.directory) }].flatMap(commandsOf);
+    const installs = commands.filter((command) => /\bpnpm (install|i|ci)\b/.test(command));
+
+    expect(installs).not.toEqual([]);
+    for (const flag of ['--ignore-scripts', '--ignore-pnpmfile']) {
+      expect(installs.filter((command) => !command.includes(flag)), flag).toEqual([]);
     }
   });
 
@@ -95,14 +122,16 @@ test.describe('checks.yml', () => {
 });
 
 test.describe('verdict.yml', () => {
-  test('starts only after the checks, from the version in main', ({ checkout }) => {
+  test('follows every run of the checks, from the version in main', ({ checkout }) => {
     const verdict = readWorkflow(checkout.directory, 'verdict.yml');
     const checks = readWorkflow(checkout.directory, 'checks.yml');
 
     expect(verdict.triggers).toEqual(['workflow_run']);
     const { workflows, types } = verdict.trigger('workflow_run');
     expect(workflows).toEqual([checks.name]);
-    expect(types).toEqual(['completed']);
+    // On "requested" the status becomes "pending", so an old green one does not outlive a new run.
+    expect(new Set(namesOf(types))).toEqual(new Set(['requested', 'completed']));
+    expect(verdict.jobs.map(({ source }) => source).join('\n')).toContain('pending');
   });
 
   test('may write nothing but a commit status', ({ checkout }) => {

@@ -10,11 +10,13 @@ export interface ProcessInfo {
   readonly command: string;
 }
 
+/** The start time is a text in the language of the person who runs the scenarios, unless told otherwise. */
+const PLAIN_DATES = { ...process.env, LC_ALL: 'C' };
 const PROCESS_LINE = /^(\d+)\s+(\d+)\s+(\w+)\s+(\w+\s+\w+\s+\d+\s+[\d:]+\s+\d+)\s+(.*)$/;
 
 /** Every live process of the machine. Zombies are skipped: they are finished and only wait to be reaped. */
 export function listProcesses(): ProcessInfo[] {
-  return lines(runSync('ps', ['-axww', '-o', 'pid=,ppid=,state=,lstart=,command='])).flatMap((line) => {
+  return lines(runSync('ps', ['-axww', '-o', 'pid=,ppid=,state=,lstart=,command='], PLAIN_DATES)).flatMap((line) => {
     const [, pid, parentPid, state, startedAt, command] = PROCESS_LINE.exec(line) ?? [];
     if (!pid || !parentPid || !state || !startedAt || command === undefined || state.startsWith('Z')) return [];
     return [{ pid: Number(pid), parentPid: Number(parentPid), startedAt, command }];

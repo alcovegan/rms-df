@@ -1,5 +1,7 @@
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+
+import { mappingOf, parseObject, textOf } from './json.js';
 
 const GENERATED_DIRECTORIES = new Set(['node_modules', 'dist', 'build', 'coverage']);
 const TEST_FILE = /\.(test|spec)\.tsx?$/;
@@ -20,4 +22,12 @@ export function firstSourceFile(repository: string, packagePath: string): string
   const [first] = sourceFiles(repository, packagePath);
   if (!first) throw new Error(`There is no TypeScript source in ${packagePath}`);
   return first;
+}
+
+/** The file that a package shows to the others: `exports` of its `package.json`. */
+export function packageEntry(repository: string, packagePath: string): string {
+  const manifest = parseObject(readFileSync(join(repository, packagePath, 'package.json'), 'utf8'));
+  const entry = textOf(manifest['exports']) || textOf(mappingOf(manifest['exports'])['.']);
+  if (entry === '') throw new Error(`${packagePath}/package.json does not say what the package exports`);
+  return `${packagePath}/${entry.replace(/^\.\//, '')}`;
 }

@@ -27,16 +27,26 @@ const PROJECT_VARIABLE = 'COMPOSE_PROJECT_NAME';
 
 /** What the outer `pnpm test:scenarios`, Playwright or the developer's shell must not pass on to the system. */
 const FOREIGN_VARIABLE =
-  /^(npm_.*|pnpm_config_.*|pnpm_script_.*|init_cwd|compose_.*|port|web_port|training_till_port|git_.*|database_.*|postgres_.*|pg[a-z]+|node_options|node_env|test_.*|playwright_.*|pw_?test_.*|force_color|debug.*|vite_.*)$/i;
+  /^(npm_.*|pnpm_config_.*|pnpm_script_.*|init_cwd|compose_.*|port|.*_port|git_.*|database_.*|postgres_.*|pg[a-z]+|node_options|node_env|test_.*|playwright_.*|pw_?test_.*|force_color|debug.*|vite_.*)$/i;
 
-/** A type alias, not an interface: only then `Object.entries` knows that the values are numbers. */
-export type SystemPorts = {
-  readonly server: number;
-  readonly web: number;
-  readonly database: number;
-  /** Absent only where a scenario leaves the training till on a port of its own choice. */
-  readonly till?: number;
-};
+/**
+ * Every program of `pnpm dev` with a port of its own. The scenarios give each of them a free port, watch that nobody
+ * listens anywhere else and that no port stays taken.
+ *
+ * A NEW PROGRAM: add its line here in a change that lands before its code. Without it the program takes its default
+ * port in every system of the scenarios, and two of them collide. A variable that no program reads yet does no harm.
+ */
+export const PORT_VARIABLES = {
+  PORT: 'server',
+  WEB_PORT: 'web',
+  DATABASE_PORT: 'database',
+  TRAINING_TILL_PORT: 'till',
+} as const;
+export type PortVariable = keyof typeof PORT_VARIABLES;
+export type Program = (typeof PORT_VARIABLES)[PortVariable];
+export type SystemPorts = Readonly<Record<Program, number>>;
+
+const VARIABLES_BY_PROGRAM = Object.entries(PORT_VARIABLES);
 
 export interface Leftovers {
   readonly processes: string[];
@@ -60,10 +70,6 @@ export interface LaunchOptions {
   readonly preload?: string;
 }
 
-export const PORT_VARIABLES = { PORT: 'server', WEB_PORT: 'web', DATABASE_PORT: 'database' } as const;
-export type PortVariable = keyof typeof PORT_VARIABLES;
-const TILL_PORT_VARIABLE = 'TRAINING_TILL_PORT';
-
 export async function findFreePorts(): Promise<SystemPorts> {
   return {
     server: await findFreePort(),
@@ -85,10 +91,7 @@ function systemEnvironment(options: LaunchOptions, project: string, nodeOptions:
   const environment: NodeJS.ProcessEnv = {
     ...cleanEnvironment(),
     [PROJECT_VARIABLE]: project,
-    PORT: String(options.ports.server),
-    WEB_PORT: String(options.ports.web),
-    DATABASE_PORT: String(options.ports.database),
-    ...(options.ports.till === undefined ? {} : { [TILL_PORT_VARIABLE]: String(options.ports.till) }),
+    ...Object.fromEntries(VARIABLES_BY_PROGRAM.map(([name, program]) => [name, String(options.ports[program])])),
     ...(nodeOptions === '' ? {} : { NODE_OPTIONS: nodeOptions }),
   };
   for (const variable of options.unsetPorts ?? []) delete environment[variable];
@@ -111,6 +114,8 @@ export class DevSystem {
   readonly project: string;
   readonly ports: SystemPorts;
   readonly webUrl: string;
+  /** The page "Система работает". */
+  readonly statusPageUrl: string;
   readonly statusUrl: string;
   /** Resolves when `pnpm dev` itself ends. */
   readonly exited: Promise<CommandResult>;
@@ -131,6 +136,7 @@ export class DevSystem {
     this.project = options.project ?? createProjectName();
     this.ports = options.ports;
     this.webUrl = `http://127.0.0.1:${options.ports.web}/`;
+    this.statusPageUrl = `${this.webUrl}system`;
     this.statusUrl = `http://127.0.0.1:${options.ports.server}/api/system/status`;
     this.#directory = options.directory;
     this.#shiftedClock =

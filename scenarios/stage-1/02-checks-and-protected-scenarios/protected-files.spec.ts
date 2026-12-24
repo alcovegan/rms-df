@@ -97,6 +97,9 @@ test.describe('code together with a protected file is rejected', () => {
     ...['tsconfig.json', 'vitest.config.ts', '.oxlintrc.json', '.dependency-cruiser.cjs', 'stryker.config.json'].flatMap(
       (config) => [edited(`${probePackage}/${config}`), deleted(`${probePackage}/${config}`)],
     ),
+    // They decide what the checks look at, and what pnpm runs before the checks.
+    { what: '.gitignore', change: { '.gitignore': appendLine }, offenders: ['.gitignore'] },
+    added('.pnpmfile.cjs'),
     added('tsconfig.scenario.json'),
     added(`${probePackage}/.oxlintrc.json`),
   ];
@@ -155,14 +158,13 @@ test.describe('code together with a protected file is rejected', () => {
     await expectRejected(sandbox, ['scenarios/support/scenario-helper.ts']);
   });
 
-  const kindsOfCode: Record<string, (sandbox: Sandbox) => Changes> = {
-    'package.json': () => ({ 'package.json': appendLine }),
-    'the lockfile': () => ({ 'pnpm-lock.yaml': appendLine }),
-    'a unit test next to the code': ({ probeTest }) => ({ [probeTest]: appendLine }),
+  const kindsOfCode: Record<string, Changes> = {
+    'package.json': { 'package.json': appendLine },
+    'the lockfile': { 'pnpm-lock.yaml': appendLine },
   };
   for (const [kind, change] of Object.entries(kindsOfCode)) {
     test(`${kind} counts as code`, async ({ sandbox }) => {
-      sandbox.commitToChange({ ...change(sandbox), [PROBE.openScenario]: appendLine });
+      sandbox.commitToChange({ ...change, [PROBE.openScenario]: appendLine });
 
       await expectRejected(sandbox, [PROBE.openScenario]);
     });
@@ -170,8 +172,6 @@ test.describe('code together with a protected file is rejected', () => {
 });
 
 test.describe('tickets', () => {
-  const RESOLVED: Changes = { [PROBE.openTicket]: (current) => current.replace('ready-for-agent', 'resolved') };
-
   const forbiddenEdits: Record<string, (current: string) => string> = {
     'reworded criterion': (current) => current.replace('Первый критерий', 'Критерий попроще'),
     'criterion marked and reworded on the same line': (current) =>
@@ -179,6 +179,7 @@ test.describe('tickets', () => {
     'removed criterion': (current) => current.replace('- [ ] Первый критерий\n', ''),
     'added criterion': (current) => `${current}- [x] Третий критерий\n`,
     'checkbox turned into plain text': (current) => current.replace('- [ ] Первый', '- Первый'),
+    'line that excuses the ticket from scenarios': (current) => `${current}\nБез сценариев: так быстрее\n`,
     'other text of the ticket': (current) => current.replace('Пробная возможность', 'Возможность попроще'),
   };
   for (const [what, edit] of Object.entries(forbiddenEdits)) {
@@ -195,29 +196,14 @@ test.describe('tickets', () => {
     await expectRejected(sandbox, [PROBE.openTicket]);
   });
 
-  test('with code, rejected: a resolved ticket is opened again', async ({ sandbox }) => {
-    sandbox.commitToChange({ ...CODE, [PROBE.resolvedTicket]: ticketText('ready-for-agent') });
-
-    await expectRejected(sandbox, [PROBE.resolvedTicket]);
-  });
-
-  test('without code, allowed: a resolved ticket is opened again', async ({ sandbox }) => {
-    sandbox.commitToChange({ [PROBE.resolvedTicket]: ticketText('ready-for-agent') });
-
-    await expectAllowed(sandbox);
-  });
-
   test('with code, allowed: marked criteria and a new status', async ({ sandbox }) => {
-    sandbox.commitToChange({
-      ...CODE,
-      [PROBE.openTicket]: (current) => current.replaceAll('[ ]', '[x]').replace('ready-for-agent', 'resolved'),
-    });
+    sandbox.commitToChange({ ...CODE, [PROBE.openTicket]: ticketText('resolved') });
 
     await expectAllowed(sandbox);
   });
 
   test('with code, allowed: only the status', async ({ sandbox }) => {
-    sandbox.commitToChange({ ...CODE, ...RESOLVED });
+    sandbox.commitToChange({ ...CODE, [PROBE.openTicket]: ticketText('claimed') });
 
     await expectAllowed(sandbox);
   });
@@ -250,6 +236,12 @@ test.describe('ordinary changes are allowed', () => {
       await expectAllowed(sandbox);
     });
   }
+
+  test('unit tests together with scenarios: neither of them is code', async ({ sandbox }) => {
+    sandbox.commitToChange({ [sandbox.probeTest]: appendLine, [PROBE.openScenario]: appendLine });
+
+    await expectAllowed(sandbox);
+  });
 
   test('code, while scenarios have moved forward in main', async ({ sandbox }) => {
     sandbox.commitToChange(CODE);

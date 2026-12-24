@@ -25,7 +25,7 @@ test('the page reports a stopped database and recovers after its start, with the
   const statusPage = new StatusPage(page);
   const serverBefore = await listenersOf(system.ports.server);
   const timeBefore = databaseTimeOf(await requestStatus(system.statusUrl));
-  await page.goto(system.webUrl);
+  await page.goto(system.statusPageUrl);
   await statusPage.expectState('working');
   await statusPage.markAsLoadedOnce();
   await test.info().attach('before', { body: await page.screenshot(), contentType: 'image/png' });
@@ -56,7 +56,7 @@ test('a page opened while the database is stopped reports it at once', async ({ 
   try {
     docker('stop', system.databaseContainer);
     await waitForStatus(system.statusUrl, 503, MAX_OUTAGE_ANSWER_MS);
-    await page.goto(system.webUrl);
+    await page.goto(system.statusPageUrl);
     await statusPage.expectState('databaseDown');
   } finally {
     docker('start', system.databaseContainer);
@@ -107,7 +107,7 @@ test('the page reports a server that has stopped responding and recovers togethe
   const servers = await listenersOf(system.ports.server);
   const ownPids = system.processes().map(({ pid }) => pid);
   expect(ownPids, 'only processes of this system may be frozen').toEqual(expect.arrayContaining(servers));
-  await page.goto(system.webUrl);
+  await page.goto(system.statusPageUrl);
   await statusPage.expectState('working');
   await statusPage.markAsLoadedOnce();
 

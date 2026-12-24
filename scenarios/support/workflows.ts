@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { parse } from 'yaml';
@@ -6,9 +6,11 @@ import { parse } from 'yaml';
 import { type Mapping, mappingOf, textOf } from './json.js';
 
 export const WORKFLOWS_DIRECTORY = '.github/workflows';
+const ACTIONS_DIRECTORY = '.github/actions';
+const YAML_FILE = /\.ya?ml$/;
 
 /** GitHub accepts one name, a list of names or a mapping with settings. */
-function namesOf(value: unknown): string[] {
+export function namesOf(value: unknown): string[] {
   if (typeof value === 'string') return [value];
   if (Array.isArray(value)) return value.map(String);
   return Object.keys(mappingOf(value));
@@ -85,8 +87,21 @@ export function readWorkflow(repository: string, file: string): Workflow {
 
 export function readWorkflows(repository: string): Workflow[] {
   return readdirSync(join(repository, WORKFLOWS_DIRECTORY))
-    .filter((file) => /\.ya?ml$/.test(file))
+    .filter((file) => YAML_FILE.test(file))
     .map((file) => readWorkflow(repository, file));
+}
+
+/** Steps of the actions that live in this repository. */
+export function readOwnActionSteps(repository: string): Step[] {
+  const directory = join(repository, ACTIONS_DIRECTORY);
+  if (!existsSync(directory)) return [];
+  return readdirSync(directory, { recursive: true, encoding: 'utf8' })
+    .filter((file) => YAML_FILE.test(file))
+    .flatMap((file) => {
+      const action: unknown = parse(readFileSync(join(directory, file), 'utf8'));
+      const steps = mappingOf(mappingOf(action)['runs'])['steps'];
+      return Array.isArray(steps) ? steps.map(toStep) : [];
+    });
 }
 
 /** Scopes a `permissions` value lets the job write to. */
@@ -98,8 +113,8 @@ export function writableScopes(permissions: unknown): string[] {
 }
 
 /** Commands of a job, one per line of its `run` steps. */
-export function commandsOf(job: Job): string[] {
-  return job.steps
+export function commandsOf({ steps }: { readonly steps: readonly Step[] }): string[] {
+  return steps
     .flatMap((step) => step.run.split('\n'))
     .map((line) => line.trim())
     .filter((line) => line !== '' && !line.startsWith('#'));
