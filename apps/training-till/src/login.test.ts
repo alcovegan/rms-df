@@ -99,6 +99,12 @@ test.each([
   expect(await visitor.ask('POST', '/resto/api/logout', question)).toMatchObject(refusal);
 });
 
+test('a token of another form is told apart at the logout', async () => {
+  const answer = await visitor.ask('POST', '/resto/api/logout', { token: 'abc' });
+
+  expect(answer).toMatchObject({ status: 400, type: 'text/plain;charset=utf-8', text: 'Токен в неверном формате' });
+});
+
 test('a token in the address is no token', async () => {
   const token = await visitor.takePlace();
 

@@ -91,6 +91,7 @@ describe('the list of shifts', () => {
   test.each([
     ['no status', { ...days }],
     ['an unknown status', { ...days, status: 'ALL' }],
+    ['a filter that this till cannot do', { ...days, status: 'ANY', departmentId: '1b17ee6b-c499-4916-9347-fe854d3067b4' }],
     ['no period', { status: 'ANY' }],
     ['a day in another form', { openDateFrom: '18.12.2026', openDateTo: '2026-12-18', status: 'ANY' }],
     ['a day that does not exist', { openDateFrom: '2026-02-30', openDateTo: '2026-12-18', status: 'ANY' }],
@@ -181,6 +182,7 @@ describe('the report of sales', () => {
     ['an unknown aggregate', report({ aggregateFields: ['DishSumInt'] })],
     ['columns', report({ groupByColFields: ['SessionNum'] })],
     ['totals', report({ buildSummary: true })],
+    ['totals, written as a text', report({ buildSummary: 'true' })],
     ['an unknown filter', report({}, { OrderType: { filterType: 'IncludeValues', values: [] } })],
     ['a filter of a wrong type', report({}, { SessionNum: { filterType: 'IncludeValues', values: ['17'] } })],
     ['no filter by date', report({ filters: {} })],
@@ -193,11 +195,17 @@ describe('the report of sales', () => {
     expect(answer.text).not.toBe('');
   });
 
-  test('broken JSON is refused with plain text', async () => {
-    expect(await visitor.ask('POST', REPORT, { token, form: { reportType: 'SALES' } })).toMatchObject({
-      status: 400,
-      type: PLAIN_TEXT,
-    });
+  test.each([
+    ['broken JSON', '{"reportType":', 'application/json'],
+    ['a right report that is not called JSON', JSON.stringify(report()), 'text/plain'],
+  ])('%s is refused with plain text', async (_what, body, type) => {
+    expect(await visitor.send(REPORT, { token, body, type })).toMatchObject({ status: 400, type: PLAIN_TEXT });
+  });
+
+  test('the type of the body is written as the documents write it', async () => {
+    const type = 'Application/json; charset=utf-8';
+
+    expect((await visitor.send(REPORT, { token, body: JSON.stringify(report()), type })).status).toBe(200);
   });
 });
 

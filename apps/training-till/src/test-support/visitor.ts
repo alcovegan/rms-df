@@ -29,6 +29,8 @@ export interface Question {
 export interface Visitor {
   readonly till: Server;
   ask(method: string, path: string, question?: Question): Promise<Answer>;
+  /** Posts any text under any name. */
+  send(path: string, message: { readonly token: string; readonly body: string; readonly type: string }): Promise<Answer>;
   logIn(form?: Readonly<Record<string, string>>): Promise<Answer>;
   /** Takes a place of its own and returns the token. */
   takePlace(): Promise<string>;
@@ -42,6 +44,12 @@ export async function visitTill(options: TillOptions = {}): Promise<Visitor> {
   await once(till, 'listening');
   const address = `http://127.0.0.1:${(till.address() as AddressInfo).port}`;
 
+  const read = async (response: Response): Promise<Answer> => ({
+    status: response.status,
+    type: response.headers.get('content-type'),
+    cookies: response.headers.getSetCookie(),
+    text: await response.text(),
+  });
   const ask: Visitor['ask'] = async (method, path, { token, form, json } = {}) => {
     const body = form ? new URLSearchParams(form).toString() : JSON.stringify(json);
     const response = await fetch(`${address}${path}`, {
@@ -53,8 +61,7 @@ export async function visitTill(options: TillOptions = {}): Promise<Visitor> {
       },
       ...(body === undefined ? {} : { body }),
     });
-    const type = response.headers.get('content-type');
-    return { status: response.status, type, cookies: response.headers.getSetCookie(), text: await response.text() };
+    return read(response);
   };
   const control = async (path: string, json: unknown): Promise<void> => {
     const { status, text } = await ask('PUT', path, { json });
@@ -66,6 +73,8 @@ export async function visitTill(options: TillOptions = {}): Promise<Visitor> {
   return {
     till,
     ask,
+    send: async (path, { token, body, type }) =>
+      read(await fetch(`${address}${path}`, { method: 'POST', headers: { cookie: `key=${token}`, 'content-type': type }, body })),
     logIn,
     async takePlace() {
       const { status, text } = await logIn({ licenseRequestId: randomUUID() });

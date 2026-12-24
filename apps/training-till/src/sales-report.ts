@@ -115,7 +115,7 @@ function compareLists(one: readonly GroupValue[], other: readonly GroupValue[]):
 export function reportSales(shifts: readonly Shift[], question: unknown): unknown {
   if (!isFields(question)) refuse('The body of a report must be an object');
   if (question['reportType'] !== 'SALES') refuse(`Unknown type of report ${String(question['reportType'])}`);
-  if (question['buildSummary'] === true) refuse('Totals are not supported');
+  if (![undefined, null, false, 'false'].some((off) => off === question['buildSummary'])) refuse('Totals are not supported');
   const columns = question['groupByColFields'] ?? [];
   if (!isTextList(columns) || columns.length > 0) refuse('Groups in columns are not supported');
   const groups = readFields(question['groupByRowFields'], GROUPS);

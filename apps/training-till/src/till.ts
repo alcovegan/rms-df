@@ -37,7 +37,8 @@ interface Question {
   /** From the cookie. */
   readonly token: string | undefined;
   readonly body: string;
-  readonly isForm: boolean;
+  /** In small letters, without the charset. */
+  readonly type: string;
 }
 
 type Handler = (question: Question) => Reply | Promise<Reply>;
@@ -56,6 +57,9 @@ function sha1(text: string): string {
   return createHash('sha1').update(text, 'utf8').digest('hex');
 }
 
+const FORM = 'application/x-www-form-urlencoded';
+const JSON_TYPE = 'application/json';
+
 function parseJson(body: string): unknown {
   try {
     return JSON.parse(body);
@@ -72,7 +76,7 @@ async function readQuestion(request: IncomingMessage, url: URL): Promise<Questio
     query: url.searchParams,
     token: COOKIE_WITH_TOKEN.exec(request.headers.cookie ?? '')?.[1],
     body: Buffer.concat(chunks).toString('utf8'),
-    isForm: (request.headers['content-type'] ?? '').startsWith('application/x-www-form-urlencoded'),
+    type: (request.headers['content-type'] ?? '').split(';', 1).join('').trim().toLowerCase(),
   };
 }
 
@@ -106,9 +110,9 @@ export function createTill({ login = '', password = '', shifts = [] }: TillOptio
     return turn;
   }
 
-  function logIn({ query, body, isForm }: Question): Reply {
+  function logIn({ query, body, type }: Question): Reply {
     if (query.has('login') || query.has('pass')) throw new Refusal(400, 'Передача login и pass в URL не поддерживается');
-    const form = new URLSearchParams(isForm ? body : '');
+    const form = new URLSearchParams(type === FORM ? body : '');
     const pass = form.get('pass');
     if (!form.get('login')) throw new Refusal(401, 'Не указан логин');
     if (!pass) throw new Refusal(401, 'Не указан hash пароля');
@@ -120,8 +124,9 @@ export function createTill({ login = '', password = '', shifts = [] }: TillOptio
     return plainText(token, 200, `key=${token}; Path=/resto; HttpOnly`);
   }
 
-  function logOut({ token, body, isForm }: Question): Reply {
-    const given = token ?? (isForm ? (new URLSearchParams(body).get('key') ?? undefined) : undefined);
+  function logOut({ token, body, type }: Question): Reply {
+    const given = token ?? (type === FORM ? (new URLSearchParams(body).get('key') ?? undefined) : undefined);
+    if (given !== undefined && !UUID.test(given)) throw new Refusal(400, 'Токен в неверном формате');
     places.free(given);
     return plainText(`Connection released: ${given}`, 200, 'key=; Max-Age=0');
   }
@@ -142,9 +147,10 @@ export function createTill({ login = '', password = '', shifts = [] }: TillOptio
     ],
     [
       'POST /resto/api/v2/reports/olap',
-      ({ token, body }) =>
+      ({ token, body, type }) =>
         answerInTurn(() => {
           places.check(token);
+          if (type !== JSON_TYPE) throw new Refusal(400, `A report must be sent as ${JSON_TYPE}`);
           return json(reportSales(register.reportedShifts, parseJson(body)));
         }),
     ],

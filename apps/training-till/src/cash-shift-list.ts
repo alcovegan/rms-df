@@ -19,6 +19,9 @@ const STATUSES = new Map<string | null, (shift: Shift) => boolean>([
   ['HASWARNINGS', () => false],
 ]);
 
+/** iiko would answer them. Passed over in silence, they would look as if they worked. */
+const UNSUPPORTED_FILTERS = ['departmentId', 'groupId', 'revisionFrom'];
+
 function readDay(query: URLSearchParams, name: string): string {
   const day = query.get(name);
   if (!isDay(day)) throw new Refusal(400, `Wrong date format: ${day ?? ''}`);
@@ -58,6 +61,8 @@ function describe(shift: Shift): Readonly<Record<string, unknown>> {
 
 /** `GET /resto/api/v2/cashshifts/list`. */
 export function listCashShifts(shifts: readonly Shift[], query: URLSearchParams): unknown {
+  const unsupported = UNSUPPORTED_FILTERS.find((name) => query.has(name));
+  if (unsupported !== undefined) throw new Refusal(400, `The training till cannot filter by ${unsupported}`);
   const from = readDay(query, 'openDateFrom');
   const to = readDay(query, 'openDateTo');
   const status = query.get('status');
