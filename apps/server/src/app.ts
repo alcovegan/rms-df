@@ -12,9 +12,12 @@ import { z } from 'zod';
 import { requireAccessDeclarations } from './access-declaration.ts';
 import type { ApiError } from './api-errors.ts';
 import { statusRoute, type StatusRouteOptions } from './system/status-route.ts';
+import { shiftsRoute, type ShiftsRouteOptions } from './till/shifts-route.ts';
 
 export interface AppOptions extends StatusRouteOptions {
   readonly logger?: FastifyServerOptions['logger'];
+  /** Without them there is no address of the shifts. */
+  readonly shifts?: ShiftsRouteOptions;
 }
 
 export type App = Awaited<ReturnType<typeof buildApp>>;
@@ -38,7 +41,7 @@ const OPENAPI_VERSION = '3.1.0';
 const openapiDescriptionSchema = z.looseObject({ openapi: z.string() });
 
 /** The whole HTTP interface without a port and without a database, so tests can call it directly. */
-export async function buildApp({ logger = false, readDatabaseTime }: AppOptions) {
+export async function buildApp({ logger = false, readDatabaseTime, shifts }: AppOptions) {
   // The page asks for the status every few seconds: a line for each request would bury everything else.
   const logController = new LogController({ disableRequestLogging: true });
   const app = Fastify({ logger, logController, frameworkErrors: answerError }).withTypeProvider<ZodTypeProvider>();
@@ -64,5 +67,6 @@ export async function buildApp({ logger = false, readDatabaseTime }: AppOptions)
   );
 
   await app.register(statusRoute, { readDatabaseTime });
+  if (shifts) await app.register(shiftsRoute, shifts);
   return app;
 }

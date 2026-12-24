@@ -19,6 +19,7 @@ import { join } from 'node:path';
 
 import { messageOf } from '../messages.ts';
 import { type DevSettings, loadEnvironmentFile, readDevSettings, REPOSITORY_ROOT } from '../settings.ts';
+import { tillVariables, trainingTillEnvironment, withoutTillVariables } from '../till-variables.ts';
 import { checkDocker, clearEarlierStart, createDatabasePart } from './database.ts';
 import { type Part, runParts, type RunResult } from './lifecycle.ts';
 import { takeLock } from './lock.ts';
@@ -48,7 +49,7 @@ function createParts(settings: DevSettings): Part[] {
   const { ports, databaseUrl } = settings;
   const databaseLog = createLog('база');
   const env: NodeJS.ProcessEnv = {
-    ...process.env,
+    ...withoutTillVariables(process.env),
     PORT: String(ports.PORT),
     WEB_PORT: String(ports.WEB_PORT),
     DATABASE_PORT: String(ports.DATABASE_PORT),
@@ -95,7 +96,7 @@ function createParts(settings: DevSettings): Part[] {
     name: 'сервер',
     args: ['apps/server/src/main.ts'],
     cwd: REPOSITORY_ROOT,
-    env,
+    env: { ...env, ...tillVariables(process.env, ports.TRAINING_TILL_PORT) },
     url: `http://127.0.0.1:${ports.PORT}/api/system/status`,
     log: createLog('сервер'),
   });
@@ -114,7 +115,7 @@ function createParts(settings: DevSettings): Part[] {
     args: ['src/main.ts'],
     cwd: join(REPOSITORY_ROOT, 'apps/training-till'),
     // A stranger to RMS: it gets no address of the database.
-    env: { ...process.env, TRAINING_TILL_PORT: String(ports.TRAINING_TILL_PORT) },
+    env: trainingTillEnvironment(process.env, ports.TRAINING_TILL_PORT),
     url: `http://127.0.0.1:${ports.TRAINING_TILL_PORT}/health`,
     log: createLog('касса'),
   });

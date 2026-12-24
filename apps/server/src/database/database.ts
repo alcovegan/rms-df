@@ -1,20 +1,24 @@
-import { Pool, type QueryConfig } from 'pg';
+import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { Pool } from 'pg';
 
 /** Together they keep an answer about a hanging database within the five seconds of the contract. */
 const CONNECT_TIMEOUT_MS = 1_500;
-const STATUS_QUERY_TIMEOUT_MS = 1_500;
+const API_QUERY_TIMEOUT_MS = 1_500;
+/** Nobody waits for the background work, but it must notice a database that hangs. */
+const BACKGROUND_QUERY_TIMEOUT_MS = 10_000;
 
-/** `pg` reads this option of a single query, but its type declarations do not know it. */
-type LimitedQuery = QueryConfig & { readonly query_timeout: number };
+/** Names of columns are written `tillShiftId` in the code and `till_shift_id` in the database. */
+const NAMING = { casing: 'snake_case' } as const;
 
-const CURRENT_TIME: LimitedQuery = {
-  // Text, not a Date: the value then never touches the clock or the time zone of the server.
-  text: `select to_char(clock_timestamp() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "databaseTime"`,
-  query_timeout: STATUS_QUERY_TIMEOUT_MS,
-};
+// Text, not a Date: the value then never touches the clock or the time zone of the server.
+const CURRENT_TIME = `select to_char(clock_timestamp() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "databaseTime"`;
 
 export interface Database {
   readTime(): Promise<string>;
+  /** For questions of the API. Every one of them is short, otherwise it fails. */
+  readonly api: NodePgDatabase;
+  /** For background work, on a connection of its own: it must not hold up the API. All of the work is kept, or nothing. */
+  inTransaction<T>(work: (transaction: NodePgDatabase) => Promise<T>): Promise<T>;
   close(): Promise<void>;
 }
 
@@ -25,17 +29,39 @@ export interface DatabaseOptions {
 }
 
 export function openDatabase({ url, onConnectionLost }: DatabaseOptions): Database {
-  const pool = new Pool({ connectionString: url, connectionTimeoutMillis: CONNECT_TIMEOUT_MS });
-  // Without a listener a restart of the database would end the whole server process.
-  pool.on('error', onConnectionLost);
+  const openPool = (limits: { readonly max?: number; readonly query_timeout: number }): Pool => {
+    const pool = new Pool({ connectionString: url, connectionTimeoutMillis: CONNECT_TIMEOUT_MS, ...limits });
+    // Without a listener a restart of the database would end the whole server process.
+    pool.on('error', onConnectionLost);
+    return pool;
+  };
+  const apiPool = openPool({ query_timeout: API_QUERY_TIMEOUT_MS });
+  const backgroundPool = openPool({ max: 1, query_timeout: BACKGROUND_QUERY_TIMEOUT_MS });
 
   return {
     async readTime() {
-      const { rows } = await pool.query<{ databaseTime: string }>(CURRENT_TIME);
+      const { rows } = await apiPool.query<{ databaseTime: string }>(CURRENT_TIME);
       const [row] = rows;
       if (!row) throw new Error('The database returned no time');
       return row.databaseTime;
     },
-    close: () => pool.end(),
+    api: drizzle(apiPool, NAMING),
+    async inTransaction(work) {
+      const client = await backgroundPool.connect();
+      try {
+        await client.query('begin');
+        const result = await work(drizzle(client, NAMING));
+        await client.query('commit');
+        client.release();
+        return result;
+      } catch (error) {
+        // Without a rollback: a database that hangs would not answer it either. It rolls back when the connection ends.
+        client.release(true);
+        throw error;
+      }
+    },
+    async close() {
+      await Promise.all([apiPool.end(), backgroundPool.end()]);
+    },
   };
 }

@@ -1,3 +1,4 @@
+import { createDefaultShifts } from './default-shifts.ts';
 import { createTill } from './till.ts';
 
 /** The system is reachable only from this machine. */
@@ -9,7 +10,20 @@ if (!Number.isInteger(port) || port < 1 || port > MAX_PORT) {
   throw new Error('TRAINING_TILL_PORT is missing or wrong. Start the system with "pnpm dev"');
 }
 
-const till = createTill();
+function readText(name: string): string {
+  const text = process.env[name];
+  if (!text) throw new Error(`${name} is missing. Start the system with "pnpm dev"`);
+  return text;
+}
+
+/** Scenarios begin with an empty till and put there what they need. */
+const NO_SHIFTS = 'none';
+
+const till = createTill({
+  login: readText('TRAINING_TILL_LOGIN'),
+  password: readText('TRAINING_TILL_PASSWORD'),
+  shifts: process.env['TRAINING_TILL_SHIFTS'] === NO_SHIFTS ? [] : createDefaultShifts(new Date()),
+});
 
 function stop(): void {
   till.close(() => process.exit(0));
