@@ -58,11 +58,9 @@ jobs:
       - name: Unit tests
         run: node checks/unit-tests.ts
       # The scenarios of main run here only if the change has edited them, otherwise the next job runs the same files.
-      - name: Browser and lsof for the scenarios
+      - name: Browser for the scenarios
         if: ${{ !cancelled() }}
-        run: |
-          pnpm exec playwright install --with-deps chromium
-          sudo apt-get install --yes lsof
+        run: pnpm exec playwright install --with-deps chromium
       - name: Tests of main against this code
         if: ${{ !cancelled() }}
         run: node checks/earlier-tests.ts --base "$BASE" --only-edited-scenarios
@@ -79,10 +77,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: *change
       - uses: ./.github/actions/prepare
-      - name: Browser and lsof for the scenarios
-        run: |
-          pnpm exec playwright install --with-deps chromium
-          sudo apt-get install --yes lsof
+      - name: Browser for the scenarios
+        run: pnpm exec playwright install --with-deps chromium
       - name: Scenarios of resolved tickets
         env:
           PART: ${{ matrix.part }}
