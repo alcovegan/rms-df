@@ -5,6 +5,7 @@
     { "path": "apps/server" },
     { "path": "apps/web" },
     { "path": "scripts" },
+    { "path": "checks" },
     { "path": "tsconfig.scenarios.json" }
   ]
 }

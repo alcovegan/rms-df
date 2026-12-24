@@ -1,0 +1,11 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "..",
+    "outDir": "../dist-types/checks",
+    "tsBuildInfoFile": "../dist-types/checks/.tsbuildinfo",
+    "types": ["node"]
+  },
+  "include": ["."],
+  "references": [{ "path": "../packages/domain" }]
+}
