@@ -57,7 +57,11 @@ function askCompiler(project: string, question: '--showConfig' | '--listFilesOnl
     cwd: REPOSITORY_ROOT,
     encoding: 'utf8',
   });
-  if (status !== 0) throw new Error(`${project}: ${stdout.trim()}`);
+  if (status !== 0) {
+    // The list of files comes first or last, depending on the question.
+    const reasons = stdout.split('\n').filter((line) => line.includes('error TS'));
+    throw new Error(`${project}: ${reasons.join('\n')}`);
+  }
   return stdout;
 }
 
