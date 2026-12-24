@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { run } from '../../support/commands.js';
-import { query, readTables, rolesOfServer } from '../../support/database.js';
+import { query, readRows, readTables, rolesOfServer } from '../../support/database.js';
 import { databaseContainer, docker, removeProject } from '../../support/docker.js';
 import { allowStarts } from '../../support/fixtures.js';
 import { mappingOf, parseObject, parseObjects } from '../../support/json.js';
@@ -128,4 +128,52 @@ test('a database from before this ticket keeps its data and goes on under the ne
   expect(await new StockApi(ports.server).warehouses()).toEqual([]);
   expect(rolesOfServer(container)).toEqual(['rms_app']);
   expect(system.output).not.toMatch(/permission denied|must be owner|42501|the queue reported an error/i);
+});
+
+/** The group as tickets 01-03 made it, a table before those that refer to it. */
+const OLD_GROUP_TABLES = ['legal_entities', 'brands', 'venues', 'venue_brands', 'warehouses'].map((name) => `rms.${name}`);
+
+/** Puts the structure of group M into another database, without people and goods. */
+function copyOldGroup(from: string, to: string): void {
+  for (const table of OLD_GROUP_TABLES) {
+    const rows = readRows(from, table).filter(({ name }) => !String(name).startsWith(SCENARIO_WAREHOUSE));
+    const json = JSON.stringify(rows).replaceAll("'", "''");
+    query(to, `insert into ${table} select * from jsonb_populate_recordset(null::${table}, '${json}')`);
+  }
+}
+
+test('`group:create M` brings people and goods to a group M from before this ticket, and to nothing else', async ({
+  launch,
+  stock,
+}) => {
+  allowStarts(1);
+  const system = await launch({ environment: { TRAINING_TILL_SHIFTS: 'none' } });
+  await system.waitUntilReady();
+  const container = system.databaseContainer;
+  const api = new StockApi(system.ports.server);
+
+  await test.step('somebody else’s structure stays alone', async () => {
+    query(container, `insert into rms.legal_entities (name) values ('${OLD_NAME}')`);
+    const { exitCode, output } = await system.runCommand('group:create', 'M');
+    expect(exitCode, output).not.toBe(0);
+    expect(await api.users()).toEqual([]);
+    expect(await api.stockItems()).toEqual([]);
+    query(container, 'delete from rms.legal_entities');
+  });
+
+  await test.step('the old group gets what is missing', async () => {
+    copyOldGroup(stock.container, container);
+    const structure = OLD_GROUP_TABLES.map((table) => readRows(container, table));
+    const { exitCode, output } = await system.runCommand('group:create', 'M');
+    expect(exitCode, output).toBe(0);
+    expect(await api.users(), 'the same people with the same ids').toEqual(await stock.api.users());
+    expect(await api.stockItems()).toEqual(await stock.api.stockItems());
+    expect(OLD_GROUP_TABLES.map((table) => readRows(container, table))).toEqual(structure);
+  });
+
+  await test.step('and then it is complete', async () => {
+    const { exitCode, output } = await system.runCommand('group:create', 'M');
+    expect(exitCode, output).not.toBe(0);
+    expect(await api.users()).toHaveLength(3);
+  });
 });
