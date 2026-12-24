@@ -30,8 +30,8 @@ function movementsOf(facts: readonly Fact[]): RecordedMovement[] {
 }
 
 function shown(balances: ReadonlyMap<string, StockBalance>): Record<string, string> {
-  const entries = [...balances].map(([item, { quantity, cost }]) => [item, `${quantity.toString()} for ${cost.toString()}`]);
-  return Object.fromEntries(entries.toSorted());
+  const entries = [...balances].map(([item, { quantity, cost }]): [string, string] => [item, `${quantity.toString()} for ${cost.toString()}`]);
+  return Object.fromEntries(entries);
 }
 
 describe('stock-balance', () => {
