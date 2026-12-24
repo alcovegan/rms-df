@@ -69,7 +69,9 @@ export class ShiftsPage {
   /** The smallest part of the page that has all the texts: a row, a card, whatever the author has chosen. */
   async findBlock(...patterns: readonly RegExp[]): Promise<Block | undefined> {
     const blocks = await this.page.evaluate(() =>
-      [...document.querySelectorAll<HTMLElement>('body *')]
+      [...document.querySelectorAll('body *')]
+        // Icons are SVG elements, and those have no text of their own.
+        .filter((element) => element instanceof HTMLElement)
         .filter((element) => element.checkVisibility({ visibilityProperty: true }))
         .map((element) => {
           const { top, bottom } = element.getBoundingClientRect();
