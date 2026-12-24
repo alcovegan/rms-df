@@ -5,7 +5,9 @@ export const CODE_FOLDERS = ['apps', 'packages', 'scripts', 'checks', 'scenarios
 const SOURCE_FILE = /\.[cm]?[jt]sx?$/;
 const UNIT_TEST = /\.(test|spec)\.[cm]?[jt]sx?$/;
 
-const SWITCHED_OFF = /(oxlint|eslint)-disable|@ts-(ignore|nocheck|expect-error)|stryker\s+disable|(v8|c8|istanbul) ignore/i;
+/** Comments for the tools, and tests that are green because the code does not work. */
+const SWITCHED_OFF =
+  /(oxlint|eslint)-disable|@ts-(ignore|nocheck|expect-error)|stryker\s+disable|(v8|c8|istanbul) ignore|\b(test|it)[.\w]*\.fails\b|\bfails:\s*true/i;
 /** Only a plain text between the brackets shows other tools what is loaded. */
 const HIDDEN_IMPORT = /\bimport\s*\((?!\s*(['"])[^'"]+\1\s*[,)])|\bcreateRequire\b|(?<![.\w])require\s*\(/;
 const CODE_OF_RMS = /@rms\/(?!training-)|\bpackages\/|\bapps\/(?!training-)/;
@@ -23,7 +25,7 @@ function linesWith(text: string, pattern: RegExp): number[] {
   return text.split('\n').flatMap((line, index) => (pattern.test(line) ? [index + 1] : []));
 }
 
-/** Numbers of the lines with a comment that switches a check off. */
+/** Numbers of the lines that switch a check off. */
 export function findDisabledRules(source: string): number[] {
   return linesWith(source, SWITCHED_OFF);
 }
