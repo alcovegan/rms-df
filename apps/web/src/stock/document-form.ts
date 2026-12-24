@@ -1,16 +1,19 @@
 import { z } from 'zod';
 
 import { readStored, type TextStorage, writeStored } from '../lib/storage.ts';
-import type { StockRow } from './ask-stock.ts';
+import type { ClockAnswer, StockRow } from './ask-stock.ts';
 import { type EnteredDocument, enteredDocumentSchema, type EnteredLine, hasContent, toDocumentBody } from './entered-document.ts';
-import { type Refusal, type SendingOutcome, type SentDocument, sentDocumentSchema } from './send-document.ts';
+import { type Refusal, type SendingOutcome, type SentDocument, sentDocumentSchema, type Trouble } from './send-document.ts';
 
 export type FormPhase =
-  /** After a refusal the document is certainly not recorded, so it can be changed. */
-  | { readonly name: 'editing'; readonly refusal?: Refusal }
+  /**
+   * After a refusal the document is certainly not recorded, so it can be changed. `trouble`: it has not even been sent,
+   * because nobody has told the time for it.
+   */
+  | { readonly name: 'editing'; readonly refusal?: Refusal; readonly trouble?: Trouble }
   | { readonly name: 'sending' }
   /** Nobody knows whether the document is recorded. It may only be repeated as it was. */
-  | { readonly name: 'unknown'; readonly trouble?: 'server-down' | 'database-down' }
+  | { readonly name: 'unknown'; readonly trouble?: Trouble }
   | { readonly name: 'recorded'; readonly sent: SentDocument; readonly items: readonly StockRow[] };
 
 export interface FormState {
@@ -32,8 +35,8 @@ export interface DocumentFormOptions {
   readonly storageKey: string;
   /** Never rejects. */
   readonly send: (sent: SentDocument) => Promise<SendingOutcome>;
-  readonly askClockDifference: () => Promise<number | undefined>;
-  readonly now: () => number;
+  /** Never rejects. */
+  readonly askClock: () => Promise<ClockAnswer>;
   readonly createId: () => string;
 }
 
@@ -58,7 +61,7 @@ export interface DocumentForm {
 
 /** One form lives as long as the tab. An answer that comes after the person has left the page is not lost. */
 export function createDocumentForm(options: DocumentFormOptions): DocumentForm {
-  const { storage, storageKey, createId, now } = options;
+  const { storage, storageKey, createId } = options;
   const emptyLine = (): EnteredLine => ({ key: createId(), stockItemId: '', quantity: '', price: '' });
 
   let draft: Draft = readStored(storage, storageKey, draftSchema) ?? {
@@ -66,7 +69,6 @@ export function createDocumentForm(options: DocumentFormOptions): DocumentForm {
     entered: { userId: '', warehouseId: '', lines: [emptyLine()] },
   };
   let state: FormState = { entered: draft.entered, phase: { name: draft.sent ? 'unknown' : 'editing' } };
-  let clockDifference: Promise<number | undefined> = Promise.resolve(undefined);
   let leaving: ReturnType<typeof setTimeout> | undefined;
   const listeners = new Set<() => void>();
 
@@ -119,9 +121,6 @@ export function createDocumentForm(options: DocumentFormOptions): DocumentForm {
     },
     open() {
       clearTimeout(leaving);
-      const earlier = clockDifference;
-      const asked = options.askClockDifference();
-      clockDifference = asked.then(async (difference) => difference ?? (await earlier));
       return () => {
         // The result has been seen. Not at once: React opens every page twice while the interface is being developed.
         leaving = setTimeout(() => {
@@ -148,8 +147,12 @@ export function createDocumentForm(options: DocumentFormOptions): DocumentForm {
       show({ name: 'sending' });
       let { sent } = draft;
       if (!sent) {
-        const happenedAt = new Date(now() + ((await clockDifference) ?? 0)).toISOString();
-        sent = { userId: draft.entered.userId, body: toDocumentBody(draft.id, happenedAt, draft.entered) };
+        const clock = await options.askClock();
+        if (clock.state !== 'answered') {
+          show({ name: 'editing', trouble: clock.state });
+          return;
+        }
+        sent = { userId: draft.entered.userId, body: toDocumentBody(draft.id, clock.data.now, draft.entered) };
         // Before it leaves: the page may be closed at any moment after that.
         keep({ ...draft, sent });
       }

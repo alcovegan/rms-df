@@ -86,11 +86,9 @@ export function isComplete({ users, warehouses, stockItems }: Choices): boolean 
   return users.length > 0 && warehouses.length > 0 && stockItems.length > 0;
 }
 
-/** Milliseconds to add to the clock of this device to get the one of the database. Undefined if nobody has answered. */
-export async function askClockDifference(request: typeof fetch, now: () => number): Promise<number | undefined> {
-  const askedAt = now();
-  const answer = await askServer(request, '/api/clock', clockSchema);
-  if (answer.state !== 'answered') return undefined;
-  // The time was taken somewhere between the question and the answer.
-  return Date.parse(answer.data.now) - (askedAt + now()) / 2;
+export type ClockAnswer = ServerAnswer<z.infer<typeof clockSchema>>;
+
+/** The time by which RMS records documents. The clock of a phone may be wrong by hours. */
+export function askClock(request: typeof fetch): Promise<ClockAnswer> {
+  return askServer(request, '/api/clock', clockSchema);
 }

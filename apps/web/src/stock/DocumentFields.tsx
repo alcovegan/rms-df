@@ -13,7 +13,7 @@ import { DocumentLine } from './DocumentLine.tsx';
 import { type DocumentKind, findMistakes, MOST_LINES, sumOfDocument, toExactNumber } from './entered-document.ts';
 import { ChoiceField } from './fields.tsx';
 import { rememberWarehouse } from './remembered-warehouse.ts';
-import { choiceMistakes, documentTexts, formTexts, refusalTexts, unknownHeadings } from './texts.ts';
+import { choiceMistakes, documentTexts, formTexts, refusalTexts, troubleHeadings } from './texts.ts';
 
 interface DocumentFieldsProps {
   readonly kind: DocumentKind;
@@ -158,17 +158,22 @@ function ActionBar({ sum, warning, children }: ActionBarProps) {
   );
 }
 
-const troubleIcons: Readonly<Record<keyof typeof unknownHeadings, LucideIcon>> = {
+const troubleIcons: Readonly<Record<keyof typeof troubleHeadings, LucideIcon>> = {
   'server-down': ServerOff,
   'database-down': DatabaseZap,
   forgotten: FileQuestionMark,
 };
 
+function findTrouble(phase: FormPhase): keyof typeof troubleHeadings | undefined {
+  if (phase.name === 'unknown') return phase.trouble ?? 'forgotten';
+  return phase.name === 'editing' ? phase.trouble : undefined;
+}
+
 /** What has become of the last sending, if it did not work out. Takes the focus: the button is far away from it. */
 function PhaseNotice({ kind, phase }: { readonly kind: DocumentKind; readonly phase: FormPhase }) {
   const notice = useRef<HTMLDivElement>(null);
   const refusal = phase.name === 'editing' ? phase.refusal : undefined;
-  const trouble = phase.name === 'unknown' ? (phase.trouble ?? 'forgotten') : undefined;
+  const trouble = findTrouble(phase);
   const isShown = refusal !== undefined || trouble !== undefined;
   useEffect(() => {
     if (!isShown) return;
@@ -179,8 +184,8 @@ function PhaseNotice({ kind, phase }: { readonly kind: DocumentKind; readonly ph
   return (
     <div ref={notice} tabIndex={-1} className="outline-none empty:hidden">
       {trouble !== undefined && (
-        <Notice Icon={troubleIcons[trouble]} heading={unknownHeadings[trouble]}>
-          {documentTexts[kind].unknown}
+        <Notice Icon={troubleIcons[trouble]} heading={troubleHeadings[trouble]}>
+          {phase.name === 'unknown' ? documentTexts[kind].unknown : documentTexts[kind].notSent}
         </Notice>
       )}
       {refusal !== undefined && (

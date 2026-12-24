@@ -1,16 +1,28 @@
 import { describe, expect, test, vi } from 'vitest';
 
 import type { TextStorage } from '../lib/storage.ts';
+import type { ClockAnswer } from './ask-stock.ts';
 import { createDocumentForm, type DocumentFormOptions } from './document-form.ts';
 import type { SendingOutcome, SentDocument } from './send-document.ts';
 
-const PHONE_TIME = Date.parse('2026-12-24T09:00:00.000Z');
-const HOUR = 3_600_000;
+const NOW = '2026-12-24T09:00:00.000Z';
+const LATER = '2026-12-24T09:30:00.000Z';
 const RECORDED: SendingOutcome = {
   state: 'recorded',
   items: [{ stockItemId: 'chicken', name: 'Куриное филе', unit: 'kg', quantity: '14.5', cost: '5120', averagePrice: '353.10' }],
 };
 const NO_ANSWER: SendingOutcome = { state: 'unknown', trouble: 'server-down' };
+
+/** Tells one moment after the other. The last one stays. */
+function clockOf(first: ClockAnswer, ...more: ClockAnswer[]) {
+  const askClock = vi.fn<() => Promise<ClockAnswer>>();
+  const last = more.at(-1) ?? first;
+  for (const answer of [first, ...more]) askClock.mockResolvedValueOnce(answer);
+  return askClock.mockResolvedValue(last);
+}
+function at(now: string): ClockAnswer {
+  return { state: 'answered', data: { now } };
+}
 
 /** The storage of one tab. */
 function createTab(content: Record<string, string> = {}): TextStorage & { duplicate(): ReturnType<typeof createTab> } {
@@ -31,8 +43,7 @@ function openForm(changes: Partial<DocumentFormOptions> = {}) {
     storage: createTab(),
     storageKey: 'receipt',
     send,
-    askClockDifference: async () => 0,
-    now: () => PHONE_TIME,
+    askClock: clockOf(at(NOW)),
     createId: () => `id-${(lastId += 1)}`,
     ...changes,
   });
@@ -95,11 +106,11 @@ test('two quick taps send it once', async () => {
 describe('nobody knows whether the document is recorded', () => {
   async function loseAnswer(storage = createTab()) {
     const send = vi.fn<(sent: SentDocument) => Promise<SendingOutcome>>().mockResolvedValueOnce(NO_ANSWER).mockResolvedValue(RECORDED);
-    let time = PHONE_TIME;
-    const opened = openForm({ storage, send, now: () => (time += 60_000) });
+    const askClock = clockOf(at(NOW), at(LATER));
+    const opened = openForm({ storage, send, askClock });
     opened.fill();
     await opened.form.send();
-    return { ...opened, send, storage };
+    return { ...opened, send, storage, askClock };
   }
 
   test('nothing can be changed, neither the values nor the lines nor the id', async () => {
@@ -117,11 +128,12 @@ describe('nobody knows whether the document is recorded', () => {
     expect(form.getState().entered).toEqual(before);
   });
 
-  test('the button repeats exactly the same document, also its moment', async () => {
-    const { form, send, phase } = await loseAnswer();
+  test('the button repeats exactly the same document, also its moment, and does not need the clock for it', async () => {
+    const { form, send, phase, askClock } = await loseAnswer();
 
     await form.send();
 
+    expect(askClock).toHaveBeenCalledTimes(1);
     expect(send).toHaveBeenCalledTimes(2);
     expect(send.mock.calls[1]).toEqual(send.mock.calls[0]);
     expect(phase().name).toBe('recorded');
@@ -160,6 +172,7 @@ describe('nobody knows whether the document is recorded', () => {
     const [first, , third] = send.mock.calls.map(([{ body }]) => body);
     expect(third?.lines).toMatchObject([{ quantity: '1' }]);
     expect(third?.id, 'the id was not taken').toBe(first?.id);
+    expect(third?.happenedAt, 'it is another sending').toBe(LATER);
   });
 });
 
@@ -202,29 +215,49 @@ describe('a refusal', () => {
   });
 });
 
-describe('the clock of the phone', () => {
-  test.each([
-    ['three hours slow', 3 * HOUR, '2026-12-24T12:00:00.000Z'],
-    ['an hour fast', -HOUR, '2026-12-24T08:00:00.000Z'],
-    ['unknown, because nobody has told the right time', undefined, '2026-12-24T09:00:00.000Z'],
-  ])('%s', async (_what, difference, moment) => {
-    const { form, send, fill } = openForm({ askClockDifference: async () => difference });
+describe('the moment of the document', () => {
+  test('is asked from the database right before the sending, and not earlier', async () => {
+    const askClock = clockOf(at(LATER));
+    const { form, send, fill } = openForm({ askClock });
     fill();
+    expect(askClock).not.toHaveBeenCalled();
 
     await form.send();
 
-    expect(send.mock.lastCall?.[0].body.happenedAt).toBe(moment);
+    expect(send.mock.lastCall?.[0].body.happenedAt).toBe(LATER);
   });
 
-  test('a difference that was known stays if the next question fails', async () => {
-    const askClockDifference = vi.fn<() => Promise<number | undefined>>().mockResolvedValueOnce(HOUR).mockResolvedValue(undefined);
-    const { form, send, fill } = openForm({ askClockDifference });
-    form.open();
+  test.each(['server-down', 'database-down'] as const)(
+    'without it (%s) nothing is sent, and the form can be changed',
+    async (trouble) => {
+      const storage = createTab();
+      const { form, send, phase, firstLine, fill } = openForm({ storage, askClock: clockOf({ state: trouble }, at(LATER)) });
+      fill();
+
+      await form.send();
+
+      expect(send).not.toHaveBeenCalled();
+      expect(phase()).toEqual({ name: 'editing', trouble });
+      expect(firstLine()).toMatchObject({ stockItemId: 'chicken', quantity: '9,5', price: '360' });
+      expect(openForm({ storage }).phase(), 'an ordinary draft').toEqual({ name: 'editing' });
+      form.changeLine(firstLine().key, { quantity: '9' });
+      expect(phase()).toEqual({ name: 'editing' });
+      await form.send();
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(send.mock.lastCall?.[0].body).toMatchObject({ happenedAt: LATER, lines: [{ quantity: '9' }] });
+    },
+  );
+
+  test('a page that is closed while it is being asked leaves an ordinary draft', () => {
+    const storage = createTab();
+    const { form, send, fill } = openForm({ storage, askClock: () => new Promise(() => undefined) });
     fill();
+    void form.send();
 
-    await form.send();
-
-    expect(send.mock.lastCall?.[0].body.happenedAt).toBe('2026-12-24T10:00:00.000Z');
+    const { phase, firstLine } = openForm({ storage });
+    expect(send).not.toHaveBeenCalled();
+    expect(phase()).toEqual({ name: 'editing' });
+    expect(firstLine()).toMatchObject({ stockItemId: 'chicken', quantity: '9,5' });
   });
 });
 

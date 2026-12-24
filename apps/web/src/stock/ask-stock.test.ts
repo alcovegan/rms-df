@@ -1,6 +1,6 @@
-import { describe, expect, test, vi } from 'vitest';
+import { describe, expect, test } from 'vitest';
 
-import { askChoices, askClockDifference, askStock, isComplete } from './ask-stock.ts';
+import { askChoices, askClock, askStock, isComplete } from './ask-stock.ts';
 
 const PIZZA = { id: 'pizza', name: 'Склад пиццы на Речной', venueName: 'Пицца на Речной' };
 const SUSHI = { id: 'sushi', name: 'Склад суши на Речной', venueName: null };
@@ -83,17 +83,9 @@ describe('what a document is put together from', () => {
   });
 });
 
-describe('the difference to the clock of the database', () => {
-  const noon = Date.parse('2026-12-24T12:00:00.000Z');
+test('the time of the database comes as it is, or not at all', async () => {
+  const now = '2026-12-24T12:00:00.200Z';
 
-  test('is counted from the middle of the question', async () => {
-    const now = vi.fn<() => number>().mockReturnValueOnce(noon - 3_600_000).mockReturnValueOnce(noon - 3_600_000 + 400);
-    const request = serverWith({ '/api/clock': { now: '2026-12-24T12:00:00.200Z' } });
-
-    expect(await askClockDifference(request, now)).toBe(3_600_000);
-  });
-
-  test('is unknown without an answer', async () => {
-    expect(await askClockDifference(serverWith({ '/api/clock': databaseDown() }), () => noon)).toBeUndefined();
-  });
+  expect(await askClock(serverWith({ '/api/clock': { now } }))).toEqual({ state: 'answered', data: { now } });
+  expect(await askClock(serverWith({ '/api/clock': databaseDown() }))).toEqual({ state: 'database-down' });
 });

@@ -62,6 +62,8 @@ interface DocumentTexts {
   readonly send: string;
   readonly recorded: string;
   readonly next: string;
+  /** Nobody has told the time for it, so it has not left the page. */
+  readonly notSent: string;
   /** Nobody knows whether it is recorded. */
   readonly unknown: string;
   /** The same, while there is no form to repeat it from. */
@@ -76,6 +78,7 @@ export const documentTexts: Readonly<Record<DocumentKind, DocumentTexts>> = {
     send: 'Принять',
     recorded: 'Приёмка записана',
     next: 'Принять ещё',
+    notSent: 'Ничего не отправлено. Всё введённое осталось, его можно менять. Когда связь вернётся, нажмите «Принять» ещё раз.',
     unknown:
       'Неизвестно, записана ли приёмка. Нажмите «Повторить отправку»: повторять безопасно, дважды она не посчитается. До ответа изменить её нельзя.',
     unknownWithoutForm: 'Отправленная приёмка сохранена в этой вкладке. Когда связь вернётся, её можно будет безопасно повторить.',
@@ -87,16 +90,17 @@ export const documentTexts: Readonly<Record<DocumentKind, DocumentTexts>> = {
     send: 'Записать',
     recorded: 'Начальный остаток записан',
     next: 'Ввести ещё',
+    notSent: 'Ничего не отправлено. Всё введённое осталось, его можно менять. Когда связь вернётся, нажмите «Записать» ещё раз.',
     unknown:
       'Неизвестно, записан ли начальный остаток. Нажмите «Повторить отправку»: повторять безопасно, дважды он не посчитается. До ответа изменить его нельзя.',
     unknownWithoutForm: 'Отправленный начальный остаток сохранён в этой вкладке. Когда связь вернётся, его можно будет безопасно повторить.',
   },
 };
 
-/** After loading the page again nobody remembers what exactly went wrong. */
-export const unknownHeadings = {
+export const troubleHeadings = {
   'server-down': 'Сервер не отвечает',
   'database-down': 'База данных недоступна',
+  /** After loading the page again nobody remembers what exactly went wrong. */
   forgotten: 'Нет ответа на отправку',
 } as const;
 

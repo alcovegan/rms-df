@@ -25,12 +25,14 @@ const REFUSALS = [
 ] as const;
 export type Refusal = (typeof REFUSALS)[number];
 
+export type Trouble = 'server-down' | 'database-down';
+
 export type SendingOutcome =
   | { readonly state: 'recorded'; readonly items: readonly StockRow[] }
   /** The server has said that the document is not recorded. */
   | { readonly state: 'refused'; readonly refusal: Refusal }
   /** Nobody knows whether it is recorded. */
-  | { readonly state: 'unknown'; readonly trouble: 'server-down' | 'database-down' };
+  | { readonly state: 'unknown'; readonly trouble: Trouble };
 
 const recordedSchema = z.object({ items: z.array(stockRowSchema) });
 const refusalSchema = z.object({ error: z.enum(REFUSALS) });
