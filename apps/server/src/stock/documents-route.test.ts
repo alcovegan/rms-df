@@ -112,6 +112,10 @@ describe('content', () => {
     ['no lines', { lines: [] }],
     ['too many lines', { lines: lines(201) }],
     ['a moment without a zone', { happenedAt: '2026-12-24T09:00:00' }],
+    ['a year that PostgreSQL does not know', { happenedAt: '0000-01-01T00:00:00Z' }],
+    ['a moment right before the year 2000', { happenedAt: '1999-12-31T23:59:59.999Z' }],
+    ['a moment before the year 2000 that says 2000 in its own zone', { happenedAt: '2000-01-01T00:00:00+03:00' }],
+    ['a moment whose year has five digits in UTC', { happenedAt: '9999-12-31T23:59:59-01:00' }],
     ['an id that is not a UUID', { id: '1' }],
     ['one item twice in a stocktake', { lines: [LINE, LINE] }, STOCKTAKES],
     ['one item twice in two spellings', { lines: [LINE, { ...LINE, stockItemId: CHICKEN.toUpperCase() }] }, STOCKTAKES],
@@ -127,6 +131,7 @@ describe('content', () => {
   test.each<[string, object, string?]>([
     ['one item twice in a receipt', { lines: [LINE, { ...LINE, price: '362.5' }] }],
     ['two hundred lines', { lines: lines(200) }],
+    ['the first moment of the year 2000', { happenedAt: '2000-01-01T00:00:00Z' }],
     ['goods for nothing', { lines: [{ ...LINE, price: '0' }] }],
     ['a counted quantity of zero', { lines: [{ ...LINE, quantity: '0' }] }, STOCKTAKES],
   ])('%s is accepted', async (_what, change, url = RECEIPTS) => {
