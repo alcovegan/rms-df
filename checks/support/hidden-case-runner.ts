@@ -1,11 +1,11 @@
 import { isDeepStrictEqual } from 'node:util';
 
 import { calculations } from '../../packages/domain/src/index.ts';
-import type { CaseReport, HiddenCase } from './hidden-case.ts';
+import type { HiddenCase, RunnerMessage } from './hidden-case.ts';
 
 /**
- * Does the calculations in a process of its own whose output goes nowhere. The code of a calculation belongs to the
- * author who must not see the numbers, and it may print anything, throw anything or end the process.
+ * Does one calculation in a process of its own whose output goes nowhere. The code of a calculation belongs to the author
+ * who must not see the numbers, and it may print anything, throw anything, never return or end the process.
  */
 
 function hasPassed({ calculation, input, expected }: HiddenCase): boolean {
@@ -18,9 +18,12 @@ function hasPassed({ calculation, input, expected }: HiddenCase): boolean {
   }
 }
 
-process.once('message', (cases: readonly HiddenCase[]) => {
-  for (const [index, hiddenCase] of cases.entries()) {
-    process.send?.({ index, hasPassed: hasPassed(hiddenCase) } satisfies CaseReport);
-  }
+function say(message: RunnerMessage): void {
+  process.send?.(message);
+}
+
+process.once('message', (hiddenCase: HiddenCase) => {
+  say(hasPassed(hiddenCase) ? 'passed' : 'failed');
   process.disconnect?.();
 });
+say('ready');

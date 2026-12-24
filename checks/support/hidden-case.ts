@@ -6,11 +6,8 @@ export interface HiddenCase {
   readonly expected: unknown;
 }
 
-/** What the runner reports about each case. Cases without a report have failed. */
-export interface CaseReport {
-  readonly index: number;
-  readonly hasPassed: boolean;
-}
+/** The runner says first that the calculations are loaded, and then how the case has ended. */
+export type RunnerMessage = 'ready' | 'passed' | 'failed';
 
 export function isHiddenCase(value: unknown): value is HiddenCase {
   if (typeof value !== 'object' || value === null) return false;
