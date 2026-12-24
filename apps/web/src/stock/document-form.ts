@@ -55,6 +55,8 @@ export interface DocumentForm {
   readonly send: () => Promise<void>;
   /** The same values as another document: the id is taken by something else. */
   readonly startAnother: () => void;
+  /** Throws away a draft that is not needed. The person and the warehouse stay. Impossible while its fate is unknown. */
+  readonly clear: () => void;
   /** An empty form after a recorded document. */
   readonly startNext: () => void;
 }
@@ -70,6 +72,8 @@ export function createDocumentForm(options: DocumentFormOptions): DocumentForm {
   };
   let state: FormState = { entered: draft.entered, phase: { name: draft.sent ? 'unknown' : 'editing' } };
   let leaving: ReturnType<typeof setTimeout> | undefined;
+  /** Emptied by the person, who still sees the warehouse in it: a suggestion must not replace it before they leave. */
+  let isWarehouseKept = false;
   const listeners = new Set<() => void>();
 
   const show = (phase: FormPhase): void => {
@@ -122,6 +126,7 @@ export function createDocumentForm(options: DocumentFormOptions): DocumentForm {
     open() {
       clearTimeout(leaving);
       return () => {
+        isWarehouseKept = false;
         // The result has been seen. Not at once: React opens every page twice while the interface is being developed.
         leaving = setTimeout(() => {
           if (state.phase.name === 'recorded') startNext();
@@ -130,7 +135,7 @@ export function createDocumentForm(options: DocumentFormOptions): DocumentForm {
     },
     choose: (choice) => change({ ...draft.entered, ...choice }),
     suggestWarehouse(warehouseId) {
-      if (draft.entered.lines.some(hasContent) || draft.entered.warehouseId === warehouseId) return;
+      if (isWarehouseKept || draft.entered.lines.some(hasContent) || draft.entered.warehouseId === warehouseId) return;
       change({ ...draft.entered, warehouseId });
     },
     changeLine: (key, lineChange) =>
@@ -162,6 +167,11 @@ export function createDocumentForm(options: DocumentFormOptions): DocumentForm {
       if (state.phase.name !== 'editing') return;
       keep({ ...draft, id: createId() });
       show({ name: 'editing' });
+    },
+    clear() {
+      if (state.phase.name !== 'editing') return;
+      isWarehouseKept = true;
+      startNext();
     },
     startNext() {
       if (state.phase.name === 'recorded') startNext();

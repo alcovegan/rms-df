@@ -3,7 +3,7 @@ import { describe, expect, test, vi } from 'vitest';
 import type { TextStorage } from '../lib/storage.ts';
 import type { ClockAnswer } from './ask-stock.ts';
 import { createDocumentForm, type DocumentFormOptions } from './document-form.ts';
-import type { SendingOutcome, SentDocument } from './send-document.ts';
+import type { Refusal, SendingOutcome, SentDocument } from './send-document.ts';
 
 const NOW = '2026-12-24T09:00:00.000Z';
 const LATER = '2026-12-24T09:30:00.000Z';
@@ -123,6 +123,7 @@ describe('nobody knows whether the document is recorded', () => {
     form.removeLine(firstLine().key);
     form.suggestWarehouse('sushi');
     form.startAnother();
+    form.clear();
 
     expect(phase()).toEqual({ name: 'unknown', trouble: 'server-down' });
     expect(form.getState().entered).toEqual(before);
@@ -212,6 +213,58 @@ describe('a refusal', () => {
     const [refused, accepted] = send.mock.calls.map(([{ body }]) => body.id);
     expect(refused).toBe(first.send.mock.lastCall?.[0].body.id);
     expect(accepted).not.toBe(refused);
+  });
+});
+
+describe('a form that is not needed any more', () => {
+  async function refuse(refusal: Refusal, changes: Partial<DocumentFormOptions> = {}) {
+    const send = vi
+      .fn<(sent: SentDocument) => Promise<SendingOutcome>>()
+      .mockResolvedValueOnce({ state: 'refused', refusal })
+      .mockResolvedValue(RECORDED);
+    const opened = openForm({ send, ...changes });
+    opened.fill();
+    await opened.form.send();
+    return { ...opened, send };
+  }
+
+  test.each<Refusal>(['before_first_stocktake', 'recorded_differently'])(
+    'is emptied after %s: the person and the warehouse stay, the id is another one',
+    async (refusal) => {
+      const { form, send, phase, lines, fill } = await refuse(refusal);
+      form.addLine();
+
+      form.clear();
+
+      expect(phase()).toEqual({ name: 'editing' });
+      expect(form.getState().entered).toMatchObject({ userId: 'anna', warehouseId: 'pizza' });
+      expect(lines()).toMatchObject([{ stockItemId: '', quantity: '', price: '' }]);
+      fill();
+      await form.send();
+      const [first, second] = send.mock.calls.map(([{ body }]) => body.id);
+      expect(second).not.toBe(first);
+    },
+  );
+
+  test('does not come back after loading the page again', async () => {
+    const storage = createTab();
+    const { form } = await refuse('before_first_stocktake', { storage });
+
+    form.clear();
+
+    expect(openForm({ storage }).firstLine()).toMatchObject({ stockItemId: '', quantity: '', price: '' });
+  });
+
+  test('keeps the warehouse until the person leaves the page, also if another one is suggested once more', async () => {
+    const { form } = await refuse('not_found');
+    const leave = form.open();
+    form.clear();
+    form.suggestWarehouse('sushi');
+    expect(form.getState().entered.warehouseId).toBe('pizza');
+
+    leave();
+    form.suggestWarehouse('sushi');
+    expect(form.getState().entered.warehouseId).toBe('sushi');
   });
 });
 

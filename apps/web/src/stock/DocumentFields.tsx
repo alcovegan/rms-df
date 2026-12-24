@@ -43,6 +43,11 @@ export function DocumentFields({ kind, form, formState: { entered, phase }, choi
     setAttempts(0);
     void form.send();
   };
+  const clear = (): void => {
+    // The empty form has not been checked yet.
+    setAttempts(0);
+    form.clear();
+  };
   const chooseWarehouse = (warehouseId: string): void => {
     rememberWarehouse(warehouseId);
     form.choose({ warehouseId });
@@ -50,7 +55,7 @@ export function DocumentFields({ kind, form, formState: { entered, phase }, choi
 
   return (
     <>
-      <PhaseNotice kind={kind} phase={phase} />
+      <PhaseNotice kind={kind} phase={phase} onClear={clear} />
       {/* While the fate of the document is not known, nobody may change it. */}
       <fieldset ref={fields} disabled={phase.name !== 'editing'} className="flex min-w-0 flex-col gap-3">
         <Card className="gap-4 p-4 shadow-card ring-0 sm:p-5">
@@ -169,8 +174,14 @@ function findTrouble(phase: FormPhase): keyof typeof troubleHeadings | undefined
   return phase.name === 'editing' ? phase.trouble : undefined;
 }
 
+interface PhaseNoticeProps {
+  readonly kind: DocumentKind;
+  readonly phase: FormPhase;
+  readonly onClear: () => void;
+}
+
 /** What has become of the last sending, if it did not work out. Takes the focus: the button is far away from it. */
-function PhaseNotice({ kind, phase }: { readonly kind: DocumentKind; readonly phase: FormPhase }) {
+function PhaseNotice({ kind, phase, onClear }: PhaseNoticeProps) {
   const notice = useRef<HTMLDivElement>(null);
   const refusal = phase.name === 'editing' ? phase.refusal : undefined;
   const trouble = findTrouble(phase);
@@ -190,7 +201,11 @@ function PhaseNotice({ kind, phase }: { readonly kind: DocumentKind; readonly ph
       )}
       {refusal !== undefined && (
         <Notice Icon={FileWarning} heading={refusalTexts[refusal].heading}>
-          {refusalTexts[refusal].explanation}
+          <p>{refusalTexts[refusal].explanation}</p>
+          {/* Here and not in the bar below: a thumb that goes for the main button must not empty the form. */}
+          <button type="button" onClick={onClear} className={cn(secondButton, 'mt-4')}>
+            {formTexts.clear}
+          </button>
         </Notice>
       )}
     </div>
