@@ -54,7 +54,11 @@ const firstVersion = aliasedTable(documentVersions, 'first_version');
  * a corrected price is no delivery. Both questions are answered from the indexes of `document_versions`.
  */
 function isShownInList(database: NodePgDatabase): SQL | undefined {
-  const received = database.select({ found: sql`1` }).from(receipt).where(eq(receipt.purchaseOrderId, purchaseOrders.id));
+  const received = database
+    .select({ found: sql`1` })
+    .from(receipt)
+    // The second condition says nothing new, but with it PostgreSQL leaves out all the other documents.
+    .where(and(eq(receipt.purchaseOrderId, purchaseOrders.id), isNotNull(receipt.purchaseOrderId)));
   const later = database
     .select({ found: sql`1` })
     .from(laterReceipt)
