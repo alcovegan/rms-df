@@ -115,5 +115,8 @@ const recipeEntrySchema = entrySchema.extend({
 });
 
 export const auditLogSchema = z
-  .object({ entries: z.array(z.discriminatedUnion('action', [documentEntrySchema, recipeEntrySchema])).describe('The last recorded first') })
+  .object({
+    entries: z.array(z.discriminatedUnion('action', [documentEntrySchema, recipeEntrySchema])).describe('The last recorded first'),
+    hasOlder: z.boolean().describe('Whether there are entries before the last one here'),
+  })
   .meta({ id: 'AuditLog' });

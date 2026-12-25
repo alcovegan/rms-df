@@ -1,4 +1,4 @@
-import { asc, desc, eq } from 'drizzle-orm';
+import { asc, desc, eq, lt } from 'drizzle-orm';
 
 import type { Database } from '../database/database.ts';
 import {
@@ -14,8 +14,8 @@ import {
 } from '../database/schema.ts';
 import { describeBalance, type NamedItem, type StockRow } from './balances.ts';
 
-/** What the API shows. Older entries stay in the database. */
-const SHOWN_ENTRIES = 100;
+/** What the API shows at once. */
+export const SHOWN_ENTRIES = 100;
 
 export interface Warehouse {
   readonly id: string;
@@ -56,8 +56,11 @@ export interface StockReader {
   readonly readStockItems: () => Promise<NamedItem[]>;
   /** Undefined if there is no such warehouse. */
   readonly readStock: (warehouseId: string) => Promise<StockRow[] | undefined>;
-  /** The newest first. */
-  readonly readAuditLog: () => Promise<AuditEntry[]>;
+  /**
+   * The newest first, of all entries or of those before the given one. One more than is shown, if there is one: so it is
+   * known whether there are older ones. Undefined if nobody knows the given entry.
+   */
+  readonly readAuditLog: (before?: string) => Promise<AuditEntry[] | undefined>;
 }
 
 export function createStockReader({ api }: Pick<Database, 'api'>): StockReader {
@@ -84,13 +87,16 @@ export function createStockReader({ api }: Pick<Database, 'api'>): StockReader {
       return warehouse && rows.map(({ item, balance }) => describeBalance(item, balance));
     },
 
-    async readAuditLog() {
+    async readAuditLog(before) {
+      const [cursor] = before === undefined ? [] : await api.select({ entryOrder: auditLog.entryOrder }).from(auditLog).where(eq(auditLog.id, before));
+      if (before !== undefined && !cursor) return undefined;
       const rows = await api
         .select({ entry: auditLog, userName: users.name })
         .from(auditLog)
         .innerJoin(users, eq(users.id, auditLog.userId))
+        .where(cursor && lt(auditLog.entryOrder, cursor.entryOrder))
         .orderBy(desc(auditLog.entryOrder))
-        .limit(SHOWN_ENTRIES);
+        .limit(SHOWN_ENTRIES + 1);
       return rows.map(({ entry, userName }) => describeEntry(entry, userName));
     },
   };
