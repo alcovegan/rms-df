@@ -51,18 +51,18 @@ export const shiftTexts = {
 
 export const unknownShift: NoticeText = {
   heading: 'Такой смены нет',
-  explanation: 'Возможно, в адресе ошибка. Выберите смену в списке.',
+  explanation: 'Проверьте адрес или выберите смену в списке.',
 };
 
 /** Why nobody knows what a dish has cost, and what a person can do about it. */
 export const dishProblems: Readonly<Record<DishProblem, { readonly name: string; readonly advice: string }>> = {
   unmatched: {
     name: 'Не распознано',
-    advice: 'В RMS нет блюда с таким кодом. Передайте код тому, кто настраивает систему: он укажет, какое это блюдо.',
+    advice: 'В RMS нет такого блюда. Передайте код тому, кто настраивает систему.',
   },
   no_recipe: {
     name: 'Нет рецептуры',
-    advice: 'На день смены её не было. Запишите рецептуру с этой датой, и себестоимость появится сама.',
+    advice: 'Запишите её с датой этой смены, и себестоимость появится сама.',
   },
   no_warehouse: {
     name: 'Склад неизвестен',
@@ -70,7 +70,7 @@ export const dishProblems: Readonly<Record<DishProblem, { readonly name: string;
   },
   no_price_yet: {
     name: 'Не было остатка',
-    advice: 'Когда блюдо продали, по одному из продуктов ещё не записали ни приёмку, ни начальный остаток. Введите их, и у следующих продаж будет себестоимость.',
+    advice: 'Когда блюдо продали, одного из продуктов на складе ещё не посчитали. Введите начальный остаток, и у следующих продаж будет себестоимость.',
   },
 };
 

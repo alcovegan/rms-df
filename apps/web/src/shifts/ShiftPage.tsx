@@ -101,8 +101,8 @@ function Summary({ shift }: { readonly shift: ShiftDetails }) {
   const costs = viewCosts(shift.costing, shift.receiptCount);
   return (
     <Card className="gap-4 bg-hero p-5 text-hero-foreground ring-0 sm:p-7">
-      <dl className="grid gap-x-8 gap-y-5 md:grid-cols-3">
-        <Figure name={pageTexts.revenue} value={formatMoney(shift.total)}>
+      <dl className="flex flex-wrap gap-x-8 gap-y-4 md:grid md:grid-cols-3">
+        <Figure name={pageTexts.revenue} value={formatMoney(shift.total)} isFirst>
           {countReceipts(shift.receiptCount)}
         </Figure>
         {costs?.state === 'known' && <Figure name={pageTexts.cost} value={formatCalculatedMoney(costs.cost)} />}
@@ -118,11 +118,21 @@ function Summary({ shift }: { readonly shift: ShiftDetails }) {
   );
 }
 
-function Figure({ name, value, children }: { readonly name: string; readonly value: string; readonly children?: ReactNode }) {
+interface FigureProps {
+  readonly name: string;
+  readonly value: string;
+  /** On a phone the revenue has a line of its own, and the two others stand below it side by side. */
+  readonly isFirst?: boolean;
+  readonly children?: ReactNode;
+}
+
+function Figure({ name, value, isFirst = false, children }: FigureProps) {
   return (
-    <div className="min-w-0">
+    <div className={cn('min-w-0', isFirst && 'max-md:w-full')}>
       <dt className="text-sm">{name}</dt>
-      <dd className="num text-[clamp(1.75rem,8vw,2.25rem)] leading-tight font-medium tracking-tight wrap-anywhere whitespace-normal">{value}</dd>
+      <dd className={cn('num leading-tight font-medium tracking-tight wrap-anywhere whitespace-normal md:text-4xl', isFirst ? 'text-[clamp(1.75rem,10vw,2.75rem)]' : 'text-2xl')}>
+        {value}
+      </dd>
       {children !== undefined && <dd className="num text-[15px]">{children}</dd>}
     </div>
   );
@@ -161,7 +171,7 @@ function DishRow({ dish: { dishCode, dishName, quantity, sum, cost, foodCost, pr
       <p className="num text-[15px] text-muted-foreground md:text-right">{formatPortions(quantity)}</p>
       <p className="num text-right text-base font-medium wrap-anywhere whitespace-normal">{formatMoney(sum)}</p>
       {cost !== null && (
-        <>
+        <div className="col-span-2 flex flex-wrap justify-between gap-x-4 gap-y-1 md:contents">
           <p className="text-[15px] text-muted-foreground md:text-right">
             <span className="text-sm md:block">{pageTexts.cost}</span> <span className="num font-medium text-foreground">{formatCalculatedMoney(cost)}</span>
           </p>
@@ -172,7 +182,7 @@ function DishRow({ dish: { dishCode, dishName, quantity, sum, cost, foodCost, pr
               </>
             )}
           </p>
-        </>
+        </div>
       )}
       {problem !== null && <Problem problem={problem} dishCode={dishCode} />}
     </li>
