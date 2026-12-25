@@ -7,7 +7,7 @@ import { describeStock, type NamedItem, type StockRow, toStoredBalances } from '
 import { type DocumentContent, isSameContent, type RecordedDocument } from './document-content.ts';
 import { FIRST_VERSION, nameItems, readItems, readVersionNumber } from './document-versions.ts';
 import { readBalances, readWarehouse, writeChange } from './document-writer.ts';
-import { readHistory } from './warehouse-states.ts';
+import { type OnUselessState, readHistory } from './warehouse-states.ts';
 
 /** Until the database has given a document its place, it comes after all the others. */
 export const LAST = Number.MAX_SAFE_INTEGER;
@@ -64,8 +64,13 @@ function toMovements({ kind, happenedAt, lines }: DocumentContent): RecordedMove
   return lines.map((line, index) => ({ ...line, kind, happenedAt, recordingOrder: LAST, lineNumber: index + 1 }));
 }
 
+export interface RecorderOptions extends Pick<Database, 'inShortTransaction'> {
+  /** The numbers stay right without the state, but the document takes longer, and somebody should know why. */
+  readonly onUselessState: OnUselessState;
+}
+
 /** For a receipt or a stocktake. */
-export function createDocumentRecorder({ inShortTransaction }: Pick<Database, 'inShortTransaction'>): RecordDocument {
+export function createDocumentRecorder({ inShortTransaction, onUselessState }: RecorderOptions): RecordDocument {
   return (document) =>
     inShortTransaction(async (transaction): Promise<RecordingOutcome> => {
       const { id, kind, lines, warehouseId, authorId, happenedAt } = document;
@@ -85,7 +90,7 @@ export function createDocumentRecorder({ inShortTransaction }: Pick<Database, 'i
       if (warehouseName === null || items.length < itemIds.length) return refuse('not_found');
       if (kind === 'goods_receipt' && items.some((item) => item.kind === 'preparation')) return refuse('wrong_kind_of_item');
 
-      const { start, entries } = await readHistory(transaction, warehouseId, happenedAt);
+      const { start, entries } = await readHistory(transaction, warehouseId, happenedAt, onUselessState);
       const result = recordMovements(entries, toMovements(document), { start });
       if (result.refusal !== undefined) return refuse(result.refusal);
 

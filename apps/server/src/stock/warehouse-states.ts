@@ -22,6 +22,10 @@ export interface KeptState extends WarehouseState {
   readonly earlierVersions: number;
 }
 
+/** Only which one it is: what is in it is the business of the restaurant. */
+export type UselessState = Pick<StateRow, 'warehouseId' | 'before'>;
+export type OnUselessState = (state: UselessState) => void;
+
 function checksumOf({ warehouseId, before, earlierVersions, balances }: Omit<StateRow, 'checksum'>): string {
   const content = JSON.stringify([CALCULATION_VERSION, warehouseId, before.toISOString(), earlierVersions, balances]);
   return createHash('sha256').update(content).digest('hex');
@@ -33,8 +37,11 @@ export function toStateRow(warehouseId: string, { before, balances }: WarehouseS
 }
 
 /** Undefined if the state is of no use. `earlierVersions` are those that there are now. */
-export function readState(row: StateRow, earlierVersions: number): KeptState | undefined {
-  if (row.earlierVersions !== earlierVersions || row.checksum !== checksumOf(row)) return undefined;
+export function readState(row: StateRow, earlierVersions: number, onUselessState: OnUselessState): KeptState | undefined {
+  if (row.earlierVersions !== earlierVersions || row.checksum !== checksumOf(row)) {
+    onUselessState({ warehouseId: row.warehouseId, before: row.before });
+    return undefined;
+  }
   const balances = new Map(row.balances.map((balance) => [balance.stockItemId, balanceOf(balance)]));
   return { before: row.before, earlierVersions, balances };
 }
@@ -52,14 +59,19 @@ export interface WarehouseHistory {
 }
 
 /** All that a change at the moment needs to know about the warehouse. */
-export async function readHistory(transaction: NodePgDatabase, warehouseId: string, moment: Date): Promise<WarehouseHistory> {
+export async function readHistory(
+  transaction: NodePgDatabase,
+  warehouseId: string,
+  moment: Date,
+  onUselessState: OnUselessState,
+): Promise<WarehouseHistory> {
   const [row] = await transaction
     .select()
     .from(stockStates)
     .where(and(eq(stockStates.warehouseId, warehouseId), lte(stockStates.before, moment)))
     .orderBy(desc(stockStates.before))
     .limit(1);
-  const start = row && readState(row, await countVersions(transaction, warehouseId, undefined, row.before));
+  const start = row && readState(row, await countVersions(transaction, warehouseId, undefined, row.before), onUselessState);
   return { start, entries: await readEntries(transaction, warehouseId, start?.before) };
 }
 

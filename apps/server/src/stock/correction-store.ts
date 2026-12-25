@@ -1,11 +1,10 @@
 import { calculateWarehouse, withPrices } from '@rms/domain';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
-import type { Database } from '../database/database.ts';
 import { waitForDocument, waitForWarehouse } from '../database/turns.ts';
 import { type CorrectedRow, describeCorrection, findCorrected } from './balances.ts';
 import { findNewPrices, leadsTo, type PriceCorrection } from './document-content.ts';
-import { refuse, type Refused } from './document-store.ts';
+import { type RecorderOptions, refuse, type Refused } from './document-store.ts';
 import { FIRST_VERSION, nameItems, readItems, readLastVersion, readVersionById, readVersionNumber } from './document-versions.ts';
 import { readBalances, readWarehouse, writeChange } from './document-writer.ts';
 import { readHistory } from './warehouse-states.ts';
@@ -41,7 +40,7 @@ async function findRepeated(transaction: NodePgDatabase, correction: PriceCorrec
   return { state: 'repeated', items: describeCorrection(items, earlier.answeredStock) };
 }
 
-export function createPriceCorrector({ inShortTransaction }: Pick<Database, 'inShortTransaction'>): CorrectPrices {
+export function createPriceCorrector({ inShortTransaction, onUselessState }: RecorderOptions): CorrectPrices {
   return (correction) =>
     inShortTransaction(async (transaction): Promise<CorrectionOutcome> => {
       const { id, documentId, kind, authorId, version, prices } = correction;
@@ -64,7 +63,7 @@ export function createPriceCorrector({ inShortTransaction }: Pick<Database, 'inS
       const { warehouseId, happenedAt, recordingOrder } = last;
       const { warehouseName } = await readWarehouse(transaction, warehouseId, happenedAt);
       if (warehouseName === null) throw new Error(`The document ${documentId} has no warehouse`);
-      const { start, entries } = await readHistory(transaction, warehouseId, happenedAt);
+      const { start, entries } = await readHistory(transaction, warehouseId, happenedAt, onUselessState);
       const { balances: calculated, states } = calculateWarehouse(withPrices(entries, recordingOrder, changed), { start });
       const stored = await readBalances(transaction, warehouseId);
       const answeredStock = findCorrected(stored, calculated);
