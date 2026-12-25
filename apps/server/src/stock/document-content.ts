@@ -6,12 +6,20 @@ export interface DocumentLine {
   readonly price: Decimal;
 }
 
+/** What the author of a receipt has said about an order. */
+export interface Purchase {
+  /** Null: there is none, so it is an off-agreement purchase. */
+  readonly orderId: string | null;
+}
+
 /** What a receipt or a stocktake says, whoever keeps it. */
 export interface DocumentContent {
   readonly kind: MovementKind;
   readonly warehouseId: string;
   readonly authorId: string;
   readonly happenedAt: Date;
+  /** Only of a receipt. Left out if nobody was asked: in a receipt from before the orders. */
+  readonly purchase?: Purchase | undefined;
   /** In the order in which the author has written them. */
   readonly lines: readonly DocumentLine[];
 }
@@ -35,6 +43,8 @@ export function isSameContent(one: DocumentContent, other: DocumentContent): boo
     one.warehouseId === other.warehouseId &&
     one.authorId === other.authorId &&
     one.happenedAt.getTime() === other.happenedAt.getTime() &&
+    // A phone that was not asked about an order does not name one either: its receipt sent again is the same one.
+    (one.purchase?.orderId ?? null) === (other.purchase?.orderId ?? null) &&
     one.lines.length === other.lines.length &&
     one.lines.every((line, index) => isSameLine(line, other.lines[index]))
   );

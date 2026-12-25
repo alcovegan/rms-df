@@ -31,6 +31,8 @@ const TABLES = [
   tables.dishPrices,
   tables.pointsOfSale,
   tables.dishMatches,
+  tables.suppliers,
+  tables.agreedPrices,
 ];
 
 type Transaction = Parameters<Parameters<NodePgDatabase['transaction']>[0]>[0];
@@ -62,18 +64,23 @@ async function readGroup(transaction: Transaction): Promise<StoredGroup> {
     dishPrices: await transaction.select().from(tables.dishPrices),
     pointsOfSale: await transaction.select().from(tables.pointsOfSale),
     dishMatches: await transaction.select().from(tables.dishMatches),
+    suppliers: await transaction.select().from(tables.suppliers),
+    agreedPrices: await transaction.select({ id: tables.agreedPrices.id }).from(tables.agreedPrices),
   };
 }
 
 /** Everything besides the structure. Nothing of it gets into the audit log: nobody has done it in RMS. */
 async function writeContent(transaction: Transaction, content: MissingPart): Promise<void> {
   const { users, stockItems, recipes = [], dishes = [], dishPrices = [], dishRecipes = [], pointsOfSale = [], dishMatches = [] } = content;
+  const { suppliers = [], agreedPrices = [] } = content;
   if (users.length > 0) await transaction.insert(tables.users).values([...users]);
   if (stockItems.length > 0) await transaction.insert(tables.stockItems).values([...stockItems]);
   if (dishes.length > 0) await transaction.insert(tables.dishes).values([...dishes]);
   if (dishPrices.length > 0) await transaction.insert(tables.dishPrices).values([...dishPrices]);
   if (pointsOfSale.length > 0) await transaction.insert(tables.pointsOfSale).values([...pointsOfSale]);
   if (dishMatches.length > 0) await transaction.insert(tables.dishMatches).values([...dishMatches]);
+  if (suppliers.length > 0) await transaction.insert(tables.suppliers).values([...suppliers]);
+  if (agreedPrices.length > 0) await transaction.insert(tables.agreedPrices).values([...agreedPrices]);
   for (const { ingredients, ...recipe } of [...recipes, ...dishRecipes]) {
     await transaction.insert(tables.recipes).values(recipe);
     await transaction

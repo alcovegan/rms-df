@@ -3,6 +3,10 @@ import { createVenueDay } from './calendar-day.ts';
 import { openDatabase } from './database/database.ts';
 import { createIikoTill } from './iiko/iiko-till.ts';
 import { createLoggerOptions } from './logging.ts';
+import { createOrderReader } from './purchases/order-reader.ts';
+import { createOrderRecorder } from './purchases/order-store.ts';
+import { createPriceRecorder } from './purchases/price-store.ts';
+import { createSupplierReader } from './purchases/supplier-reader.ts';
 import { startQueue } from './queue.ts';
 import { createDishReader } from './recipes/dish-reader.ts';
 import { createPreparationReader } from './recipes/preparation-reader.ts';
@@ -69,6 +73,12 @@ const app = await buildApp({
       recordCooking: createCookingRecorder({ ...recording, dayOf }),
       correctPrices: createPriceCorrector(recording),
       readDocument: createDocumentReader(database),
+    },
+    purchases: {
+      ...createOrderReader(database),
+      readSuppliers: createSupplierReader({ ...database, dayOf }),
+      recordAgreedPrice: createPriceRecorder(database),
+      recordOrder: createOrderRecorder({ ...database, dayOf }),
     },
   },
 });

@@ -101,6 +101,11 @@ const documentEntrySchema = entrySchema.extend({
   happenedAt: z.iso.datetime(),
   warehouseName: z.string(),
   preparation: amountSchema.optional().describe('Only of a cooking: what it has made'),
+  purchase: z
+    .object({ supplierName: z.string() })
+    .nullable()
+    .optional()
+    .describe('Only of a goods receipt: from whom the goods were ordered, null for an off-agreement purchase. Not there if nobody was asked about an order'),
   lines: z.array(
     amountSchema.extend({
       price: priceSchema.optional(),
@@ -128,9 +133,30 @@ const shiftEntrySchema = entrySchema.extend({
   lines: z.array(z.never()),
 });
 
+const auditedSupplierSchema = z.object({ name: z.string() });
+
+const agreedPriceEntrySchema = entrySchema.extend({
+  action: z.literal('agreed_price_recorded'),
+  supplier: auditedSupplierSchema,
+  item: amountSchema.omit({ quantity: true }),
+  price: exactNumberSchema.describe('Roubles for a unit'),
+  validFrom: z.iso.date(),
+  validTo: z.iso.date().nullable().describe('The last day, it still belongs to the term. Null: without an end'),
+  lines: z.array(z.never()),
+});
+
+const orderEntrySchema = entrySchema.extend({
+  action: z.literal('purchase_order_recorded'),
+  supplier: auditedSupplierSchema,
+  warehouseName: z.string(),
+  lines: z.array(amountSchema.extend({ price: exactNumberSchema.describe('The agreed one, roubles for a unit') })),
+});
+
 export const auditLogSchema = z
   .object({
-    entries: z.array(z.discriminatedUnion('action', [documentEntrySchema, recipeEntrySchema, shiftEntrySchema])).describe('The last recorded first'),
+    entries: z
+      .array(z.discriminatedUnion('action', [documentEntrySchema, recipeEntrySchema, shiftEntrySchema, agreedPriceEntrySchema, orderEntrySchema]))
+      .describe('The last recorded first'),
     hasOlder: z.boolean().describe('Whether there are entries before the last one here'),
   })
   .meta({ id: 'AuditLog' });

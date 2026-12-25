@@ -1,4 +1,6 @@
 import type { ApiError } from './api-errors.ts';
+import type { OrderRefusal } from './purchases/order-store.ts';
+import type { PriceRefusal } from './purchases/price-store.ts';
 import type { RecipeRefusal } from './recipes/recipe-store.ts';
 import type { CookingRefusal } from './stock/cooking-store.ts';
 import type { CorrectionRefusal } from './stock/correction-store.ts';
@@ -7,7 +9,7 @@ import type { DocumentRefusal } from './stock/document-store.ts';
 export const CREATED = 201;
 export const REPEATED = 200;
 
-export type Refusal = DocumentRefusal | CookingRefusal | CorrectionRefusal | RecipeRefusal;
+export type Refusal = DocumentRefusal | CookingRefusal | CorrectionRefusal | RecipeRefusal | PriceRefusal | OrderRefusal;
 
 interface RefusalAnswer {
   readonly status: 400 | 404 | 409;
@@ -34,4 +36,7 @@ export const REFUSALS: Readonly<Record<Refusal, RefusalAnswer>> = {
   recipe_changed: conflict('recipe_changed'),
   recipe_in_circle: conflict('recipe_in_circle'),
   changed_meanwhile: conflict('changed_meanwhile'),
+  not_goods: conflict('not_goods'),
+  agreed_price_changed: conflict('agreed_price_changed'),
+  order_of_another_warehouse: conflict('order_of_another_warehouse'),
 };

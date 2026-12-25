@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 import type { CookingContent, DocumentContent, PriceCorrection } from './document-content.ts';
 
-const MOST_LINES = 200;
+export const MOST_LINES = 200;
 /** Long before RMS: such a moment is a mistake of the program that sends it. */
 const EARLIEST_MOMENT = Date.UTC(2000, 0);
 /** A year with five digits is written in a way that PostgreSQL does not read. An offset can lead there. */
@@ -31,6 +31,10 @@ function linesSchema(quantity: NumberRule) {
   return z.array(line).min(1).max(MOST_LINES);
 }
 
+/** There is no year 0 in PostgreSQL. */
+const FIRST_DAY = '0001-01-01';
+export const daySchema = z.iso.date().refine((day) => day >= FIRST_DAY);
+
 const documentSchema = z.object({
   id: idSchema.describe('Made by the phone. The same document sent again has the same id'),
   warehouseId: idSchema,
@@ -38,7 +42,12 @@ const documentSchema = z.object({
 });
 
 /** An item may stand in two lines: a part of it came at another price. */
-export const goodsReceiptSchema = documentSchema.extend({ lines: linesSchema(RECEIVED_QUANTITY) }).meta({ id: 'GoodsReceipt' });
+export const goodsReceiptSchema = documentSchema
+  .extend({
+    purchaseOrderId: idSchema.optional().describe('The order that the goods have come for. Without it the receipt is an off-agreement purchase'),
+    lines: linesSchema(RECEIVED_QUANTITY),
+  })
+  .meta({ id: 'GoodsReceipt' });
 
 export const stocktakeSchema = documentSchema
   .extend({
@@ -50,12 +59,13 @@ export const stocktakeSchema = documentSchema
 
 export type DocumentBody = z.output<typeof goodsReceiptSchema>;
 
-export function toContent(kind: MovementKind, { warehouseId, happenedAt, lines }: DocumentBody, authorId: string): DocumentContent {
+export function toContent(kind: MovementKind, { warehouseId, happenedAt, purchaseOrderId, lines }: DocumentBody, authorId: string): DocumentContent {
   return {
     kind,
     warehouseId,
     authorId,
     happenedAt: new Date(happenedAt),
+    ...(kind === 'goods_receipt' && { purchase: { orderId: purchaseOrderId ?? null } }),
     lines: lines.map(({ stockItemId, quantity, price }) => ({
       stockItemId,
       quantity: decimal(quantity),

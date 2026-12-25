@@ -5,6 +5,7 @@ import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 const DOCUMENT_TURN = 1;
 const WAREHOUSE_TURN = 2;
 const RECIPE_TURN = 3;
+const SUPPLIER_TURN = 4;
 
 /*
  * Turns are taken with advisory locks and not with locks of rows: those need the right to update the table. PostgreSQL
@@ -33,6 +34,16 @@ export async function waitForWarehouse(transaction: NodePgDatabase, id: string |
 /** From here on nobody else records any recipe: two of them can make a circle that neither of them has alone. */
 export async function waitForRecipes(transaction: NodePgDatabase): Promise<void> {
   await waitForTurn(transaction, RECIPE_TURN, ALL_RECIPES);
+}
+
+/** From here on nobody else agrees a price with this supplier, and nobody orders at the prices from before. */
+export async function waitForPricesOf(transaction: NodePgDatabase, supplierId: string): Promise<void> {
+  await waitForTurn(transaction, SUPPLIER_TURN, supplierId);
+}
+
+/** From here on the prices of this supplier stay as they are. Others may order at them at the same time. */
+export async function holdPricesOf(transaction: NodePgDatabase, supplierId: string): Promise<void> {
+  await transaction.execute(sql`select pg_advisory_xact_lock_shared(${SUPPLIER_TURN}, hashtext(${supplierId}))`);
 }
 
 /** From here on nobody records a recipe, but others may hold them still at the same time. */

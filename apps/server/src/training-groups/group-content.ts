@@ -28,13 +28,16 @@ export interface TrainingGroup {
   readonly dishRecipes?: readonly TrainingDishRecipe[];
   readonly pointsOfSale?: readonly (typeof tables.pointsOfSale.$inferInsert)[];
   readonly dishMatches?: readonly (typeof tables.dishMatches.$inferInsert)[];
+  readonly suppliers?: readonly (typeof tables.suppliers.$inferInsert)[];
+  readonly agreedPrices?: readonly (typeof tables.agreedPrices.$inferInsert)[];
 }
 
 type StoredRecipe = Pick<RecipeContent, 'id'>;
 /** A group as the database has it. Whatever a recipe there says, it is not written again. */
-export type StoredGroup = Omit<TrainingGroup, 'recipes' | 'dishRecipes'> & {
+export type StoredGroup = Omit<TrainingGroup, 'recipes' | 'dishRecipes' | 'agreedPrices'> & {
   readonly recipes?: readonly StoredRecipe[];
   readonly dishRecipes?: readonly StoredRecipe[];
+  readonly agreedPrices?: readonly Pick<typeof tables.agreedPrices.$inferSelect, 'id'>[];
 };
 
 const STRUCTURE = ['legalEntities', 'brands', 'venues', 'venueBrands', 'warehouses'] as const;
@@ -43,7 +46,7 @@ const PEOPLE_AND_GOODS = ['users', 'stockItems'] as const;
 /** What has been added to the group since its first version. A part that lacks nothing is left out. */
 export type MissingPart = Pick<
   TrainingGroup,
-  (typeof PEOPLE_AND_GOODS)[number] | 'recipes' | 'dishes' | 'dishPrices' | 'dishRecipes' | 'pointsOfSale' | 'dishMatches'
+  (typeof PEOPLE_AND_GOODS)[number] | 'recipes' | 'dishes' | 'dishPrices' | 'dishRecipes' | 'pointsOfSale' | 'dishMatches' | 'suppliers' | 'agreedPrices'
 >;
 
 /** The same text for the same row: a column without a value may be null or left out. */
@@ -85,6 +88,8 @@ export function findMissingPart(stored: StoredGroup, group: TrainingGroup): Miss
     dishRecipes: findNew(group.dishRecipes, stored.dishRecipes, idOf),
     pointsOfSale: findNew(group.pointsOfSale, stored.pointsOfSale, idOf),
     dishMatches: findNew(group.dishMatches, stored.dishMatches, ({ tillDishCode }) => tillDishCode),
+    suppliers: findNew(group.suppliers, stored.suppliers, idOf),
+    agreedPrices: findNew(group.agreedPrices, stored.agreedPrices, idOf),
   };
   const missing = Object.fromEntries(Object.entries(parts).filter(([, rows]) => rows !== undefined));
   return Object.keys(missing).length > 0 ? { users: [], stockItems: [], ...missing } : undefined;

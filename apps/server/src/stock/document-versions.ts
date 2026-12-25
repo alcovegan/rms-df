@@ -4,7 +4,7 @@ import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { type AnsweredBalance, cookings, documentLines, documents, documentVersions, stockItems } from '../database/schema.ts';
 import type { NamedItem } from './balances.ts';
-import type { DocumentLine } from './document-content.ts';
+import type { DocumentLine, Purchase } from './document-content.ts';
 
 export const FIRST_VERSION = 1;
 
@@ -27,6 +27,7 @@ export interface PricedLine extends DocumentLine {
 /** A receipt or a stocktake. */
 export interface PricedVersion extends VersionFacts {
   readonly kind: MovementKind;
+  readonly purchase?: Purchase | undefined;
   readonly lines: readonly PricedLine[];
 }
 
@@ -45,6 +46,10 @@ export type DocumentVersion = PricedVersion | CookingVersion;
 function readPrice({ price, documentVersionId }: typeof documentLines.$inferSelect): Decimal {
   if (price === null) throw new Error(`A line of the version ${documentVersionId} has no price`);
   return decimal(price);
+}
+
+function readPurchase({ purchaseOrderId, isOffAgreement }: typeof documentVersions.$inferSelect): Purchase | undefined {
+  return purchaseOrderId !== null || isOffAgreement ? { orderId: purchaseOrderId } : undefined;
 }
 
 async function readVersion(database: NodePgDatabase, condition: SQL | undefined): Promise<DocumentVersion | undefined> {
@@ -67,7 +72,7 @@ async function readVersion(database: NodePgDatabase, condition: SQL | undefined)
   const toLine = ({ lineNumber, stockItemId, quantity }: (typeof lines)[number]) => ({ lineNumber, stockItemId, quantity: decimal(quantity) });
   const { kind } = document;
   if (kind !== 'cooking') {
-    return { ...facts, kind, lines: lines.map((line) => ({ ...toLine(line), price: readPrice(line) })) };
+    return { ...facts, kind, purchase: readPurchase(version), lines: lines.map((line) => ({ ...toLine(line), price: readPrice(line) })) };
   }
   if (!cooking) throw new Error(`The cooking ${document.id} has made nothing`);
   const { preparationId, quantity, recipeId, answeredCost } = cooking;

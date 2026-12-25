@@ -310,6 +310,96 @@ export const recipeIngredients = rms.table(
 );
 
 /*
+ * Purchases. A price that is agreed with a supplier and an order are only added: a price is replaced by one that begins later
+ * or was recorded later, and an order keeps the price at which it was made. Neither of them touches the stock.
+ */
+
+/** There is no page for them yet, so the server only reads. */
+export const suppliers = rms.table('suppliers', {
+  id: id(),
+  name: text().notNull(),
+});
+
+/** Which one is in force on a day: `agreedPriceInForce` of the calculation. */
+export const agreedPrices = rms.table(
+  'agreed_prices',
+  {
+    /** Made by the phone, so that a repeated sending is recognised. */
+    id: uuid().primaryKey(),
+    supplierId: uuid()
+      .notNull()
+      .references(() => suppliers.id),
+    stockItemId: uuid()
+      .notNull()
+      .references(() => stockItems.id),
+    /** For a unit. */
+    price: numeric().notNull(),
+    /** A day in the time zone of the venue. */
+    validFrom: date().notNull(),
+    /** The last day, it still belongs to the term. Empty: without an end. */
+    validTo: date(),
+    authorId: uuid()
+      .notNull()
+      .references(() => users.id),
+    recordedAt: moment().notNull().default(sql`clock_timestamp()`),
+    recordingOrder: bigint({ mode: 'number' }).notNull().generatedAlwaysAsIdentity(),
+  },
+  (table) => [
+    unique('agreed_prices_recording_order').on(table.recordingOrder),
+    index().on(table.supplierId, table.stockItemId),
+    check('agreed_prices_price', sql`${table.price} > 0`),
+    check('agreed_prices_term', sql`${table.validTo} >= ${table.validFrom}`),
+  ],
+);
+
+/** What somebody has asked a supplier to bring. What has come for it is told by the receipts that name it. */
+export const purchaseOrders = rms.table(
+  'purchase_orders',
+  {
+    /** Made by the phone, so that a repeated sending is recognised. */
+    id: uuid().primaryKey(),
+    supplierId: uuid()
+      .notNull()
+      .references(() => suppliers.id),
+    warehouseId: uuid()
+      .notNull()
+      .references(() => warehouses.id),
+    authorId: uuid()
+      .notNull()
+      .references(() => users.id),
+    recordedAt: moment().notNull().default(sql`clock_timestamp()`),
+    recordingOrder: bigint({ mode: 'number' }).notNull().generatedAlwaysAsIdentity(),
+  },
+  (table) => [unique('purchase_orders_recording_order').on(table.recordingOrder)],
+);
+
+export const purchaseOrderLines = rms.table(
+  'purchase_order_lines',
+  {
+    purchaseOrderId: uuid()
+      .notNull()
+      .references(() => purchaseOrders.id),
+    /** 1, 2, 3 and so on, as the author has written them. */
+    lineNumber: integer().notNull(),
+    stockItemId: uuid()
+      .notNull()
+      .references(() => stockItems.id),
+    quantity: numeric().notNull(),
+    /** The price that the author has seen and that was in force then. */
+    agreedPriceId: uuid()
+      .notNull()
+      .references(() => agreedPrices.id),
+    /** Its amount: the comparison needs nothing but the order itself. */
+    agreedPrice: numeric().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.purchaseOrderId, table.lineNumber] }),
+    unique('purchase_order_lines_once').on(table.purchaseOrderId, table.stockItemId),
+    check('purchase_order_lines_positive', sql`${table.quantity} > 0 and ${table.agreedPrice} > 0`),
+  ],
+);
+
+/*
  * Documents that people record: goods receipts, stocktakes and cookings. They are the source of truth (docs/adr/0005),
  * and the database lets the server only add to them. A correction is a new version with all of its lines, the earlier ones
  * stay. The last version is the one in force. Shifts of the till are documents too, but they live in tables of their own
@@ -370,10 +460,28 @@ export const documentVersions = rms.table(
      * stock has changed since. Nothing is calculated from it.
      */
     answeredStock: jsonb().$type<readonly AnsweredBalance[]>().notNull(),
+    /** Only of a goods receipt: the order that the goods have come for. Every version keeps it. */
+    purchaseOrderId: uuid().references(() => purchaseOrders.id),
+    /**
+     * Only of a goods receipt: its author was asked about an order, and there is none. Receipts from before the orders have
+     * neither this nor an order: nobody was asked then, so nothing is said about them.
+     */
+    isOffAgreement: boolean().notNull().default(false),
   },
   (table) => [
     unique('document_versions_document_id_version').on(table.documentId, table.version),
     index().on(table.warehouseId, table.happenedAt),
+    // What has come for an order, and which orders have got something last.
+    index('document_versions_of_order')
+      .on(table.purchaseOrderId, table.recordedAt)
+      .where(sql`${table.purchaseOrderId} is not null`),
+    index('document_versions_last_of_orders')
+      .on(table.recordedAt)
+      .where(sql`${table.purchaseOrderId} is not null and ${table.version} = 1`),
+    index('document_versions_last_off_agreement')
+      .on(table.recordedAt)
+      .where(sql`${table.isOffAgreement} and ${table.version} = 1`),
+    check('document_versions_purchase', sql`not (${table.isOffAgreement} and ${table.purchaseOrderId} is not null)`),
   ],
 );
 
@@ -547,7 +655,7 @@ export const shiftCosts = rms.table('shift_costs', {
 
 export const DOCUMENT_ACTIONS = ['goods_receipt_recorded', 'stocktake_recorded', 'cooking_recorded', 'price_corrected'] as const;
 export type DocumentAction = (typeof DOCUMENT_ACTIONS)[number];
-export const AUDIT_ACTIONS = [...DOCUMENT_ACTIONS, 'recipe_recorded', 'shift_corrected'] as const;
+export const AUDIT_ACTIONS = [...DOCUMENT_ACTIONS, 'recipe_recorded', 'shift_corrected', 'agreed_price_recorded', 'purchase_order_recorded'] as const;
 
 interface AuditedItem {
   readonly name: string;
@@ -562,6 +670,11 @@ export interface AuditedDocument {
   readonly happenedAt: string;
   /** Only of a cooking: what it has made. */
   readonly preparation?: AuditedItem;
+  /**
+   * Only of a goods receipt: from whom the goods were ordered, or null for an off-agreement purchase. Entries from before the
+   * orders do not have it: nobody was asked then.
+   */
+  readonly purchase?: { readonly supplierName: string } | null;
   readonly lines: (AuditedItem & {
     readonly stockItemId: string;
     /** Nobody writes a price into a cooking. */
@@ -590,6 +703,29 @@ export interface AuditedShift {
   readonly lines: readonly never[];
 }
 
+interface AuditedSupplier {
+  readonly id: string;
+  readonly name: string;
+}
+
+export interface AuditedAgreedPrice {
+  readonly agreedPriceId: string;
+  readonly supplier: AuditedSupplier;
+  readonly item: Pick<AuditedItem, 'name' | 'unit'> & { readonly stockItemId: string };
+  readonly price: string;
+  readonly validFrom: string;
+  readonly validTo: string | null;
+  readonly lines: readonly never[];
+}
+
+export interface AuditedOrder {
+  readonly purchaseOrderId: string;
+  readonly supplier: AuditedSupplier;
+  readonly warehouseName: string;
+  /** With the agreed prices. */
+  readonly lines: (AuditedItem & { readonly stockItemId: string; readonly price: string })[];
+}
+
 /** Who did what and when. The database lets the server only add and read. */
 export const auditLog = rms.table(
   'audit_log',
@@ -601,13 +737,16 @@ export const auditLog = rms.table(
     /** Empty if the till has done it. */
     userId: uuid().references(() => users.id),
     action: text({ enum: AUDIT_ACTIONS }).notNull(),
-    /** Empty for a recipe and for a shift: they are no documents of the stock. */
+    /** Empty for everything that is no document of the stock: a recipe, a shift, an agreed price and an order. */
     documentId: uuid().references(() => documents.id),
-    content: jsonb().$type<AuditedDocument | AuditedRecipe | AuditedShift>().notNull(),
+    content: jsonb().$type<AuditedDocument | AuditedRecipe | AuditedShift | AuditedAgreedPrice | AuditedOrder>().notNull(),
   },
   (table) => [
     unique('audit_log_entry_order').on(table.entryOrder),
-    check('audit_log_document', sql`(${table.action} in ('recipe_recorded', 'shift_corrected')) = (${table.documentId} is null)`),
+    check(
+      'audit_log_document',
+      sql`(${table.action} in ('recipe_recorded', 'shift_corrected', 'agreed_price_recorded', 'purchase_order_recorded')) = (${table.documentId} is null)`,
+    ),
     check('audit_log_user', sql`${table.userId} is not null or ${table.action} = 'shift_corrected'`),
   ],
 );

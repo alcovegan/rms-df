@@ -2,10 +2,13 @@ import { asc, desc, eq, lt } from 'drizzle-orm';
 
 import type { Database } from '../database/database.ts';
 import {
+  type AuditedAgreedPrice,
   type AuditedDocument,
+  type AuditedOrder,
   type AuditedRecipe,
   type AuditedShift,
   auditLog,
+  DOCUMENT_ACTIONS,
   type DocumentAction,
   stockBalances,
   stockItems,
@@ -52,14 +55,31 @@ export interface ShiftEntry extends EntryFacts, Omit<AuditedShift, 'lines'> {
   readonly lines: never[];
 }
 
-export type AuditEntry = DocumentEntry | RecipeEntry | ShiftEntry;
+/** Neither an agreed price nor an order touches the stock, so they are no documents either. */
+export interface AgreedPriceEntry extends AuthoredFacts, Omit<AuditedAgreedPrice, 'lines'> {
+  readonly action: 'agreed_price_recorded';
+  readonly lines: never[];
+}
+
+export interface OrderEntry extends AuthoredFacts, AuditedOrder {
+  readonly action: 'purchase_order_recorded';
+}
+
+export type AuditEntry = DocumentEntry | RecipeEntry | ShiftEntry | AgreedPriceEntry | OrderEntry;
+
+function isDocumentAction(action: string): action is DocumentAction {
+  return DOCUMENT_ACTIONS.some((known) => known === action);
+}
 
 function describeEntry({ id, at, action, documentId, content }: typeof auditLog.$inferSelect, userName: string | null): AuditEntry {
   const facts: EntryFacts = { id, at: at.toISOString() };
   if (action === 'shift_corrected' && 'shift' in content) return { ...content, ...facts, action, userName: null, lines: [] };
-  if (userName !== null && action === 'recipe_recorded' && 'validFrom' in content) return { ...content, ...facts, action, userName };
-  const isDocument = action !== 'recipe_recorded' && action !== 'shift_corrected';
-  if (userName !== null && isDocument && documentId !== null && 'happenedAt' in content) return { ...content, ...facts, action, documentId, userName };
+  if (userName !== null) {
+    if (action === 'recipe_recorded' && 'validFrom' in content && !('agreedPriceId' in content)) return { ...content, ...facts, action, userName };
+    if (action === 'agreed_price_recorded' && 'agreedPriceId' in content) return { ...content, ...facts, action, userName, lines: [] };
+    if (action === 'purchase_order_recorded' && 'purchaseOrderId' in content) return { ...content, ...facts, action, userName };
+    if (isDocumentAction(action) && documentId !== null && 'happenedAt' in content) return { ...content, ...facts, action, documentId, userName };
+  }
   throw new Error(`The entry ${id} of the audit log does not fit its action`);
 }
 
