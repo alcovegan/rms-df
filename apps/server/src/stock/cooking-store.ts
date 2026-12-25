@@ -1,16 +1,15 @@
 import { type Decimal, decimal, type RecordedCooking, recipeInForce, recordMovements, takeForCooking } from '@rms/domain';
 
 import type { VenueDay } from '../calendar-day.ts';
-import type { Database } from '../database/database.ts';
 import { documents } from '../database/schema.ts';
 import { waitForDocument, waitForWarehouse } from '../database/turns.ts';
 import { readRecipesOf } from '../recipes/recipe-store.ts';
 import { describeStock, type StockRow, toStoredBalances } from './balances.ts';
 import { type CookingToRecord, isSameCooking } from './document-content.ts';
-import { type DocumentRefusal, LAST, nameShortages, refuse, type Refused } from './document-store.ts';
+import { type DocumentRefusal, LAST, nameShortages, type RecorderOptions, refuse, type Refused } from './document-store.ts';
 import { type CookingVersion, type DocumentVersion, FIRST_VERSION, nameItems, readItems, readVersionNumber } from './document-versions.ts';
 import { readBalances, readWarehouse, writeChange } from './document-writer.ts';
-import { readEntries } from './warehouse-ledger.ts';
+import { readHistory } from './warehouse-states.ts';
 
 export type CookingRefusal =
   | DocumentRefusal
@@ -32,7 +31,7 @@ export type CookingOutcome =
 /** Records a cooking like any other document: everything that follows from it or nothing at all, see `RecordDocument`. */
 export type RecordCooking = (cooking: CookingToRecord) => Promise<CookingOutcome>;
 
-export interface CookingRecorderOptions extends Pick<Database, 'inShortTransaction'> {
+export interface CookingRecorderOptions extends RecorderOptions {
   readonly dayOf: VenueDay;
 }
 
@@ -40,7 +39,7 @@ function isRepeated(earlier: DocumentVersion, cooking: CookingToRecord): earlier
   return earlier.kind === 'cooking' && isSameCooking(earlier, cooking);
 }
 
-export function createCookingRecorder({ inShortTransaction, dayOf }: CookingRecorderOptions): RecordCooking {
+export function createCookingRecorder({ inShortTransaction, onUselessState, dayOf }: CookingRecorderOptions): RecordCooking {
   return (cooking) =>
     inShortTransaction(async (transaction): Promise<CookingOutcome> => {
       const { id, warehouseId, authorId, happenedAt, preparationId, quantity, recipeId } = cooking;
@@ -76,7 +75,8 @@ export function createCookingRecorder({ inShortTransaction, dayOf }: CookingReco
         quantity,
         ingredients: taken,
       };
-      const result = recordMovements(await readEntries(transaction, warehouseId), [entry]);
+      const { start, entries } = await readHistory(transaction, warehouseId, happenedAt, onUselessState);
+      const result = recordMovements(entries, [entry], { start });
       if (result.refusal !== undefined) {
         return { ...refuse(result.refusal), ...(result.shortages && { shortages: nameShortages(result.shortages, itemOf) }) };
       }
@@ -96,6 +96,8 @@ export function createCookingRecorder({ inShortTransaction, dayOf }: CookingReco
         },
         stored: await readBalances(transaction, warehouseId),
         calculated: result.warehouse,
+        start,
+        states: result.states,
         action: 'cooking_recorded',
         audited: {
           warehouseName,

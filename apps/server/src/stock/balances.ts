@@ -26,7 +26,7 @@ export interface CorrectedRow extends StockRow {
   readonly averagePriceBefore: string | null;
 }
 
-function balanceOf({ quantity, cost }: StoredBalance): StockBalance {
+export function balanceOf({ quantity, cost }: StoredBalance): StockBalance {
   return { quantity: decimal(quantity), cost: decimal(cost) };
 }
 

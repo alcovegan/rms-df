@@ -189,6 +189,8 @@ export class StockPages extends AppPage {
   }
 
   async removeLine(index: number): Promise<void> {
+    // Right after the page has been opened there are no lines to be counted yet.
+    await expect(this.quantity(index)).toBeVisible();
     const before = await this.linesCount;
     await this.main.getByRole('button', { name: /удал|убра/i }).nth(index).click();
     await expect(this.quantity(before - 1)).toHaveCount(0);

@@ -8,6 +8,7 @@ import {
   date,
   index,
   integer,
+  json,
   jsonb,
   numeric,
   pgSchema,
@@ -311,7 +312,7 @@ export const documentVersions = rms.table(
   },
   (table) => [
     unique('document_versions_document_id_version').on(table.documentId, table.version),
-    index().on(table.warehouseId),
+    index().on(table.warehouseId, table.happenedAt),
   ],
 );
 
@@ -379,6 +380,28 @@ export const stockBalances = rms.table(
     cost: numeric().notNull(),
   },
   (table) => [primaryKey({ columns: [table.warehouseId, table.stockItemId] })],
+);
+
+/**
+ * What was in a warehouse right before a moment, so that a new document is not calculated from the first one on. As much
+ * calculated as the balances: `pnpm stock:recalculate` makes all rows again, and a missing one only costs time. The server
+ * begins at a state only if the number and the checksum fit: `stock/warehouse-states.ts`.
+ */
+export const stockStates = rms.table(
+  'stock_states',
+  {
+    warehouseId: uuid()
+      .notNull()
+      .references(() => warehouses.id),
+    /** Everything that happened earlier is in the state, nothing of this moment is. */
+    before: moment().notNull(),
+    /** How many versions of documents of the warehouse are older than the moment. Another number: the state is outdated. */
+    earlierVersions: integer().notNull(),
+    /** Every item that any earlier document has touched. Not `jsonb`: the checksum needs the text as it was written. */
+    balances: json().$type<readonly StoredBalance[]>().notNull(),
+    checksum: text().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.warehouseId, table.before] })],
 );
 
 export const DOCUMENT_ACTIONS = ['goods_receipt_recorded', 'stocktake_recorded', 'cooking_recorded', 'price_corrected'] as const;
