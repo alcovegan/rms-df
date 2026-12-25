@@ -265,7 +265,8 @@ describe('the questions', () => {
     const questions = reports.map(({ body }) => JSON.parse(body) as unknown);
     expect(questions).toMatchObject([
       {
-        groupByRowFields: ['OpenDate.Typed', 'SessionNum'],
+        // By the receipt too as soon as RMS asks when it was paid. The scenarios of ticket 08 name all the fields.
+        groupByRowFields: expect.arrayContaining(['OpenDate.Typed', 'SessionNum']) as unknown,
         aggregateFields: ['UniqOrderId', 'DishAmountInt', 'DishDiscountSumInt'],
         groupByColFields: [],
       },
