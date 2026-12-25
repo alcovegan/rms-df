@@ -156,9 +156,13 @@ test('an agreed price and an order change nothing of the stock, not even what is
   const [price] = (await purchases.api.supplier(supplier)).prices;
   if (!price) throw new Error('The price is in force');
   const order = orderOf(supplier, warehouse, [orderLine('10', price)]);
-  expect(await recordsOf(() => purchases.order(order))).toEqual(['rms.audit_log', 'rms.purchase_order_lines', 'rms.purchase_orders']);
+  const empty = stock.newWarehouse();
+  for (const one of [order, orderOf(supplier, empty, order.lines)]) {
+    expect(await recordsOf(() => purchases.order(one))).toEqual(['rms.audit_log', 'rms.purchase_order_lines', 'rms.purchase_orders']);
+  }
 
   expect(await stock.api.stock(warehouse)).toEqual(before);
+  expect(await stock.api.stock(empty), 'nothing has come there yet').toEqual([]);
   await kitchen.recalculate();
   expect(await stock.api.stock(warehouse), 'and after everything was calculated again').toEqual(before);
 });
