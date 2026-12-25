@@ -25,7 +25,16 @@ export const SERVER_CLOCK_OFFSET_MS = 3 * 3_600_000;
 /** Neither the zone of the till nor UTC, otherwise a day counted by a wrong clock would look right on some machines. */
 const MACHINE_TIME_ZONE = 'America/New_York';
 const WAREHOUSES = 'rms.warehouses';
-const LISTS = ['/api/users', '/api/warehouses', '/api/stock-items', '/api/audit-log', '/api/preparations'] as const;
+const LISTS = [
+  '/api/users',
+  '/api/warehouses',
+  '/api/stock-items',
+  '/api/audit-log',
+  '/api/preparations',
+  '/api/suppliers',
+  '/api/purchase-orders',
+  '/api/off-agreement-receipts',
+] as const;
 
 /** How the names of warehouses that scenarios add begin. */
 export const SCENARIO_WAREHOUSE = 'Кладовая';

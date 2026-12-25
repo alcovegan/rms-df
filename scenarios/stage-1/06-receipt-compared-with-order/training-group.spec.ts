@@ -20,6 +20,14 @@ async function groupSuppliers(purchases: Purchases): Promise<Supplier[]> {
   return (await purchases.api.suppliers()).filter(({ name }) => !name.startsWith(SCENARIO_SUPPLIER));
 }
 
+test('without a group every list is empty, and that is not an error', async ({ stock }) => {
+  expect(stock.answersWithoutGroup).toMatchObject({
+    '/api/suppliers': { status: 200, body: { today: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) as unknown, suppliers: [] } },
+    '/api/purchase-orders': { status: 200, body: { orders: [] } },
+    '/api/off-agreement-receipts': { status: 200, body: { receipts: [] } },
+  });
+});
+
 test('group M has two suppliers with agreed prices since the first of January, and nothing is ordered', async ({ purchases, stock }) => {
   const suppliers = await groupSuppliers(purchases);
   const price = (name: string, unit: string, amount: string) => ({ name, unit, price: amount, validFrom: '2026-01-01', validTo: null });
