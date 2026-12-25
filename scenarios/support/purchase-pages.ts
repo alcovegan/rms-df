@@ -95,7 +95,9 @@ export class PurchasePages extends KitchenPages {
   /** Goes there like a person: from the stock. */
   async goToPurchases(): Promise<void> {
     await this.goTo('stock');
-    await this.action(/закупки/i).first().click();
+    const way = this.action(/закупки/i).first();
+    await expect(way).toBeVisible();
+    await way.click();
     await expect(this.purchaseHeading('purchases')).toBeVisible();
     await expect(this.page).toHaveURL(`${this.webUrl}purchases`);
   }
@@ -120,10 +122,16 @@ export class PurchasePages extends KitchenPages {
     return this.main.locator('*').filter({ hasText: named(supplier) }).filter({ has: button }).last().locator(button);
   }
 
+  /** On the page of a receipt. */
+  async chosenOrder(): Promise<string> {
+    await expect(this.choice(ORDER)).toBeVisible();
+    return this.chosen(ORDER);
+  }
+
   async receiveOrder(supplier: Named): Promise<void> {
     await this.receiveButton(supplier).click();
     await expect(this.heading('stock/receipt')).toBeVisible();
-    await expect.poll(() => this.chosen(ORDER), 'the order is chosen').toMatch(named(supplier));
+    await expect.poll(() => this.chosenOrder(), 'the order is chosen').toMatch(named(supplier));
   }
 
   /** The heading of the part of `/purchases` in which the text stands. */

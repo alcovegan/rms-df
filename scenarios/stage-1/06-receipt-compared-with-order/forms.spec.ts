@@ -7,6 +7,7 @@ import { named } from '../../support/kitchen-pages.js';
 import { ORDER, PurchasePages, SUPPLIER, WITHOUT_ORDER } from '../../support/purchase-pages.js';
 import { orderLine, orderOf, priceOf } from '../../support/purchases-api.js';
 import { expect, type Purchases, test } from '../../support/purchases-system.js';
+import { PageLine } from '../../support/page-line.js';
 import { PHONE_WIDTH } from '../../support/readability.js';
 import { documentLine, documentOf, minutesAgo, type Named } from '../../support/stock-api.js';
 import { ITEM, WAREHOUSE, WHO } from '../../support/stock-pages.js';
@@ -186,7 +187,7 @@ for (const [what, prepare] of Object.entries(FORMS)) {
       await expectSettled(form);
       await form.open();
       await expect(form.number, 'what is recorded is not a draft any more').toHaveValue('');
-      if (what === 'receipt') expect(await form.pages.chosen(ORDER)).toContain(WITHOUT_ORDER);
+      if (what === 'receipt') expect(await form.pages.chosenOrder()).toContain(WITHOUT_ORDER);
     });
 
     test('an id that is taken by another content: told in words, and the values can go under a new one', async ({ page, pageLine, purchases }) => {
@@ -235,13 +236,19 @@ for (const [what, prepare] of Object.entries(FORMS)) {
       await expect.poll(() => form.recorded(), 'without mistakes').toBe(1);
       pageLine.sent.length = 0;
 
-      const other = await prepare(purchases, await page.context().newPage());
+      // Another tab: here the person stays chosen.
+      const tab = await page.context().newPage();
+      const line = new PageLine(tab);
+      await line.connect();
+      const other = await prepare(purchases, tab);
       await other.open();
       await other.number.fill(other.entered);
       const before = await other.pages.text();
       if (await other.pages.mainButton.isEnabled()) await other.pages.mainButton.tap();
       await expect.poll(() => other.pages.text(), 'the page tells what is missing').not.toBe(before);
+      expect(line.sent).toEqual([]);
       expect(await other.recorded()).toBe(0);
+      await line.disconnect();
     });
   });
 }
@@ -279,7 +286,7 @@ test.describe('a receipt that was begun before there were orders', () => {
     expect(await pages.chosen(WHO)).toContain(PETR);
     expect(await pages.chosen(WAREHOUSE)).toContain(warehouse.name);
     expect(await pages.chosen(ITEM)).toMatch(named(item));
-    expect(await pages.chosen(ORDER)).toContain(WITHOUT_ORDER);
+    expect(await pages.chosenOrder()).toContain(WITHOUT_ORDER);
     await pages.mainButton.tap();
     await expect.poll(() => stock.onlyRow(warehouse)).toMatchObject({ quantity: '9.5', cost: '3420' });
     expect(pageLine.sent).toHaveLength(1);

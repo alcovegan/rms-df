@@ -213,7 +213,7 @@ test('a receipt without an order: nothing stands in the way, and it is marked ev
   const pages = pagesOf(purchases, page);
   await pages.open('stock/receipt');
   await pages.choose(WAREHOUSE, warehouse.name);
-  expect(await pages.chosen(ORDER)).toContain(WITHOUT_ORDER);
+  expect(await pages.chosenOrder()).toContain(WITHOUT_ORDER);
   expect(await pages.offered(ORDER), 'the order that waits for this warehouse').toMatch(named(deal.supplier));
   await pages.expectText(OFF_AGREEMENT);
   await pages.choose(WHO, PETR);
@@ -396,7 +396,7 @@ test.describe('the choice of an order in a receipt', () => {
     const empty = stock.newWarehouse();
     await pages.open('stock/receipt');
     await pages.choose(WAREHOUSE, empty.name);
-    expect(await pages.chosen(ORDER)).toContain(WITHOUT_ORDER);
+    expect(await pages.chosenOrder()).toContain(WITHOUT_ORDER);
     await expect(pages.quantity()).toHaveValue('1');
     await pages.mainButton.tap();
     await expect.poll(() => stock.onlyRow(empty)).toMatchObject({ quantity: '1' });
