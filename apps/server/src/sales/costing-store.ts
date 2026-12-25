@@ -17,14 +17,16 @@ export function createCostingStore({ inCostingTransaction, onUselessState }: Cos
   let known: string | undefined;
 
   return {
-    noticeNewFacts: () =>
-      inCostingTransaction(async (transaction) => {
+    noticeNewFacts: async () => {
+      const compared = await inCostingTransaction(async (transaction) => {
         // Before the shifts are looked at: whatever comes in between is another text the next time.
         const checksum = await readFactsChecksum(transaction);
-        if (checksum === known) return;
-        await outdateShifts(transaction, await findShiftsWithOldFacts(transaction));
-        known = checksum;
-      }),
+        if (checksum !== known) await outdateShifts(transaction, await findShiftsWithOldFacts(transaction));
+        return checksum;
+      });
+      // Only after the commit: without it nothing was compared.
+      known = compared;
+    },
 
     findPlaces: () => inCostingTransaction(findPlaces),
 

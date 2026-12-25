@@ -1,5 +1,5 @@
 import { calculateWarehouse, decimal } from '@rms/domain';
-import { and, asc, eq, inArray, isNotNull, isNull, max, ne, or, type SQL, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, ne, or, type SQL, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { costedSales, dishMatches, pointsOfSale, recipes, saleLines, shiftCosts, shiftVersions } from '../database/schema.ts';
@@ -99,12 +99,6 @@ async function readShifts(transaction: NodePgDatabase, wanted: Place, isEverythi
   });
 }
 
-/** Recipes are only added, so the last one tells whether there is another one now. */
-async function findLastRecipe(transaction: NodePgDatabase): Promise<number | null> {
-  const [row] = await transaction.select({ last: max(recipes.recordingOrder) }).from(recipes).where(isNotNull(recipes.dishId));
-  return row?.last ?? null;
-}
-
 async function readFacts(transaction: NodePgDatabase): Promise<SaleFacts> {
   const matches = await transaction.select().from(dishMatches);
   return {
@@ -195,7 +189,7 @@ export interface CostingReport {
  */
 export async function costPlace(transaction: NodePgDatabase, place: Place, { isEverything = false, onUselessState }: CostingOptions): Promise<CostingReport> {
   await waitForWarehouse(transaction, place);
-  const lastRecipe = await findLastRecipe(transaction);
+  const checksum = await readFactsChecksum(transaction);
   const shifts = await readShifts(transaction, place, isEverything);
   const from = await replaceSales(transaction, place, shifts);
 
@@ -212,10 +206,10 @@ export async function costPlace(transaction: NodePgDatabase, place: Place, { isE
     report = { balances: calculated.balances.size, differed: countDifferences(stored, calculated.balances) };
   }
 
-  // Only now, for a moment: people go on recording recipes while a long history is calculated. A recipe that has come
-  // meanwhile did not find these shifts, so they are calculated once more.
+  // Only now, for a moment: people go on recording recipes while a long history is calculated. Whatever has come meanwhile
+  // did not find these shifts, so they are calculated once more.
   await holdRecipes(transaction);
-  await writeShifts(transaction, place, shifts, changed, (await findLastRecipe(transaction)) !== lastRecipe);
+  await writeShifts(transaction, place, shifts, changed, (await readFactsChecksum(transaction)) !== checksum);
   return report;
 }
 
