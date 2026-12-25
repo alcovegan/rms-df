@@ -5,6 +5,7 @@ import { createSendingForm, type FormState, type SendingForm } from '../forms/se
 import { exactNumberSchema } from '../lib/exact-number.ts';
 import { openStorage, type TextStorage } from '../lib/storage.ts';
 import { askClock, type ClockAnswer, stockRowSchema } from '../stock/ask-stock.ts';
+import type { RefusedRecipe } from './outdated-recipe.ts';
 import { cookingBodySchema, type EnteredCooking, enteredCookingSchema, hasCookingContent, toCookingBody } from './entered-cooking.ts';
 
 const sentCookingSchema = z.object({ userId: z.string(), body: cookingBodySchema });
@@ -30,6 +31,8 @@ export interface CookingForm extends Omit<Form, 'change' | 'suggest'> {
   readonly choose: (change: Partial<EnteredCooking>) => void;
   /** The warehouse to begin with, as long as nothing is written yet. */
   readonly suggestWarehouse: (warehouseId: string) => void;
+  /** The recipe of the last cooking that was refused because of it. Another object after every such refusal. */
+  readonly getRefusedRecipe: () => RefusedRecipe | undefined;
 }
 
 export interface CookingFormOptions {
@@ -43,9 +46,16 @@ export interface CookingFormOptions {
 }
 
 /** After a cooking the person and the warehouse stay. */
-export function createCookingForm({ askClock: ask, ...options }: CookingFormOptions): CookingForm {
+export function createCookingForm({ askClock: ask, send, ...options }: CookingFormOptions): CookingForm {
+  let refusedRecipe: RefusedRecipe | undefined;
   const { change, suggest, ...form }: Form = createSendingForm({
     ...options,
+    async send(sent) {
+      const outcome = await send(sent);
+      const isAboutRecipe = outcome.state === 'refused' && (outcome.refusal === 'recipe_changed' || outcome.refusal === 'no_recipe');
+      if (isAboutRecipe) refusedRecipe = { preparationId: sent.body.preparationId, recipeId: sent.body.recipeId };
+      return outcome;
+    },
     enteredSchema: enteredCookingSchema,
     sentSchema: sentCookingSchema,
     createEmpty: (last) => ({ userId: last?.userId ?? '', warehouseId: last?.warehouseId ?? '', preparationId: '', quantity: '' }),
@@ -58,6 +68,7 @@ export function createCookingForm({ askClock: ask, ...options }: CookingFormOpti
   const entered = () => form.getState().entered;
   return {
     ...form,
+    getRefusedRecipe: () => refusedRecipe,
     choose: (choice) => change({ ...entered(), ...choice }),
     suggestWarehouse(warehouseId) {
       if (!hasCookingContent(entered()) && entered().warehouseId !== warehouseId) suggest({ ...entered(), warehouseId });

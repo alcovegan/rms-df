@@ -11,12 +11,16 @@ const ZERO = /^-?0+(\.0+)?$/;
 /** An average price always has its kopecks. */
 const averageFormat = new Intl.NumberFormat(RUSSIAN, { style: 'currency', currency: 'RUB' });
 
+/** «меньше 0,001 кг» */
+export function formatLessThanShown(unit: Unit): string {
+  return `меньше${NO_BREAK_SPACE}${quantityFormat.format(LEAST_SHOWN)}${NO_BREAK_SPACE}${unitNames[unit]}`;
+}
+
 /** «14,5 кг», at most three decimal places. What is too little for them is not nothing: «меньше 0,001 кг». */
 export function formatQuantity(quantity: ExactNumber, unit: Unit): string {
   const shown = quantityFormat.format(quantity);
   const isTooLittle = shown === quantityFormat.format('0') && !ZERO.test(quantity);
-  const amount = isTooLittle ? `меньше${NO_BREAK_SPACE}${quantityFormat.format(LEAST_SHOWN)}` : shown;
-  return `${amount}${NO_BREAK_SPACE}${unitNames[unit]}`;
+  return isTooLittle ? formatLessThanShown(unit) : `${shown}${NO_BREAK_SPACE}${unitNames[unit]}`;
 }
 
 /** «353,10 ₽/кг» */

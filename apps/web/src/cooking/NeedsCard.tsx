@@ -12,6 +12,7 @@ import { formatQuantity } from '@/stock/format.ts';
 import type { Unit } from '@/stock/units.ts';
 
 import type { Need } from './entered-cooking.ts';
+import { describeLack } from './lack.ts';
 import { cookingTexts as texts } from './texts.ts';
 
 interface NeedsCardProps {
@@ -21,11 +22,11 @@ interface NeedsCardProps {
   readonly today: string;
   readonly needs: readonly Need[];
   /** The server is away, so the stock may have changed since. */
-  readonly isOutdated: boolean;
+  readonly isStockOutdated: boolean;
 }
 
 /** What the cooking will take, before anything is sent. */
-export function NeedsCard({ recipe, unit, today, needs, isOutdated }: NeedsCardProps) {
+export function NeedsCard({ recipe, unit, today, needs, isStockOutdated }: NeedsCardProps) {
   const isQuantityKnown = needs.some(({ needed }) => needed);
   const isStockKnown = needs.some(({ available }) => available);
   return (
@@ -36,7 +37,7 @@ export function NeedsCard({ recipe, unit, today, needs, isOutdated }: NeedsCardP
           {texts.bySince} <span className="num">{formatCalendarDay(recipe.validFrom, today)}</span>, {texts.forOutput}{' '}
           <span className="num">{formatQuantity(recipe.output, unit)}</span>.{!isQuantityKnown && ` ${texts.enterMade}`}
           {!isStockKnown && ` ${texts.chooseWarehouseFirst}`}
-          {isOutdated && ` ${texts.olderStock}`}
+          {isStockOutdated && ` ${texts.olderStock}`}
         </p>
       </div>
       <ul className="flex flex-col">
@@ -69,7 +70,7 @@ function NeedRow({ need: { name, unit, needed, available, isLacking } }: { reado
         {isLacking && (
           <span className="ml-2 inline-flex items-baseline gap-1 text-sm font-medium whitespace-nowrap text-bad">
             <CircleAlert aria-hidden className="size-4 shrink-0 self-center" />
-            {texts.lacking}
+            {needed && available && describeLack({ needed: toExactNumber(needed), available: toExactNumber(available), unit })}
           </span>
         )}
       </p>
