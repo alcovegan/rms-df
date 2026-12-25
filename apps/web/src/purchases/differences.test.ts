@@ -94,6 +94,13 @@ test('what nobody has ordered is named with its quantity and every price', () =>
   expect(wordsOf([describeNotOrdered(garlic)])).toEqual(['Не заказывали, а привезли 1,75 кг: 1,25 кг по 200 ₽, 0,5 кг по 210 ₽']);
 });
 
+test('what nobody has ordered at one price is named once', () => {
+  const [flour] = orderOf({ notOrdered: [{ stockItemId: 'flour', name: 'Мука', unit: 'kg', received: '25', prices: [{ price: '45.5', quantity: '25' }] }] }).notOrdered;
+  if (!flour) throw new Error('Flour has come');
+
+  expect(wordsOf([describeNotOrdered(flour)])).toEqual(['Не заказывали, а привезли 25 кг по 45,50 ₽']);
+});
+
 describe('the whole order', () => {
   const agreed = line('0', [['350', '10', '0']], '0');
   const dearer = line('0', [['360', '10', '10']], '100');

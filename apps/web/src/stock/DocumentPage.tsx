@@ -2,7 +2,7 @@ import { useCallback, useEffect, useSyncExternalStore } from 'react';
 
 import { PageHeading } from '@/components/PageHeading.tsx';
 import { type Memory, type QuestionView, useQuestion } from '@/lib/use-question.ts';
-import { askOrdersWith, type OrdersReport } from '@/purchases/ask-orders.ts';
+import { askOrdersWith, type OrdersReport, pauseOfOrders } from '@/purchases/ask-orders.ts';
 
 import { isComplete } from './ask-stock.ts';
 import { ChoicesTrouble } from './ChoicesTrouble.tsx';
@@ -16,8 +16,6 @@ import { useChoices } from './use-choices.ts';
 import { useSuggestedWarehouse } from './use-suggested-warehouse.ts';
 
 const ordersMemory: Memory<OrdersReport> = { data: undefined };
-/** All orders come every time. Somebody else may receive one of them meanwhile, and the page tells what has come already. */
-const ORDERS_PAUSE_MS = 10_000;
 
 export function ReceiptPage() {
   return <DocumentPage kind="goods_receipt" />;
@@ -60,11 +58,14 @@ interface OpenDocumentProps {
   readonly orders?: QuestionView<OrdersReport>;
 }
 
-/** Whoever receives goods first tells for which order they have come. */
+/**
+ * Whoever receives goods first tells for which order they have come. The page keeps asking: somebody else may receive a part of
+ * the same order meanwhile.
+ */
 function OpenReceipt(props: Omit<OpenDocumentProps, 'orders'>) {
   const orderId = props.formState.entered.purchaseOrderId ?? '';
   const ask = useCallback(() => askOrdersWith(fetch, orderId), [orderId]);
-  const orders = useQuestion(ordersMemory, ask, ORDERS_PAUSE_MS);
+  const orders = useQuestion(ordersMemory, ask, pauseOfOrders);
   return <OpenDocument {...props} orders={orders} />;
 }
 

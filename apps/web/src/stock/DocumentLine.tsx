@@ -61,6 +61,12 @@ export function DocumentLine({ kind, number, line, stockItems, ordered, isNotOrd
             />
           )}
         </div>
+        {/* On a phone right below the name, on a wide screen below the whole line. */}
+        {(ordered ?? isNotOrdered) && (
+          <div className="col-span-2 px-1 max-md:-mt-1.5 md:order-last md:col-span-4">
+            {ordered ? <OrderedAmount line={ordered} /> : <p className="text-[15px] text-muted-foreground">{orderChoiceTexts.notOrdered}</p>}
+          </div>
+        )}
         <NumberField
           label={unit ? `${formTexts.quantity}, ${unitNames[unit]}` : formTexts.quantity}
           value={line.quantity}
@@ -85,11 +91,6 @@ export function DocumentLine({ kind, number, line, stockItems, ordered, isNotOrd
           <p className="num min-w-0 text-base font-medium">{cost && formatMoney(toExactNumber(cost))}</p>
           {onRemove && <RemoveButton name={`${formTexts.removeLine} ${number}`} onRemove={onRemove} />}
         </div>
-        {(ordered ?? isNotOrdered) && (
-          <div className="col-span-2 md:col-span-4">
-            {ordered ? <OrderedAmount line={ordered} /> : <p className="px-1 text-[15px] text-muted-foreground">{orderChoiceTexts.notOrdered}</p>}
-          </div>
-        )}
       </Card>
     </fieldset>
   );

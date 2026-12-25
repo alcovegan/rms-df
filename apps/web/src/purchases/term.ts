@@ -8,8 +8,13 @@ export interface Term {
   readonly validTo: string | null;
 }
 
+/** A line must not end between the day and its month. */
+function formatDay(day: string, today: string): string {
+  return formatCalendarDay(day, today).replaceAll(' ', '\u00A0');
+}
+
 /** «с 1 февраля по 30 ноября включительно» */
 export function describeTerm({ validFrom, validTo }: Term, today: string): string {
-  const first = `${texts.from} ${formatCalendarDay(validFrom, today)}`;
-  return validTo === null ? first : `${first} ${texts.to} ${formatCalendarDay(validTo, today)} ${texts.inclusive}`;
+  const first = `${texts.from}\u00A0${formatDay(validFrom, today)}`;
+  return validTo === null ? first : `${first} ${texts.to}\u00A0${formatDay(validTo, today)} ${texts.inclusive}`;
 }

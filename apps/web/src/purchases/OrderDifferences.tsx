@@ -40,14 +40,14 @@ function Numbers({ line: { quantity, unit, agreedPrice, received, prices, quanti
   const [only, ...others] = prices;
   return (
     <p className="text-[15px] text-muted-foreground tabular-nums">
-      {texts.ordered} {formatQuantity(quantity, unit)} {texts.at}&nbsp;{formatPrice(agreedPrice, unit)}
+      {texts.ordered} {formatQuantity(quantity, unit)} {texts.at}&nbsp;<span className="num">{formatPrice(agreedPrice, unit)}</span>
       {quantityDifference !== null && only && (
         <>
           , {texts.came} {formatQuantity(received, unit)}
           {others.length === 0 && (
             <>
               {' '}
-              {texts.at}&nbsp;{formatPrice(only.price, unit)}
+              {texts.at}&nbsp;<span className="num">{formatPrice(only.price, unit)}</span>
             </>
           )}
         </>

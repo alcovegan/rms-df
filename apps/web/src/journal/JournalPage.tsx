@@ -206,7 +206,7 @@ function Purchase({ entry }: { readonly entry: DocumentEntry }) {
   if (entry.action !== 'goods_receipt_recorded' || entry.purchase === undefined) return undefined;
   if (entry.purchase !== null) return <Supplier name={entry.purchase.supplierName} />;
   return (
-    <p>
+    <p className="mt-1">
       <span className="inline-flex min-h-6 items-center rounded-full bg-bad-soft px-2.5 text-[13px] font-medium whitespace-nowrap text-bad">
         {journalTexts.offAgreement}
       </span>

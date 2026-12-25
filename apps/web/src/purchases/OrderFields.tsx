@@ -111,6 +111,14 @@ export function OrderFields({ form, formState: { entered, phase }, choices, repo
             mistake={isChecked && mistakes.isSupplierMissing ? orderMistakes.supplier : undefined}
             onValue={(id) => form.choose({ supplierId: id })}
           />
+          {isSupplierKnown && !hasNoPrices && phase.name === 'editing' && (
+            <div className="px-1 text-[15px] leading-snug text-muted-foreground md:self-center">
+              <p className="text-pretty">{texts.onlyAgreed}</p>
+              <AppLink href={AGREED_PRICE_ADDRESS} className="flex min-h-11 items-center self-start font-medium text-foreground underline underline-offset-4">
+                {texts.agree}
+              </AppLink>
+            </div>
+          )}
         </Card>
         {(!hasNoPrices || isUnknown) &&
           lines.map((line, index) => (
@@ -139,9 +147,9 @@ export function OrderFields({ form, formState: { entered, phase }, choices, repo
             <p className="px-2 text-[15px] text-muted-foreground">{texts.mostLines}</p>
           ))}
       </fieldset>
-      {isSupplierKnown && phase.name === 'editing' && (
+      {hasNoPrices && phase.name === 'editing' && (
         <InfoCard Icon={HandCoins}>
-          <p>{hasNoPrices ? texts.noPrices : texts.onlyAgreed}</p>
+          <p>{texts.noPrices}</p>
           <div className="mt-3">
             <AppLink href={AGREED_PRICE_ADDRESS} className={cn(secondButton, 'max-sm:px-4')}>
               {texts.agree}
@@ -204,6 +212,17 @@ function OrderLineFields({ number, line, prices, isSupplierChosen, isWaiting, ea
           mistake={mistakes.stockItemId && isItemTold ? orderMistakes[mistakes.stockItemId] : undefined}
           onValue={(stockItemId) => onChange({ stockItemId })}
         />
+        {/* On a phone right below the item, on a wide screen below the whole line. */}
+        {agreed && !isWaiting && (
+          <p className="px-1 text-[15px] text-muted-foreground tabular-nums max-md:-mt-1.5 md:order-last md:col-span-3">
+            {texts.price}&nbsp;<span className="num">{formatPrice(agreed.price, agreed.unit)}</span>
+            {earlierPrice !== undefined && (
+              <span className="font-medium text-bad">
+                , {texts.earlierPrice}&nbsp;<span className="num">{formatPrice(earlierPrice, agreed.unit)}</span>
+              </span>
+            )}
+          </p>
+        )}
         <NumberField
           label={agreed ? `${texts.quantity}, ${unitNames[agreed.unit]}` : texts.quantity}
           value={line.quantity}
@@ -216,16 +235,6 @@ function OrderLineFields({ number, line, prices, isSupplierChosen, isWaiting, ea
           <p className="num min-w-0 text-base font-medium">{cost && formatMoney(toExactNumber(cost))}</p>
           {onRemove && <RemoveButton name={`${texts.removeLine} ${number}`} onRemove={onRemove} />}
         </div>
-        {agreed && !isWaiting && (
-          <p className="px-1 text-[15px] text-muted-foreground tabular-nums md:col-span-3">
-            {texts.price} {formatPrice(agreed.price, agreed.unit)}
-            {earlierPrice !== undefined && (
-              <span className="font-medium text-bad">
-                , {texts.earlierPrice} {formatPrice(earlierPrice, agreed.unit)}
-              </span>
-            )}
-          </p>
-        )}
       </Card>
     </fieldset>
   );

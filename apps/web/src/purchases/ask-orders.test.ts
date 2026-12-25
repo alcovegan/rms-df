@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest';
 
-import { askOrdersWith } from './ask-orders.ts';
+import { askOrdersWith, orderSchema, pauseOfOrders } from './ask-orders.ts';
 
 function order(id: string) {
   const person = { id: 'any', name: 'any' };
@@ -24,4 +24,10 @@ test('the order of a form is there also if it has left the list since', async ()
 
 test('an order that nobody knows is no failure', async () => {
   expect(await idsWith('unknown')).toEqual(['first']);
+});
+
+test('the more orders there are, the less often the page asks for all of them', () => {
+  const pauseOf = (count: number) => pauseOfOrders({ orders: Array.from({ length: count }, (_, index) => orderSchema.parse(order(String(index)))) });
+
+  expect([0, 50, 51, 500, 501].map(pauseOf)).toEqual([3_000, 3_000, 6_000, 6_000, 30_000]);
 });

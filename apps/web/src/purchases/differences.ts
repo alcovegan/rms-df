@@ -73,7 +73,8 @@ export function describeLine(line: OrderLine): Difference[] {
 
 export function describeNotOrdered({ received, prices, unit }: NotOrderedItem): Difference {
   const parts = prices.map((part) => describePart(part, unit)).join(', ');
-  return { kind: 'more', text: `${texts.notOrdered} ${formatQuantity(received, unit)}: ${parts}` };
+  const isOnePrice = prices.length === 1;
+  return { kind: 'more', text: `${texts.notOrdered} ${isOnePrice ? parts : `${formatQuantity(received, unit)}: ${parts}`}` };
 }
 
 export function isAsAgreed({ state, lines, notOrdered }: Order): boolean {

@@ -14,7 +14,7 @@ import { type Memory, PAUSE_MS, useQuestion } from '@/lib/use-question.ts';
 import { cn } from '@/lib/utils.ts';
 import { formatPrice, formatQuantity } from '@/stock/format.ts';
 
-import { askOffAgreement, askOrders, type OffAgreementReceipt, type OffAgreementReport, type Order, type OrdersReport } from './ask-orders.ts';
+import { askOffAgreement, askOrders, type OffAgreementReceipt, type OffAgreementReport, type Order, type OrdersReport, pauseOfOrders } from './ask-orders.ts';
 import { askSuppliers, suppliersMemory, type SuppliersReport } from './ask-suppliers.ts';
 import { NoSuppliers } from './NoSuppliers.tsx';
 import { OrderCard } from './OrderCard.tsx';
@@ -37,7 +37,7 @@ const SHOWN_AT_ONCE = 20;
  * The cards stand right in `main`, without a box around those of one part: a part is what stands between two headings.
  */
 export function PurchasesPage() {
-  const orders = useQuestion(ordersMemory, askForOrders);
+  const orders = useQuestion(ordersMemory, askForOrders, pauseOfOrders);
   const offAgreement = useQuestion(offAgreementMemory, askForOffAgreement);
   const suppliers = useQuestion(suppliersMemory, askForSuppliers, pauseOfSuppliers);
   // All answers come from the same server, so one trouble is told once.

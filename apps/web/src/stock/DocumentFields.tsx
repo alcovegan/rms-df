@@ -114,7 +114,7 @@ export function DocumentFields({ kind, form, formState: { entered, phase }, choi
                 goneText={orderChoiceTexts.goneOrder}
                 onValue={(id) => form.chooseOrder(offered.find((one) => one.id === id))}
               />
-              {isEditing && <OrderHint isOrderChosen={orderId !== ''} isOrderOffered={offered.length > 0} />}
+              {isEditing && <OrderHint order={order} now={receivable.now} isOrderOffered={offered.length > 0} />}
             </>
           )}
         </Card>

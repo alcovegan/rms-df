@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { askServer, type ServerAnswer } from '../lib/ask-server.ts';
 import { exactNumberSchema } from '../lib/exact-number.ts';
+import { PAUSE_MS } from '../lib/use-question.ts';
 import { unitSchema } from '../stock/units.ts';
 
 const itemSchema = z.object({ stockItemId: z.string(), name: z.string(), unit: unitSchema });
@@ -46,6 +47,18 @@ export type NotOrderedItem = Order['notOrdered'][number];
 export type OrdersReport = z.infer<typeof ordersSchema>;
 export type OffAgreementReport = z.infer<typeof offAgreementSchema>;
 export type OffAgreementReceipt = OffAgreementReport['receipts'][number];
+
+/** So many orders are a hundred kilobytes, and so many are a megabyte. */
+const MANY_ORDERS = 50;
+const VERY_MANY_ORDERS = 500;
+const PAUSE_OF_MANY_MS = 6_000;
+const PAUSE_OF_VERY_MANY_MS = 30_000;
+
+/** All orders that wait come every time, and in a large group that is a lot for the mobile internet. */
+export function pauseOfOrders({ orders }: OrdersReport): number {
+  if (orders.length <= MANY_ORDERS) return PAUSE_MS;
+  return orders.length <= VERY_MANY_ORDERS ? PAUSE_OF_MANY_MS : PAUSE_OF_VERY_MANY_MS;
+}
 
 export function askOrders(request: typeof fetch): Promise<ServerAnswer<OrdersReport>> {
   return askServer(request, '/api/purchase-orders', ordersSchema);
