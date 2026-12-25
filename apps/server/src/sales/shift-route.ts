@@ -26,6 +26,10 @@ const detailsSchema = shiftSchema
           cost: costSchema,
           foodCost: exactNumberSchema.nullable(),
           problem: z.enum(['unmatched', 'no_recipe', 'no_warehouse', 'no_price_yet']).nullable().describe('Why the cost is not known'),
+          missing: z
+            .array(z.object({ stockItemId: z.uuid(), name: z.string() }))
+            .optional()
+            .describe('Always there. Ingredients that had no price yet when a part of the portions was sold, by name. Empty for any other problem'),
         }),
       )
       .describe('One for every code and name, the largest sum first'),

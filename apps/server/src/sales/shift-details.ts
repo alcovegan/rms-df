@@ -29,6 +29,13 @@ export interface SoldDish {
   readonly cost: string | null;
   readonly foodCost: string | null;
   readonly problem: DishProblem | null;
+  /** What had no price yet when a part of the portions was sold. The API always tells it, empty if there is nothing to name. */
+  readonly missing?: MissingItem[];
+}
+
+export interface MissingItem {
+  readonly stockItemId: string;
+  readonly name: string;
 }
 
 export interface MenuDish {
@@ -109,9 +116,15 @@ function divideSale(lines: readonly NamedLine[], sale: CalculatedSale | undefine
   });
 }
 
+/** Each once, in the order of the items. */
+function findMissing(sales: readonly (CalculatedSale | undefined)[], items: readonly MenuDish[]): MissingItem[] {
+  const ids = new Set(sales.flatMap((sale) => sale?.taken.flatMap(({ stockItemId }, index) => (sale.costs?.[index] === null ? stockItemId : [])) ?? []));
+  return items.flatMap(({ id, name }) => (ids.has(id) ? { stockItemId: id, name } : []));
+}
+
 /**
  * One row for every code and name, the largest sum first. `sales` is undefined as long as the shift is being calculated:
- * then `matches` tells which dish a code is.
+ * then `matches` tells which dish a code is. `items` are the ingredients of the sales: what was missing gets its name from there.
  */
 export function describeDishes(
   lines: readonly NamedLine[],
@@ -119,6 +132,7 @@ export function describeDishes(
   dishes: ReadonlyMap<string, MenuDish>,
   shift: Pick<ShiftToCost, 'closedAt' | 'loadedAt'>,
   matches: ReadonlyMap<string, string> = new Map(),
+  items?: readonly MenuDish[],
 ): SoldDish[] {
   const bySale = new Map(sales?.map((sale) => [keyOf(sale), sale]));
   const parts = groupBySale(lines, shift).flatMap((sold) => divideSale(sold.lines, bySale.get(keyOf(sold))));
@@ -131,7 +145,20 @@ export function describeDishes(
     const costs = own.flatMap(({ cost }) => cost ?? []);
     const cost = sales && costs.length === own.length ? sumOf(costs).toString() : null;
     const problem: DishProblem | null = first.sale?.problem ?? (sales && cost === null ? 'no_price_yet' : null);
-    return [{ sum, dishCode, dishName, dish: dishes.get(dishId ?? '') ?? null, quantity: sumOf(own.map(({ quantity }) => quantity)).toString(), cost, foodCost: foodCostOf(cost, sum), problem }];
+    const missing = items && findMissing(own.map(({ sale }) => sale), items);
+    return [
+      {
+        sum,
+        dishCode,
+        dishName,
+        dish: dishes.get(dishId ?? '') ?? null,
+        quantity: sumOf(own.map(({ quantity }) => quantity)).toString(),
+        cost,
+        foodCost: foodCostOf(cost, sum),
+        problem,
+        ...(missing && { missing }),
+      },
+    ];
   });
   return rows
     .toSorted((one, other) => Number(other.sum.isMoreThan(one.sum)) - Number(one.sum.isMoreThan(other.sum)))
