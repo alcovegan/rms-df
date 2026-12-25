@@ -131,6 +131,12 @@ const FORMS = {
   },
 } as const;
 
+/** The page has got its answer: the form is gone, or it is a new one. */
+async function expectSettled({ number }: FormOfScenario): Promise<void> {
+  const isOpen = () => number.evaluateAll((fields) => fields.every((field) => !field.matches(':disabled, [readonly]')));
+  await expect.poll(isOpen, 'the page has got its answer').toBe(true);
+}
+
 /** Everything that belongs to the document: nothing of it can be changed, or all of it can. */
 async function expectEditable({ pages, number, choices }: FormOfScenario, isEditable: boolean): Promise<void> {
   await expect.poll(() => number.isEditable(), { timeout: SILENT_SERVER_TIMEOUT_MS }).toBe(isEditable);
@@ -168,6 +174,7 @@ for (const [what, prepare] of Object.entries(FORMS)) {
         expect(second, 'the same document').toEqual(first);
         // It is done: neither the unknown outcome nor the draft comes back.
         await expect.poll(() => pages.text()).not.toMatch(/повторить отправку|неизвестно/i);
+        await expectSettled(form);
         await form.open();
         await expect.poll(() => pages.isChoiceOpen(WHO)).toBe(true);
       });
@@ -204,6 +211,7 @@ for (const [what, prepare] of Object.entries(FORMS)) {
       await form.pages.mainButton.tap();
       await expect.poll(() => form.recorded()).toBe(1);
       expect(pageLine.sent).toHaveLength(1);
+      await expectSettled(form);
       await form.expectNoDraft();
     });
 
@@ -214,6 +222,7 @@ for (const [what, prepare] of Object.entries(FORMS)) {
       await form.fill();
       pageLine.breakFor('documents', 'server silent');
       await pages.mainButton.tap();
+      await expect.poll(() => pageLine.sent.length).toBe(1);
       await expectEditable(form, false);
       const id = String(pageLine.sent[0]?.body['id']);
       await form.takeId(id);
@@ -396,7 +405,8 @@ test('there is nothing to correct in a cooking or in a document that nobody know
 test.describe('a tap on «Добавить…» right after a field with a mistake', () => {
   /** A finger does not wait for the page: it goes where the button was before the field was left. */
   async function tapWhereItIs(page: Page, button: Locator): Promise<void> {
-    await button.scrollIntoViewIfNeeded();
+    // Not under the bar at the lower edge.
+    await button.evaluate((element) => element.scrollIntoView({ block: 'center' }));
     const box = await button.boundingBox();
     if (!box) throw new Error('The button is on the screen');
     await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);

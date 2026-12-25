@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import { run } from './commands.js';
 import { query, readRows, type Row } from './database.js';
-import { databaseContainer, docker, removeProject } from './docker.js';
+import { databaseContainer, removeProject } from './docker.js';
 import { parseObject, parseObjects } from './json.js';
 import { cleanEnvironment } from './system.js';
 
@@ -19,17 +19,17 @@ export interface OldDatabaseOptions {
 }
 
 /**
- * Leaves a volume as `pnpm dev` of an earlier version left it: only the first migrations, what people had recorded, and
- * the queue. The container is gone, the data stays. Start `pnpm dev` with the same project to go on with it.
+ * Leaves a volume as `pnpm dev` of an earlier version left it: only the first migrations and what people had
+ * recorded. The queue makes its tables itself. The container is gone, the data stays. Start `pnpm dev` with the same project to go on with it.
  */
 export async function prepareOldDatabase({ directory, project, port, migrations, fill }: OldDatabaseOptions): Promise<void> {
   const env = { ...cleanEnvironment(), COMPOSE_PROJECT_NAME: project, DATABASE_PORT: String(port) };
-  const execute = async (command: string, args: readonly string[], cwd = directory) => {
-    const { exitCode, output } = await run(command, args, { cwd, env });
-    if (exitCode !== 0) throw new Error(`${command} ${args[0]} ended with ${exitCode}: ${output}`);
+  const compose = async (...args: string[]) => {
+    const { exitCode, output } = await run('docker', ['compose', ...args], { cwd: directory, env });
+    if (exitCode !== 0) throw new Error(`docker compose ${args[0]} ended with ${exitCode}: ${output}`);
   };
   try {
-    await execute('docker', ['compose', 'up', '--detach', '--wait', 'database']);
+    await compose('up', '--detach', '--wait', 'database');
     const container = databaseContainer(project);
     const folder = join(directory, 'apps/server/migrations');
     const { entries } = parseObject(readFileSync(join(folder, 'meta/_journal.json'), 'utf8'));
@@ -42,16 +42,7 @@ export async function prepareOldDatabase({ directory, project, port, migrations,
       query(container, `insert into drizzle.__drizzle_migrations (hash, created_at) values ('${String(tag)}', ${Number(when)})`);
     }
     fill(container);
-
-    const [user, database] = query(container, 'select current_user, current_database()').split('|');
-    const password = docker('exec', container, 'printenv', 'POSTGRES_PASSWORD');
-    const queue = `
-      const { PgBoss } = await import('pg-boss');
-      const boss = new PgBoss('postgres://${user}:${password}@127.0.0.1:${port}/${database}');
-      await boss.start();
-      await boss.stop();`;
-    await execute('node', ['--input-type=module', '--eval', queue], join(directory, 'apps/server'));
-    await execute('docker', ['compose', 'down']);
+    await compose('down');
   } catch (error) {
     removeProject(project);
     throw error;

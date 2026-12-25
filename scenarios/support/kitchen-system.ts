@@ -130,8 +130,9 @@ export class Kitchen {
   }
 }
 
+/** Ends with a letter: a digit right before a quantity would look like a part of it. */
 function newName(word: string): string {
-  return `${SCENARIO_ITEM}, ${word} ${randomBytes(4).toString('hex')}`;
+  return `${SCENARIO_ITEM} ${randomBytes(4).toString('hex')}, ${word}`;
 }
 
 interface Recorded {

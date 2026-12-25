@@ -48,6 +48,7 @@ const FIXED_ID = /^019b7000-/;
 const GROUP_TABLES = ['legal_entities', 'brands', 'venues', 'venue_brands', 'warehouses', 'users', 'stock_items'].map((name) => `rms.${name}`);
 const PREPARATIONS = [SAUCE, GARLIC_OIL, DRESSING];
 
+const OLD_WAREHOUSE = 'Склад пиццы на Речной';
 const OPENING = '01990000-0000-4000-8000-000000000001';
 const RECEIPT = '01990000-0000-4000-8000-000000000002';
 /** What the opening balance and the receipt brought: two times 2 l of oil, 250 a litre on average. */
@@ -70,7 +71,7 @@ function fillLikeTicket05(from: string, container: string): void {
   }
   const lines = OLD_LINES.map(([id, number, name, quantity, price]) => `('${id}'::uuid, ${number}, '${name}', ${quantity}::numeric, ${price}::numeric)`);
   const brought = `(select brought.*, i.id as item, i.unit from (values ${lines.join(', ')}) as brought (document, line, name, quantity, price) join rms.stock_items i using (name))`;
-  const warehouse = '(select id from rms.warehouses order by id limit 1)';
+  const warehouse = `(select id from rms.warehouses where name = '${OLD_WAREHOUSE}')`;
   const author = '(select id from rms.users order by id limit 1)';
   for (const [id, kind, happened] of [[OPENING, 'stocktake', '3 days'], [RECEIPT, 'goods_receipt', '2 days']] as const) {
     query(
@@ -125,8 +126,8 @@ test('a database of ticket 05 with documents gets what is missing, once, and goe
   await system.waitUntilReady();
   const oldStock = new StockSystem(system, connectTill(ports, checkout.directory), {});
   const old = new Kitchen(oldStock);
-  const [warehouse] = await oldStock.api.warehouses();
-  if (!warehouse) throw new Error('The old group has warehouses');
+  const warehouse = (await oldStock.api.warehouses()).find(({ name }) => name === OLD_WAREHOUSE);
+  if (!warehouse) throw new Error('The old group has its warehouses');
   const read = async () => ({ rows: await oldStock.api.stock(warehouse), entries: await oldStock.api.wholeAuditLog() });
   /** The exchange with the till writes down the time of its last success. */
   const readAll = () => Object.entries(readTables(system.databaseContainer)).filter(([name]) => !name.endsWith('.till_exchange'));

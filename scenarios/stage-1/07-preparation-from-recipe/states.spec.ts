@@ -179,6 +179,7 @@ test('quantities have at most three places on the page, and a little is not noth
 
   // 0.001 x 1 / 3 is less than a gram, and 0.001 x 4 / 3 is 0.00133…
   await pages.open('stock/cooking');
+  await pages.choose(WAREHOUSE, WAREHOUSE_NAME);
   await pages.choose(PREPARATION, LONG_SAUCE);
   await pages.made.fill('1');
   await pages.waitForBlock([/отжима/, /меньше 0,001 л/i]);
