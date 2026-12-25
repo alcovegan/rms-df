@@ -35,12 +35,24 @@ const entrySchema = z.discriminatedUnion('action', [
     lines: z.array(amountSchema),
   }),
 ]);
-const journalSchema = z.object({ entries: z.array(entrySchema) });
+const journalSchema = z.object({
+  /** The newest first. */
+  entries: z.array(entrySchema),
+  /** Whether there are entries before the last one here. */
+  hasOlder: z.boolean().default(false),
+});
 
 export type JournalEntry = z.infer<typeof entrySchema>;
 export type JournalLine = JournalEntry['lines'][number];
 
-/** The newest first. */
-export function askJournal(request: typeof fetch): Promise<ServerAnswer<{ entries: JournalEntry[] }>> {
-  return askServer(request, '/api/audit-log', journalSchema);
+/** Some neighbouring entries of the journal. */
+export interface JournalPart {
+  readonly entries: readonly JournalEntry[];
+  readonly hasOlder: boolean;
+}
+
+/** The latest entries, or those before the entry with the given id. */
+export function askJournal(request: typeof fetch, before?: string): Promise<ServerAnswer<JournalPart>> {
+  const older = before === undefined ? '' : `?before=${encodeURIComponent(before)}`;
+  return askServer(request, `/api/audit-log${older}`, journalSchema);
 }

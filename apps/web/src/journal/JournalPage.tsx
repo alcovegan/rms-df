@@ -1,4 +1,5 @@
 import { NotebookPen } from 'lucide-react';
+import { useSyncExternalStore } from 'react';
 
 import { correctionAddress } from '@/addresses.ts';
 import { AppLink } from '@/components/AppLink.tsx';
@@ -7,21 +8,31 @@ import { EmptyCard } from '@/components/EmptyCard.tsx';
 import { LoadingCard } from '@/components/LoadingCard.tsx';
 import { PageHeading } from '@/components/PageHeading.tsx';
 import { Card } from '@/components/ui/card.tsx';
+import { secondButton } from '@/lib/button-look.ts';
 import { formatCalendarDay, formatMoment, localDayOf } from '@/lib/format.ts';
 import { type Memory, useQuestion } from '@/lib/use-question.ts';
+import { cn } from '@/lib/utils.ts';
 import { formatPrice, formatQuantity } from '@/stock/format.ts';
 
-import { askJournal, type JournalEntry, type JournalLine } from './ask-journal.ts';
-import { actionNames, emptyJournalText, journalTexts } from './texts.ts';
+import { askJournal, type JournalEntry, type JournalLine, type JournalPart } from './ask-journal.ts';
+import { createJournalList, type JournalList } from './journal-list.ts';
+import { actionNames, emptyJournalText, journalTexts, olderTroubles } from './texts.ts';
 
-const memory: Memory<{ entries: readonly JournalEntry[] }> = { data: undefined };
-const ask = () => askJournal(fetch);
-/** The whole journal comes every time, and that is a lot for the mobile internet. */
+const memory: Memory<JournalPart> = { data: undefined };
+/** Lives as long as the tab: whoever comes back from a correction finds the place in it again. */
+const journal = createJournalList((before) => askJournal(fetch, before));
+const ask = async () => {
+  const answer = await askJournal(fetch);
+  if (answer.state === 'answered') journal.takeLatest(answer.data);
+  return answer;
+};
+/** A hundred entries come every time, and that is a lot for the mobile internet. */
 const USUAL_PAUSE_MS = 30_000;
 
 export function JournalPage() {
-  const { state, data, now } = useQuestion(memory, ask, USUAL_PAUSE_MS);
-  const entries = data?.entries;
+  const { state, now } = useQuestion(memory, ask, USUAL_PAUSE_MS);
+  const { part, older } = useSyncExternalStore(journal.subscribe, journal.getState);
+  const entries = part?.entries;
   const isDown = state === 'server-down' || state === 'database-down';
 
   return (
@@ -43,7 +54,24 @@ export function JournalPage() {
           ))}
         </ul>
       )}
+      {part?.hasOlder && <OlderEntries state={older} />}
     </>
+  );
+}
+
+/** At the end of the list. What it brings comes above it, so nothing that a person looks at moves. */
+function OlderEntries({ state }: { readonly state: JournalList['older'] }) {
+  const isLoading = state === 'loading';
+  return (
+    <div className="flex flex-col items-center gap-3">
+      <p aria-live="polite" className="px-2 text-center text-[15px] text-pretty text-bad empty:hidden">
+        {(state === 'server-down' || state === 'database-down') && olderTroubles[state]}
+      </p>
+      {/* Not `disabled`: the focus would be lost. A second press asks nothing. */}
+      <button type="button" aria-disabled={isLoading} onClick={() => void journal.showOlder()} className={cn(secondButton, 'max-sm:w-full')}>
+        {isLoading ? journalTexts.loadingOlder : journalTexts.showOlder}
+      </button>
+    </div>
   );
 }
 
