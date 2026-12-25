@@ -427,10 +427,10 @@ test.describe('the choice of an order in a receipt', () => {
 
   test('«Принять» with another receipt half written: nothing of it is lost without a word', async ({ page, pageLine, purchases, stock }) => {
     const { meat, eggs } = await purchases.goods();
-    const deal = await purchases.deal([[meat, '10', '350']]);
+    const [deal, other] = [await purchases.deal([[meat, '10', '350']]), stock.newWarehouse()];
     const pages = pagesOf(purchases, page);
     await pages.open('stock/receipt');
-    await pages.choose(WAREHOUSE, stock.newWarehouse().name);
+    await pages.choose(WAREHOUSE, other.name);
     await pages.fillLine({ item: eggs.name, quantity: '29', price: '12,5' });
 
     await pages.goToPurchases();

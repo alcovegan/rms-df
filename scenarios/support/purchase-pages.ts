@@ -131,12 +131,12 @@ export class PurchasePages extends KitchenPages {
     return this.main.evaluate(
       (main, { source, flags }) => {
         const pattern = new RegExp(source, flags);
+        const isAbout = (element: Element) => element instanceof HTMLElement && pattern.test(element.innerText.replaceAll(/\s+/g, ' '));
         let heading: string | undefined;
-        for (const element of main.querySelectorAll('*')) {
-          if (!(element instanceof HTMLElement) || !element.checkVisibility({ visibilityProperty: true })) continue;
+        for (const element of main.querySelectorAll<HTMLElement>('*')) {
           if (element.tagName === 'H2') heading = element.innerText.trim();
-          const own = [...element.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => node.textContent ?? '');
-          if (pattern.test(own.join(' '))) return heading;
+          // The innermost box that says it: the ones around it may begin before the heading.
+          if (element.checkVisibility({ visibilityProperty: true }) && isAbout(element) && ![...element.children].some(isAbout)) return heading;
         }
         return undefined;
       },
