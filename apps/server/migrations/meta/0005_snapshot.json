@@ -1,5 +1,5 @@
 {
-  "id": "5efbfdae-5fee-40ae-8b5f-abcecd5c12a5",
+  "id": "f4b406a3-984c-4b67-a4d0-67679fe7d8f3",
   "prevId": "3196edd6-9e1e-4c7d-b266-a6aa22d7f17e",
   "version": "7",
   "dialect": "postgresql",
@@ -106,7 +106,12 @@
         }
       },
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "audit_log_document": {
+          "name": "audit_log_document",
+          "value": "(\"rms\".\"audit_log\".\"action\" = 'recipe_recorded') = (\"rms\".\"audit_log\".\"document_id\" is null)"
+        }
+      },
       "isRLSEnabled": false
     },
     "rms.brands": {

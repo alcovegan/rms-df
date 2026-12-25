@@ -41,6 +41,7 @@ ALTER TABLE "rms"."recipe_ingredients" ADD CONSTRAINT "recipe_ingredients_stock_
 ALTER TABLE "rms"."recipes" ADD CONSTRAINT "recipes_preparation_id_stock_items_id_fk" FOREIGN KEY ("preparation_id") REFERENCES "rms"."stock_items"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "rms"."recipes" ADD CONSTRAINT "recipes_author_id_users_id_fk" FOREIGN KEY ("author_id") REFERENCES "rms"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "recipes_preparation_id_index" ON "rms"."recipes" USING btree ("preparation_id");--> statement-breakpoint
+ALTER TABLE "rms"."audit_log" ADD CONSTRAINT "audit_log_document" CHECK (("rms"."audit_log"."action" = 'recipe_recorded') = ("rms"."audit_log"."document_id" is null));--> statement-breakpoint
 ALTER TABLE "rms"."documents" ADD CONSTRAINT "documents_kind" CHECK ("rms"."documents"."kind" in ('goods_receipt', 'stocktake', 'cooking'));--> statement-breakpoint
 ALTER TABLE "rms"."stock_items" ADD CONSTRAINT "stock_items_kind" CHECK ("rms"."stock_items"."kind" in ('goods', 'preparation'));--> statement-breakpoint
 -- Only added to, like the documents: a recipe is replaced by a newer one, and a cooking keeps what it has taken.

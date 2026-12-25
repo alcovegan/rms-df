@@ -327,7 +327,10 @@ export const documentLines = rms.table(
       .notNull()
       .references(() => stockItems.id),
     quantity: numeric().notNull(),
-    /** For a unit. Empty for what a cooking has taken: that follows from the documents before it. */
+    /**
+     * For a unit. Empty for what a cooking has taken: that follows from the documents before it. The kind of the document
+     * stands in another table, so only the program sees to it: docs/architecture.md.
+     */
     price: numeric(),
   },
   (table) => [
@@ -428,5 +431,8 @@ export const auditLog = rms.table(
     documentId: uuid().references(() => documents.id),
     content: jsonb().$type<AuditedDocument | AuditedRecipe>().notNull(),
   },
-  (table) => [unique('audit_log_entry_order').on(table.entryOrder)],
+  (table) => [
+    unique('audit_log_entry_order').on(table.entryOrder),
+    check('audit_log_document', sql`(${table.action} = 'recipe_recorded') = (${table.documentId} is null)`),
+  ],
 );
