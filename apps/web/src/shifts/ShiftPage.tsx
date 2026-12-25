@@ -14,12 +14,13 @@ import { cn } from '@/lib/utils.ts';
 import { formatQuantity } from '@/stock/format.ts';
 import { useAddress } from '@/use-address.ts';
 
-import { askShift, findCorrections, type ShiftDetails, type SoldDish, type TakenItem } from './ask-shift.ts';
+import { askShift, type DishProblem, findCorrections, type MissingItem, type ShiftDetails, type SoldDish, type TakenItem } from './ask-shift.ts';
+import { describeProblem, explainMissingCost } from './cost-reason.ts';
 import { viewCosts } from './costs.ts';
 import { IncompleteNote } from './CostSummary.tsx';
 import { countReceipts, formatCalculatedMoney, formatMoment, formatMoney, formatPercent, formatPortions, formatTime } from './format.ts';
 import { shownDayOf } from './shown-day.ts';
-import { costWords, dishProblems, pageTexts, shiftTexts as texts, unknownShift } from './texts.ts';
+import { costWords, pageTexts, shiftTexts as texts, unknownShift } from './texts.ts';
 
 export function ShiftPage() {
   const shiftId = decodeId(useAddress().slice(SHIFTS_ADDRESS.length + 1));
@@ -99,19 +100,25 @@ function About({ shift, now }: { readonly shift: ShiftDetails; readonly now: Dat
 /** The three numbers that an owner opens the shift for. */
 function Summary({ shift }: { readonly shift: ShiftDetails }) {
   const costs = viewCosts(shift.costing, shift.receiptCount);
+  const reason = explainMissingCost(shift.dishes);
   return (
     <Card className="gap-4 bg-hero p-5 text-hero-foreground ring-0 sm:p-7">
       <dl className="flex flex-wrap gap-x-8 gap-y-4 md:grid md:grid-cols-3">
         <Figure name={pageTexts.revenue} value={formatMoney(shift.total)} isFirst>
-          {countReceipts(shift.receiptCount)}
+          <span className="num">{countReceipts(shift.receiptCount)}</span>
         </Figure>
         {costs?.state === 'known' && <Figure name={pageTexts.cost} value={formatCalculatedMoney(costs.cost)} />}
         {costs?.state === 'known' && costs.foodCost !== null && <Figure name={pageTexts.foodCost} value={formatPercent(costs.foodCost)} />}
-        {costs && costs.state !== 'known' && <Figure name={pageTexts.cost} value={costWords[costs.state]} />}
+        {costs?.state === 'calculating' && <Figure name={pageTexts.cost} value={costWords.calculating} />}
+        {costs?.state === 'unknown' && (
+          <Figure name={pageTexts.cost} value={costWords.unknown} isWide>
+            {reason}
+          </Figure>
+        )}
       </dl>
       {costs?.state === 'known' && costs.revenueWithoutCost !== undefined && (
         <div className="border-t border-current/15 pt-4 text-[15px]">
-          <IncompleteNote costs={costs} />
+          <IncompleteNote costs={costs} reason={reason} />
         </div>
       )}
     </Card>
@@ -123,17 +130,19 @@ interface FigureProps {
   readonly value: string;
   /** On a phone the revenue has a line of its own, and the two others stand below it side by side. */
   readonly isFirst?: boolean;
+  /** On a wide screen it takes the place of the food cost too, for the text below it. */
+  readonly isWide?: boolean;
   readonly children?: ReactNode;
 }
 
-function Figure({ name, value, isFirst = false, children }: FigureProps) {
+function Figure({ name, value, isFirst = false, isWide = false, children }: FigureProps) {
   return (
-    <div className={cn('min-w-0', isFirst && 'max-md:w-full')}>
+    <div className={cn('min-w-0', isFirst && 'max-md:w-full', isWide && 'md:col-span-2')}>
       <dt className="text-sm">{name}</dt>
       <dd className={cn('num leading-tight font-medium tracking-tight wrap-anywhere whitespace-normal md:text-4xl', isFirst ? 'text-[clamp(1.75rem,10vw,2.75rem)]' : 'text-2xl')}>
         {value}
       </dd>
-      {children !== undefined && <dd className="num text-[15px]">{children}</dd>}
+      {children !== undefined && <dd className="text-[15px] text-pretty wrap-anywhere">{children}</dd>}
     </div>
   );
 }
@@ -164,7 +173,7 @@ function Dishes({ shift: { dishes } }: { readonly shift: ShiftDetails }) {
 }
 
 /** On a phone the numbers stand in two pairs below the name, on a wide screen in columns beside it. */
-function DishRow({ dish: { dishCode, dishName, quantity, sum, cost, foodCost, problem } }: { readonly dish: SoldDish }) {
+function DishRow({ dish: { dishCode, dishName, quantity, sum, cost, foodCost, problem, missing } }: { readonly dish: SoldDish }) {
   return (
     <li className="grid grid-cols-2 items-baseline gap-x-4 gap-y-1 px-3 py-3.5 not-first:border-t md:grid-cols-[minmax(0,1fr)_7.5rem_9rem_9rem_5rem]">
       <p className="col-span-2 text-base leading-snug font-medium wrap-anywhere md:col-span-1">{dishName ?? texts.nameless}</p>
@@ -184,25 +193,31 @@ function DishRow({ dish: { dishCode, dishName, quantity, sum, cost, foodCost, pr
           </p>
         </div>
       )}
-      {problem !== null && <Problem problem={problem} dishCode={dishCode} />}
+      {problem !== null && <Problem problem={problem} dishCode={dishCode} missing={missing} />}
     </li>
   );
 }
 
-function Problem({ problem, dishCode }: { readonly problem: NonNullable<SoldDish['problem']>; readonly dishCode: string | null }) {
-  const { name, advice } = dishProblems[problem];
+interface ProblemProps {
+  readonly problem: DishProblem;
+  readonly dishCode: string | null;
+  readonly missing: readonly MissingItem[] | undefined;
+}
+
+function Problem({ problem, dishCode, missing }: ProblemProps) {
+  const { name, advice } = describeProblem(problem, missing);
   return (
     <div className="col-span-2 mt-1 flex flex-col gap-1.5 rounded-2xl bg-muted p-3 text-[15px] leading-snug md:col-span-full">
-      <p className="flex items-center gap-1.5 font-medium">
-        <CircleHelp aria-hidden className="size-4 shrink-0" />
-        {name}
+      <p className="flex items-start gap-1.5 font-medium">
+        <CircleHelp aria-hidden className="mt-0.5 size-4 shrink-0" />
+        <span className={cn(problem === 'no_price_yet' && 'min-w-0 text-pretty wrap-anywhere')}>{name}</span>
         {problem === 'unmatched' && dishCode !== null && (
           <span className="min-w-0 font-normal wrap-anywhere text-muted-foreground">
             {texts.code} {dishCode}
           </span>
         )}
       </p>
-      <p className="max-w-prose text-pretty text-muted-foreground">{advice}</p>
+      <p className="text-pretty text-muted-foreground">{advice}</p>
       {problem === 'no_recipe' && (
         <AppLink href={NEW_RECIPE_ADDRESS} className="-mb-2 flex min-h-11 items-center self-start font-medium underline underline-offset-4">
           {texts.writeRecipe}
@@ -233,7 +248,7 @@ function Corrections({ shift: { versions }, now }: { readonly shift: ShiftDetail
   if (corrections.length === 0) return undefined;
   return (
     <Section heading={texts.corrected}>
-      <p className="max-w-prose px-3 text-[15px] text-pretty text-muted-foreground">{texts.correctedExplanation}</p>
+      <p className="px-3 text-[15px] text-pretty text-muted-foreground">{texts.correctedExplanation}</p>
       <ul>
         {corrections.map(({ at, previousTotal, previousReceiptCount, isSameInNumbers }) => (
           <li key={at} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 px-3 py-3 text-[15px] not-first:border-t">
@@ -244,7 +259,7 @@ function Corrections({ shift: { versions }, now }: { readonly shift: ShiftDetail
             <p>
               {texts.before} <span className="num font-medium">{formatMoney(previousTotal)}</span>, <span className="num">{countReceipts(previousReceiptCount)}</span>
             </p>
-            {isSameInNumbers && <p className="w-full max-w-prose text-pretty">{texts.sameNumbers}</p>}
+            {isSameInNumbers && <p className="w-full text-pretty">{texts.sameNumbers}</p>}
           </li>
         ))}
       </ul>

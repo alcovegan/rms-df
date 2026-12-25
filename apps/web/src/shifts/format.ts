@@ -1,4 +1,4 @@
-import { receiptWords } from './texts.ts';
+import { notCostedWords, receiptWords } from './texts.ts';
 
 export { formatCalculatedMoney, formatMoment, formatMoney, formatPercent, formatPortions, formatTime, localDayOf } from '../lib/format.ts';
 
@@ -18,7 +18,17 @@ export function formatDay(day: string, now: Date): string {
   return `${dayAndMonth.format(date)}${yearPart}, ${weekday.format(date)}`;
 }
 
-export function countReceipts(count: number): string {
+function formOf(count: number): 'one' | 'few' | 'many' {
   const form = plurals.select(count);
-  return `${whole.format(count)}\u00A0${form === 'one' || form === 'few' ? receiptWords[form] : receiptWords.many}`;
+  return form === 'one' || form === 'few' ? form : 'many';
+}
+
+export function countReceipts(count: number): string {
+  return `${whole.format(count)}\u00A0${receiptWords[formOf(count)]}`;
+}
+
+/** «Не посчитаны 3 блюда»: the verb changes with the number too. */
+export function countNotCosted(count: number): string {
+  const { verb, dishes } = notCostedWords[formOf(count)];
+  return `${verb} ${whole.format(count)}\u00A0${dishes}`;
 }
