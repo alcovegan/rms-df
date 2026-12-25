@@ -7,7 +7,7 @@ import { describeStock, type NamedItem, type StockRow, toStoredBalances } from '
 import { type DocumentContent, isSameContent, type RecordedDocument } from './document-content.ts';
 import { FIRST_VERSION, nameItems, readItems, readVersionNumber } from './document-versions.ts';
 import { readBalances, readWarehouse, writeChange } from './document-writer.ts';
-import { readEntries } from './warehouse-ledger.ts';
+import { readHistory } from './warehouse-states.ts';
 
 /** Until the database has given a document its place, it comes after all the others. */
 export const LAST = Number.MAX_SAFE_INTEGER;
@@ -85,7 +85,8 @@ export function createDocumentRecorder({ inShortTransaction }: Pick<Database, 'i
       if (warehouseName === null || items.length < itemIds.length) return refuse('not_found');
       if (kind === 'goods_receipt' && items.some((item) => item.kind === 'preparation')) return refuse('wrong_kind_of_item');
 
-      const result = recordMovements(await readEntries(transaction, warehouseId), toMovements(document));
+      const { start, entries } = await readHistory(transaction, warehouseId, happenedAt);
+      const result = recordMovements(entries, toMovements(document), { start });
       if (result.refusal !== undefined) return refuse(result.refusal);
 
       const answeredStock = toStoredBalances(result.balances);
@@ -95,6 +96,8 @@ export function createDocumentRecorder({ inShortTransaction }: Pick<Database, 'i
         version: { documentId: id, version: FIRST_VERSION, warehouseId, happenedAt, authorId, answeredStock, lines },
         stored: await readBalances(transaction, warehouseId),
         calculated: result.warehouse,
+        start,
+        states: result.states,
         action: ACTIONS[kind],
         audited: {
           warehouseName,

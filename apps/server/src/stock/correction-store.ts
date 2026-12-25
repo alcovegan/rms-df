@@ -1,4 +1,4 @@
-import { calculateStock, withPrices } from '@rms/domain';
+import { calculateWarehouse, withPrices } from '@rms/domain';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import type { Database } from '../database/database.ts';
@@ -8,7 +8,7 @@ import { findNewPrices, leadsTo, type PriceCorrection } from './document-content
 import { refuse, type Refused } from './document-store.ts';
 import { FIRST_VERSION, nameItems, readItems, readLastVersion, readVersionById, readVersionNumber } from './document-versions.ts';
 import { readBalances, readWarehouse, writeChange } from './document-writer.ts';
-import { readEntries } from './warehouse-ledger.ts';
+import { readHistory } from './warehouse-states.ts';
 
 export type CorrectionRefusal =
   | 'recorded_differently'
@@ -64,7 +64,8 @@ export function createPriceCorrector({ inShortTransaction }: Pick<Database, 'inS
       const { warehouseId, happenedAt, recordingOrder } = last;
       const { warehouseName } = await readWarehouse(transaction, warehouseId, happenedAt);
       if (warehouseName === null) throw new Error(`The document ${documentId} has no warehouse`);
-      const calculated = calculateStock(withPrices(await readEntries(transaction, warehouseId), recordingOrder, changed));
+      const { start, entries } = await readHistory(transaction, warehouseId, happenedAt);
+      const { balances: calculated, states } = calculateWarehouse(withPrices(entries, recordingOrder, changed), { start });
       const stored = await readBalances(transaction, warehouseId);
       const answeredStock = findCorrected(stored, calculated);
       const itemIds = [...last.lines, ...answeredStock].map(({ stockItemId }) => stockItemId);
@@ -84,6 +85,8 @@ export function createPriceCorrector({ inShortTransaction }: Pick<Database, 'inS
         },
         stored,
         calculated,
+        start,
+        states,
         action: 'price_corrected',
         audited: {
           warehouseName,

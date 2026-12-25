@@ -1,4 +1,4 @@
-import type { Decimal, StockBalance } from '@rms/domain';
+import type { Decimal, StockBalance, WarehouseState } from '@rms/domain';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
@@ -15,6 +15,7 @@ import {
   warehouses,
 } from '../database/schema.ts';
 import { findChanges } from './balances.ts';
+import { type KeptState, replaceStates } from './warehouse-states.ts';
 
 /** The clock of the author may be a little fast. */
 const MOST_MINUTES_AHEAD = 5;
@@ -100,17 +101,21 @@ export interface WarehouseChange {
   /** All balances of the warehouse, before and after: a document may change what was made after it. */
   readonly stored: readonly StoredBalance[];
   readonly calculated: ReadonlyMap<string, StockBalance>;
+  /** Where the calculation began, and the states that it has left behind on its way from there. */
+  readonly start: KeptState | undefined;
+  readonly states: readonly WarehouseState[];
   readonly action: DocumentAction;
   readonly audited: Omit<AuditedDocument, 'happenedAt'>;
 }
 
-/** Everything that a new version of a document leaves behind: itself, the balances and an entry of the audit log. */
+/** Everything that a new version of a document leaves behind: itself, balances, kept states and an entry of the audit log. */
 export async function writeChange(
   transaction: NodePgDatabase,
-  { version, stored, calculated, action, audited }: WarehouseChange,
+  { version, stored, calculated, start, states, action, audited }: WarehouseChange,
 ): Promise<void> {
   await writeVersion(transaction, version);
   await writeBalances(transaction, version.warehouseId, stored, calculated);
+  await replaceStates(transaction, version.warehouseId, start, states);
   await transaction.insert(auditLog).values({
     userId: version.authorId,
     action,

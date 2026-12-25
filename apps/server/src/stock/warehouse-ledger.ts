@@ -1,5 +1,5 @@
 import { decimal, type RecordedMovement, type WarehouseEntry } from '@rms/domain';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, gte, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { cookings, documentLines, documents, documentVersions } from '../database/schema.ts';
@@ -12,7 +12,7 @@ const IS_IN_FORCE = sql`not exists (
 /** Of the lines of a document. */
 type LedgerRow = Awaited<ReturnType<typeof readRows>>[number];
 
-function readRows(transaction: NodePgDatabase, warehouseId: string) {
+function readRows(transaction: NodePgDatabase, warehouseId: string, since: Date | undefined) {
   return transaction
     .select({
       kind: documents.kind,
@@ -29,7 +29,7 @@ function readRows(transaction: NodePgDatabase, warehouseId: string) {
     .innerJoin(documentVersions, eq(documentVersions.id, documentLines.documentVersionId))
     .innerJoin(documents, eq(documents.id, documentVersions.documentId))
     .leftJoin(cookings, eq(cookings.documentVersionId, documentVersions.id))
-    .where(sql`${eq(documentVersions.warehouseId, warehouseId)} and ${IS_IN_FORCE}`);
+    .where(and(eq(documentVersions.warehouseId, warehouseId), since && gte(documentVersions.happenedAt, since), IS_IN_FORCE));
 }
 
 function toEntries(rows: readonly LedgerRow[]): WarehouseEntry[] {
@@ -48,8 +48,8 @@ function toEntries(rows: readonly LedgerRow[]): WarehouseEntry[] {
   return [{ kind, happenedAt, recordingOrder, lineNumber: 1, stockItemId: preparationId, quantity: decimal(made), ingredients }];
 }
 
-/** Everything that has happened in the warehouse, in no order. */
-export async function readEntries(transaction: NodePgDatabase, warehouseId: string): Promise<WarehouseEntry[]> {
-  const rows = await readRows(transaction, warehouseId);
+/** Everything that has happened in the warehouse, or only what happened at a moment and later. In no order. */
+export async function readEntries(transaction: NodePgDatabase, warehouseId: string, since?: Date): Promise<WarehouseEntry[]> {
+  const rows = await readRows(transaction, warehouseId, since);
   return [...Map.groupBy(rows, ({ recordingOrder }) => recordingOrder).values()].flatMap(toEntries);
 }
