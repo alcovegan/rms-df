@@ -197,20 +197,33 @@ test('a receipt without an order is marked as an off-agreement purchase, with th
   expect(found, 'once, and not for every version').toMatchObject([{ lines: [{ price: '12.5' }, { price: '390' }] }]);
 });
 
-test('the newest hundred orders and off-agreement receipts are shown, and an older order is still there by its id', async ({ purchases, stock }) => {
-  test.setTimeout(120_000);
+test('an order that waits never leaves the list, of the received ones and of the off-agreement receipts the last hundred stay', async ({ purchases, stock }) => {
+  test.setTimeout(180_000);
   const { meat } = await purchases.goods();
   const [supplier, warehouse, olga] = [purchases.supplier(), stock.newWarehouse(), await stock.user(OLGA)];
   const price = await purchases.agree(supplier, meat, '350');
   const orders = Array.from({ length: SHOWN + 1 }, () => orderOf(supplier, warehouse, [orderLine('1', price)]));
   const receipts = orders.map(() => documentOf(warehouse, [documentLine(meat, '1', '1')]));
-  for (const order of orders) await purchases.order(order, olga);
-  for (const receipt of receipts) await stock.record('goods_receipt', receipt, olga);
+  const [oldest, second] = orders;
+  if (!oldest || !second) throw new Error('There are orders');
+  const idsOf = (all: readonly { readonly id: string }[]) => all.map(({ id }) => id);
+  const ownOrders = async () => {
+    const own = new Set(idsOf(orders));
+    return idsOf(await purchases.api.orders()).filter((id) => own.has(id));
+  };
 
-  const newest = (all: readonly { readonly id: string }[]) => all.map(({ id }) => id).slice(1).toReversed();
-  expect((await purchases.api.orders()).map(({ id }) => id)).toEqual(newest(orders));
-  expect((await purchases.api.offAgreement()).map(({ documentId }) => documentId), 'the last recorded one first').toEqual(newest(receipts));
-  const [oldest] = orders;
-  if (!oldest) throw new Error('There are orders');
-  expect(await purchases.api.order(oldest)).toMatchObject({ id: oldest.id, state: 'waiting' });
+  for (const order of orders) await purchases.order(order, olga);
+  expect(await ownOrders(), 'somebody still has to receive every one of them').toEqual(idsOf(orders).toReversed());
+
+  for (const order of orders) await purchases.receive(receiptFor(order, [documentLine(meat, '0.5', '350')]), olga);
+  expect(await ownOrders(), 'the one that was received first makes room').toEqual(idsOf(orders).slice(1).toReversed());
+  expect(await purchases.api.order(oldest), 'and is still there by its id').toMatchObject({ id: oldest.id, state: 'received' });
+
+  await purchases.receive(receiptFor(oldest, [documentLine(meat, '0.5', '350')]), olga);
+  const others = idsOf(orders).filter((id) => id !== second.id);
+  expect(await ownOrders(), 'the rest of the oldest one has come just now').toEqual(others.toReversed());
+
+  for (const receipt of receipts) await stock.record('goods_receipt', receipt, olga);
+  const offAgreement = (await purchases.api.offAgreement()).map(({ documentId }) => documentId);
+  expect(offAgreement, 'the last recorded one first').toEqual(idsOf(receipts).slice(1).toReversed());
 });
