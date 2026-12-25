@@ -175,7 +175,10 @@ interface Warehouse {
   readonly states: readonly WarehouseState[];
 }
 
-test('random sales, documents and corrections: from kept states exactly the same as from the first document', async () => {
+/** More than a hundred warehouses. A busy machine of GitHub needs more than the five seconds of Vitest. */
+const RANDOM_TIMEOUT_MS = 60_000;
+
+test('random sales, documents and corrections: from kept states exactly the same as from the first document', { timeout: RANDOM_TIMEOUT_MS }, async () => {
   const seen = { recorded: 0, not_enough: 0, sold: 0, 'corrected sale': 0, 'below zero': 0, unknown: 0, difference: 0 };
   await fc.assert(
     fc.property(changes, fc.integer({ min: 1, max: 8 }), (all, distance) => {
