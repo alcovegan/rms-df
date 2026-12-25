@@ -1,3 +1,5 @@
+import { setTimeout as sleep } from 'node:timers/promises';
+
 import type { Locator, Page } from '@playwright/test';
 
 import { databaseClock } from '../../support/database.js';
@@ -16,6 +18,7 @@ test.use({ viewport: { width: PHONE_WIDTH, height: 740 }, isMobile: true, hasTou
 
 const HOUR_MS = 3_600_000;
 const MINUTE_MS = 60_000;
+const SECOND_ANSWER_MS = 1_000;
 const CLEAR = /очистить/i;
 /** More than a page may wait for a silent server, see ticket 01. */
 const SILENT_SERVER_TIMEOUT_MS = 20_000;
@@ -194,7 +197,10 @@ for (const [what, prepare] of Object.entries(FORMS)) {
       release();
 
       await expect.poll(() => form.recorded()).toBe(1);
-      expect(new Set(pageLine.sent.map(({ body }) => body['id'])).size).toBe(1);
+      // Time for the answer to a second document, if the page has sent one.
+      await sleep(SECOND_ANSWER_MS);
+      await expect(form.pages.action(CLEAR), 'nobody is told about a refusal').toHaveCount(0);
+      for (const sent of pageLine.sent) expect(sent, 'if there is a second one, it is the same').toEqual(pageLine.sent[0]);
     });
 
     test('a draft is still there after a look at another page and after loading the page again, until it is recorded', async ({ kitchen, page, pageLine }) => {

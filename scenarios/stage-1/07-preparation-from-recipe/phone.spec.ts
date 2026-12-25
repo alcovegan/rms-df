@@ -7,7 +7,7 @@ import { expect, FOR_SAUCE, type Kitchen, OLIVE_OIL, SAUCE, test } from '../../s
 import { PHONE_WIDTH } from '../../support/readability.js';
 import { shownDay } from '../../support/shifts-page.js';
 import { documentLine, documentOf, minutesAgo, type Named } from '../../support/stock-api.js';
-import { HEADINGS, shownAverage, shownMoney, shownQuantity, WAREHOUSE, WHO } from '../../support/stock-pages.js';
+import { HEADINGS, ITEM, shownAverage, shownMoney, shownQuantity, WAREHOUSE, WHO } from '../../support/stock-pages.js';
 import { ANNA, OLGA, PETR } from '../../support/stock-system.js';
 
 /** A cook, a manager and an owner with a phone. Everything here goes through the real server and database. */
@@ -44,7 +44,7 @@ test('S2: from the opening balances to the sauce, its price on the stock and the
     await pages.action(/^приготовить/i).first().tap();
     await expect(pages.heading('stock/cooking')).toBeVisible();
     await expect(page).toHaveURL(`${stock.system.webUrl}stock/cooking`);
-    expect(await pages.chosen(WAREHOUSE), 'the chosen warehouse is remembered').toContain(warehouse.name);
+    await expect.poll(() => pages.chosen(WAREHOUSE), 'the chosen warehouse is remembered').toContain(warehouse.name);
     await pages.choose(WHO, PETR);
     await pages.choose(PREPARATION, SAUCE);
     await expect(pages.made).toHaveAttribute('inputmode', 'decimal');
@@ -92,7 +92,10 @@ test('S2: from the opening balances to the sauce, its price on the stock and the
 
 test('what is lacking is marked before anything is sent, and the page advises to record the receipt', async ({ kitchen, page, pageLine, stock }) => {
   const [oil, salt, sauce] = await Promise.all([kitchen.goods('l'), kitchen.goods(), kitchen.preparation()]);
-  await kitchen.recipe(sauce, '1', [take(oil, '1'), take(salt, '0.1')]);
+  const recipe = await kitchen.recipe(sauce, '1', [take(oil, '1'), take(salt, '0.1')]);
+  // Neither the earlier recipe nor the one of the future has anything to do with today.
+  await kitchen.recipe(sauce, '1', [take(oil, '5')], { validFrom: '2019-01-01' });
+  await kitchen.recipe(sauce, '1', [take(oil, '7')], { validFrom: '2099-01-01' });
   const [warehouse, full] = [stock.newWarehouse(), stock.newWarehouse()];
   for (const [place, amount] of [[warehouse, '1.5'], [full, '9']] as const) {
     await stock.record('goods_receipt', documentOf(place, [documentLine(oil, amount, '250'), documentLine(salt, '1', '50')], { happenedAt: minutesAgo(5) }));
@@ -122,7 +125,7 @@ test('what is lacking is marked before anything is sent, and the page advises to
   await expect.poll(() => pages.text()).not.toMatch(/не хватает/i);
   await pages.mainButton.tap();
   await expect.poll(async () => (await kitchen.rows(full)).get(sauce.id)).toMatchObject({ quantity: '2', cost: '510' });
-  expect(pageLine.sent.at(-1)?.body).toMatchObject({ quantity: '2', warehouseId: full.id });
+  expect(pageLine.sent.at(-1)?.body).toMatchObject({ quantity: '2', warehouseId: full.id, recipeId: recipe.id });
 });
 
 test('goods that somebody else has taken meanwhile: the refusal names them, and what was entered stays', async ({ kitchen, page, stock }) => {
@@ -178,6 +181,22 @@ test('a recipe that has changed meanwhile: the page says so and shows what will 
   await pages.mainButton.tap();
   await expect.poll(async () => (await kitchen.rows(warehouse)).get(sauce.id)).toMatchObject({ quantity: '2', cost: '750' });
   expect(pageLine.sent.at(-1)?.body).toMatchObject({ recipeId: second.id });
+});
+
+test('a preparation is not bought: the form of a receipt offers goods only, and an opening balance offers both', async ({ kitchen, page }) => {
+  const pages = pagesOf(kitchen, page);
+  await pages.open('stock/receipt');
+  const bought = await pages.offered(ITEM);
+  expect(bought).toMatch(/Масло оливковое/);
+  expect(bought).not.toMatch(/Соус «Цезарь»|Чесночное масло|Заправка для салата/);
+  await pages.open('stock/opening');
+  const counted = await pages.offered(ITEM);
+  expect(counted).toMatch(/Масло оливковое/);
+  expect(counted).toMatch(/Соус «Цезарь»/);
+  await pages.open('stock/cooking');
+  const made = await pages.offered(PREPARATION);
+  expect(made).toMatch(/Соус «Цезарь»/);
+  expect(made, 'nobody cooks olive oil').not.toMatch(/Масло оливковое/);
 });
 
 test('a preparation without a recipe: the page says so and leads to the recipes', async ({ kitchen, page, pageLine }) => {

@@ -73,6 +73,19 @@ export class KitchenPages extends StockPages {
     return entered.toSorted();
   }
 
+  /** Everything that a list lets a person choose. */
+  async offered(name: RegExp, index = 0): Promise<string> {
+    const field = this.choice(name, index);
+    await expect(field).toBeVisible();
+    if ((await field.evaluate((element) => element.tagName)) === 'SELECT') return (await field.locator('option').allTextContents()).join('; ');
+    await field.click();
+    const options = this.page.getByRole('option').or(this.page.getByRole('radio'));
+    await expect(options.first()).toBeVisible();
+    const texts = await options.evaluateAll((elements) => elements.map((element) => element.closest('label')?.textContent ?? element.textContent ?? ''));
+    await this.page.keyboard.press('Escape');
+    return texts.join('; ');
+  }
+
   async openCorrection(documentId: string): Promise<void> {
     await openPage(this.page, `${this.webUrl}stock/correction/${documentId}`);
     await expect(this.correctionHeading).toBeVisible();
