@@ -4,7 +4,7 @@ import type { Line, Receipt, Shift } from './shifts.ts';
 
 const SHIFT_NUMBER = 241;
 
-interface Dish {
+export interface Dish {
   readonly code: string;
   readonly name: string;
   readonly price: number;
@@ -17,6 +17,9 @@ const STEAK: Dish = { code: '00031', name: 'Стейк рибай', price: 1890 
 const CHEESECAKE: Dish = { code: '00044', name: 'Чизкейк', price: 340 };
 const CAPPUCCINO: Dish = { code: '00102', name: 'Капучино', price: 230 };
 const TEA: Dish = { code: '00105', name: 'Чай', price: 180 };
+
+/** What the till sells: `GET /training/menu`. */
+export const MENU: readonly Dish[] = [CAESAR, BORSCHT, PASTA, STEAK, CHEESECAKE, CAPPUCCINO, TEA];
 
 function amountOf(value: number): Amount {
   return parseAmount(String(value));

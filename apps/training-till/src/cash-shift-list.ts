@@ -4,6 +4,7 @@ import { Refusal } from './refusal.ts';
 import { idOf, type Shift, totalOf } from './shifts.ts';
 
 const CASHIER = '173f155b-48e5-4da0-a9e7-3caa58cfa9d0';
+/** Where the till works unless a shift says otherwise. */
 const POINT_OF_SALE = '1b17ee6b-c499-4916-9347-fe854d3067b4';
 
 const isOpen = ({ closedAt }: Shift): boolean => closedAt === null;
@@ -55,7 +56,7 @@ function describe(shift: Shift): Readonly<Record<string, unknown>> {
     cashDiff: 0,
     sessionStatus: isOpen(shift) ? 'OPEN' : 'UNACCEPTED',
     conception: null,
-    pointOfSale: POINT_OF_SALE,
+    pointOfSale: shift.pointOfSale ?? POINT_OF_SALE,
   };
 }
 

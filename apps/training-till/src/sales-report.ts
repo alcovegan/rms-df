@@ -1,7 +1,7 @@
 import { add, type Amount, toJsonNumber, ZERO } from './amount.ts';
 import { addDays, daysBetween, isDay } from './days.ts';
 import { Refusal } from './refusal.ts';
-import type { Line, Receipt, Shift } from './shifts.ts';
+import { closeTimeOf, type Line, type Receipt, type Shift } from './shifts.ts';
 import { type Fields, isFields, isTextList } from './unknown-data.ts';
 
 const LONGEST_PERIOD_DAYS = 31;
@@ -20,6 +20,7 @@ const GROUPS = new Map<string, (sale: Sale) => GroupValue>([
   [DATE_FIELD, ({ shift }) => shift.accountingDay],
   ['SessionNum', ({ shift }) => shift.number],
   ['OrderNum', ({ receipt }) => receipt.number],
+  ['CloseTime', ({ shift, receipt }) => closeTimeOf(shift, receipt)],
   ['DishCode', ({ line }) => line.dishCode],
   ['DishName', ({ line }) => line.dishName],
 ]);

@@ -1,4 +1,5 @@
 import { createDefaultShifts } from './default-shifts.ts';
+import { spreadOverShift } from './shifts.ts';
 import { createTill } from './till.ts';
 
 /** The system is reachable only from this machine. */
@@ -22,7 +23,7 @@ const NO_SHIFTS = 'none';
 const till = createTill({
   login: readText('TRAINING_TILL_LOGIN'),
   password: readText('TRAINING_TILL_PASSWORD'),
-  shifts: process.env['TRAINING_TILL_SHIFTS'] === NO_SHIFTS ? [] : createDefaultShifts(new Date()),
+  shifts: process.env['TRAINING_TILL_SHIFTS'] === NO_SHIFTS ? [] : createDefaultShifts(new Date()).map(spreadOverShift),
 });
 
 function stop(): void {
