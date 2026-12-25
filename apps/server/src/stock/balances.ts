@@ -17,7 +17,7 @@ export interface StockRow extends StoredBalance {
   readonly name: string;
   readonly unit: Unit;
   readonly kind?: StockItemKind | undefined;
-  /** For a unit, two decimal places. Null if there is nothing. */
+  /** For a unit, two decimal places. Null if there is nothing, the last one if more was sold than there was. */
   readonly averagePrice: string | null;
 }
 
@@ -26,15 +26,22 @@ export interface CorrectedRow extends StockRow {
   readonly averagePriceBefore: string | null;
 }
 
-export function balanceOf({ quantity, cost }: StoredBalance): StockBalance {
-  return { quantity: decimal(quantity), cost: decimal(cost) };
+export function balanceOf({ quantity, cost, lastQuantity, lastCost, priceOfNothing }: StoredBalance): StockBalance {
+  return {
+    quantity: decimal(quantity),
+    cost: decimal(cost),
+    ...(lastQuantity && lastCost && { lastPrice: { quantity: decimal(lastQuantity), cost: decimal(lastCost) } }),
+    ...(priceOfNothing && { priceOfNothing: decimal(priceOfNothing) }),
+  };
 }
 
 export function toStoredBalances(balances: ReadonlyMap<string, StockBalance>): StoredBalance[] {
-  return [...balances].map(([stockItemId, { quantity, cost }]) => ({
+  return [...balances].map(([stockItemId, { quantity, cost, lastPrice, priceOfNothing }]) => ({
     stockItemId,
     quantity: quantity.toString(),
     cost: cost.toString(),
+    ...(lastPrice && { lastQuantity: lastPrice.quantity.toString(), lastCost: lastPrice.cost.toString() }),
+    ...(priceOfNothing && { priceOfNothing: priceOfNothing.toString() }),
   }));
 }
 
@@ -71,8 +78,12 @@ export function describeCorrection(items: readonly NamedItem[], balances: readon
   return describeStock(items, balances).map((row) => ({ ...row, averagePriceBefore: before.get(row.stockItemId) ?? null }));
 }
 
+function digitsOf({ quantity, cost, lastPrice, priceOfNothing }: StockBalance): string {
+  return JSON.stringify([quantity, cost, lastPrice?.quantity, lastPrice?.cost, priceOfNothing]);
+}
+
 function isSameBalance(one: StockBalance, other: StockBalance | undefined): boolean {
-  return one.quantity.toString() === other?.quantity.toString() && one.cost.toString() === other.cost.toString();
+  return other !== undefined && digitsOf(one) === digitsOf(other);
 }
 
 export interface BalanceChanges {

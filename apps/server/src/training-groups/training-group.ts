@@ -1,4 +1,4 @@
-import { getTableName, sql } from 'drizzle-orm';
+import { getTableName, isNotNull, isNull, sql } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Client } from 'pg';
 
@@ -27,6 +27,10 @@ const TABLES = [
   tables.stockItems,
   tables.recipes,
   tables.recipeIngredients,
+  tables.dishes,
+  tables.dishPrices,
+  tables.pointsOfSale,
+  tables.dishMatches,
 ];
 
 type Transaction = Parameters<Parameters<NodePgDatabase['transaction']>[0]>[0];
@@ -52,15 +56,25 @@ async function readGroup(transaction: Transaction): Promise<StoredGroup> {
     warehouses: await transaction.select().from(tables.warehouses),
     users: await transaction.select().from(tables.users),
     stockItems: await transaction.select().from(tables.stockItems),
-    recipes: await transaction.select({ id: tables.recipes.id }).from(tables.recipes),
+    recipes: await transaction.select({ id: tables.recipes.id }).from(tables.recipes).where(isNull(tables.recipes.dishId)),
+    dishRecipes: await transaction.select({ id: tables.recipes.id }).from(tables.recipes).where(isNotNull(tables.recipes.dishId)),
+    dishes: await transaction.select().from(tables.dishes),
+    dishPrices: await transaction.select().from(tables.dishPrices),
+    pointsOfSale: await transaction.select().from(tables.pointsOfSale),
+    dishMatches: await transaction.select().from(tables.dishMatches),
   };
 }
 
 /** Everything besides the structure. Nothing of it gets into the audit log: nobody has done it in RMS. */
-async function writePeopleAndGoods(transaction: Transaction, { users, stockItems, recipes = [] }: MissingPart): Promise<void> {
+async function writeContent(transaction: Transaction, content: MissingPart): Promise<void> {
+  const { users, stockItems, recipes = [], dishes = [], dishPrices = [], dishRecipes = [], pointsOfSale = [], dishMatches = [] } = content;
   if (users.length > 0) await transaction.insert(tables.users).values([...users]);
   if (stockItems.length > 0) await transaction.insert(tables.stockItems).values([...stockItems]);
-  for (const { ingredients, ...recipe } of recipes) {
+  if (dishes.length > 0) await transaction.insert(tables.dishes).values([...dishes]);
+  if (dishPrices.length > 0) await transaction.insert(tables.dishPrices).values([...dishPrices]);
+  if (pointsOfSale.length > 0) await transaction.insert(tables.pointsOfSale).values([...pointsOfSale]);
+  if (dishMatches.length > 0) await transaction.insert(tables.dishMatches).values([...dishMatches]);
+  for (const { ingredients, ...recipe } of [...recipes, ...dishRecipes]) {
     await transaction.insert(tables.recipes).values(recipe);
     await transaction
       .insert(tables.recipeIngredients)
@@ -87,7 +101,7 @@ export async function fillWithTrainingGroup(databaseUrl: string, group: Training
       if (!isEmpty(stored)) {
         const missing = findMissingPart(stored, group);
         if (!missing) return { state: 'not-empty' };
-        await writePeopleAndGoods(transaction, missing);
+        await writeContent(transaction, missing);
         return { state: 'completed', added: missing };
       }
       await transaction.insert(tables.legalEntities).values([...group.legalEntities]);
@@ -95,7 +109,7 @@ export async function fillWithTrainingGroup(databaseUrl: string, group: Training
       await transaction.insert(tables.venues).values([...group.venues]);
       await transaction.insert(tables.venueBrands).values([...group.venueBrands]);
       await transaction.insert(tables.warehouses).values([...group.warehouses]);
-      await writePeopleAndGoods(transaction, group);
+      await writeContent(transaction, group);
       return { state: 'filled' };
     });
   } finally {

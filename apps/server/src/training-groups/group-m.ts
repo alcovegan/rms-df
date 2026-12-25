@@ -6,9 +6,12 @@ const CITY = 'Приозёрск';
 const SHARED_ADDRESS = 'ул. Речная, 1';
 
 const UMBRELLA_BRAND = '019b7000-0000-7000-8000-000000000201';
+const PIZZA_BRAND = '019b7000-0000-7000-8000-000000000202';
+const PIZZA_WAREHOUSE = '019b7000-0000-7000-8000-000000000401';
 const LEGAL_ENTITY = '019b7000-0000-7000-8000-000000000101';
 
 const OWNER = '019b7000-0000-7000-8000-000000000503';
+const CHICKEN = '019b7000-0000-7000-8000-000000000601';
 const EGG = '019b7000-0000-7000-8000-000000000603';
 const OLIVE_OIL = '019b7000-0000-7000-8000-000000000604';
 const MUSTARD = '019b7000-0000-7000-8000-000000000605';
@@ -17,6 +20,8 @@ const GARLIC = '019b7000-0000-7000-8000-000000000607';
 const LEMON_JUICE = '019b7000-0000-7000-8000-000000000608';
 const SAUCE = '019b7000-0000-7000-8000-000000000651';
 const GARLIC_OIL = '019b7000-0000-7000-8000-000000000652';
+const CAESAR = '019b7000-0000-7000-8000-000000000701';
+const CARBONARA = '019b7000-0000-7000-8000-000000000702';
 
 /** The recipes have always been there: every database says the same about them, also when they were recorded. */
 const RECIPE_FACTS = { validFrom: OPENED_ON, recordedAt: new Date(`${OPENED_ON}T00:00:00Z`), authorId: OWNER };
@@ -26,7 +31,7 @@ export const groupM: TrainingGroup = {
   legalEntities: [{ id: LEGAL_ENTITY, name: 'ООО «Лукошко»' }],
   brands: [
     { id: UMBRELLA_BRAND, name: 'Лукошко' },
-    { id: '019b7000-0000-7000-8000-000000000202', name: 'Лукошко Пицца', umbrellaBrandId: UMBRELLA_BRAND },
+    { id: PIZZA_BRAND, name: 'Лукошко Пицца', umbrellaBrandId: UMBRELLA_BRAND },
     { id: '019b7000-0000-7000-8000-000000000203', name: 'Лукошко Суши', umbrellaBrandId: UMBRELLA_BRAND },
     { id: '019b7000-0000-7000-8000-000000000204', name: 'Лукошко Кофе', umbrellaBrandId: UMBRELLA_BRAND },
   ],
@@ -38,7 +43,7 @@ export const groupM: TrainingGroup = {
   venueBrands: [
     {
       venueId: '019b7000-0000-7000-8000-000000000301',
-      brandId: '019b7000-0000-7000-8000-000000000202',
+      brandId: PIZZA_BRAND,
       startsOn: OPENED_ON,
     },
     {
@@ -54,7 +59,7 @@ export const groupM: TrainingGroup = {
   ],
   warehouses: [
     {
-      id: '019b7000-0000-7000-8000-000000000401',
+      id: PIZZA_WAREHOUSE,
       name: 'Склад пиццы на Речной',
       venueId: '019b7000-0000-7000-8000-000000000301',
       legalEntityId: LEGAL_ENTITY,
@@ -78,7 +83,7 @@ export const groupM: TrainingGroup = {
     { id: OWNER, name: 'Ольга Соколова', position: 'владелец' },
   ],
   stockItems: [
-    { id: '019b7000-0000-7000-8000-000000000601', name: 'Куриное филе', unit: 'kg' },
+    { id: CHICKEN, name: 'Куриное филе', unit: 'kg' },
     { id: '019b7000-0000-7000-8000-000000000602', name: 'Сливки 33%', unit: 'l' },
     { id: EGG, name: 'Яйцо', unit: 'piece' },
     { id: OLIVE_OIL, name: 'Масло оливковое', unit: 'l' },
@@ -116,5 +121,34 @@ export const groupM: TrainingGroup = {
         { stockItemId: GARLIC, quantity: '0.15' },
       ],
     },
+  ],
+  dishes: [
+    { id: CAESAR, name: 'Салат «Цезарь»', brandId: PIZZA_BRAND },
+    // Without a recipe: somebody still has to write it.
+    { id: CARBONARA, name: 'Паста карбонара', brandId: PIZZA_BRAND },
+  ],
+  dishPrices: [
+    { dishId: CAESAR, validFrom: OPENED_ON, price: '450' },
+    { dishId: CARBONARA, validFrom: OPENED_ON, price: '520' },
+  ],
+  dishRecipes: [
+    {
+      ...RECIPE_FACTS,
+      id: '019b7000-0000-7000-8000-000000000811',
+      dishId: CAESAR,
+      output: '1',
+      // Scenario S3: at the prices of S1 and S2 ten portions cost 619.66 roubles.
+      ingredients: [
+        { stockItemId: CHICKEN, quantity: '0.15' },
+        { stockItemId: SAUCE, quantity: '0.03' },
+      ],
+    },
+  ],
+  // The one that the training till names, `apps/training-till/src/cash-shift-list.ts`.
+  pointsOfSale: [{ id: '1b17ee6b-c499-4916-9347-fe854d3067b4', name: 'Касса на Речной', warehouseId: PIZZA_WAREHOUSE }],
+  // The other dishes of the training till stay unknown on purpose: that happens in every restaurant.
+  dishMatches: [
+    { tillDishCode: '00012', dishId: CAESAR },
+    { tillDishCode: '00027', dishId: CARBONARA },
   ],
 };

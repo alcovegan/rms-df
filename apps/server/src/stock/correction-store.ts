@@ -6,8 +6,9 @@ import { type CorrectedRow, describeCorrection, findCorrected } from './balances
 import { findNewPrices, leadsTo, type PriceCorrection } from './document-content.ts';
 import { type RecorderOptions, refuse, type Refused } from './document-store.ts';
 import { FIRST_VERSION, nameItems, readItems, readLastVersion, readVersionById, readVersionNumber } from './document-versions.ts';
-import { readBalances, readWarehouse, writeChange } from './document-writer.ts';
+import { readWarehouse, writeChange } from './document-writer.ts';
 import { readHistory } from './warehouse-states.ts';
+import { readBalances } from './warehouse-writer.ts';
 
 export type CorrectionRefusal =
   | 'recorded_differently'
@@ -63,10 +64,10 @@ export function createPriceCorrector({ inShortTransaction, onUselessState }: Rec
       const { warehouseId, happenedAt, recordingOrder } = last;
       const { warehouseName } = await readWarehouse(transaction, warehouseId, happenedAt);
       if (warehouseName === null) throw new Error(`The document ${documentId} has no warehouse`);
-      const { start, entries } = await readHistory(transaction, warehouseId, happenedAt, onUselessState);
-      const { balances: calculated, states } = calculateWarehouse(withPrices(entries, recordingOrder, changed), { start });
+      const history = await readHistory(transaction, warehouseId, happenedAt, onUselessState);
+      const calculated = calculateWarehouse(withPrices(history.entries, recordingOrder, changed), { start: history.start });
       const stored = await readBalances(transaction, warehouseId);
-      const answeredStock = findCorrected(stored, calculated);
+      const answeredStock = findCorrected(stored, calculated.balances);
       const itemIds = [...last.lines, ...answeredStock].map(({ stockItemId }) => stockItemId);
       const items = await readItems(transaction, [...new Set(itemIds)]);
       const itemOf = nameItems(items);
@@ -82,10 +83,7 @@ export function createPriceCorrector({ inShortTransaction, onUselessState }: Rec
           answeredStock,
           lines: last.lines.map((line) => ({ ...line, price: changed.get(line.lineNumber) ?? line.price })),
         },
-        stored,
-        calculated,
-        start,
-        states,
+        warehouse: { ...calculated, history, stored },
         action: 'price_corrected',
         audited: {
           warehouseName,

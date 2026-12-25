@@ -1,5 +1,5 @@
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { Pool } from 'pg';
+import { Pool, type PoolConfig } from 'pg';
 
 /** Together they keep an answer about a hanging database within the five seconds of the contract. */
 const CONNECT_TIMEOUT_MS = 1_500;
@@ -8,6 +8,11 @@ const RECORDING_CONNECTIONS = 5;
 const API_QUERY_TIMEOUT_MS = 1_500;
 /** Nobody waits for the background work, but it must notice a database that hangs. */
 const BACKGROUND_QUERY_TIMEOUT_MS = 10_000;
+
+/** Every one of them writes off the sales of another warehouse. */
+const COSTING_CONNECTIONS = 3;
+/** Whoever holds the warehouse for longer is not waited for: the others come first, and this one is tried again. */
+const COSTING_LOCK_TIMEOUT_MS = 2_000;
 
 /** Names of columns are written `tillShiftId` in the code and `till_shift_id` in the database. */
 const NAMING = { casing: 'snake_case' } as const;
@@ -26,6 +31,10 @@ export interface Database {
    * rejects, nobody knows whether the document is there: the answer to the commit may be the one that got lost.
    */
   inShortTransaction<T>(work: (transaction: NodePgDatabase) => Promise<T>): Promise<T>;
+  /** For what follows from the sales of the till. The exchange with it must not wait for that, so it has other connections. */
+  inCostingTransaction<T>(work: (transaction: NodePgDatabase) => Promise<T>): Promise<T>;
+  /** For an answer of the API that is put together from several questions: all of them see the same moment. Only reads. */
+  inSnapshot<T>(work: (transaction: NodePgDatabase) => Promise<T>): Promise<T>;
   close(): Promise<void>;
 }
 
@@ -39,13 +48,14 @@ async function runTransaction<T>(
   pool: Pool,
   onConnectionLost: DatabaseOptions['onConnectionLost'],
   work: (transaction: NodePgDatabase) => Promise<T>,
+  begin = 'begin',
 ): Promise<T> {
   const client = await pool.connect();
   // The pool listens only to idle connections. Without a listener a connection that breaks between two statements would end
   // the whole server process. The work learns of it from its next statement.
   client.on('error', onConnectionLost);
   try {
-    await client.query('begin');
+    await client.query(begin);
     const result = await work(drizzle(client, NAMING));
     await client.query('commit');
     client.release();
@@ -61,7 +71,7 @@ async function runTransaction<T>(
 }
 
 export function openDatabase({ url, onConnectionLost }: DatabaseOptions): Database {
-  const openPool = (limits: { readonly max?: number; readonly query_timeout: number }): Pool => {
+  const openPool = (limits: Pick<PoolConfig, 'max' | 'query_timeout' | 'lock_timeout'>): Pool => {
     const pool = new Pool({ connectionString: url, connectionTimeoutMillis: CONNECT_TIMEOUT_MS, ...limits });
     // Without a listener a restart of the database would end the whole server process.
     pool.on('error', onConnectionLost);
@@ -70,6 +80,7 @@ export function openDatabase({ url, onConnectionLost }: DatabaseOptions): Databa
   const apiPool = openPool({ query_timeout: API_QUERY_TIMEOUT_MS });
   const recordingPool = openPool({ max: RECORDING_CONNECTIONS, query_timeout: API_QUERY_TIMEOUT_MS });
   const backgroundPool = openPool({ max: 1, query_timeout: BACKGROUND_QUERY_TIMEOUT_MS });
+  const costingPool = openPool({ max: COSTING_CONNECTIONS, query_timeout: BACKGROUND_QUERY_TIMEOUT_MS, lock_timeout: COSTING_LOCK_TIMEOUT_MS });
 
   return {
     async readTime() {
@@ -81,8 +92,10 @@ export function openDatabase({ url, onConnectionLost }: DatabaseOptions): Databa
     api: drizzle(apiPool, NAMING),
     inTransaction: (work) => runTransaction(backgroundPool, onConnectionLost, work),
     inShortTransaction: (work) => runTransaction(recordingPool, onConnectionLost, work),
+    inCostingTransaction: (work) => runTransaction(costingPool, onConnectionLost, work),
+    inSnapshot: (work) => runTransaction(apiPool, onConnectionLost, work, 'begin isolation level repeatable read read only'),
     async close() {
-      await Promise.all([apiPool.end(), recordingPool.end(), backgroundPool.end()]);
+      await Promise.all([apiPool.end(), recordingPool.end(), backgroundPool.end(), costingPool.end()]);
     },
   };
 }

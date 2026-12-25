@@ -4,6 +4,7 @@ import type { Database } from '../database/database.ts';
 import {
   type AuditedDocument,
   type AuditedRecipe,
+  type AuditedShift,
   auditLog,
   type DocumentAction,
   stockBalances,
@@ -28,25 +29,37 @@ interface EntryFacts {
   readonly id: string;
   /** When it was recorded, ISO 8601 in UTC. */
   readonly at: string;
+}
+
+interface AuthoredFacts extends EntryFacts {
   readonly userName: string;
 }
 
-export interface DocumentEntry extends EntryFacts, AuditedDocument {
+export interface DocumentEntry extends AuthoredFacts, AuditedDocument {
   readonly action: DocumentAction;
   readonly documentId: string;
 }
 
 /** A recipe is not a document: it belongs to no warehouse and to no moment. */
-export interface RecipeEntry extends EntryFacts, AuditedRecipe {
+export interface RecipeEntry extends AuthoredFacts, AuditedRecipe {
   readonly action: 'recipe_recorded';
 }
 
-export type AuditEntry = DocumentEntry | RecipeEntry;
+/** The till has changed a shift that was closed: no person has done it. */
+export interface ShiftEntry extends EntryFacts, Omit<AuditedShift, 'lines'> {
+  readonly action: 'shift_corrected';
+  readonly userName: null;
+  readonly lines: never[];
+}
 
-function describeEntry({ id, at, action, documentId, content }: typeof auditLog.$inferSelect, userName: string): AuditEntry {
-  const facts: EntryFacts = { id, at: at.toISOString(), userName };
-  if (action === 'recipe_recorded' && 'validFrom' in content) return { ...content, ...facts, action };
-  if (action !== 'recipe_recorded' && documentId !== null && 'happenedAt' in content) return { ...content, ...facts, action, documentId };
+export type AuditEntry = DocumentEntry | RecipeEntry | ShiftEntry;
+
+function describeEntry({ id, at, action, documentId, content }: typeof auditLog.$inferSelect, userName: string | null): AuditEntry {
+  const facts: EntryFacts = { id, at: at.toISOString() };
+  if (action === 'shift_corrected' && 'shift' in content) return { ...content, ...facts, action, userName: null, lines: [] };
+  if (userName !== null && action === 'recipe_recorded' && 'validFrom' in content) return { ...content, ...facts, action, userName };
+  const isDocument = action !== 'recipe_recorded' && action !== 'shift_corrected';
+  if (userName !== null && isDocument && documentId !== null && 'happenedAt' in content) return { ...content, ...facts, action, documentId, userName };
   throw new Error(`The entry ${id} of the audit log does not fit its action`);
 }
 
@@ -93,7 +106,7 @@ export function createStockReader({ api }: Pick<Database, 'api'>): StockReader {
       const rows = await api
         .select({ entry: auditLog, userName: users.name })
         .from(auditLog)
-        .innerJoin(users, eq(users.id, auditLog.userId))
+        .leftJoin(users, eq(users.id, auditLog.userId))
         .where(cursor && lt(auditLog.entryOrder, cursor.entryOrder))
         .orderBy(desc(auditLog.entryOrder))
         .limit(SHOWN_ENTRIES + 1);

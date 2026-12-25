@@ -1,8 +1,9 @@
-import { decimal, type RecordedMovement, type WarehouseEntry } from '@rms/domain';
+import { decimal, type LedgerEntry, type RecordedMovement, type RecordedSale, type WarehouseEntry } from '@rms/domain';
 import { and, eq, gte, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { cookings, documentLines, documents, documentVersions } from '../database/schema.ts';
+import { type CostedSale, readSales, toSaleEntry } from './costed-sales.ts';
 
 /** Of every version there is, only the one in force counts. */
 const IS_IN_FORCE = sql`not exists (
@@ -17,6 +18,7 @@ function readRows(transaction: NodePgDatabase, warehouseId: string, since: Date 
     .select({
       kind: documents.kind,
       recordingOrder: documents.recordingOrder,
+      version: documentVersions.version,
       happenedAt: documentVersions.happenedAt,
       lineNumber: documentLines.lineNumber,
       stockItemId: documentLines.stockItemId,
@@ -48,8 +50,38 @@ function toEntries(rows: readonly LedgerRow[]): WarehouseEntry[] {
   return [{ kind, happenedAt, recordingOrder, lineNumber: 1, stockItemId: preparationId, quantity: decimal(made), ingredients }];
 }
 
-/** Everything that has happened in the warehouse, or only what happened at a moment and later. In no order. */
-export async function readEntries(transaction: NodePgDatabase, warehouseId: string, since?: Date): Promise<WarehouseEntry[]> {
-  const rows = await readRows(transaction, warehouseId, since);
-  return [...Map.groupBy(rows, ({ recordingOrder }) => recordingOrder).values()].flatMap(toEntries);
+/** What a kept state remembers of one row that was calculated, so that it is noticed if the rows are not the same any more. */
+export interface CountedRow {
+  readonly happenedAt: Date;
+  /** How many versions the document has. The numbers of its versions have no gaps. */
+  readonly versions?: number;
+  /** Of a sale. */
+  readonly rowOrder?: number;
+}
+
+export interface Ledger {
+  /** Documents and sales, in no order. */
+  readonly entries: readonly LedgerEntry[];
+  /** The row of every sale among them. */
+  readonly sales: ReadonlyMap<RecordedSale, CostedSale>;
+  /** Everything that was read, also sales that take nothing. */
+  readonly counted: readonly CountedRow[];
+}
+
+/** Everything that has happened in the warehouse, or only what happened at a moment and later. */
+export async function readLedger(transaction: NodePgDatabase, warehouseId: string, since?: Date): Promise<Ledger> {
+  const [rows, soldRows] = [await readRows(transaction, warehouseId, since), await readSales(transaction, warehouseId, since)];
+  const documentRows = [...Map.groupBy(rows, ({ recordingOrder }) => recordingOrder).values()];
+  const sales = new Map(soldRows.flatMap((row) => {
+    const entry = toSaleEntry(row);
+    return entry ? [[entry, row] as const] : [];
+  }));
+  return {
+    entries: [...documentRows.flatMap(toEntries), ...sales.keys()],
+    sales,
+    counted: [
+      ...documentRows.flatMap(([first]) => (first ? [{ happenedAt: first.happenedAt, versions: first.version }] : [])),
+      ...soldRows.map(({ soldAt, rowOrder }) => ({ happenedAt: soldAt, rowOrder })),
+    ],
+  };
 }

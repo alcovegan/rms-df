@@ -9,8 +9,12 @@ const RECIPE_TURN = 3;
 /*
  * Turns are taken with advisory locks and not with locks of rows: those need the right to update the table. PostgreSQL
  * gives the turn back at the end of the transaction. Whoever needs several takes them in the order of this file, so nobody
- * waits in a circle.
+ * waits in a circle. After them come the rows of `shift_costs`, in the order of their ids: `stock/costed-sales.ts`.
  */
+
+const ALL_RECIPES = 'all';
+/** The turn of all sales that take from no warehouse, because nobody knows their point of sale. */
+const NO_WAREHOUSE = 'none';
 
 function waitForTurn(transaction: NodePgDatabase, kind: number, key: string): Promise<unknown> {
   return transaction.execute(sql`select pg_advisory_xact_lock(${kind}, hashtext(${key}))`);
@@ -21,12 +25,17 @@ export async function waitForDocument(transaction: NodePgDatabase, id: string): 
   await waitForTurn(transaction, DOCUMENT_TURN, id);
 }
 
-/** From here on the documents and the balances of the warehouse belong to this transaction alone. */
-export async function waitForWarehouse(transaction: NodePgDatabase, id: string): Promise<void> {
-  await waitForTurn(transaction, WAREHOUSE_TURN, id);
+/** From here on the documents, the sales and the balances of the warehouse belong to this transaction alone. */
+export async function waitForWarehouse(transaction: NodePgDatabase, id: string | null): Promise<void> {
+  await waitForTurn(transaction, WAREHOUSE_TURN, id ?? NO_WAREHOUSE);
 }
 
 /** From here on nobody else records any recipe: two of them can make a circle that neither of them has alone. */
 export async function waitForRecipes(transaction: NodePgDatabase): Promise<void> {
-  await waitForTurn(transaction, RECIPE_TURN, 'all');
+  await waitForTurn(transaction, RECIPE_TURN, ALL_RECIPES);
+}
+
+/** From here on nobody records a recipe, but others may hold them still at the same time. */
+export async function holdRecipes(transaction: NodePgDatabase): Promise<void> {
+  await transaction.execute(sql`select pg_advisory_xact_lock_shared(${RECIPE_TURN}, hashtext(${ALL_RECIPES}))`);
 }

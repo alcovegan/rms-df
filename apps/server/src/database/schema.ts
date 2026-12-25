@@ -125,6 +125,13 @@ export const shiftVersions = rms.table(
     openedAt: moment().notNull(),
     /** Empty while the shift is going on. */
     closedAt: moment(),
+    /** As the till names it, known to RMS or not. Empty for a shift from before RMS has asked for it. */
+    pointOfSaleId: uuid(),
+    /**
+     * Grows whenever something is written into this version: while the shift is going on, or when the till tells what it
+     * had not told before. Together with the version it says whether the costs belong to what the shift is now.
+     */
+    revision: integer().notNull().default(1),
     /** Counted by the till: the lines do not tell receipts without a number apart. */
     receiptCount: integer().notNull(),
     /** The exact sum of the lines. */
@@ -151,6 +158,8 @@ export const saleLines = rms.table(
     quantity: numeric().notNull(),
     /** What the guests have paid, discounts included. */
     sum: numeric().notNull(),
+    /** When the receipt was paid, the same for all lines with its number. Empty if the till has not said it. */
+    soldAt: moment(),
   },
   (table) => [index().on(table.shiftVersionId)],
 );
@@ -163,6 +172,8 @@ export const tillExchange = rms.table(
     /** By it the till recognises RMS after a crash and does not count it twice. */
     visitorId: uuid().notNull().default(sql`uuidv4()`),
     lastSuccessAt: moment(),
+    /** The next visit asks about everything since then, once: RMS wants to know something new about earlier shifts. */
+    asksAgainSince: moment(),
   },
   (table) => [check('till_exchange_is_only_row', sql`${table.isOnlyRow}`)],
 );
@@ -201,6 +212,51 @@ export const stockItems = rms.table(
 );
 
 /*
+ * Dishes of the brand menu and what connects them with the till. There is no page for them yet, so the server only reads.
+ */
+
+export const dishes = rms.table('dishes', {
+  id: id(),
+  name: text().notNull(),
+  brandId: uuid()
+    .notNull()
+    .references(() => brands.id),
+});
+
+/** In force like a recipe: the latest that has begun. */
+export const dishPrices = rms.table(
+  'dish_prices',
+  {
+    dishId: uuid()
+      .notNull()
+      .references(() => dishes.id),
+    /** A day in the time zone of the venue. */
+    validFrom: date().notNull(),
+    price: numeric().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.dishId, table.validFrom] }), check('dish_prices_price', sql`${table.price} >= 0`)],
+);
+
+/** Where a till works. A venue may have several warehouses, so the link is written down and not guessed. */
+export const pointsOfSale = rms.table('points_of_sale', {
+  /** The one that the till names. */
+  id: uuid().primaryKey(),
+  name: text().notNull(),
+  /** Its sales take from there. */
+  warehouseId: uuid()
+    .notNull()
+    .references(() => warehouses.id),
+});
+
+/** Which dish of ours a dish of the till is. By the code alone: a dish that is renamed in the till stays matched. */
+export const dishMatches = rms.table('dish_matches', {
+  tillDishCode: text().primaryKey(),
+  dishId: uuid()
+    .notNull()
+    .references(() => dishes.id),
+});
+
+/*
  * Recipes. They are only added: the one in force on a day is the latest that has begun, and of two that begin on the same
  * day the one recorded later. A cooking keeps its own ingredients, so a recipe never changes what is already cooked.
  */
@@ -210,12 +266,12 @@ export const recipes = rms.table(
   {
     /** Made by the phone, so that a repeated sending is recognised. */
     id: uuid().primaryKey(),
-    preparationId: uuid()
-      .notNull()
-      .references(() => stockItems.id),
+    /** Of a preparation or of a dish, never of both. */
+    preparationId: uuid().references(() => stockItems.id),
+    dishId: uuid().references(() => dishes.id),
     /** A day in the time zone of the venue. */
     validFrom: date().notNull(),
-    /** How much comes out of the ingredients. */
+    /** How much comes out of the ingredients. For a dish these are portions. */
     output: numeric().notNull(),
     authorId: uuid()
       .notNull()
@@ -226,6 +282,8 @@ export const recipes = rms.table(
   (table) => [
     unique('recipes_recording_order').on(table.recordingOrder),
     index().on(table.preparationId),
+    index().on(table.dishId),
+    check('recipes_of_one', sql`num_nonnulls(${table.preparationId}, ${table.dishId}) = 1`),
     check('recipes_output', sql`${table.output} > 0`),
   ],
 );
@@ -273,11 +331,14 @@ export const documents = rms.table(
   ],
 );
 
-/** Quantity and cost of an item, exact numbers as text. */
+/** Quantity and cost of an item, exact numbers as text. The rest is explained at `StockBalance` of the calculation. */
 export interface StoredBalance {
   readonly stockItemId: string;
   readonly quantity: string;
   readonly cost: string;
+  readonly lastQuantity?: string | null;
+  readonly lastCost?: string | null;
+  readonly priceOfNothing?: string | null;
 }
 
 /** The stock as an author was told about it. */
@@ -376,8 +437,14 @@ export const stockBalances = rms.table(
     stockItemId: uuid()
       .notNull()
       .references(() => stockItems.id),
+    /** Below zero if more was sold than there was. Then the cost is below zero too. */
     quantity: numeric().notNull(),
     cost: numeric().notNull(),
+    /** The last average price, not divided: so much money for so much. Empty as long as it is that of the balance itself. */
+    lastQuantity: numeric(),
+    lastCost: numeric(),
+    /** The price of a line about nothing. Only if there has never been anything. */
+    priceOfNothing: numeric(),
   },
   (table) => [primaryKey({ columns: [table.warehouseId, table.stockItemId] })],
 );
@@ -397,6 +464,8 @@ export const stockStates = rms.table(
     before: moment().notNull(),
     /** How many versions of documents of the warehouse are older than the moment. Another number: the state is outdated. */
     earlierVersions: integer().notNull(),
+    /** Which rows of `costed_sales` are older than the moment: their number and the sum of their `row_order`. */
+    earlierSales: text().notNull().default('0 0'),
     /** Every item that any earlier document has touched. Not `jsonb`: the checksum needs the text as it was written. */
     balances: json().$type<readonly StoredBalance[]>().notNull(),
     checksum: text().notNull(),
@@ -404,9 +473,81 @@ export const stockStates = rms.table(
   (table) => [primaryKey({ columns: [table.warehouseId, table.before] })],
 );
 
+/*
+ * What the shifts in force have taken from the stock and what that costs. Calculated from the shifts, the recipes, the
+ * matches, the points of sale and the documents, never a source of anything: `pnpm stock:recalculate` makes all rows again.
+ */
+
+/** Why nothing is taken for a sale. If several are true, the first one counts. */
+export const SALE_PROBLEMS = ['unmatched', 'no_recipe', 'no_warehouse'] as const;
+export type SaleProblem = (typeof SALE_PROBLEMS)[number];
+
+export interface TakenAmount {
+  readonly stockItemId: string;
+  readonly quantity: string;
+}
+
+/**
+ * Everything of one dish that one shift has sold at one moment. A row is written in the turn of its warehouse, and what is
+ * in it never changes, only its costs do. A sale that has changed gets a new row.
+ */
+export const costedSales = rms.table(
+  'costed_sales',
+  {
+    /** Grows with every row, so a state of the warehouse notices another row in the place of an earlier one. */
+    rowOrder: bigint({ mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+    /** Of the point of sale. Empty if nobody knows it. */
+    warehouseId: uuid().references(() => warehouses.id),
+    shiftId: uuid()
+      .notNull()
+      .references(() => shifts.id),
+    soldAt: moment().notNull(),
+    /** Empty for all sales that the till has told without a code. */
+    dishCode: text(),
+    dishId: uuid().references(() => dishes.id),
+    /** The one in force on the accounting day of the shift. */
+    recipeId: uuid().references(() => recipes.id),
+    problem: text({ enum: SALE_PROBLEMS }),
+    /** Portions. */
+    quantity: numeric().notNull(),
+    /** What the guests have paid. */
+    sum: numeric().notNull(),
+    /** What the recipe takes for so many portions. */
+    taken: json().$type<readonly TakenAmount[]>().notNull(),
+    /** In the order of `taken`: the money, or null if no document had touched the item yet, and then nothing was taken. */
+    costs: json().$type<readonly (string | null)[]>(),
+    /** Empty if it is not known. */
+    cost: numeric(),
+  },
+  (table) => [
+    unique('costed_sales_once').on(table.shiftId, table.soldAt, table.dishCode).nullsNotDistinct(),
+    // The order of the rows is there too, so a state is checked without reading the table.
+    index().on(table.warehouseId, table.soldAt, table.rowOrder),
+    index().on(table.dishId),
+  ],
+);
+
+/** A shift without a row here, or with one of an earlier revision, is still to be calculated. */
+export const shiftCosts = rms.table('shift_costs', {
+  shiftId: uuid()
+    .primaryKey()
+    .references(() => shifts.id),
+  /** What the costs belong to. */
+  shiftVersionId: uuid()
+    .notNull()
+    .references(() => shiftVersions.id),
+  revision: integer().notNull(),
+  /** A recipe, a match or a point of sale is not the same any more. */
+  isOutdated: boolean().notNull().default(false),
+  /** The sum of the known costs. Empty if none is known. */
+  cost: numeric(),
+  /** Of the sales whose cost is not known. */
+  revenueWithoutCost: numeric().notNull(),
+});
+
 export const DOCUMENT_ACTIONS = ['goods_receipt_recorded', 'stocktake_recorded', 'cooking_recorded', 'price_corrected'] as const;
 export type DocumentAction = (typeof DOCUMENT_ACTIONS)[number];
-export const AUDIT_ACTIONS = [...DOCUMENT_ACTIONS, 'recipe_recorded'] as const;
+export const AUDIT_ACTIONS = [...DOCUMENT_ACTIONS, 'recipe_recorded', 'shift_corrected'] as const;
 
 interface AuditedItem {
   readonly name: string;
@@ -432,10 +573,21 @@ export interface AuditedDocument {
 
 export interface AuditedRecipe {
   readonly recipeId: string;
-  /** What comes out of it. */
-  readonly preparation: AuditedItem;
+  /** What comes out of it. A recipe of a dish has `dish` instead. */
+  readonly preparation?: AuditedItem;
+  readonly dish?: { readonly name: string; readonly portions: string };
   readonly validFrom: string;
   readonly lines: (AuditedItem & { readonly stockItemId: string })[];
+}
+
+/** The till has changed a shift that was closed. The versions of the shift have the rest. */
+export interface AuditedShift {
+  readonly shift: { readonly id: string; readonly number: number; readonly accountingDay: string | null };
+  readonly total: string;
+  readonly previousTotal: string;
+  readonly receiptCount: number;
+  readonly previousReceiptCount: number;
+  readonly lines: readonly never[];
 }
 
 /** Who did what and when. The database lets the server only add and read. */
@@ -446,16 +598,16 @@ export const auditLog = rms.table(
     /** The order of the entries: two of them may have the same time. */
     entryOrder: bigint({ mode: 'number' }).notNull().generatedAlwaysAsIdentity(),
     at: moment().notNull().default(sql`clock_timestamp()`),
-    userId: uuid()
-      .notNull()
-      .references(() => users.id),
+    /** Empty if the till has done it. */
+    userId: uuid().references(() => users.id),
     action: text({ enum: AUDIT_ACTIONS }).notNull(),
-    /** Empty for a recipe: it is not a document. */
+    /** Empty for a recipe and for a shift: they are no documents of the stock. */
     documentId: uuid().references(() => documents.id),
-    content: jsonb().$type<AuditedDocument | AuditedRecipe>().notNull(),
+    content: jsonb().$type<AuditedDocument | AuditedRecipe | AuditedShift>().notNull(),
   },
   (table) => [
     unique('audit_log_entry_order').on(table.entryOrder),
-    check('audit_log_document', sql`(${table.action} = 'recipe_recorded') = (${table.documentId} is null)`),
+    check('audit_log_document', sql`(${table.action} in ('recipe_recorded', 'shift_corrected')) = (${table.documentId} is null)`),
+    check('audit_log_user', sql`${table.userId} is not null or ${table.action} = 'shift_corrected'`),
   ],
 );
