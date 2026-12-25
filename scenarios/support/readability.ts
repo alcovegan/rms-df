@@ -210,3 +210,45 @@ export function measureCardRows(page: Page): Promise<Edges[]> {
     return rows.map(({ left, right }) => ({ left, right }));
   });
 }
+
+/**
+ * Texts that go on in another line although there is room on their right: in their own box, or in a card around it. Only
+ * a tenth of the width may stay free. What stands beside a text takes its room.
+ */
+export function findNeedlessWraps(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const mostFree = 0.1;
+    const main = document.querySelector('main');
+    if (!main) throw new Error('The page has no content');
+    const isVisible = (element: Element) => element.checkVisibility({ visibilityProperty: true }) && element.getBoundingClientRect().width > 1;
+    /** A box that is not there itself, `display: contents`, is replaced by what is in it. */
+    const childrenOf = (element: Element): Element[] =>
+      [...element.children].flatMap((child) => (getComputedStyle(child).display === 'contents' ? childrenOf(child) : isVisible(child) ? [child] : []));
+    const found = new Set<string>();
+    const walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!node.textContent?.trim() || !node.parentElement || !isVisible(node.parentElement)) continue;
+      let box: Element = node.parentElement;
+      while (box !== main && box.parentElement && getComputedStyle(box).display.startsWith('inline')) box = box.parentElement;
+      if (box.matches('a, button, select, option, label')) continue;
+      range.selectNodeContents(box);
+      const lines = [...range.getClientRects()].filter(({ width }) => width > 1).toSorted((one, other) => one.top - other.top);
+      const [first] = lines;
+      if (!first || !lines.some(({ top }) => top >= first.bottom - 1)) continue;
+      // Only what stands beside it takes its room, not what stands above or below.
+      let { top, bottom } = box.getBoundingClientRect();
+      for (let outer = box.parentElement; box !== main && outer; outer = outer === main ? null : outer.parentElement) {
+        const style = getComputedStyle(outer);
+        if (style.display === 'contents') continue;
+        const edges = outer.getBoundingClientRect();
+        const right = edges.right - Number.parseFloat(style.paddingRight) - Number.parseFloat(style.borderRightWidth);
+        const beside = childrenOf(outer).map((child) => child.getBoundingClientRect()).filter((child) => child.top < bottom - 1 && child.bottom > top + 1);
+        const free = right - Math.max(...beside.map((child) => child.right));
+        if (free > edges.width * mostFree) found.add(`${Math.round(free)} free: ${box.textContent?.trim()}`);
+        ({ top, bottom } = edges);
+      }
+    }
+    return [...found];
+  });
+}
