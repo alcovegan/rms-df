@@ -50,7 +50,7 @@ export interface Calculation {
    * of them gets the same ones after it.
    */
   readonly states: readonly WarehouseState[];
-  /** Of every sale among the entries. */
+  /** Of every sale among the entries, in the order of happening. */
   readonly sales: ReadonlyMap<RecordedSale, SaleCost>;
   /**
    * What came into a minus was worth so much more than the minus. Together with the cost of the stock and what the sales
