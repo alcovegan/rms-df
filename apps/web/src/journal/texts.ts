@@ -13,6 +13,12 @@ export const journalTexts = {
   taken: 'Списано',
   ingredients: 'Берём',
   previousPrice: 'была',
+  till: 'Касса',
+  shift: 'Смена',
+  shiftOf: 'Смена за',
+  before: 'Было',
+  after: 'Стало',
+  openShift: 'Открыть смену',
   correct: 'Исправить цену',
   showOlder: 'Показать более ранние',
   loadingOlder: 'Загружаем более ранние…',
@@ -31,6 +37,7 @@ export const actionNames: Readonly<Record<JournalEntry['action'], string>> = {
   cooking_recorded: 'Приготовление',
   price_corrected: 'Исправление цены',
   recipe_recorded: 'Новая рецептура',
+  shift_corrected: 'Исправление смены',
 };
 
 export const emptyJournalText = {

@@ -11,8 +11,11 @@ import { z } from 'zod';
 
 import { requireAccessDeclarations } from './access-declaration.ts';
 import type { ApiError } from './api-errors.ts';
+import { dishesRoute, type DishesRouteOptions } from './recipes/dishes-route.ts';
 import { recipesRoute, type RecipesRouteOptions } from './recipes/recipes-route.ts';
 import { preparationsRoute, type PreparationsRouteOptions } from './recipes/preparations-route.ts';
+import type { ShiftReader } from './sales/shift-reader.ts';
+import { shiftRoute } from './sales/shift-route.ts';
 import { cookingRoute, type CookingRouteOptions } from './stock/cooking-route.ts';
 import { correctionsRoute, type CorrectionsRouteOptions } from './stock/corrections-route.ts';
 import { documentRoute, type DocumentRouteOptions } from './stock/document-route.ts';
@@ -28,6 +31,10 @@ export interface AppOptions extends StatusRouteOptions {
   readonly logger?: FastifyServerOptions['logger'];
   /** Without them there is no address of the shifts. */
   readonly shifts?: ShiftsRouteOptions;
+  /** Without it there is no address of a single shift. */
+  readonly shift?: Pick<ShiftReader, 'readShift'>;
+  /** Without it there is no address of the dishes. */
+  readonly menu?: DishesRouteOptions;
   /** Without them there are neither addresses of the stock nor of the people who record documents. */
   readonly stock?: StockOptions;
 }
@@ -64,7 +71,7 @@ const OPENAPI_VERSION = '3.1.0';
 const openapiDescriptionSchema = z.looseObject({ openapi: z.string() });
 
 /** The whole HTTP interface without a port and without a database, so tests can call it directly. */
-export async function buildApp({ logger = false, readDatabaseTime, shifts, stock }: AppOptions) {
+export async function buildApp({ logger = false, readDatabaseTime, shifts, shift, menu, stock }: AppOptions) {
   // The page asks for the status every few seconds: a line for each request would bury everything else.
   const logController = new LogController({ disableRequestLogging: true });
   const app = Fastify({ logger, logController, frameworkErrors: answerError }).withTypeProvider<ZodTypeProvider>();
@@ -92,6 +99,8 @@ export async function buildApp({ logger = false, readDatabaseTime, shifts, stock
   await app.register(statusRoute, { readDatabaseTime });
   await app.register(clockRoute, { readDatabaseTime });
   if (shifts) await app.register(shiftsRoute, shifts);
+  if (shift) await app.register(shiftRoute, shift);
+  if (menu) await app.register(dishesRoute, menu);
   if (stock) {
     await app.register(usersRoute, { readUsers: stock.readUsers });
     await app.register(stockRoute, stock.reader);

@@ -1,9 +1,15 @@
 import type * as tables from '../database/schema.ts';
 
-export type TrainingRecipe = Omit<typeof tables.recipes.$inferInsert, 'id'> & {
+interface RecipeContent extends Omit<typeof tables.recipes.$inferInsert, 'id' | 'preparationId' | 'dishId'> {
   readonly id: string;
   readonly ingredients: readonly Pick<typeof tables.recipeIngredients.$inferInsert, 'stockItemId' | 'quantity'>[];
-};
+}
+export interface TrainingRecipe extends RecipeContent {
+  readonly preparationId: string;
+}
+export interface TrainingDishRecipe extends RecipeContent {
+  readonly dishId: string;
+}
 
 /** Everything one training group consists of. */
 export interface TrainingGroup {
@@ -17,15 +23,28 @@ export interface TrainingGroup {
   /** Goods and preparations. */
   readonly stockItems: readonly (typeof tables.stockItems.$inferInsert)[];
   readonly recipes?: readonly TrainingRecipe[];
+  readonly dishes?: readonly (typeof tables.dishes.$inferInsert)[];
+  readonly dishPrices?: readonly (typeof tables.dishPrices.$inferInsert)[];
+  readonly dishRecipes?: readonly TrainingDishRecipe[];
+  readonly pointsOfSale?: readonly (typeof tables.pointsOfSale.$inferInsert)[];
+  readonly dishMatches?: readonly (typeof tables.dishMatches.$inferInsert)[];
 }
 
+type StoredRecipe = Pick<RecipeContent, 'id'>;
 /** A group as the database has it. Whatever a recipe there says, it is not written again. */
-export type StoredGroup = Omit<TrainingGroup, 'recipes'> & { readonly recipes?: readonly Pick<TrainingRecipe, 'id'>[] };
+export type StoredGroup = Omit<TrainingGroup, 'recipes' | 'dishRecipes'> & {
+  readonly recipes?: readonly StoredRecipe[];
+  readonly dishRecipes?: readonly StoredRecipe[];
+};
 
 const STRUCTURE = ['legalEntities', 'brands', 'venues', 'venueBrands', 'warehouses'] as const;
 const PEOPLE_AND_GOODS = ['users', 'stockItems'] as const;
 
-export type MissingPart = Pick<TrainingGroup, (typeof PEOPLE_AND_GOODS)[number] | 'recipes'>;
+/** What has been added to the group since its first version. A part that lacks nothing is left out. */
+export type MissingPart = Pick<
+  TrainingGroup,
+  (typeof PEOPLE_AND_GOODS)[number] | 'recipes' | 'dishes' | 'dishPrices' | 'dishRecipes' | 'pointsOfSale' | 'dishMatches'
+>;
 
 /** The same text for the same row: a column without a value may be null or left out. */
 function describeRow(row: object): string {
@@ -43,19 +62,30 @@ export function isEmpty(stored: StoredGroup): boolean {
   return [...STRUCTURE, ...PEOPLE_AND_GOODS].every((part) => stored[part].length === 0);
 }
 
+/** The rows whose key is not there yet. Undefined if there is none. */
+function findNew<Row, Stored>(rows: readonly Row[] = [], stored: readonly Stored[] = [], keyOf: (row: Row | Stored) => unknown): readonly Row[] | undefined {
+  const known = new Set(stored.map(keyOf));
+  const missing = rows.filter((row) => !known.has(keyOf(row)));
+  return missing.length > 0 ? missing : undefined;
+}
+const idOf = ({ id }: { readonly id?: string | undefined }) => id;
+
 /**
- * People, goods, preparations and recipes that a group from an earlier version of RMS does not have yet. Undefined if there is nothing to add or
- * if the structure is not exactly this group: then it is somebody's work.
+ * Everything that a group from an earlier version of RMS does not have yet. Undefined if there is nothing to add or if the
+ * structure is not exactly this group: then it is somebody's work.
  */
 export function findMissingPart(stored: StoredGroup, group: TrainingGroup): MissingPart | undefined {
   if (!STRUCTURE.every((part) => hasSameRows(stored[part], group[part]))) return undefined;
-  const isMissing = (known: readonly { readonly id?: string | undefined }[]) => {
-    const ids = new Set(known.map(({ id }) => id));
-    return ({ id }: { readonly id?: string | undefined }) => !ids.has(id);
+  const parts = {
+    users: findNew(group.users, stored.users, idOf),
+    stockItems: findNew(group.stockItems, stored.stockItems, idOf),
+    recipes: findNew(group.recipes, stored.recipes, idOf),
+    dishes: findNew(group.dishes, stored.dishes, idOf),
+    dishPrices: findNew(group.dishPrices, stored.dishPrices, ({ dishId, validFrom }) => `${dishId} ${validFrom}`),
+    dishRecipes: findNew(group.dishRecipes, stored.dishRecipes, idOf),
+    pointsOfSale: findNew(group.pointsOfSale, stored.pointsOfSale, idOf),
+    dishMatches: findNew(group.dishMatches, stored.dishMatches, ({ tillDishCode }) => tillDishCode),
   };
-  const users = group.users.filter(isMissing(stored.users));
-  const stockItems = group.stockItems.filter(isMissing(stored.stockItems));
-  const recipes = group.recipes?.filter(isMissing(stored.recipes ?? [])) ?? [];
-  if (users.length + stockItems.length + recipes.length === 0) return undefined;
-  return { users, stockItems, ...(recipes.length > 0 && { recipes }) };
+  const missing = Object.fromEntries(Object.entries(parts).filter(([, rows]) => rows !== undefined));
+  return Object.keys(missing).length > 0 ? { users: [], stockItems: [], ...missing } : undefined;
 }

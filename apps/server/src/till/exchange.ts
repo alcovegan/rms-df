@@ -27,6 +27,8 @@ export interface ExchangeMemory {
   readonly visitorId: string;
   /** Undefined before the first success. */
   readonly lastSuccessAt: string | undefined;
+  /** Something new is asked about all shifts since then, until it succeeds once. */
+  readonly asksAgainSince?: string | undefined;
   /** Moments of opening of the shifts that are open as far as RMS knows. */
   readonly openShifts: readonly string[];
 }
@@ -108,8 +110,8 @@ export function startExchange({ till, store, pollSeconds, retrySeconds, log }: E
 
   /** Returns the pause before the next visit. */
   async function visit(): Promise<number> {
-    const { visitorId, lastSuccessAt, openShifts } = await store.readMemory();
-    const since = firstMomentToAskAbout(lastSuccessAt, Date.now());
+    const { visitorId, lastSuccessAt, asksAgainSince, openShifts } = await store.readMemory();
+    const since = firstMomentToAskAbout(lastSuccessAt, Date.now(), asksAgainSince);
     const answer = await till.readShifts({ visitorId, stopping: stopping.signal, since, openShifts });
     if (answer.leftovers.length > 0) log.warn({ leftovers: answer.leftovers }, 'sales that belong to no shift of the till');
 

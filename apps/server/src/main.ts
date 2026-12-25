@@ -4,8 +4,12 @@ import { openDatabase } from './database/database.ts';
 import { createIikoTill } from './iiko/iiko-till.ts';
 import { createLoggerOptions } from './logging.ts';
 import { startQueue } from './queue.ts';
+import { createDishReader } from './recipes/dish-reader.ts';
 import { createPreparationReader } from './recipes/preparation-reader.ts';
 import { createRecipeRecorder } from './recipes/recipe-store.ts';
+import { createCostingStore } from './sales/costing-store.ts';
+import { createShiftReader } from './sales/shift-reader.ts';
+import { startWriteOff, type WriteOff } from './sales/write-off.ts';
 import { readServerSettings, readTillSettings } from './settings.ts';
 import { createCookingRecorder } from './stock/cooking-store.ts';
 import { createPriceCorrector } from './stock/correction-store.ts';
@@ -40,18 +44,28 @@ const recording: RecorderOptions = {
 };
 const dayOf = createVenueDay(tillAccess.timeZone);
 const store = createShiftStore(database);
+const reader = createShiftReader(database);
+const recordRecipe = createRecipeRecorder(database);
+let writeOff: WriteOff | undefined;
 let exchange: Exchange | undefined;
 const app = await buildApp({
   logger: createLoggerOptions(),
   readDatabaseTime: () => database.readTime(),
-  shifts: { readShifts: () => store.readShifts(), readExchangeReport: () => exchange?.report ?? NOT_ASKED_YET },
+  shifts: { readShifts: () => reader.readShifts(), readExchangeReport: () => exchange?.report ?? NOT_ASKED_YET },
+  shift: reader,
+  menu: { readDishes: createDishReader({ ...database, dayOf }) },
   stock: {
     ...createUserStore(database),
     reader: createStockReader(database),
     recordDocument: createDocumentRecorder(recording),
     kitchen: {
       readPreparations: createPreparationReader({ ...database, dayOf }),
-      recordRecipe: createRecipeRecorder(database),
+      recordRecipe: async (recipe) => {
+        const outcome = await recordRecipe(recipe);
+        // What the dish has cost since is another number now.
+        writeOff?.wake();
+        return outcome;
+      },
       recordCooking: createCookingRecorder({ ...recording, dayOf }),
       correctPrices: createPriceCorrector(recording),
       readDocument: createDocumentReader(database),
@@ -63,6 +77,12 @@ const queue = await startQueue({
   onError: (error) => app.log.error({ err: error }, 'the queue reported an error'),
 });
 await app.listen({ host: HOST, port });
+// Apart from the exchange: a stock that is busy or cannot be written keeps no shift from being saved.
+writeOff = startWriteOff({
+  store: createCostingStore({ ...database, onUselessState: recording.onUselessState }),
+  idleSeconds: pollSeconds,
+  log: app.log,
+});
 // Only now: if the port is taken, the till must not be left with a place that nobody gives back.
 exchange = startExchange({
   till: createIikoTill({
@@ -70,7 +90,14 @@ exchange = startExchange({
     request: fetch,
     onPlaceLost: (error) => app.log.warn({ err: error }, 'could not log out of the till, its place is taken until the next visit'),
   }),
-  store,
+  store: {
+    ...store,
+    save: async (answer) => {
+      const result = await store.save(answer);
+      writeOff?.wake();
+      return result;
+    },
+  },
   pollSeconds,
   retrySeconds,
   log: app.log,
@@ -82,7 +109,7 @@ async function stop(reason: string): Promise<void> {
   isStopping = true;
   app.log.info({ reason }, 'stopping');
   // At once: the till gets its place back even if the rest does not stop in time.
-  await Promise.all([exchange?.stop(), app.close()]);
+  await Promise.all([exchange?.stop(), writeOff?.stop(), app.close()]);
   await queue.stop();
   await database.close();
 }

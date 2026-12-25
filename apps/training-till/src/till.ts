@@ -3,12 +3,13 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import { listCashShifts } from './cash-shift-list.ts';
+import { MENU } from './default-shifts.ts';
 import { LicencePlaces } from './licence-places.ts';
 import { Refusal } from './refusal.ts';
 import { RequestJournal } from './request-journal.ts';
 import { reportSales } from './sales-report.ts';
 import { type Shift, ShiftRegister } from './shifts.ts';
-import { DEFAULT_SETTINGS, readSettings, readShifts } from './training-data.ts';
+import { DEFAULT_SETTINGS, readSale, readSettings, readShifts } from './training-data.ts';
 
 const IIKO = '/resto/api/';
 /** Only to read the path. */
@@ -49,6 +50,10 @@ function plainText(text: string, status = 200, cookie?: string): Reply {
 
 function json(value: unknown, status = 200): Reply {
   return { status, type: 'application/json;charset=utf-8', text: JSON.stringify(value) };
+}
+
+function nameOf({ number, accountingDay }: Shift): object {
+  return { number, accountingDay };
 }
 
 const DONE: Reply = { status: 204 };
@@ -157,10 +162,25 @@ export function createTill({ login = '', password = '', shifts = [] }: TillOptio
     [
       'PUT /training/shifts',
       ({ body }) => {
-        register.replace(readShifts(parseJson(body)), settings.salesDelaySeconds * 1_000);
+        register.replace(readShifts(parseJson(body), new Date()), settings.salesDelaySeconds * 1_000);
         return DONE;
       },
     ],
+    [
+      'POST /training/sales',
+      ({ body }) => {
+        const { shift, receipt } = register.sell(readSale(parseJson(body)), new Date(), settings.salesDelaySeconds * 1_000);
+        return json({ shift: nameOf(shift), receipt: { number: receipt.number } });
+      },
+    ],
+    [
+      'POST /training/close-shift',
+      () => {
+        const shift = register.close(new Date());
+        return shift ? json({ shift: nameOf(shift) }) : json({ error: 'no_open_shift' }, 409);
+      },
+    ],
+    ['GET /training/menu', () => json({ dishes: MENU })],
     [
       'PUT /training/settings',
       ({ body }) => {

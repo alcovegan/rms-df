@@ -1,7 +1,7 @@
 import { NotebookPen } from 'lucide-react';
 import { useSyncExternalStore } from 'react';
 
-import { correctionAddress } from '@/addresses.ts';
+import { correctionAddress, shiftAddress } from '@/addresses.ts';
 import { AppLink } from '@/components/AppLink.tsx';
 import { ConnectionNotice } from '@/components/ConnectionNotice.tsx';
 import { EmptyCard } from '@/components/EmptyCard.tsx';
@@ -9,9 +9,12 @@ import { LoadingCard } from '@/components/LoadingCard.tsx';
 import { PageHeading } from '@/components/PageHeading.tsx';
 import { Card } from '@/components/ui/card.tsx';
 import { secondButton } from '@/lib/button-look.ts';
-import { formatCalendarDay, formatMoment, localDayOf } from '@/lib/format.ts';
+import { formatCalendarDay, formatMoment, formatMoney, formatPortions, localDayOf } from '@/lib/format.ts';
 import { type Memory, useQuestion } from '@/lib/use-question.ts';
 import { cn } from '@/lib/utils.ts';
+import { countReceipts } from '@/shifts/format.ts';
+import { hasSameNumbers } from '@/shifts/same-numbers.ts';
+import { shiftTexts } from '@/shifts/texts.ts';
 import { formatPrice, formatQuantity } from '@/stock/format.ts';
 
 import { askJournal, type JournalEntry, type JournalLine, type JournalPart } from './ask-journal.ts';
@@ -91,22 +94,17 @@ function Entry({ entry, now }: { readonly entry: JournalEntry; readonly now: Dat
               {formatMoment(at, now)}
             </time>
           </div>
-          <p className="wrap-anywhere">{userName}</p>
-          {entry.action === 'recipe_recorded' ? (
-            <p>
-              {journalTexts.validFrom} <span className="num">{formatCalendarDay(entry.validFrom, localDayOf(now.toISOString()))}</span>
-            </p>
-          ) : (
-            <Place entry={entry} now={now} />
-          )}
+          <p className="wrap-anywhere">{userName ?? journalTexts.till}</p>
+          <About entry={entry} now={now} />
         </div>
         <div className="flex flex-col gap-2 border-t pt-3 md:border-t-0 md:pt-0">
-          <Preparation entry={entry} />
-          <Lines lines={entry.lines} />
+          {entry.action === 'shift_corrected' && <CorrectedShift entry={entry} />}
+          <Made entry={entry} />
+          {entry.lines.length > 0 && <Lines lines={entry.lines} />}
           {isCorrectable && (
             <AppLink
               href={correctionAddress(entry.documentId)}
-              className="-mb-2 flex min-h-11 items-center self-start text-[15px] font-medium underline underline-offset-4 md:self-end"
+              className={ENTRY_LINK}
             >
               {journalTexts.correct}
             </AppLink>
@@ -117,7 +115,63 @@ function Entry({ entry, now }: { readonly entry: JournalEntry; readonly now: Dat
   );
 }
 
-type DocumentEntry = Exclude<JournalEntry, { readonly action: 'recipe_recorded' }>;
+const ENTRY_LINK = '-mb-2 flex min-h-11 items-center self-start text-[15px] font-medium underline underline-offset-4 md:self-end';
+
+type ShiftEntry = Extract<JournalEntry, { readonly action: 'shift_corrected' }>;
+type DocumentEntry = Extract<JournalEntry, { readonly documentId: string }>;
+
+/** When it counts, or where it has happened. */
+function About({ entry, now }: { readonly entry: JournalEntry; readonly now: Date }) {
+  const today = localDayOf(now.toISOString());
+  if (entry.action === 'recipe_recorded') {
+    return (
+      <p>
+        {journalTexts.validFrom} <span className="num">{formatCalendarDay(entry.validFrom, today)}</span>
+      </p>
+    );
+  }
+  if (entry.action !== 'shift_corrected') return <Place entry={entry} now={now} />;
+  const { accountingDay } = entry.shift;
+  if (accountingDay === null) return undefined;
+  return (
+    <p>
+      {journalTexts.shiftOf} <span className="num">{formatCalendarDay(accountingDay, today)}</span>
+    </p>
+  );
+}
+
+/** What the till had said and what it says now. The rest stands on the page of the shift. */
+function CorrectedShift({ entry }: { readonly entry: ShiftEntry }) {
+  const { shift, total, previousTotal, receiptCount, previousReceiptCount } = entry;
+  return (
+    <>
+      <p className="text-base leading-snug font-medium">
+        {journalTexts.shift} <span className="num">{shift.number}</span>
+      </p>
+      <dl className="flex flex-col gap-1 text-[15px]">
+        <ShiftSum name={journalTexts.before} total={previousTotal} receiptCount={previousReceiptCount} />
+        <ShiftSum name={journalTexts.after} total={total} receiptCount={receiptCount} />
+      </dl>
+      {hasSameNumbers(entry, { total: previousTotal, receiptCount: previousReceiptCount }) && (
+        <p className="max-w-prose text-[15px] text-pretty">{shiftTexts.sameNumbers}</p>
+      )}
+      <AppLink href={shiftAddress(shift.id)} className={ENTRY_LINK}>
+        {journalTexts.openShift}
+      </AppLink>
+    </>
+  );
+}
+
+function ShiftSum({ name, total, receiptCount }: Pick<ShiftEntry, 'total' | 'receiptCount'> & { readonly name: string }) {
+  return (
+    <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+      <dt className="text-muted-foreground">{name}</dt>
+      <dd>
+        <span className="num font-medium">{formatMoney(total)}</span>, <span className="num">{countReceipts(receiptCount)}</span>
+      </dd>
+    </div>
+  );
+}
 
 function Place({ entry: { at, happenedAt, warehouseName, action }, now }: { readonly entry: DocumentEntry; readonly now: Date }) {
   // A correction is always later than its document, so then the moment tells which one it is.
@@ -136,15 +190,17 @@ function Place({ entry: { at, happenedAt, warehouseName, action }, now }: { read
 }
 
 /** What a cooking has made or what comes out of a recipe. The lines below are what it takes. */
-function Preparation({ entry }: { readonly entry: JournalEntry }) {
+function Made({ entry }: { readonly entry: JournalEntry }) {
   if (entry.action !== 'cooking_recorded' && entry.action !== 'recipe_recorded') return undefined;
-  const { name, unit, quantity } = entry.preparation;
   const isRecipe = entry.action === 'recipe_recorded';
+  const dish = isRecipe ? entry.dish : undefined;
+  const { preparation } = entry;
   return (
     <>
-      <p className="text-base leading-snug font-medium wrap-anywhere">{name}</p>
+      <p className="text-base leading-snug font-medium wrap-anywhere">{dish?.name ?? preparation?.name}</p>
       <p className="text-[15px]">
-        {isRecipe ? journalTexts.output : journalTexts.made} <span className="num font-medium">{formatQuantity(quantity, unit)}</span>
+        {isRecipe ? journalTexts.output : journalTexts.made}{' '}
+        <span className="num font-medium">{dish ? formatPortions(dish.portions) : preparation && formatQuantity(preparation.quantity, preparation.unit)}</span>
       </p>
       <p className="text-sm text-muted-foreground">{isRecipe ? journalTexts.ingredients : journalTexts.taken}</p>
     </>

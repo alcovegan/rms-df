@@ -1,5 +1,7 @@
 import type { Problem } from './problems.ts';
 
+import type { DishProblem } from './ask-shift.ts';
+
 interface NoticeText {
   readonly heading: string;
   readonly explanation: string;
@@ -19,7 +21,61 @@ export const pageTexts = {
   triesAt: 'RMS попробует снова в',
   triesNow: 'RMS пробует снова прямо сейчас.',
   olderData: 'Ниже — то, что загружено раньше.',
+  revenue: 'Выручка',
+  cost: 'Себестоимость',
+  foodCost: 'Фудкост',
+  calculating: 'Считаем себестоимость…',
+  unknownCost: 'Себестоимость неизвестна',
+  incomplete: 'Фудкост неполный: выручка без себестоимости —',
 } as const;
+
+/** In the place of the number. */
+export const costWords = { calculating: 'Считаем…', unknown: 'Неизвестна' } as const;
+
+export const shiftTexts = {
+  loading: 'Загружаем смену…',
+  all: 'Все смены',
+  noPointOfSale: 'Точка продаж неизвестна',
+  from: 'с',
+  dishes: 'Блюда',
+  portions: 'Продано',
+  noDishes: 'Продаж в этой смене пока нет.',
+  nameless: 'Блюдо без названия',
+  code: 'код',
+  writeRecipe: 'Записать рецептуру',
+  taken: 'Списано со склада',
+  corrected: 'Касса исправила смену',
+  correctedExplanation: 'Смена уже была закрыта, а потом касса прислала её другой. Выше — то, что действует сейчас.',
+  before: 'До этого было',
+  /** Below two equal pairs of numbers: they alone would look like a mistake of RMS. */
+  sameNumbers: 'Сумма и число чеков те же: касса изменила блюда, время или точку продаж.',
+} as const;
+
+export const unknownShift: NoticeText = {
+  heading: 'Такой смены нет',
+  explanation: 'Проверьте адрес или выберите смену в списке.',
+};
+
+/** Why nobody knows what a dish has cost, and what a person can do about it. */
+export const dishProblems: Readonly<Record<DishProblem, { readonly name: string; readonly advice: string }>> = {
+  unmatched: {
+    name: 'Не распознано',
+    advice: 'В RMS нет такого блюда. Передайте код тому, кто настраивает систему.',
+  },
+  no_recipe: {
+    name: 'Нет рецептуры',
+    advice: 'Запишите её с датой этой смены, и себестоимость появится сама.',
+  },
+  no_warehouse: {
+    name: 'Склад неизвестен',
+    advice: 'RMS не знает, с какого склада продаёт эта касса. Сообщите тому, кто настраивает систему.',
+  },
+  no_price_yet: {
+    name: 'Не было остатка',
+    advice:
+      'Все порции или их часть продали до того, как продукты на складе посчитали. Если начальный остаток какого-то продукта ещё не введён, введите его. У следующих продаж себестоимость будет.',
+  },
+};
 
 /** What a person can do about it. The words of iiko stay out of here: later there will be other tills. */
 export const problemTexts: Readonly<Record<Problem, NoticeText>> = {

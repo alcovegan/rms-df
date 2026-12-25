@@ -24,6 +24,11 @@ export interface SaleLine {
   readonly quantity: Decimal;
   /** What the guest has paid for it, discounts included. */
   readonly sum: Decimal;
+  /**
+   * When the receipt was paid, ISO 8601 in UTC with milliseconds. Receipts with the same number cannot be told apart, so
+   * all of them have the latest moment of theirs, and so do all receipts without a number. Empty if the till does not say.
+   */
+  readonly soldAt?: string | null;
 }
 
 export interface TillShift {
@@ -37,6 +42,8 @@ export interface TillShift {
   readonly openedAt: string;
   /** Empty while the shift is going on. */
   readonly closedAt: string | null;
+  /** A UUID: where the till works. Empty if it does not say. */
+  readonly pointOfSaleId?: string | null;
   /** Counted by the till: the lines do not tell receipts without a number apart. */
   readonly receiptCount: number;
   readonly saleLines: readonly SaleLine[];

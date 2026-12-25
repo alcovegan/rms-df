@@ -1,9 +1,10 @@
-import { decimal } from './decimal.ts';
+import { type Decimal, decimal } from './decimal.ts';
 import { type TakenIngredient, takeForCooking } from './recipes.ts';
 import { KOPECK_DECIMAL_PLACES, roundToKopecks } from './rounding.ts';
 import { averagePriceOf, balanceAfter, MOVEMENT_KINDS, type MovementKind, type StockBalance, type StockMovement } from './stock.ts';
 import { sumOf } from './sums.ts';
-import { calculateStock, type WarehouseEntry } from './warehouse-stock.ts';
+import type { LedgerEntry, RecordedSale, WarehouseEntry } from './ledger-entries.ts';
+import { calculateStock, calculateWarehouse } from './warehouse-stock.ts';
 
 /** Takes and returns plain data, because the numbers come from a file. Throws if the input does not fit. */
 export type Calculation = (input: unknown) => unknown;
@@ -46,6 +47,16 @@ function readMovement(input: unknown): StockMovement {
   return { kind: readKind(input), ...readPricedQuantity(input) };
 }
 
+/** What a recipe takes for so much. */
+function readTaken(input: unknown, quantity: Decimal): TakenIngredient[] {
+  const recipe = readValue(input, 'recipe');
+  const output = decimal(readText(recipe, 'output'));
+  const ingredients = readList(recipe, 'ingredients').map(
+    (one): TakenIngredient => ({ stockItemId: readText(one, 'item'), quantity: decimal(readText(one, 'quantity')) }),
+  );
+  return takeForCooking({ output, ingredients }, quantity);
+}
+
 /** The documents stand in the order of happening, so their place in the list is their place in time. */
 function readDocument(input: unknown, place: number): WarehouseEntry[] {
   const about = { happenedAt: new Date(0), recordingOrder: place };
@@ -60,11 +71,6 @@ function readDocument(input: unknown, place: number): WarehouseEntry[] {
     }));
   }
   const quantity = decimal(readText(input, 'quantity'));
-  const recipe = readValue(input, 'recipe');
-  const output = decimal(readText(recipe, 'output'));
-  const ingredients = readList(recipe, 'ingredients').map(
-    (one): TakenIngredient => ({ stockItemId: readText(one, 'item'), quantity: decimal(readText(one, 'quantity')) }),
-  );
   return [
     {
       ...about,
@@ -72,9 +78,33 @@ function readDocument(input: unknown, place: number): WarehouseEntry[] {
       lineNumber: 1,
       stockItemId: readText(input, 'item'),
       quantity,
-      ingredients: takeForCooking({ output, ingredients }, quantity),
+      ingredients: readTaken(input, quantity),
     },
   ];
+}
+
+/** A return takes nothing: the till does not say that nothing was cooked. */
+function readSale(input: unknown, happenedAt: Date): RecordedSale {
+  const quantity = decimal(readText(input, 'quantity'));
+  const taken = readTaken(input, quantity);
+  return { kind: 'sale', happenedAt, tillShiftId: '', dishCode: '', ingredients: quantity.isMoreThan('0') ? taken : [] };
+}
+
+/** Every one at a moment of its own: within one moment sales would come after the documents. */
+function readLedger(input: unknown): LedgerEntry[] {
+  return readList(input, 'documents').flatMap((document, place): LedgerEntry[] => {
+    const happenedAt = new Date(place);
+    if (readText(document, 'kind') === 'sale') return [readSale(document, happenedAt)];
+    return readDocument(document, place).map((entry) => ({ ...entry, happenedAt }));
+  });
+}
+
+function showItems(balances: ReadonlyMap<string, StockBalance>): Record<string, object> {
+  const items = [...balances].map(([item, balance]): [string, object] => [
+    item,
+    { quantity: balance.quantity.toString(), cost: balance.cost.toFixed(KOPECK_DECIMAL_PLACES), averagePrice: showAveragePrice(balance) },
+  ]);
+  return Object.fromEntries(items);
 }
 
 function showAveragePrice(balance: StockBalance): string | null {
@@ -110,12 +140,21 @@ export const calculations: Readonly<Record<string, Calculation>> = {
    * -> `{ "items": { "oil": { "quantity": "0.8", "cost": "200.00", "averagePrice": "250.00" }, "sauce": { … } } }`. The
    * quantity is exact, the money has two decimal places. Throws if there is not enough of something.
    */
-  'warehouse-stock': (input) => {
-    const balances = calculateStock(readList(input, 'documents').flatMap(readDocument));
-    const items = [...balances].map(([item, balance]): [string, object] => [
-      item,
-      { quantity: balance.quantity.toString(), cost: balance.cost.toFixed(KOPECK_DECIMAL_PLACES), averagePrice: showAveragePrice(balance) },
-    ]);
-    return { items: Object.fromEntries(items) };
+  'warehouse-stock': (input) => ({ items: showItems(calculateStock(readList(input, 'documents').flatMap(readDocument))) }),
+  /**
+   * Like `warehouse-stock` with one more kind of document:
+   * `{ "kind": "sale", "quantity": "10", "recipe": { "output": "1", "ingredients": [{ "item": "chicken", "quantity": "0.15" }] } }`
+   * -> `{ "items": { … }, "sales": [{ "cost": "619.66" }, { "cost": null }], "difference": "0.00" }`. A sale takes more than
+   * there is at the last average price, and then quantity and cost are below zero. The cost is null if nobody has counted
+   * an ingredient yet. `difference`: what came into a minus was worth so much more than the minus. Throws if there is not
+   * enough for a cooking, unless only sales have taken it away.
+   */
+  'warehouse-sales': (input) => {
+    const { balances, sales, difference } = calculateWarehouse(readLedger(input));
+    return {
+      items: showItems(balances),
+      sales: [...sales.values()].map(({ total }) => ({ cost: total?.toFixed(KOPECK_DECIMAL_PLACES) ?? null })),
+      difference: difference.toFixed(KOPECK_DECIMAL_PLACES),
+    };
   },
 };

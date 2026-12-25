@@ -1,4 +1,5 @@
 import {
+  ChevronRight,
   CloudAlert,
   FileQuestionMark,
   HardDrive,
@@ -8,6 +9,8 @@ import {
   Unplug,
 } from 'lucide-react';
 
+import { shiftAddress } from '@/addresses.ts';
+import { AppLink } from '@/components/AppLink.tsx';
 import { ConnectionNotice } from '@/components/ConnectionNotice.tsx';
 import { EmptyCard } from '@/components/EmptyCard.tsx';
 import { LoadingCard } from '@/components/LoadingCard.tsx';
@@ -17,7 +20,10 @@ import type { QuestionView } from '@/lib/use-question.ts';
 import { cn } from '@/lib/utils.ts';
 
 import type { Shift, ShiftsReport } from './ask-shifts.ts';
-import { countReceipts, formatDay, formatMoney, formatTime, localDayOf } from './format.ts';
+import { CostLine, IncompleteNote } from './CostSummary.tsx';
+import { viewCosts } from './costs.ts';
+import { countReceipts, formatCalculatedMoney, formatMoney, formatPercent, formatTime } from './format.ts';
+import { shownDayOf } from './shown-day.ts';
 import { chooseEmptyText, describeNextAttempt, describeUpdate } from './notices.ts';
 import { emptyTexts, pageTexts, problemTexts } from './texts.ts';
 import { isProblem, type Problem } from './problems.ts';
@@ -103,39 +109,64 @@ function Shifts({ report: { exchange, shifts }, isCurrent, now }: ShiftsProps) {
   );
 }
 
-/** Until the first sale the till does not say which day the shift belongs to. */
-function dayOf({ accountingDay, openedAt }: Shift, now: Date): string {
-  return formatDay(accountingDay ?? localDayOf(openedAt), now);
-}
-
 /** In characters. A sum of ten million and more would not fit into a phone. */
 const LONGEST_LARGE_TOTAL = 12;
 
-/** The shift that is going on is what a manager looks for first. */
+/** The shift that is going on is what a manager looks for first. All of it is a link to the rest. */
 function CurrentShift({ shift, now }: { readonly shift: Shift; readonly now: Date }) {
   const total = formatMoney(shift.total);
   return (
-    <Card className="gap-5 bg-hero p-5 text-hero-foreground ring-0 sm:p-7">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <p className="text-[17px] font-medium tracking-tight">{dayOf(shift, now)}</p>
-        <OpenMark className="bg-hero-foreground text-hero" />
-      </div>
-      <p
-        className={cn(
-          'num leading-none font-medium tracking-tight wrap-anywhere whitespace-normal',
-          total.length > LONGEST_LARGE_TOTAL ? 'text-[clamp(1.5rem,7.5vw,4.5rem)]' : 'text-[clamp(2.25rem,11vw,4.5rem)]',
-        )}
-      >
-        {total}
-      </p>
-      <p className="flex flex-wrap gap-x-5 gap-y-1 text-base">
-        <span className="num">{countReceipts(shift.receiptCount)}</span>
-        <span>
-          {pageTexts.shift} <span className="num">{shift.number}</span>, {pageTexts.since}{' '}
-          <span className="num">{formatTime(shift.openedAt)}</span>
+    <Card className="bg-hero p-0 text-hero-foreground ring-0">
+      <AppLink href={shiftAddress(shift.id)} className="flex flex-col gap-5 p-5 sm:p-7">
+        <span className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <span className="text-[17px] font-medium tracking-tight">{shownDayOf(shift, now)}</span>
+          <OpenMark className="bg-hero-foreground text-hero" />
         </span>
-      </p>
+        <span
+          className={cn(
+            'num leading-none font-medium tracking-tight wrap-anywhere whitespace-normal',
+            total.length > LONGEST_LARGE_TOTAL ? 'text-[clamp(1.5rem,7.5vw,4.5rem)]' : 'text-[clamp(2.25rem,11vw,4.5rem)]',
+          )}
+        >
+          {total}
+        </span>
+        <CurrentCosts shift={shift} />
+        <span className="flex items-end justify-between gap-3 text-base">
+          <span className="flex min-w-0 flex-wrap gap-x-5 gap-y-1">
+            <span className="num">{countReceipts(shift.receiptCount)}</span>
+            <span>
+              {pageTexts.shift} <span className="num">{shift.number}</span>, {pageTexts.since}{' '}
+              <span className="num">{formatTime(shift.openedAt)}</span>
+            </span>
+          </span>
+          <ChevronRight aria-hidden className="size-5 shrink-0" />
+        </span>
+      </AppLink>
     </Card>
+  );
+}
+
+function CurrentCosts({ shift }: { readonly shift: Shift }) {
+  const costs = viewCosts(shift.costing, shift.receiptCount);
+  if (!costs) return undefined;
+  if (costs.state !== 'known') return <span className="text-base">{costs.state === 'calculating' ? pageTexts.calculating : pageTexts.unknownCost}</span>;
+  return (
+    <div className="flex flex-col gap-2 text-[15px]">
+      <dl className="flex flex-wrap gap-x-10 gap-y-3">
+        <Amount name={pageTexts.cost} value={formatCalculatedMoney(costs.cost)} />
+        {costs.foodCost !== null && <Amount name={pageTexts.foodCost} value={formatPercent(costs.foodCost)} />}
+      </dl>
+      <IncompleteNote costs={costs} />
+    </div>
+  );
+}
+
+function Amount({ name, value }: { readonly name: string; readonly value: string }) {
+  return (
+    <div>
+      <dt className="text-sm">{name}</dt>
+      <dd className="num text-[22px] leading-tight font-medium tracking-tight">{value}</dd>
+    </div>
   );
 }
 
@@ -147,27 +178,36 @@ function OpenMark({ className }: { readonly className: string }) {
   );
 }
 
-/** On a phone two lines, on a wide screen one. */
+/** What it is on the left, the money on the right. Costs stand below, because they are not always there. */
 function ShiftRow({ shift, now }: { readonly shift: Shift; readonly now: Date }) {
   return (
-    <li className="grid gap-y-1 rounded-2xl px-3 py-3 sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1.2fr)_6.5rem_minmax(8rem,auto)] sm:items-baseline sm:gap-x-4 sm:py-3.5 sm:hover:bg-muted">
-      <div className="flex items-baseline justify-between gap-4 sm:contents">
-        <p className="min-w-0 text-[15px] leading-snug font-medium sm:text-base">{dayOf(shift, now)}</p>
-        <p className="num max-w-[70%] shrink-0 text-right text-base font-medium wrap-anywhere whitespace-normal sm:order-last sm:max-w-none sm:text-[17px]">{formatMoney(shift.total)}</p>
-      </div>
-      <div className="flex items-baseline justify-between gap-4 text-sm text-muted-foreground sm:contents sm:text-[15px]">
-        <p className="min-w-0">
-          {pageTexts.shift} <span className="num">{shift.number}</span>
-          {shift.closedAt === null ? (
-            <OpenMark className="ml-2 bg-good-soft text-good" />
-          ) : (
-            <>
-              , {pageTexts.closed} <span className="num">{formatTime(shift.closedAt)}</span>
-            </>
-          )}
-        </p>
-        <p className="num text-right">{countReceipts(shift.receiptCount)}</p>
-      </div>
+    <li className="not-first:border-t">
+      <AppLink
+        href={shiftAddress(shift.id)}
+        className="grid grid-cols-[minmax(0,1fr)_1.25rem] items-center gap-x-2 rounded-2xl px-3 py-3.5 hover:bg-muted sm:gap-x-4"
+      >
+        <div className="flex min-w-0 flex-col gap-1 text-sm text-muted-foreground sm:text-[15px]">
+          <div className="flex items-baseline justify-between gap-4 text-foreground">
+            <p className="min-w-0 text-[15px] leading-snug font-medium sm:text-base">{shownDayOf(shift, now)}</p>
+            <p className="num max-w-[70%] shrink-0 text-right text-base font-medium wrap-anywhere whitespace-normal sm:text-[17px]">{formatMoney(shift.total)}</p>
+          </div>
+          <div className="flex items-baseline justify-between gap-4">
+            <p className="min-w-0">
+              {pageTexts.shift} <span className="num">{shift.number}</span>
+              {shift.closedAt === null ? (
+                <OpenMark className="ml-2 bg-good-soft text-good" />
+              ) : (
+                <>
+                  , {pageTexts.closed} <span className="num">{formatTime(shift.closedAt)}</span>
+                </>
+              )}
+            </p>
+            <p className="num text-right">{countReceipts(shift.receiptCount)}</p>
+          </div>
+          <CostLine shift={shift} />
+        </div>
+        <ChevronRight aria-hidden className="size-5 text-muted-foreground" />
+      </AppLink>
     </li>
   );
 }

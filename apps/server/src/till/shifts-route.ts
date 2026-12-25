@@ -3,12 +3,13 @@ import { z } from 'zod';
 
 import { apiErrorSchema } from '../api-errors.ts';
 import { reasonOf } from '../logging.ts';
+import { costingSchema } from '../sales/costing-schema.ts';
 import { EXCHANGE_STATES, type ExchangeReport } from './exchange.ts';
 import type { LoadedShifts } from './shift-store.ts';
 
 const exactNumberSchema = z.string().regex(/^-?\d+(\.\d+)?$/);
 
-const shiftSchema = z
+export const shiftSchema = z
   .object({
     id: z.uuid(),
     number: z.int(),
@@ -17,6 +18,7 @@ const shiftSchema = z
     closedAt: z.iso.datetime().nullable().describe('Empty while the shift is going on'),
     receiptCount: z.int().min(0),
     total: exactNumberSchema.describe('Roubles, an exact number as text'),
+    costing: costingSchema.optional().describe('The server always sends it'),
   })
   .meta({ id: 'Shift' });
 

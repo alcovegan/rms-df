@@ -7,6 +7,9 @@ const LOCAL_TIME = /^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d{1,
 /** Prints a day as YYYY-MM-DD. */
 const calendar = new Intl.DateTimeFormat('sv-SE', { timeZone: TILL_TIME_ZONE, dateStyle: 'short' });
 
+/** Prints a time as YYYY-MM-DD HH:MM:SS. */
+const clock = new Intl.DateTimeFormat('sv-SE', { timeZone: TILL_TIME_ZONE, dateStyle: 'short', timeStyle: 'medium' });
+
 export function isDay(value: unknown): value is string {
   if (typeof value !== 'string' || !DAY.test(value)) return false;
   const time = Date.parse(value);
@@ -20,6 +23,11 @@ export function isLocalTime(value: unknown): value is string {
 
 export function dayOfTill(moment: Date): string {
   return calendar.format(moment);
+}
+
+/** As iiko writes it: without a zone, with parts of a second. */
+export function timeOfTill(moment: Date): string {
+  return `${clock.format(moment).replace(' ', 'T')}.${String(moment.getUTCMilliseconds()).padStart(3, '0')}`;
 }
 
 export function addDays(day: string, count: number): string {

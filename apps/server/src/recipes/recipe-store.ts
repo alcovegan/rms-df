@@ -1,12 +1,13 @@
 import { decimal, isInCircle, type RecipeLinks } from '@rms/domain';
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq, isNotNull } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import type { Database } from '../database/database.ts';
-import { auditLog, recipeIngredients, recipes, stockItems } from '../database/schema.ts';
+import { type AuditedRecipe, auditLog, dishes, recipeIngredients, recipes, stockItems } from '../database/schema.ts';
 import { waitForRecipes } from '../database/turns.ts';
+import { outdateShiftsWith } from '../stock/costed-sales.ts';
 import { nameItems, readItems } from '../stock/document-versions.ts';
-import { isSameRecipe, type RecipeToRecord } from './recipe-body.ts';
+import { isSameRecipe, type RecipeToRecord, subjectOf } from './recipe-body.ts';
 
 export type RecipeRefusal =
   | 'recorded_differently'
@@ -18,7 +19,10 @@ export type RecipeRefusal =
 export type RecipeOutcome =
   { readonly state: 'recorded' | 'repeated' } | { readonly state: 'refused'; readonly reason: RecipeRefusal };
 
-/** Records a recipe together with its entry of the audit log or nothing at all. The same one may be sent again. */
+/**
+ * Records a recipe together with its entry of the audit log or nothing at all. The same one may be sent again. The shifts
+ * that have sold the dish since are to be calculated again: from the answer on none of them passes for calculated.
+ */
 export type RecordRecipe = (recipe: RecipeToRecord) => Promise<RecipeOutcome>;
 
 export interface StoredRecipe extends RecipeToRecord {
@@ -32,7 +36,8 @@ function toRecipes(rows: readonly RecipeRow[]): StoredRecipe[] {
     const [first] = own;
     if (!first) return [];
     const ingredients = own.map(({ ingredient: { stockItemId, quantity } }) => ({ stockItemId, quantity: decimal(quantity) }));
-    return [{ ...first.recipe, output: decimal(first.recipe.output), ingredients }];
+    const { id, validFrom, authorId, recordingOrder, output } = first.recipe;
+    return [{ id, validFrom, authorId, recordingOrder, subject: subjectOf(first.recipe), output: decimal(output), ingredients }];
   });
 }
 
@@ -46,6 +51,12 @@ function selectRecipes(database: NodePgDatabase) {
 /** All recipes of one preparation, in no order. */
 export async function readRecipesOf(database: NodePgDatabase, preparationId: string): Promise<StoredRecipe[]> {
   return toRecipes(await selectRecipes(database).where(eq(recipes.preparationId, preparationId)).orderBy(asc(recipeIngredients.lineNumber)));
+}
+
+/** All recipes of all dishes, by dish. */
+export async function readDishRecipes(database: NodePgDatabase): Promise<ReadonlyMap<string, StoredRecipe[]>> {
+  const all = toRecipes(await selectRecipes(database).where(isNotNull(recipes.dishId)).orderBy(asc(recipeIngredients.lineNumber)));
+  return Map.groupBy(all, ({ subject }) => subject.id);
 }
 
 async function findRecipe(database: NodePgDatabase, id: string): Promise<StoredRecipe | undefined> {
@@ -69,13 +80,16 @@ async function readLinks(database: NodePgDatabase): Promise<RecipeLinks[]> {
     .innerJoin(stockItems, eq(stockItems.id, recipeIngredients.stockItemId));
   return [...Map.groupBy(rows, ({ id }) => id).values()].flatMap((own) => {
     const [first] = own;
-    if (!first) return [];
-    return [{ ...first, ingredientIds: own.filter(({ kind }) => kind === 'preparation').map(({ stockItemId }) => stockItemId) }];
+    // A dish is no ingredient, so it is in no circle.
+    if (!first?.preparationId) return [];
+    const { preparationId, validFrom, recordingOrder } = first;
+    return [{ preparationId, validFrom, recordingOrder, ingredientIds: own.filter(({ kind }) => kind === 'preparation').map(({ stockItemId }) => stockItemId) }];
   });
 }
 
-async function writeRecipe(database: NodePgDatabase, { id, preparationId, validFrom, output, authorId, ingredients }: RecipeToRecord): Promise<void> {
-  await database.insert(recipes).values({ id, preparationId, validFrom, output: output.toString(), authorId });
+async function writeRecipe(database: NodePgDatabase, { id, subject, validFrom, output, authorId, ingredients }: RecipeToRecord): Promise<void> {
+  const makes = subject.kind === 'dish' ? { dishId: subject.id } : { preparationId: subject.id };
+  await database.insert(recipes).values({ id, ...makes, validFrom, output: output.toString(), authorId });
   await database.insert(recipeIngredients).values(
     ingredients.map(({ stockItemId, quantity }, index) => ({
       recipeId: id,
@@ -93,33 +107,47 @@ function refuse(reason: RecipeRefusal): RecipeOutcome {
 /** Until the database has given a recipe its place, it comes after all the others. */
 const LAST = Number.MAX_SAFE_INTEGER;
 
+type Subject = { readonly refusal: RecipeRefusal } | { readonly refusal?: undefined; readonly audited: Pick<AuditedRecipe, 'preparation' | 'dish'> };
+
+/** What the recipe makes, as the audit log names it. */
+async function checkSubject(database: NodePgDatabase, { subject, validFrom, output, ingredients }: RecipeToRecord): Promise<Subject> {
+  if (subject.kind === 'dish') {
+    const [dish] = await database.select().from(dishes).where(eq(dishes.id, subject.id));
+    return dish ? { audited: { dish: { name: dish.name, portions: output.toString() } } } : { refusal: 'not_found' };
+  }
+  const [preparation] = await readItems(database, [subject.id]);
+  if (!preparation) return { refusal: 'not_found' };
+  if (preparation.kind !== 'preparation') return { refusal: 'wrong_kind_of_item' };
+  const ingredientIds = ingredients.map(({ stockItemId }) => stockItemId);
+  if (isInCircle(await readLinks(database), { preparationId: subject.id, validFrom, ingredientIds, recordingOrder: LAST })) {
+    return { refusal: 'recipe_in_circle' };
+  }
+  return { audited: { preparation: { name: preparation.name, unit: preparation.unit, quantity: output.toString() } } };
+}
+
 export function createRecipeRecorder({ inShortTransaction }: Pick<Database, 'inShortTransaction'>): RecordRecipe {
   return (recipe) =>
     inShortTransaction(async (transaction): Promise<RecipeOutcome> => {
-      const { id, preparationId, validFrom, output, ingredients, authorId } = recipe;
+      const { id, subject, validFrom, ingredients, authorId } = recipe;
 
       await waitForRecipes(transaction);
       const earlier = await findRecipe(transaction, id);
       if (earlier) return isSameRecipe(earlier, recipe) ? { state: 'repeated' } : refuse('recorded_differently');
 
-      const ingredientIds = ingredients.map(({ stockItemId }) => stockItemId);
-      const itemIds = new Set([preparationId, ...ingredientIds]);
-      const items = await readItems(transaction, [...itemIds]);
-      if (items.length < itemIds.size) return refuse('not_found');
+      const items = await readItems(transaction, ingredients.map(({ stockItemId }) => stockItemId));
+      if (items.length < ingredients.length) return refuse('not_found');
       const itemOf = nameItems(items);
-      const preparation = itemOf(preparationId);
-      if (preparation.kind !== 'preparation') return refuse('wrong_kind_of_item');
-      if (isInCircle(await readLinks(transaction), { preparationId, validFrom, ingredientIds, recordingOrder: LAST })) {
-        return refuse('recipe_in_circle');
-      }
+      const { refusal, ...checked } = await checkSubject(transaction, recipe);
+      if (refusal !== undefined) return refuse(refusal);
 
       await writeRecipe(transaction, recipe);
+      if (subject.kind === 'dish') await outdateShiftsWith(transaction, subject.id, validFrom);
       await transaction.insert(auditLog).values({
         userId: authorId,
         action: 'recipe_recorded',
         content: {
           recipeId: id,
-          preparation: { name: preparation.name, unit: preparation.unit, quantity: output.toString() },
+          ...('audited' in checked && checked.audited),
           validFrom,
           lines: ingredients.map(({ stockItemId, quantity }) => {
             const { name, unit } = itemOf(stockItemId);

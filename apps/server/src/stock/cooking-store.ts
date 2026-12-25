@@ -8,8 +8,9 @@ import { describeStock, type StockRow, toStoredBalances } from './balances.ts';
 import { type CookingToRecord, isSameCooking } from './document-content.ts';
 import { type DocumentRefusal, LAST, nameShortages, type RecorderOptions, refuse, type Refused } from './document-store.ts';
 import { type CookingVersion, type DocumentVersion, FIRST_VERSION, nameItems, readItems, readVersionNumber } from './document-versions.ts';
-import { readBalances, readWarehouse, writeChange } from './document-writer.ts';
+import { readWarehouse, writeChange } from './document-writer.ts';
 import { readHistory } from './warehouse-states.ts';
+import { readBalances } from './warehouse-writer.ts';
 
 export type CookingRefusal =
   | DocumentRefusal
@@ -75,8 +76,8 @@ export function createCookingRecorder({ inShortTransaction, onUselessState, dayO
         quantity,
         ingredients: taken,
       };
-      const { start, entries } = await readHistory(transaction, warehouseId, happenedAt, onUselessState);
-      const result = recordMovements(entries, [entry], { start });
+      const history = await readHistory(transaction, warehouseId, happenedAt, onUselessState);
+      const result = recordMovements(history.entries, [entry], { start: history.start });
       if (result.refusal !== undefined) {
         return { ...refuse(result.refusal), ...(result.shortages && { shortages: nameShortages(result.shortages, itemOf) }) };
       }
@@ -94,10 +95,7 @@ export function createCookingRecorder({ inShortTransaction, onUselessState, dayO
           lines: taken,
           cooking: { preparationId, quantity, recipeId, answeredCost: result.cost },
         },
-        stored: await readBalances(transaction, warehouseId),
-        calculated: result.warehouse,
-        start,
-        states: result.states,
+        warehouse: { ...result, balances: result.warehouse, history, stored: await readBalances(transaction, warehouseId) },
         action: 'cooking_recorded',
         audited: {
           warehouseName,

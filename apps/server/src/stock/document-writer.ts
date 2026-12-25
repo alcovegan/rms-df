@@ -1,5 +1,5 @@
-import type { Decimal, StockBalance, WarehouseState } from '@rms/domain';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import type { Decimal } from '@rms/domain';
+import { sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import {
@@ -10,12 +10,10 @@ import {
   type DocumentAction,
   documentLines,
   documentVersions,
-  stockBalances,
-  type StoredBalance,
   warehouses,
 } from '../database/schema.ts';
-import { findChanges } from './balances.ts';
-import { type KeptState, replaceStates } from './warehouse-states.ts';
+import { lockShiftCosts, sumUpShifts } from './costed-sales.ts';
+import { type CalculatedWarehouse, writeWarehouse } from './warehouse-writer.ts';
 
 /** The clock of the author may be a little fast. */
 const MOST_MINUTES_AHEAD = 5;
@@ -28,11 +26,6 @@ export async function readWarehouse(transaction: NodePgDatabase, id: string, hap
   const [row] = rows;
   if (!row) throw new Error('The database has not told its time');
   return row;
-}
-
-export function readBalances(transaction: NodePgDatabase, warehouseId: string): Promise<StoredBalance[]> {
-  const { stockItemId, quantity, cost } = stockBalances;
-  return transaction.select({ stockItemId, quantity, cost }).from(stockBalances).where(eq(stockBalances.warehouseId, warehouseId));
 }
 
 export interface VersionToWrite {
@@ -74,48 +67,24 @@ async function writeVersion(transaction: NodePgDatabase, { lines, cooking, ...co
     .values({ documentVersionId, ...about, quantity: quantity.toString(), answeredCost: answeredCost.toString() });
 }
 
-async function writeBalances(
-  transaction: NodePgDatabase,
-  warehouseId: string,
-  stored: readonly StoredBalance[],
-  calculated: ReadonlyMap<string, StockBalance>,
-): Promise<void> {
-  const { changed, gone } = findChanges(stored, calculated);
-  if (gone.length > 0) {
-    await transaction
-      .delete(stockBalances)
-      .where(and(eq(stockBalances.warehouseId, warehouseId), inArray(stockBalances.stockItemId, [...gone])));
-  }
-  if (changed.length === 0) return;
-  await transaction
-    .insert(stockBalances)
-    .values(changed.map((balance) => ({ warehouseId, ...balance })))
-    .onConflictDoUpdate({
-      target: [stockBalances.warehouseId, stockBalances.stockItemId],
-      set: { quantity: sql`excluded.quantity`, cost: sql`excluded.cost` },
-    });
-}
-
 export interface WarehouseChange {
   readonly version: VersionToWrite;
-  /** All balances of the warehouse, before and after: a document may change what was made after it. */
-  readonly stored: readonly StoredBalance[];
-  readonly calculated: ReadonlyMap<string, StockBalance>;
-  /** Where the calculation began, and the states that it has left behind on its way from there. */
-  readonly start: KeptState | undefined;
-  readonly states: readonly WarehouseState[];
+  /** What has become of the warehouse with it: a document may change what was made and sold after it. */
+  readonly warehouse: Omit<CalculatedWarehouse, 'added'>;
   readonly action: DocumentAction;
   readonly audited: Omit<AuditedDocument, 'happenedAt'>;
 }
 
-/** Everything that a new version of a document leaves behind: itself, balances, kept states and an entry of the audit log. */
+/** Everything that a new version of a document leaves behind: itself, what follows from it, and an entry of the audit log. */
 export async function writeChange(
   transaction: NodePgDatabase,
-  { version, stored, calculated, start, states, action, audited }: WarehouseChange,
+  { version, warehouse, action, audited }: WarehouseChange,
 ): Promise<void> {
   await writeVersion(transaction, version);
-  await writeBalances(transaction, version.warehouseId, stored, calculated);
-  await replaceStates(transaction, version.warehouseId, start, states);
+  const added = { happenedAt: version.happenedAt, versions: 1 };
+  const shiftIds = [...(await writeWarehouse(transaction, version.warehouseId, { ...warehouse, added }))];
+  await lockShiftCosts(transaction, shiftIds);
+  await sumUpShifts(transaction, shiftIds);
   await transaction.insert(auditLog).values({
     userId: version.authorId,
     action,

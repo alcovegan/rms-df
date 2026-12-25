@@ -14,8 +14,9 @@ import type { Choices, StockItem } from '@/stock/ask-stock.ts';
 import { describePeople } from '@/stock/people.ts';
 import { unitNames } from '@/stock/units.ts';
 
-import { findCurrentRecipe, type PreparationsReport } from './ask-preparations.ts';
-import { type EnteredIngredient, findOrigin, findRecipeMistakes, type IngredientMistakes, MOST_INGREDIENTS } from './entered-recipe.ts';
+import type { Dish } from './ask-dishes.ts';
+import { findCurrentOf, type PreparationsReport } from './ask-preparations.ts';
+import { chosenIdOf, type EnteredIngredient, findOrigin, findRecipeMistakes, type IngredientMistakes, MOST_INGREDIENTS } from './entered-recipe.ts';
 import type { RecipeForm, RecipeFormState } from './recipe-form.ts';
 import { recipeFate, recipeFormTexts as texts, recipeMistakes, recipeRefusals } from './texts.ts';
 
@@ -24,17 +25,31 @@ interface RecipeFieldsProps {
   readonly formState: RecipeFormState;
   readonly choices: Choices;
   readonly report: PreparationsReport;
+  readonly dishes: readonly Dish[];
 }
 
-export function RecipeFields({ form, formState: { entered, phase }, choices, report }: RecipeFieldsProps) {
+export function RecipeFields({ form, formState: { entered, phase }, choices, report, dishes }: RecipeFieldsProps) {
   const { fields, isChecked, showMistakes, forget } = useChecking();
   const { isLeft, leave } = useLeftFields<'output'>();
   const { today, preparations } = report;
-  const mistakes = findRecipeMistakes(entered, choices);
-  const preparation = preparations.find(({ id }) => id === entered.preparationId);
-  const begunWith = preparation?.recipes.find(({ id }) => id === entered.begunWith);
-  const current = findCurrentRecipe(report, entered.preparationId);
-  const origin = findOrigin(entered, report);
+  const mistakes = findRecipeMistakes(entered, choices, dishes);
+  const chosenId = chosenIdOf(entered);
+  const preparation = preparations.find(({ id }) => id === chosenId);
+  const dish = dishes.find(({ id }) => id === chosenId);
+  const begunWith = (dish ?? preparation)?.recipes.find(({ id }) => id === entered.begunWith);
+  const current = findCurrentOf([...dishes, ...preparations], chosenId, today);
+  const origin = findOrigin(entered, report, dishes);
+  const outputName = preparation ? `${texts.output}, ${unitNames[preparation.unit]}` : texts.output;
+  /** A group without anything in it says nothing. */
+  const makers = [
+    { name: texts.dishes, choices: dishes },
+    { name: texts.preparations, choices: preparations },
+  ].filter((group) => group.choices.length > 0);
+  const choose = (id: string): void => {
+    const recipe = findCurrentOf([...dishes, ...preparations], id, today);
+    if (dishes.some((one) => one.id === id)) form.chooseDish(id, recipe);
+    else form.choosePreparation(id, recipe);
+  };
 
   const send = (): void => {
     if (phase.name !== 'unknown' && mistakes.count > 0) {
@@ -65,12 +80,12 @@ export function RecipeFields({ form, formState: { entered, phase }, choices, rep
           />
           <ChoiceField
             label={texts.preparation}
-            value={entered.preparationId}
-            choices={preparations}
+            value={chosenId}
+            choices={makers}
             placeholder={texts.choosePreparation}
             goneText={texts.goneFromList}
             mistake={isChecked && mistakes.isPreparationMissing ? recipeMistakes.preparation : undefined}
-            onValue={(preparationId) => form.choosePreparation(preparationId, findCurrentRecipe(report, preparationId))}
+            onValue={choose}
           />
           <DayField
             label={texts.validFrom}
@@ -79,7 +94,7 @@ export function RecipeFields({ form, formState: { entered, phase }, choices, rep
             onValue={(validFrom) => form.choose({ validFrom })}
           />
           <NumberField
-            label={preparation ? `${texts.output}, ${unitNames[preparation.unit]}` : texts.output}
+            label={entered.dishId ? texts.portions : outputName}
             value={entered.output}
             mistake={mistakes.output && (isChecked || (isLeft('output') && entered.output.trim() !== '')) ? quantityMistakes[mistakes.output] : undefined}
             onValue={form.changeOutput}
@@ -96,7 +111,7 @@ export function RecipeFields({ form, formState: { entered, phase }, choices, rep
             )}
             {origin && phase.name === 'editing' && (
               <p className="px-1 text-[15px] text-pretty wrap-anywhere">
-                {texts.leftFrom} {origin.name}
+                {'unit' in origin ? texts.leftFrom : texts.leftFromDish} {origin.name}
               </p>
             )}
             {(current ? current.id !== entered.begunWith : origin) && phase.name === 'editing' && (

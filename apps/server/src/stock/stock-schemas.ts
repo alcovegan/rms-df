@@ -16,8 +16,8 @@ export const stockRowSchema = z
     unit: unitSchema,
     kind: kindSchema,
     quantity: exactNumberSchema,
-    cost: exactNumberSchema.describe('Roubles for the whole quantity, exact'),
-    averagePrice: exactNumberSchema.nullable().describe('Roubles for a unit, rounded to kopecks. Null for quantity 0'),
+    cost: exactNumberSchema.describe('Roubles for the whole quantity, exact. Below zero together with the quantity: more was sold than there was'),
+    averagePrice: exactNumberSchema.nullable().describe('Roubles for a unit, rounded to kopecks. Null for quantity 0. Below zero it is the last one'),
   })
   .meta({ id: 'StockRow' });
 
@@ -92,6 +92,8 @@ const entrySchema = z.object({
   at: z.iso.datetime().describe('When it was recorded, by the clock of the database'),
   userName: z.string(),
 });
+const totalSchema = exactNumberSchema.describe('Roubles, an exact number as text');
+const receiptCountSchema = z.int().min(0);
 
 const documentEntrySchema = entrySchema.extend({
   action: z.enum(DOCUMENT_ACTIONS),
@@ -109,14 +111,26 @@ const documentEntrySchema = entrySchema.extend({
 
 const recipeEntrySchema = entrySchema.extend({
   action: z.literal('recipe_recorded'),
-  preparation: amountSchema.describe('What comes out of the recipe'),
+  preparation: amountSchema.optional().describe('What comes out of the recipe. A recipe of a dish has "dish" instead'),
+  dish: z.object({ name: z.string(), portions: exactNumberSchema }).optional(),
   validFrom: z.iso.date(),
   lines: z.array(amountSchema),
 });
 
+const shiftEntrySchema = entrySchema.extend({
+  action: z.literal('shift_corrected'),
+  userName: z.null().describe('The till has done it and no person'),
+  shift: z.object({ id: z.uuid(), number: z.int(), accountingDay: z.iso.date().nullable() }),
+  total: totalSchema,
+  previousTotal: totalSchema,
+  receiptCount: receiptCountSchema,
+  previousReceiptCount: receiptCountSchema,
+  lines: z.array(z.never()),
+});
+
 export const auditLogSchema = z
   .object({
-    entries: z.array(z.discriminatedUnion('action', [documentEntrySchema, recipeEntrySchema])).describe('The last recorded first'),
+    entries: z.array(z.discriminatedUnion('action', [documentEntrySchema, recipeEntrySchema, shiftEntrySchema])).describe('The last recorded first'),
     hasOlder: z.boolean().describe('Whether there are entries before the last one here'),
   })
   .meta({ id: 'AuditLog' });

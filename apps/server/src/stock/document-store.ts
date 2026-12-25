@@ -6,8 +6,9 @@ import { waitForDocument, waitForWarehouse } from '../database/turns.ts';
 import { describeStock, type NamedItem, type StockRow, toStoredBalances } from './balances.ts';
 import { type DocumentContent, isSameContent, type RecordedDocument } from './document-content.ts';
 import { FIRST_VERSION, nameItems, readItems, readVersionNumber } from './document-versions.ts';
-import { readBalances, readWarehouse, writeChange } from './document-writer.ts';
+import { readWarehouse, writeChange } from './document-writer.ts';
 import { type OnUselessState, readHistory } from './warehouse-states.ts';
+import { readBalances } from './warehouse-writer.ts';
 
 /** Until the database has given a document its place, it comes after all the others. */
 export const LAST = Number.MAX_SAFE_INTEGER;
@@ -90,8 +91,8 @@ export function createDocumentRecorder({ inShortTransaction, onUselessState }: R
       if (warehouseName === null || items.length < itemIds.length) return refuse('not_found');
       if (kind === 'goods_receipt' && items.some((item) => item.kind === 'preparation')) return refuse('wrong_kind_of_item');
 
-      const { start, entries } = await readHistory(transaction, warehouseId, happenedAt, onUselessState);
-      const result = recordMovements(entries, toMovements(document), { start });
+      const history = await readHistory(transaction, warehouseId, happenedAt, onUselessState);
+      const result = recordMovements(history.entries, toMovements(document), { start: history.start });
       if (result.refusal !== undefined) return refuse(result.refusal);
 
       const answeredStock = toStoredBalances(result.balances);
@@ -99,10 +100,7 @@ export function createDocumentRecorder({ inShortTransaction, onUselessState }: R
       await transaction.insert(documents).values({ id, kind });
       await writeChange(transaction, {
         version: { documentId: id, version: FIRST_VERSION, warehouseId, happenedAt, authorId, answeredStock, lines },
-        stored: await readBalances(transaction, warehouseId),
-        calculated: result.warehouse,
-        start,
-        states: result.states,
+        warehouse: { ...result, balances: result.warehouse, history, stored: await readBalances(transaction, warehouseId) },
         action: ACTIONS[kind],
         audited: {
           warehouseName,

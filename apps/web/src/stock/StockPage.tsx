@@ -1,4 +1,4 @@
-import { PackageOpen } from 'lucide-react';
+import { PackageMinus, PackageOpen } from 'lucide-react';
 import { useCallback } from 'react';
 
 import { COOKING_ADDRESS, OPENING_ADDRESS, RECEIPT_ADDRESS } from '@/addresses.ts';
@@ -7,17 +7,19 @@ import { ConnectionNotice } from '@/components/ConnectionNotice.tsx';
 import { EmptyCard } from '@/components/EmptyCard.tsx';
 import { ChoiceField } from '@/components/fields.tsx';
 import { LoadingCard } from '@/components/LoadingCard.tsx';
+import { Notice } from '@/components/Notice.tsx';
 import { PageHeading } from '@/components/PageHeading.tsx';
 import { Card } from '@/components/ui/card.tsx';
 import { mainButton, secondButton } from '@/lib/button-look.ts';
 import { formatMoney } from '@/lib/format.ts';
 import { type Memory, useQuestion } from '@/lib/use-question.ts';
+import { cn } from '@/lib/utils.ts';
 
 import { askStock, chooseWarehouse, type StockReport, type StockRow } from './ask-stock.ts';
-import { formatAveragePrice, formatQuantity } from './format.ts';
+import { formatAveragePrice, formatQuantity, isBelowZero } from './format.ts';
 import { NoGroup } from './NoGroup.tsx';
 import { rememberWarehouse } from './remembered-warehouse.ts';
-import { emptyStockText, stockTexts } from './texts.ts';
+import { belowZeroText, emptyStockText, stockTexts } from './texts.ts';
 import { useChosenWarehouse } from './use-chosen-warehouse.ts';
 
 const ACTIONS = [
@@ -62,6 +64,11 @@ export function StockPage() {
           </div>
         </Card>
       )}
+      {items?.some(({ quantity }) => isBelowZero(quantity)) && (
+        <Notice Icon={PackageMinus} heading={belowZeroText.heading}>
+          {belowZeroText.explanation}
+        </Notice>
+      )}
       {items && items.length > 0 && <StockList items={items} />}
       {items?.length === 0 && !isGroupMissing && !isDown && (
         <EmptyCard Icon={PackageOpen} heading={emptyStockText.heading}>
@@ -87,17 +94,23 @@ function StockList({ items }: { readonly items: readonly StockRow[] }) {
 
 /** The quantity is what a person looks for. The money stands below it, on a wide screen beside it. */
 function StockLine({ item: { name, unit, kind, quantity, cost, averagePrice } }: { readonly item: StockRow }) {
+  const isLacking = isBelowZero(quantity);
   return (
     <li className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-1 rounded-2xl px-3 py-3 sm:hover:bg-muted md:grid-cols-[minmax(0,1fr)_9rem_11rem_10rem]">
-      <p className="text-base leading-snug font-medium wrap-anywhere">
-        {name}
+      <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-base leading-snug font-medium wrap-anywhere">
+        <span className="min-w-0">{name}</span>
         {kind === 'preparation' && (
-          <span className="ml-2 inline-flex min-h-6 items-center rounded-full bg-good-soft px-2.5 text-[13px] font-medium whitespace-nowrap text-good">
+          <span className="inline-flex min-h-6 items-center rounded-full bg-good-soft px-2.5 text-[13px] font-medium whitespace-nowrap text-good">
             {stockTexts.preparation}
           </span>
         )}
+        {isLacking && (
+          <span className="inline-flex min-h-6 items-center rounded-full bg-bad-soft px-2.5 text-[13px] font-medium whitespace-nowrap text-bad">
+            {stockTexts.belowZero}
+          </span>
+        )}
       </p>
-      <p className="num text-right text-[17px] font-medium">{formatQuantity(quantity, unit)}</p>
+      <p className={cn('num text-right text-[17px] font-medium', isLacking && 'text-bad')}>{formatQuantity(quantity, unit)}</p>
       <p className="num text-[15px] text-muted-foreground md:text-right">{averagePrice !== null && formatAveragePrice(averagePrice, unit)}</p>
       <p className="num text-right text-[15px] text-muted-foreground">{formatMoney(cost)}</p>
     </li>

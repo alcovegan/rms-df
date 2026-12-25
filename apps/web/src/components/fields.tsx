@@ -100,10 +100,16 @@ export interface Choice {
   readonly name: string;
 }
 
+/** Choices of one kind under a name of their own. */
+export interface ChoiceGroup {
+  readonly name: string;
+  readonly choices: readonly Choice[];
+}
+
 interface ChoiceFieldProps extends FieldProps, Pick<ComponentProps<'select'>, 'className'> {
   /** An empty text if nothing is chosen. */
   readonly value: string;
-  readonly choices: readonly Choice[];
+  readonly choices: readonly (Choice | ChoiceGroup)[];
   /** Shown while nothing is chosen. */
   readonly placeholder?: string;
   /** Shown if the chosen one is not in the list any more. */
@@ -111,10 +117,18 @@ interface ChoiceFieldProps extends FieldProps, Pick<ComponentProps<'select'>, 'c
   readonly onValue: (id: string) => void;
 }
 
+function renderChoice({ id, name }: Choice) {
+  return (
+    <option key={id} value={id}>
+      {name}
+    </option>
+  );
+}
+
 /** The list of the phone itself: large, scrolls with a thumb and works for a screen reader. */
 export function ChoiceField({ label, mistake, value, choices, placeholder, goneText, onValue, className }: ChoiceFieldProps) {
   const id = useId();
-  const isGone = value !== '' && !choices.some((choice) => choice.id === value);
+  const isGone = value !== '' && !choices.flatMap((choice) => ('choices' in choice ? choice.choices : choice)).some((choice) => choice.id === value);
   return (
     <FieldFrame id={id} label={label} mistake={mistake}>
       <div className="relative">
@@ -127,11 +141,15 @@ export function ChoiceField({ label, mistake, value, choices, placeholder, goneT
         >
           {value === '' && <option value="">{placeholder}</option>}
           {isGone && <option value={value}>{goneText}</option>}
-          {choices.map((choice) => (
-            <option key={choice.id} value={choice.id}>
-              {choice.name}
-            </option>
-          ))}
+          {choices.map((choice) =>
+            'choices' in choice ? (
+              <optgroup key={choice.name} label={choice.name}>
+                {choice.choices.map(renderChoice)}
+              </optgroup>
+            ) : (
+              renderChoice(choice)
+            ),
+          )}
         </select>
         <ChevronDown aria-hidden className="pointer-events-none absolute peer-disabled:hidden top-1/2 right-4 size-5 -translate-y-1/2 text-muted-foreground" />
       </div>

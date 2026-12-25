@@ -4,6 +4,10 @@ const RUSSIAN = 'ru-RU';
 
 /** Kopecks only if there are any. */
 const money = new Intl.NumberFormat(RUSSIAN, { style: 'currency', currency: 'RUB', trailingZeroDisplay: 'stripIfInteger' });
+const moneyWithKopecks = new Intl.NumberFormat(RUSSIAN, { style: 'currency', currency: 'RUB' });
+const onePlace = new Intl.NumberFormat(RUSSIAN, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const portions = new Intl.NumberFormat(RUSSIAN, { maximumFractionDigits: 3 });
+const plurals = new Intl.PluralRules(RUSSIAN, { maximumFractionDigits: 3 });
 // Moments are shown by the clock of the reader.
 const localTime = new Intl.DateTimeFormat(RUSSIAN, { hour: '2-digit', minute: '2-digit' });
 const localDay = new Intl.DateTimeFormat(RUSSIAN, { day: 'numeric', month: 'long' });
@@ -14,6 +18,24 @@ const calendarDay = new Intl.DateTimeFormat(RUSSIAN, { day: 'numeric', month: 'l
 /** Takes the text as it is: Intl reads all of its digits. */
 export function formatMoney(amount: ExactNumber): string {
   return money.format(amount);
+}
+
+/** «619,66 ₽», always with kopecks: a calculated amount that has none would look as if somebody had rounded it. */
+export function formatCalculatedMoney(amount: ExactNumber): string {
+  return moneyWithKopecks.format(amount);
+}
+
+/** «13,8 %», always with one decimal place. */
+export function formatPercent(percent: ExactNumber): string {
+  return `${onePlace.format(percent)}\u00A0%`;
+}
+
+/** After a number: 1 порция, 3 порции, 10 порций, 0,35 порции. */
+const portionWords: Readonly<Partial<Record<Intl.LDMLPluralRule, string>>> = { one: 'порция', few: 'порции', many: 'порций', other: 'порции' };
+
+export function formatPortions(count: ExactNumber): string {
+  const shown = Number(count);
+  return `${portions.format(count)}\u00A0${portionWords[plurals.select(shown)] ?? ''}`;
 }
 
 /** Calendar day of a moment where the reader is. */

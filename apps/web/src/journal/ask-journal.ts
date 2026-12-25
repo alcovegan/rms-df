@@ -29,10 +29,22 @@ const entrySchema = z.discriminatedUnion('action', [
   /** Belongs to no warehouse and to no moment. */
   factsSchema.extend({
     action: z.literal('recipe_recorded'),
-    /** What comes out. */
-    preparation: amountSchema,
+    /** What comes out of it: either of the two. */
+    preparation: amountSchema.optional(),
+    dish: z.object({ name: z.string(), portions: exactNumberSchema }).optional(),
     validFrom: z.iso.date(),
     lines: z.array(amountSchema),
+  }),
+  /** The till has changed a shift that was closed. No person has done it. */
+  factsSchema.extend({
+    action: z.literal('shift_corrected'),
+    userName: z.null(),
+    shift: z.object({ id: z.string(), number: z.int(), accountingDay: z.iso.date().nullable() }),
+    total: exactNumberSchema,
+    previousTotal: exactNumberSchema,
+    receiptCount: z.int(),
+    previousReceiptCount: z.int(),
+    lines: z.array(z.never()),
   }),
 ]);
 const journalSchema = z.object({

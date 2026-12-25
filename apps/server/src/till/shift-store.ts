@@ -3,25 +3,24 @@ import { desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import type { Database } from '../database/database.ts';
-import { saleLines, shifts, shiftVersions, tillExchange } from '../database/schema.ts';
+import { auditLog, saleLines, shifts, shiftVersions, tillExchange } from '../database/schema.ts';
+import type { Costing } from '../sales/shift-details.ts';
 import type { ShiftStore } from './exchange.ts';
-import { chooseChange, type StoredVersion } from './shift-change.ts';
+import { planChange, type StoredVersion } from './shift-change.ts';
 import type { ShiftContent } from './shift-content.ts';
 import type { TillShift } from './till.ts';
 
-/** One statement of PostgreSQL takes 65 535 values, a line has six of them. */
+/** One statement of PostgreSQL takes 65 535 values, a line has eight of them. */
 const LINES_PER_INSERT = 5_000;
-
-/** What the API shows. Older shifts stay in the database. */
-const SHOWN_SHIFTS = 100;
 
 interface CurrentVersion extends StoredVersion {
   readonly shiftId: string;
   readonly versionId: string;
+  readonly total: string;
 }
 
-/** The last version of every shift. */
-function lastVersions(database: NodePgDatabase) {
+/** The last version of every shift: the one in force. */
+export function lastVersions(database: NodePgDatabase) {
   return database
     .selectDistinctOn([shiftVersions.shiftId])
     .from(shiftVersions)
@@ -39,6 +38,8 @@ export interface LoadedShift {
   readonly receiptCount: number;
   /** Exact, as text. */
   readonly total: string;
+  /** What the sales cost. The till knows nothing about it, it is calculated here. */
+  readonly costing?: Costing;
 }
 
 export interface LoadedShifts {
@@ -73,9 +74,10 @@ async function readCurrentVersions(
           ...line,
           quantity: decimal(line.quantity),
           sum: decimal(line.sum),
+          soldAt: line.soldAt?.toISOString() ?? null,
         })),
       };
-      return [tillShiftId, { shiftId: row.shiftId, versionId: row.id, version: row.version, content }];
+      return [tillShiftId, { shiftId: row.shiftId, versionId: row.id, version: row.version, total: decimal(row.total).toString(), content }];
     }),
   );
 }
@@ -92,19 +94,21 @@ function toVersionRow(shift: TillShift) {
     accountingDay: shift.accountingDay,
     openedAt: new Date(shift.openedAt),
     closedAt: shift.closedAt === null ? null : new Date(shift.closedAt),
+    pointOfSaleId: shift.pointOfSaleId ?? null,
     receiptCount: shift.receiptCount,
     total: sumOf(shift.saleLines.map(({ sum }) => sum)).toString(),
   };
 }
 
 async function writeLines(transaction: NodePgDatabase, shiftVersionId: string, { saleLines: loaded }: TillShift): Promise<void> {
-  const lines = loaded.map(({ receiptNumber, dishCode, dishName, quantity, sum }) => ({
+  const lines = loaded.map(({ receiptNumber, dishCode, dishName, quantity, sum, soldAt }) => ({
     shiftVersionId,
     receiptNumber,
     dishCode,
     dishName,
     quantity: quantity.toString(),
     sum: sum.toString(),
+    soldAt: soldAt ? new Date(soldAt) : null,
   }));
   for (let start = 0; start < lines.length; start += LINES_PER_INSERT) {
     await transaction.insert(saleLines).values(lines.slice(start, start + LINES_PER_INSERT));
@@ -113,33 +117,60 @@ async function writeLines(transaction: NodePgDatabase, shiftVersionId: string, {
 
 async function addVersion(transaction: NodePgDatabase, shift: TillShift, current: CurrentVersion | undefined): Promise<void> {
   const shiftId = current?.shiftId ?? (await createShift(transaction, shift.tillShiftId));
+  const row = toVersionRow(shift);
   const [created] = await transaction
     .insert(shiftVersions)
-    .values({ shiftId, version: (current?.version ?? 0) + 1, ...toVersionRow(shift) })
+    .values({ shiftId, version: (current?.version ?? 0) + 1, ...row })
     .returning({ id: shiftVersions.id });
   if (!created) throw new Error('The database has not returned the new version');
   await writeLines(transaction, created.id, shift);
+  if (!current) return;
+  // A shift that was closed is another one now. No person has done it, so nobody would hear of it otherwise.
+  await transaction.insert(auditLog).values({
+    action: 'shift_corrected',
+    content: {
+      shift: { id: shiftId, number: shift.number, accountingDay: shift.accountingDay },
+      total: row.total,
+      previousTotal: current.total,
+      receiptCount: shift.receiptCount,
+      previousReceiptCount: current.content.receiptCount,
+      lines: [],
+    },
+  });
 }
+
+/** The costs of the shift do not belong to it any more, until they are calculated again. */
+const NEXT_REVISION = sql`${shiftVersions.revision} + 1`;
 
 async function rewriteVersion(transaction: NodePgDatabase, shift: TillShift, { versionId }: CurrentVersion): Promise<void> {
   await transaction
     .update(shiftVersions)
-    .set({ ...toVersionRow(shift), loadedAt: sql`now()` })
+    .set({ ...toVersionRow(shift), loadedAt: sql`now()`, revision: NEXT_REVISION })
     .where(eq(shiftVersions.id, versionId));
   await transaction.delete(saleLines).where(eq(saleLines.shiftVersionId, versionId));
   await writeLines(transaction, versionId, shift);
 }
 
-export interface ShiftReader {
-  readShifts(): Promise<LoadedShifts>;
+/** The shift is still the one that was loaded then, RMS only knows more about it. */
+async function fillVersion(transaction: NodePgDatabase, shift: TillShift, { versionId }: CurrentVersion): Promise<void> {
+  await transaction
+    .update(shiftVersions)
+    .set({ pointOfSaleId: shift.pointOfSaleId ?? null, revision: NEXT_REVISION })
+    .where(eq(shiftVersions.id, versionId));
+  await transaction.delete(saleLines).where(eq(saleLines.shiftVersionId, versionId));
+  await writeLines(transaction, versionId, shift);
 }
 
 /** Shifts of the till in the database, with every version they have ever had. */
-export function createShiftStore(database: Pick<Database, 'api' | 'inTransaction'>): ShiftStore & ShiftReader {
+export function createShiftStore(database: Pick<Database, 'inTransaction'>): ShiftStore {
   return {
     readMemory: () =>
       database.inTransaction(async (transaction) => {
-        const memory = { visitorId: tillExchange.visitorId, lastSuccessAt: tillExchange.lastSuccessAt };
+        const memory = {
+          visitorId: tillExchange.visitorId,
+          lastSuccessAt: tillExchange.lastSuccessAt,
+          asksAgainSince: tillExchange.asksAgainSince,
+        };
         let [row] = await transaction.select(memory).from(tillExchange);
         // Written once in a lifetime: a database that takes nothing any more must not keep RMS from asking.
         if (!row) [row] = await transaction.insert(tillExchange).values({}).returning(memory);
@@ -149,6 +180,7 @@ export function createShiftStore(database: Pick<Database, 'api' | 'inTransaction
         return {
           visitorId: row.visitorId,
           lastSuccessAt: row.lastSuccessAt?.toISOString(),
+          asksAgainSince: row.asksAgainSince?.toISOString(),
           openShifts: open.map(({ openedAt }) => openedAt.toISOString()),
         };
       }),
@@ -158,13 +190,14 @@ export function createShiftStore(database: Pick<Database, 'api' | 'inTransaction
         const current = await readCurrentVersions(transaction, answer.shifts.map(({ tillShiftId }) => tillShiftId));
         const refusedShifts: number[] = [];
         let changedShifts = 0;
-        for (const shift of answer.shifts) {
-          const known = current.get(shift.tillShiftId);
-          const change = chooseChange(known, shift);
+        for (const loaded of answer.shifts) {
+          const known = current.get(loaded.tillShiftId);
+          const { change, shift } = planChange(known, loaded);
           if (change === 'refuse') refusedShifts.push(shift.number);
-          if (change !== 'add' && change !== 'rewrite') continue;
+          if (change === 'refuse' || change === 'none') continue;
           changedShifts += 1;
           if (known && change === 'rewrite') await rewriteVersion(transaction, shift, known);
+          else if (known && change === 'fill') await fillVersion(transaction, shift, known);
           else await addVersion(transaction, shift, known);
         }
         const isSuccess = answer.refusedShifts.length + refusedShifts.length === 0;
@@ -172,30 +205,10 @@ export function createShiftStore(database: Pick<Database, 'api' | 'inTransaction
         const lastSuccessAt = isSuccess ? sql`clock_timestamp()` : tillExchange.lastSuccessAt;
         const [row] = await transaction
           .update(tillExchange)
-          .set({ lastSuccessAt })
+          .set({ lastSuccessAt, ...(isSuccess && { asksAgainSince: null }) })
           .returning({ savedAt: sql`clock_timestamp()`.mapWith(tillExchange.lastSuccessAt) });
         if (!row) throw new Error('There is no row about the exchange');
         return { savedAt: row.savedAt.toISOString(), changedShifts, refusedShifts };
       }),
-
-    async readShifts() {
-      const last = lastVersions(database.api);
-      const [rows, [exchange]] = await Promise.all([
-        database.api.select().from(last).orderBy(desc(last.openedAt), desc(last.shiftId)).limit(SHOWN_SHIFTS),
-        database.api.select({ lastSuccessAt: tillExchange.lastSuccessAt }).from(tillExchange),
-      ]);
-      return {
-        lastSuccessAt: exchange?.lastSuccessAt?.toISOString(),
-        shifts: rows.map(({ shiftId, number, accountingDay, openedAt, closedAt, receiptCount, total }) => ({
-          id: shiftId,
-          number,
-          accountingDay,
-          openedAt: openedAt.toISOString(),
-          closedAt: closedAt?.toISOString() ?? null,
-          receiptCount,
-          total: decimal(total).toString(),
-        })),
-      };
-    },
   };
 }

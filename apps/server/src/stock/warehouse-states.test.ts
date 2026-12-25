@@ -76,7 +76,7 @@ describe('a state is of no use', () => {
  */
 
 /** What the calculation of this version makes of the documents below. After raising the version write down the new one. */
-const KNOWN = { version: 1, checksum: '0d377ab70c0dad098a1b31062fefb58ed3944ca35693c86047322d27f28613b4' };
+const KNOWN = { version: 2, checksum: '88dc2007a202d38aa075c8d00e4d2ea27ddc5470edda2139a34ad3ce8898a042' };
 
 /** Everything that decides about digits: averages without an end, halves, the last of something, three levels of cooking. */
 function smallWarehouse(): WarehouseEntry[] {

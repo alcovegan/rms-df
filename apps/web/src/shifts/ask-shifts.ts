@@ -6,9 +6,20 @@ import { PROBLEMS } from './problems.ts';
 
 export type { ExactNumber } from '../lib/exact-number.ts';
 
-const SHIFTS_URL = '/api/shifts';
+export const SHIFTS_URL = '/api/shifts';
 
-const shiftSchema = z.object({
+export const costingSchema = z.object({
+  /** «calculating»: what the shift is now has no costs yet. */
+  state: z.enum(['calculated', 'calculating']),
+  /** Of the sales whose cost is known. Null if none is. */
+  cost: exactNumberSchema.nullable(),
+  /** In percent. */
+  foodCost: exactNumberSchema.nullable(),
+  revenueWithoutCost: exactNumberSchema,
+});
+export type Costing = z.infer<typeof costingSchema>;
+
+export const shiftSchema = z.object({
   id: z.string(),
   number: z.int(),
   /** Empty until the first sale: only a sale names it. */
@@ -18,6 +29,8 @@ const shiftSchema = z.object({
   closedAt: z.iso.datetime().nullable(),
   receiptCount: z.int(),
   total: exactNumberSchema,
+  /** The server always tells it. */
+  costing: costingSchema.optional(),
 });
 
 const reportSchema = z.object({

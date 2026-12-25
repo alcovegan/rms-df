@@ -10,8 +10,16 @@ export const stockTexts = {
   cook: 'Приготовить',
   open: 'Ввести начальный остаток',
   preparation: 'заготовка',
+  belowZero: 'ниже нуля',
   olderData: 'Ниже — то, что загружено раньше.',
 } as const;
+
+/** Said once above the list. Which items it is about is marked in the list itself. */
+export const belowZeroText: NoticeText = {
+  heading: 'Продано больше, чем записано',
+  explanation:
+    'Касса продала блюда, на которые по записям не хватило продуктов. Скорее всего, приёмку или приготовление ещё не записали. Запишите их, и остаток исправится сам.',
+};
 
 export const emptyStockText: NoticeText = {
   heading: 'Здесь пока ничего нет',
