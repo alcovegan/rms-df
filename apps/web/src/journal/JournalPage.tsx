@@ -1,32 +1,43 @@
 import { NotebookPen } from 'lucide-react';
+import { useSyncExternalStore } from 'react';
 
+import { correctionAddress } from '@/addresses.ts';
+import { AppLink } from '@/components/AppLink.tsx';
 import { ConnectionNotice } from '@/components/ConnectionNotice.tsx';
 import { EmptyCard } from '@/components/EmptyCard.tsx';
 import { LoadingCard } from '@/components/LoadingCard.tsx';
+import { PageHeading } from '@/components/PageHeading.tsx';
 import { Card } from '@/components/ui/card.tsx';
-import { formatMoment } from '@/lib/format.ts';
+import { secondButton } from '@/lib/button-look.ts';
+import { formatCalendarDay, formatMoment, localDayOf } from '@/lib/format.ts';
 import { type Memory, useQuestion } from '@/lib/use-question.ts';
+import { cn } from '@/lib/utils.ts';
 import { formatPrice, formatQuantity } from '@/stock/format.ts';
 
-import { askJournal, type JournalEntry, type JournalLine } from './ask-journal.ts';
-import { actionNames, emptyJournalText, journalTexts } from './texts.ts';
+import { askJournal, type JournalEntry, type JournalLine, type JournalPart } from './ask-journal.ts';
+import { createJournalList, type JournalList } from './journal-list.ts';
+import { actionNames, emptyJournalText, journalTexts, olderTroubles } from './texts.ts';
 
-const memory: Memory<{ entries: readonly JournalEntry[] }> = { data: undefined };
-const ask = () => askJournal(fetch);
-/** The whole journal comes every time, and that is a lot for the mobile internet. */
+const memory: Memory<JournalPart> = { data: undefined };
+/** Lives as long as the tab: whoever comes back from a correction finds the place in it again. */
+const journal = createJournalList((before) => askJournal(fetch, before));
+const ask = async () => {
+  const answer = await askJournal(fetch);
+  if (answer.state === 'answered') journal.takeLatest(answer.data);
+  return answer;
+};
+/** A hundred entries come every time, and that is a lot for the mobile internet. */
 const USUAL_PAUSE_MS = 30_000;
 
 export function JournalPage() {
-  const { state, data, now } = useQuestion(memory, ask, USUAL_PAUSE_MS);
-  const entries = data?.entries;
+  const { state, now } = useQuestion(memory, ask, USUAL_PAUSE_MS);
+  const { part, older } = useSyncExternalStore(journal.subscribe, journal.getState);
+  const entries = part?.entries;
   const isDown = state === 'server-down' || state === 'database-down';
 
   return (
-    <main className="flex flex-1 flex-col gap-3 pb-12 sm:gap-4">
-      <div className="flex flex-col gap-1.5 px-2 pt-2 pb-1">
-        <h1 className="text-3xl font-medium tracking-tight">{journalTexts.heading}</h1>
-        {entries && entries.length > 0 && <p className="text-[15px] text-pretty text-muted-foreground">{journalTexts.explanation}</p>}
-      </div>
+    <>
+      <PageHeading explanation={entries && entries.length > 0 && journalTexts.explanation}>{journalTexts.heading}</PageHeading>
       <div aria-live="polite" className="empty:hidden">
         {isDown && <ConnectionNotice state={state}>{entries && entries.length > 0 && journalTexts.olderData}</ConnectionNotice>}
       </div>
@@ -43,7 +54,24 @@ export function JournalPage() {
           ))}
         </ul>
       )}
-    </main>
+      {part?.hasOlder && <OlderEntries state={older} />}
+    </>
+  );
+}
+
+/** At the end of the list. What it brings comes above it, so nothing that a person looks at moves. */
+function OlderEntries({ state }: { readonly state: JournalList['older'] }) {
+  const isLoading = state === 'loading';
+  return (
+    <div className="flex flex-col items-center gap-3">
+      <p aria-live="polite" className="px-2 text-center text-[15px] text-pretty text-bad empty:hidden">
+        {(state === 'server-down' || state === 'database-down') && olderTroubles[state]}
+      </p>
+      {/* Not `disabled`: the focus would be lost. A second press asks nothing. */}
+      <button type="button" aria-disabled={isLoading} onClick={() => void journal.showOlder()} className={cn(secondButton, 'max-sm:w-full')}>
+        {isLoading ? journalTexts.loadingOlder : journalTexts.showOlder}
+      </button>
+    </div>
   );
 }
 
@@ -51,29 +79,75 @@ export function JournalPage() {
 const NOTABLE_DELAY_MS = 5 * 60_000;
 
 function Entry({ entry, now }: { readonly entry: JournalEntry; readonly now: Date }) {
-  const { at, happenedAt, userName, action, warehouseName } = entry;
-  const isLate = Date.parse(at) - Date.parse(happenedAt) > NOTABLE_DELAY_MS;
+  const { at, userName, action } = entry;
+  const isCorrectable = action === 'goods_receipt_recorded' || action === 'stocktake_recorded';
   return (
     <li>
-      <Card className="gap-3 p-4 shadow-card ring-0 sm:p-5">
-        <div className="flex flex-col gap-0.5">
-          <div className="flex items-baseline justify-between gap-4">
-            <h2 className="text-[17px] font-medium tracking-tight">{actionNames[action]}</h2>
-            <time dateTime={at} className="num text-[15px] text-muted-foreground">
+      <Card className="gap-3 p-4 shadow-card ring-0 sm:p-5 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] md:gap-x-10">
+        <div className="flex flex-col gap-0.5 text-[15px] text-muted-foreground">
+          <div className="flex items-baseline justify-between gap-4 md:flex-wrap">
+            <h2 className="text-[17px] font-medium tracking-tight text-foreground">{actionNames[action]}</h2>
+            <time dateTime={at} className="num">
               {formatMoment(at, now)}
             </time>
           </div>
-          <p className="text-[15px] text-muted-foreground wrap-anywhere">{userName}</p>
-          <p className="text-[15px] text-muted-foreground wrap-anywhere">{warehouseName}</p>
-          {isLate && (
-            <p className="text-[15px] text-muted-foreground">
-              {journalTexts.happened} <span className="num">{formatMoment(happenedAt, now)}</span>
+          <p className="wrap-anywhere">{userName}</p>
+          {entry.action === 'recipe_recorded' ? (
+            <p>
+              {journalTexts.validFrom} <span className="num">{formatCalendarDay(entry.validFrom, localDayOf(now.toISOString()))}</span>
             </p>
+          ) : (
+            <Place entry={entry} now={now} />
           )}
         </div>
-        <Lines lines={entry.lines} />
+        <div className="flex flex-col gap-2 border-t pt-3 md:border-t-0 md:pt-0">
+          <Preparation entry={entry} />
+          <Lines lines={entry.lines} />
+          {isCorrectable && (
+            <AppLink
+              href={correctionAddress(entry.documentId)}
+              className="-mb-2 flex min-h-11 items-center self-start text-[15px] font-medium underline underline-offset-4 md:self-end"
+            >
+              {journalTexts.correct}
+            </AppLink>
+          )}
+        </div>
       </Card>
     </li>
+  );
+}
+
+type DocumentEntry = Exclude<JournalEntry, { readonly action: 'recipe_recorded' }>;
+
+function Place({ entry: { at, happenedAt, warehouseName, action }, now }: { readonly entry: DocumentEntry; readonly now: Date }) {
+  // A correction is always later than its document, so then the moment tells which one it is.
+  const isNotable = action === 'price_corrected' || Date.parse(at) - Date.parse(happenedAt) > NOTABLE_DELAY_MS;
+  return (
+    <>
+      <p className="wrap-anywhere">{warehouseName}</p>
+      {isNotable && (
+        <p>
+          {action === 'price_corrected' ? journalTexts.documentOf : journalTexts.happened}{' '}
+          <span className="num">{formatMoment(happenedAt, now)}</span>
+        </p>
+      )}
+    </>
+  );
+}
+
+/** What a cooking has made or what comes out of a recipe. The lines below are what it takes. */
+function Preparation({ entry }: { readonly entry: JournalEntry }) {
+  if (entry.action !== 'cooking_recorded' && entry.action !== 'recipe_recorded') return undefined;
+  const { name, unit, quantity } = entry.preparation;
+  const isRecipe = entry.action === 'recipe_recorded';
+  return (
+    <>
+      <p className="text-base leading-snug font-medium wrap-anywhere">{name}</p>
+      <p className="text-[15px]">
+        {isRecipe ? journalTexts.output : journalTexts.made} <span className="num font-medium">{formatQuantity(quantity, unit)}</span>
+      </p>
+      <p className="text-sm text-muted-foreground">{isRecipe ? journalTexts.ingredients : journalTexts.taken}</p>
+    </>
   );
 }
 
@@ -84,7 +158,7 @@ function Lines({ lines }: { readonly lines: readonly JournalLine[] }) {
   const isLong = lines.length > SHOWN_LINES + 1;
   const shown = isLong ? lines.slice(0, SHOWN_LINES) : lines;
   return (
-    <div className="border-t pt-3">
+    <div>
       <LineList lines={shown} />
       {isLong && (
         <details>
@@ -101,13 +175,18 @@ function Lines({ lines }: { readonly lines: readonly JournalLine[] }) {
 function LineList({ lines }: { readonly lines: readonly JournalLine[] }) {
   return (
     <ul className="flex flex-col gap-2">
-      {lines.map(({ name, unit, quantity, price }, place) => (
+      {lines.map((line, place) => (
         // The same item may come twice, and entries never change, so the place is enough.
         <li key={place} className="flex flex-wrap items-baseline justify-between gap-x-4 text-[15px]">
-          <span className="min-w-0 wrap-anywhere">{name}</span>
+          <span className="min-w-0 wrap-anywhere">{line.name}</span>
           <span className="ml-auto flex flex-wrap justify-end gap-x-3">
-            <span className="num font-medium">{formatQuantity(quantity, unit)}</span>
-            <span className="num text-muted-foreground">{formatPrice(price, unit)}</span>
+            <span className="num font-medium">{formatQuantity(line.quantity, line.unit)}</span>
+            {'price' in line && <span className="num text-muted-foreground">{formatPrice(line.price, line.unit)}</span>}
+            {'previousPrice' in line && (
+              <span className="text-muted-foreground">
+                {journalTexts.previousPrice} <span className="num">{formatPrice(line.previousPrice, line.unit)}</span>
+              </span>
+            )}
           </span>
         </li>
       ))}

@@ -2,16 +2,35 @@ import type { JournalEntry } from './ask-journal.ts';
 
 export const journalTexts = {
   heading: 'Журнал',
-  explanation: 'Последние 100 записей. Исправить или удалить запись нельзя.',
+  explanation: 'Новые записи сверху. Сами записи не меняются: новая цена — это новая запись.',
   loading: 'Загружаем журнал…',
   olderData: 'Ниже — то, что загружено раньше.',
   happened: 'Произошло',
+  documentOf: 'Документ от',
+  made: 'Получилось',
+  output: 'Получается',
+  validFrom: 'Действует с',
+  taken: 'Списано',
+  ingredients: 'Берём',
+  previousPrice: 'была',
+  correct: 'Исправить цену',
+  showOlder: 'Показать более ранние',
+  loadingOlder: 'Загружаем более ранние…',
   more: 'Показать остальное, строк:',
+} as const;
+
+/** Next to the button that has not brought anything. */
+export const olderTroubles = {
+  'server-down': 'Сервер не отвечает, более ранние записи не загрузились. Нажмите ещё раз.',
+  'database-down': 'База данных недоступна, более ранние записи не загрузились. Нажмите ещё раз.',
 } as const;
 
 export const actionNames: Readonly<Record<JournalEntry['action'], string>> = {
   goods_receipt_recorded: 'Приёмка',
   stocktake_recorded: 'Начальный остаток',
+  cooking_recorded: 'Приготовление',
+  price_corrected: 'Исправление цены',
+  recipe_recorded: 'Новая рецептура',
 };
 
 export const emptyJournalText = {

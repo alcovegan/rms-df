@@ -1,7 +1,7 @@
-import { COUNTED_QUANTITY, decimal, findNumberProblem, type MovementKind, type NumberRule, PRICE, RECEIVED_QUANTITY } from '@rms/domain';
+import { COUNTED_QUANTITY, decimal, findNumberProblem, type MovementKind, type NumberRule, PRICE, RECEIVED_QUANTITY, RECIPE_QUANTITY } from '@rms/domain';
 import { z } from 'zod';
 
-import type { DocumentContent } from './document-content.ts';
+import type { CookingContent, DocumentContent, PriceCorrection } from './document-content.ts';
 
 const MOST_LINES = 200;
 /** Long before RMS: such a moment is a mistake of the program that sends it. */
@@ -9,9 +9,9 @@ const EARLIEST_MOMENT = Date.UTC(2000, 0);
 /** A year with five digits is written in a way that PostgreSQL does not read. An offset can lead there. */
 const AFTER_LAST_MOMENT = Date.UTC(10_000, 0);
 
-const idSchema = z.uuid().toLowerCase();
+export const idSchema = z.uuid().toLowerCase();
 
-function numberSchema(rule: NumberRule) {
+export function numberSchema(rule: NumberRule) {
   return z
     .string()
     .refine((text) => findNumberProblem(text, rule) === undefined)
@@ -62,4 +62,39 @@ export function toContent(kind: MovementKind, { warehouseId, happenedAt, lines }
       price: decimal(price),
     })),
   };
+}
+
+export const cookingSchema = documentSchema
+  .extend({
+    preparationId: idSchema,
+    quantity: numberSchema(RECIPE_QUANTITY).describe('What has really come out'),
+    recipeId: idSchema.describe('The recipe that the person has seen'),
+  })
+  .meta({ id: 'Cooking' });
+
+export function toCooking({ warehouseId, happenedAt, preparationId, quantity, recipeId }: z.output<typeof cookingSchema>, authorId: string): CookingContent {
+  return { warehouseId, authorId, happenedAt: new Date(happenedAt), preparationId, quantity: decimal(quantity), recipeId };
+}
+
+const newPriceSchema = z.object({ lineNumber: z.int().min(1).max(MOST_LINES), price: numberSchema(PRICE).describe('Roubles for a unit') });
+
+export const priceCorrectionSchema = z
+  .object({
+    id: idSchema.describe('Made by the phone. The same correction sent again has the same id'),
+    version: z.int().min(1).describe('The version of the document that the person has seen'),
+    prices: z
+      .array(newPriceSchema)
+      .min(1)
+      .max(MOST_LINES)
+      .refine((prices) => new Set(prices.map(({ lineNumber }) => lineNumber)).size === prices.length, {
+        error: 'A line can have only one price',
+      }),
+  })
+  .meta({ id: 'PriceCorrection' });
+
+export function toCorrection(
+  { id, version, prices }: z.output<typeof priceCorrectionSchema>,
+  about: Pick<PriceCorrection, 'documentId' | 'kind' | 'authorId'>,
+): PriceCorrection {
+  return { ...about, id, version, prices: new Map(prices.map(({ lineNumber, price }) => [lineNumber, decimal(price)])) };
 }

@@ -19,16 +19,21 @@ export interface QuestionView<T> {
   readonly now: Date;
 }
 
+/** Milliseconds between an answer and the next question. It may depend on what has come. */
+export type Pause<T> = number | ((data: T) => number);
+
 /** While something is wrong, a person waits for the page to recover, whatever its usual pause is. */
-export function pauseAfter({ state }: Pick<ServerAnswer<unknown>, 'state'>, usualPauseMs: number): number {
-  return state === 'answered' ? usualPauseMs : PAUSE_MS;
+export function pauseAfter<T>({ state, data }: { readonly state: ServerAnswer<T>['state']; readonly data?: T }, usualPause: Pause<T>): number {
+  if (state !== 'answered') return PAUSE_MS;
+  if (typeof usualPause === 'number') return usualPause;
+  return data === undefined ? PAUSE_MS : usualPause(data);
 }
 
 /**
- * Keeps asking the server while somebody sees the page. `ask` has to be the same function as long as the question is the
- * same.
+ * Keeps asking the server while somebody sees the page. `ask` and `usualPause` have to be the same as long as the question
+ * is the same: with another one the page asks at once.
  */
-export function useQuestion<T>(memory: Memory<T>, ask: () => Promise<ServerAnswer<T>>, usualPauseMs = PAUSE_MS): QuestionView<T> {
+export function useQuestion<T>(memory: Memory<T>, ask: () => Promise<ServerAnswer<T>>, usualPause: Pause<T> = PAUSE_MS): QuestionView<T> {
   const [view, setView] = useState<QuestionView<T>>(() => ({ state: 'loading', data: memory.data, now: new Date() }));
   useEffect(
     () =>
@@ -38,10 +43,10 @@ export function useQuestion<T>(memory: Memory<T>, ask: () => Promise<ServerAnswe
           if (answer.state === 'answered') memory.data = answer.data;
           setView({ state: answer.state, data: memory.data, now: new Date() });
         },
-        pauseAfter: (answer) => pauseAfter(answer, usualPauseMs),
+        pauseAfter: (answer) => pauseAfter(answer, usualPause),
         page: document,
       }),
-    [memory, ask, usualPauseMs],
+    [memory, ask, usualPause],
   );
   return view;
 }

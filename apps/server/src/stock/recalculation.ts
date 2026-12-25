@@ -4,8 +4,9 @@ import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Client } from 'pg';
 
 import { documentVersions, stockBalances } from '../database/schema.ts';
+import { waitForWarehouse } from '../database/turns.ts';
 import { countDifferences, toStoredBalances } from './balances.ts';
-import { readMovements, waitForWarehouse } from './warehouse-ledger.ts';
+import { readEntries } from './warehouse-ledger.ts';
 
 const CONNECT_TIMEOUT_MS = 5_000;
 /** Enough for years of documents of one warehouse, and for the documents that are being recorded there. */
@@ -24,7 +25,7 @@ async function recalculateWarehouse(transaction: NodePgDatabase, warehouseId: st
   await waitForWarehouse(transaction, warehouseId);
   const isOfWarehouse = eq(stockBalances.warehouseId, warehouseId);
   const stored = await transaction.select().from(stockBalances).where(isOfWarehouse);
-  const calculated = calculateStock(await readMovements(transaction, warehouseId));
+  const calculated = calculateStock(await readEntries(transaction, warehouseId));
 
   await transaction.delete(stockBalances).where(isOfWarehouse);
   const rows = toStoredBalances(calculated).map((balance) => ({ warehouseId, ...balance }));

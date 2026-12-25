@@ -32,12 +32,17 @@ export function SystemPage() {
   const { Icon, card, icon } = stateLooks[state];
 
   return (
-    <main className="mx-auto flex w-full max-w-lg flex-1 flex-col justify-center gap-4 pt-4 pb-16">
-      <Card className={cn('gap-6 p-6 shadow-card ring-0 transition-colors sm:p-8', card)}>
+    <div className="flex flex-1 flex-col justify-center gap-4 pt-4 pb-4 sm:justify-start sm:pt-0">
+      <Card
+        className={cn(
+          'gap-6 p-6 shadow-card ring-0 transition-colors sm:p-8 md:grid md:grid-cols-[auto_minmax(0,1fr)_auto] md:items-center md:gap-x-6 md:gap-y-0',
+          card,
+        )}
+      >
         <span className={cn('flex size-12 items-center justify-center rounded-full', icon)}>
           <Icon aria-hidden className={cn('size-6', state === 'loading' && 'animate-spin')} />
         </span>
-        <div aria-live="polite" className="flex flex-col gap-2">
+        <div aria-live="polite" className="flex max-w-prose flex-col gap-2">
           <h1 className="text-3xl leading-tight font-medium tracking-tight text-balance">{heading}</h1>
           <p className="text-base text-pretty">
             <TextWithCommand text={explanation} />
@@ -46,14 +51,14 @@ export function SystemPage() {
         {status?.state === 'working' && <DatabaseTime iso={status.databaseTime} />}
       </Card>
       <p className="px-2 text-sm text-muted-foreground">{pageTexts.updatesItself}</p>
-    </main>
+    </div>
   );
 }
 
 function DatabaseTime({ iso }: { readonly iso: string }) {
   const moment = new Date(iso);
   return (
-    <div className="flex flex-col gap-1 border-t border-current/15 pt-5">
+    <div className="flex flex-col gap-1 border-t border-current/15 pt-5 md:border-t-0 md:border-l md:pt-0 md:pl-8">
       <p className="text-sm">{pageTexts.databaseTime}</p>
       <time dateTime={iso} className="num text-5xl leading-none font-medium tracking-tight">
         {timeFormat.format(moment)}

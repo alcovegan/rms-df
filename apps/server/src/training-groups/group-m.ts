@@ -8,6 +8,19 @@ const SHARED_ADDRESS = 'ул. Речная, 1';
 const UMBRELLA_BRAND = '019b7000-0000-7000-8000-000000000201';
 const LEGAL_ENTITY = '019b7000-0000-7000-8000-000000000101';
 
+const OWNER = '019b7000-0000-7000-8000-000000000503';
+const EGG = '019b7000-0000-7000-8000-000000000603';
+const OLIVE_OIL = '019b7000-0000-7000-8000-000000000604';
+const MUSTARD = '019b7000-0000-7000-8000-000000000605';
+const PARMESAN = '019b7000-0000-7000-8000-000000000606';
+const GARLIC = '019b7000-0000-7000-8000-000000000607';
+const LEMON_JUICE = '019b7000-0000-7000-8000-000000000608';
+const SAUCE = '019b7000-0000-7000-8000-000000000651';
+const GARLIC_OIL = '019b7000-0000-7000-8000-000000000652';
+
+/** The recipes have always been there: every database says the same about them, also when they were recorded. */
+const RECIPE_FACTS = { validFrom: OPENED_ON, recordedAt: new Date(`${OPENED_ON}T00:00:00Z`), authorId: OWNER };
+
 /** The small group from section 2 of the product description. The ids never change: scenarios may rely on them. */
 export const groupM: TrainingGroup = {
   legalEntities: [{ id: LEGAL_ENTITY, name: 'ООО «Лукошко»' }],
@@ -62,16 +75,46 @@ export const groupM: TrainingGroup = {
   users: [
     { id: '019b7000-0000-7000-8000-000000000501', name: 'Анна Волкова', position: 'управляющий' },
     { id: '019b7000-0000-7000-8000-000000000502', name: 'Пётр Лебедев', position: 'помощник управляющего' },
-    { id: '019b7000-0000-7000-8000-000000000503', name: 'Ольга Соколова', position: 'владелец' },
+    { id: OWNER, name: 'Ольга Соколова', position: 'владелец' },
   ],
   stockItems: [
     { id: '019b7000-0000-7000-8000-000000000601', name: 'Куриное филе', unit: 'kg' },
     { id: '019b7000-0000-7000-8000-000000000602', name: 'Сливки 33%', unit: 'l' },
-    { id: '019b7000-0000-7000-8000-000000000603', name: 'Яйцо', unit: 'piece' },
-    { id: '019b7000-0000-7000-8000-000000000604', name: 'Масло оливковое', unit: 'l' },
-    { id: '019b7000-0000-7000-8000-000000000605', name: 'Горчица дижонская', unit: 'kg' },
-    { id: '019b7000-0000-7000-8000-000000000606', name: 'Сыр пармезан', unit: 'kg' },
-    { id: '019b7000-0000-7000-8000-000000000607', name: 'Чеснок', unit: 'kg' },
-    { id: '019b7000-0000-7000-8000-000000000608', name: 'Сок лимонный', unit: 'l' },
+    { id: EGG, name: 'Яйцо', unit: 'piece' },
+    { id: OLIVE_OIL, name: 'Масло оливковое', unit: 'l' },
+    { id: MUSTARD, name: 'Горчица дижонская', unit: 'kg' },
+    { id: PARMESAN, name: 'Сыр пармезан', unit: 'kg' },
+    { id: GARLIC, name: 'Чеснок', unit: 'kg' },
+    { id: LEMON_JUICE, name: 'Сок лимонный', unit: 'l' },
+    { id: SAUCE, name: 'Соус «Цезарь»', unit: 'kg', kind: 'preparation' },
+    { id: GARLIC_OIL, name: 'Чесночное масло', unit: 'l', kind: 'preparation' },
+    // Without a recipe: somebody still has to write it.
+    { id: '019b7000-0000-7000-8000-000000000653', name: 'Заправка для салата', unit: 'kg', kind: 'preparation' },
+  ],
+  recipes: [
+    {
+      ...RECIPE_FACTS,
+      id: '019b7000-0000-7000-8000-000000000801',
+      preparationId: SAUCE,
+      output: '2',
+      // Scenario S2: at the usual prices exactly 600 roubles.
+      ingredients: [
+        { stockItemId: OLIVE_OIL, quantity: '1.2' },
+        { stockItemId: EGG, quantity: '10' },
+        { stockItemId: PARMESAN, quantity: '0.1' },
+        { stockItemId: MUSTARD, quantity: '0.1' },
+        { stockItemId: LEMON_JUICE, quantity: '0.2' },
+      ],
+    },
+    {
+      ...RECIPE_FACTS,
+      id: '019b7000-0000-7000-8000-000000000802',
+      preparationId: GARLIC_OIL,
+      output: '1',
+      ingredients: [
+        { stockItemId: OLIVE_OIL, quantity: '1' },
+        { stockItemId: GARLIC, quantity: '0.15' },
+      ],
+    },
   ],
 };

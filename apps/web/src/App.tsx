@@ -2,16 +2,24 @@ import { Activity } from 'lucide-react';
 import type { ComponentType, ReactNode } from 'react';
 
 import {
+  COOKING_ADDRESS,
+  CORRECTION_ADDRESS,
   JOURNAL_ADDRESS,
+  NEW_RECIPE_ADDRESS,
   OPENING_ADDRESS,
   RECEIPT_ADDRESS,
+  RECIPES_ADDRESS,
   SHIFTS_ADDRESS,
   STOCK_ADDRESS,
   SYSTEM_ADDRESS,
 } from '@/addresses.ts';
 import { AppLink } from '@/components/AppLink.tsx';
+import { CookingPage } from '@/cooking/CookingPage.tsx';
+import { CorrectionPage } from '@/correction/CorrectionPage.tsx';
 import { JournalPage } from '@/journal/JournalPage.tsx';
 import { cn } from '@/lib/utils.ts';
+import { NewRecipePage } from '@/recipes/NewRecipePage.tsx';
+import { RecipesPage } from '@/recipes/RecipesPage.tsx';
 import { ShiftsPage } from '@/shifts/ShiftsPage.tsx';
 import { OpeningPage, ReceiptPage } from '@/stock/DocumentPage.tsx';
 import { StockPage } from '@/stock/StockPage.tsx';
@@ -30,6 +38,7 @@ const SYSTEM: AppPage = { address: SYSTEM_ADDRESS, name: appTexts.system, Page: 
 /** Pages of the navigation. */
 const MAIN_PAGES: readonly AppPage[] = [
   { address: STOCK_ADDRESS, name: appTexts.stock, Page: StockPage },
+  { address: RECIPES_ADDRESS, name: appTexts.recipes, Page: RecipesPage },
   { address: JOURNAL_ADDRESS, name: appTexts.journal, Page: JournalPage },
   { address: SHIFTS_ADDRESS, name: appTexts.shifts, Page: ShiftsPage },
   SYSTEM,
@@ -38,18 +47,31 @@ const PAGES: readonly AppPage[] = [
   ...MAIN_PAGES,
   { address: RECEIPT_ADDRESS, name: appTexts.receipt, Page: ReceiptPage },
   { address: OPENING_ADDRESS, name: appTexts.opening, Page: OpeningPage },
+  { address: COOKING_ADDRESS, name: appTexts.cooking, Page: CookingPage },
+  { address: NEW_RECIPE_ADDRESS, name: appTexts.newRecipe, Page: NewRecipePage },
 ];
+/** Every document has an address of its own there. */
+const CORRECTION: AppPage = { address: CORRECTION_ADDRESS, name: appTexts.correction, Page: CorrectionPage };
 
+function findPage(address: string): AppPage {
+  if (address.startsWith(`${CORRECTION_ADDRESS}/`)) return CORRECTION;
+  return PAGES.find((page) => page.address === address) ?? SYSTEM;
+}
+
+/**
+ * The frame of every page. It alone decides how wide a page is: the content stands exactly below the header, so pages set
+ * no width of their own, see docs/conventions.md.
+ */
 export function App() {
-  const address = useAddress();
-  const { address: current, name, Page } = PAGES.find((page) => page.address === address) ?? SYSTEM;
+  const { address: current, name, Page } = findPage(useAddress());
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-4xl flex-col px-4 sm:px-6">
+    <div className="mx-auto flex min-h-dvh max-w-5xl flex-col px-4 sm:px-6">
       <title>{`${name} — ${appTexts.product}`}</title>
-      <header className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 py-3 sm:py-5">
-        <p className="px-2 text-lg font-semibold tracking-tight">{appTexts.product}</p>
-        <nav aria-label={appTexts.navigation} className="flex gap-0.5 sm:gap-1">
+      {/* On a phone the sign of the system stands beside the name of the product, so the other names fit in. */}
+      <header className="relative flex flex-col gap-1 pt-1 pb-2 sm:flex-row sm:items-center sm:justify-between sm:py-5">
+        <p className="flex min-h-11 items-center px-2 text-lg font-semibold tracking-tight">{appTexts.product}</p>
+        <nav aria-label={appTexts.navigation} className="flex justify-between gap-0.5 sm:gap-1">
           {MAIN_PAGES.map((page) => (
             <PageLink key={page.address} page={page} current={current}>
               {page === SYSTEM ? <SystemName /> : page.name}
@@ -57,7 +79,10 @@ export function App() {
           ))}
         </nav>
       </header>
-      <Page />
+      {/* The bar of a form stands at the lower edge itself. */}
+      <main className="flex flex-1 flex-col gap-3 pb-12 has-[[data-action-bar]]:pb-0 sm:gap-4">
+        <Page />
+      </main>
     </div>
   );
 }
@@ -79,8 +104,9 @@ interface PageLinkProps {
   readonly children: ReactNode;
 }
 
-function PageLink({ page: { address }, current, children }: PageLinkProps) {
-  // The forms of documents belong to the stock.
+function PageLink({ page, current, children }: PageLinkProps) {
+  const { address } = page;
+  // The forms of documents belong to the stock, a new recipe to the recipes.
   const isInside = current.startsWith(`${address}/`);
   const isCurrent = current === address;
   return (
@@ -88,7 +114,8 @@ function PageLink({ page: { address }, current, children }: PageLinkProps) {
       href={address}
       aria-current={isCurrent ? 'page' : isInside || undefined}
       className={cn(
-        'flex min-h-11 items-center rounded-full px-3.5 text-[15px] sm:px-4 font-medium whitespace-nowrap transition-colors',
+        'flex min-h-11 min-w-11 items-center justify-center rounded-full px-2.5 text-[15px] font-medium whitespace-nowrap transition-colors sm:px-4',
+        page === SYSTEM && 'max-sm:absolute max-sm:top-1 max-sm:right-0',
         isCurrent || isInside ? 'bg-foreground text-background' : 'text-muted-foreground hover:bg-card hover:text-foreground',
       )}
     >

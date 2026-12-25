@@ -12,7 +12,7 @@ export type SystemStatus =
   | { readonly state: 'server-down' };
 
 /** Asks the server how the system is doing. Never rejects. */
-export async function checkSystem(request: typeof fetch, options?: AskOptions): Promise<SystemStatus> {
+export async function checkSystem(request: typeof fetch, options?: Pick<AskOptions<never>, 'timeoutMs'>): Promise<SystemStatus> {
   const answer = await askServer(request, STATUS_URL, workingSchema, options);
   return answer.state === 'answered' ? { state: 'working', databaseTime: answer.data.databaseTime } : answer;
 }

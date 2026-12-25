@@ -37,7 +37,7 @@ export function ShiftsPage() {
   const update = state === 'answered' && report ? describeUpdate(report.exchange, now) : undefined;
 
   return (
-    <main className="flex flex-1 flex-col gap-3 pb-12 sm:gap-4">
+    <>
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 px-2 pt-2 pb-1">
         <h1 className="text-3xl font-medium tracking-tight">{pageTexts.heading}</h1>
         {update !== undefined && <p className="num text-sm text-muted-foreground">{update}</p>}
@@ -48,7 +48,7 @@ export function ShiftsPage() {
       </div>
       {state === 'loading' && !report && <LoadingCard text={pageTexts.loading} />}
       {report && <Shifts report={report} isCurrent={state === 'answered'} now={now} />}
-    </main>
+    </>
   );
 }
 

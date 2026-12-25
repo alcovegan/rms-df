@@ -1,5 +1,7 @@
 /// <reference lib="esnext.temporal" />
 
+import { dayAt } from '../calendar-day.ts';
+
 /*
  * iiko writes the clock of the place where the till stands, without a zone. Nothing here may depend on the zone of the
  * machine RMS works on.
@@ -22,11 +24,6 @@ export function toUtc(localTime: string, timeZone: string, reading: 'earlier' | 
 export function toUtcAfter(openedAt: string, localTime: string, timeZone: string): string {
   const usual = toUtc(localTime, timeZone);
   return usual < openedAt ? toUtc(localTime, timeZone, 'later') : usual;
-}
-
-/** The day of a moment on the clock of the till. */
-export function dayAt(moment: string, timeZone: string): string {
-  return Temporal.Instant.from(moment).toZonedDateTimeISO(timeZone).toPlainDate().toString();
 }
 
 export function todayIn(timeZone: string): string {

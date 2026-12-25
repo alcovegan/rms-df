@@ -1,22 +1,12 @@
 import type { AccessDeclaration, MovementKind } from '@rms/domain';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 
-import { answerDatabaseFailure, type ApiError, apiErrorSchema } from '../api-errors.ts';
+import { answerDatabaseFailure, RECORDING_ERRORS } from '../api-errors.ts';
+import { CREATED, REFUSALS, REPEATED } from '../refusals.ts';
 import { type FindUser, requireUser, userOf } from '../users/identify-user.ts';
 import { goodsReceiptSchema, stocktakeSchema, toContent } from './document-body.ts';
-import type { DocumentRefusal, RecordDocument } from './document-store.ts';
+import type { RecordDocument } from './document-store.ts';
 import { recordedSchema } from './stock-schemas.ts';
-
-const CREATED = 201;
-const REPEATED = 200;
-
-const REFUSALS: Readonly<Record<DocumentRefusal, { readonly status: 400 | 404 | 409; readonly error: ApiError['error'] }>> = {
-  happens_later: { status: 400, error: 'invalid_request' },
-  not_found: { status: 404, error: 'not_found' },
-  recorded_differently: { status: 409, error: 'recorded_differently' },
-  not_first_stocktake: { status: 409, error: 'not_first_stocktake' },
-  before_first_stocktake: { status: 409, error: 'before_first_stocktake' },
-};
 
 interface DocumentAddress {
   readonly kind: MovementKind;
@@ -58,15 +48,7 @@ export const documentsRoute: FastifyPluginAsyncZod<DocumentsRouteOptions> = asyn
         schema: {
           summary,
           body,
-          response: {
-            [CREATED]: recordedSchema,
-            [REPEATED]: recordedSchema,
-            400: apiErrorSchema,
-            401: apiErrorSchema,
-            404: apiErrorSchema,
-            409: apiErrorSchema,
-            503: apiErrorSchema,
-          },
+          response: { [CREATED]: recordedSchema, [REPEATED]: recordedSchema, ...RECORDING_ERRORS },
         },
       },
       async (request, reply) => {

@@ -8,6 +8,9 @@ const money = new Intl.NumberFormat(RUSSIAN, { style: 'currency', currency: 'RUB
 const localTime = new Intl.DateTimeFormat(RUSSIAN, { hour: '2-digit', minute: '2-digit' });
 const localDay = new Intl.DateTimeFormat(RUSSIAN, { day: 'numeric', month: 'long' });
 
+// A day of the calendar has no time, so no time zone may move it.
+const calendarDay = new Intl.DateTimeFormat(RUSSIAN, { day: 'numeric', month: 'long', timeZone: 'UTC' });
+
 /** Takes the text as it is: Intl reads all of its digits. */
 export function formatMoney(amount: ExactNumber): string {
   return money.format(amount);
@@ -27,4 +30,11 @@ export function formatTime(iso: string): string {
 export function formatMoment(iso: string, now: Date): string {
   const isToday = localDayOf(iso) === localDayOf(now.toISOString());
   return isToday ? formatTime(iso) : `${localDay.format(new Date(iso))}, ${formatTime(iso)}`;
+}
+
+/** `2026-02-01` as «1 февраля», with the year if it is not the one of `today`. */
+export function formatCalendarDay(day: string, today: string): string {
+  const [year] = day.split('-');
+  const shown = calendarDay.format(new Date(day));
+  return today.startsWith(`${year}-`) ? shown : `${shown} ${Number(year)}`;
 }

@@ -1,4 +1,5 @@
-import { addDays, dayAt, dayOf, todayIn } from './local-time.ts';
+import { dayAt } from '../calendar-day.ts';
+import { addDays, dayOf, todayIn } from './local-time.ts';
 import type { CashShift, SalesPeriod } from './wire-format.ts';
 
 /** Days of opening, both ends included. */
