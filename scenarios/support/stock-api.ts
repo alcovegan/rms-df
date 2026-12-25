@@ -109,8 +109,10 @@ export function documentLine(item: Named, quantity: string, price: string): Docu
   return { stockItemId: item.id, quantity, price };
 }
 
-/** The only entry that is not about a document, see `kitchen-api.ts`. */
+/** They are not about a document, see `kitchen-api.ts` and `sales-api.ts`. */
 export const RECIPE_RECORDED = 'recipe_recorded';
+export const SHIFT_CORRECTED = 'shift_corrected';
+const WITHOUT_DOCUMENT: readonly unknown[] = [RECIPE_RECORDED, SHIFT_CORRECTED];
 const WITHOUT_PRICES = 'cooking_recorded';
 
 function readAuditLine(line: Mapping, action: string): AuditLine {
@@ -165,7 +167,7 @@ export class StockApi {
 
   /** The entries about documents. */
   async auditLog(): Promise<AuditEntry[]> {
-    const entries = (await this.wholeAuditLog()).filter(({ action }) => action !== RECIPE_RECORDED);
+    const entries = (await this.wholeAuditLog()).filter(({ action }) => !WITHOUT_DOCUMENT.includes(action));
     return entries.map((source) => ({
       id: text(source, 'id'),
       at: text(source, 'at'),

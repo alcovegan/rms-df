@@ -16,7 +16,7 @@ const MAX_REPORT_DAYS = 31;
 /** The smallest step between two numbers of JavaScript near one. */
 const TAIL = Number.EPSILON;
 
-const GROUPS = ['OpenDate.Typed', 'SessionNum', 'OrderNum', 'DishCode', 'DishName'];
+const GROUPS = ['OpenDate.Typed', 'SessionNum', 'OrderNum', 'CloseTime', 'DishCode', 'DishName'];
 const AGGREGATES = ['UniqOrderId', 'DishAmountInt', 'DishDiscountSumInt'];
 
 /** A shift with what a real iiko might do to it and the training till never does. */
@@ -31,6 +31,8 @@ export interface IikoShift extends Omit<TrainingShift, 'number'> {
   readonly hasLostSales?: boolean;
   /** Added to the first line where the report names dishes, so it does not agree with the report without them. */
   readonly disagreement?: string;
+  /** The report leaves the times of its receipts empty. */
+  readonly hasNoCloseTimes?: boolean;
 }
 
 export interface IikoHabits {
@@ -50,6 +52,8 @@ export interface Question {
   readonly visit: number;
   readonly firstDay: string;
   readonly lastDay: string;
+  /** Everything that a report is grouped by or adds up. */
+  readonly fields?: readonly string[];
 }
 
 export function daysCovered({ firstDay, lastDay }: Question): number {
@@ -215,7 +219,7 @@ export class SmallIiko {
           openDate: shift.openedAt, closeDate: shift.closedAt, acceptDate: null, managerId: id, responsibleUser: id,
           sessionStartCash: 0, payOrders, sumWriteoffOrders: 0, salesCash: payOrders, salesCredit: 0, salesCard: 0,
           payIn: 0, payOut: 0, payIncome: 0, cashRemain: 0, cashDiff: 0,
-          sessionStatus: shift.closedAt === null ? 'OPEN' : 'UNACCEPTED', conception: null, pointOfSale: id,
+          sessionStatus: shift.closedAt === null ? 'OPEN' : 'UNACCEPTED', conception: null, pointOfSale: shift.pointOfSale ?? id,
         }; // prettier-ignore
       });
     return { status: 200, text: JSON.stringify(rows), contentType: 'application/json' };
@@ -231,7 +235,7 @@ export class SmallIiko {
     if (body['reportType'] !== 'SALES' || isUnknown || from === '' || to === '') return { status: 400, text: 'Wrong OLAP request' };
     // The end is outside of the period, unless it is asked for.
     const lastDay = period['includeHigh'] === true ? to : new Date(Date.parse(to) - DAY_MS).toISOString().slice(0, 10);
-    const question: Question = { errand: 'sales', visit, firstDay: from, lastDay };
+    const question: Question = { errand: 'sales', visit, firstDay: from, lastDay, fields: [...groupBy, ...aggregates] };
     this.questions.push(question);
     if (daysCovered(question) > MAX_REPORT_DAYS) return { status: 400, text: 'The period is longer than a month' };
 
@@ -252,13 +256,15 @@ export class SmallIiko {
     const namesDishes = groupBy.includes('DishCode') || groupBy.includes('DishName');
     const groups = new Map<string, Group>();
     for (const [shiftIndex, shift] of shifts.entries()) {
-      for (const [receiptIndex, { number, lines }] of shift.receipts.entries()) {
+      for (const [receiptIndex, { number, lines, closedAt }] of shift.receipts.entries()) {
         for (const [lineIndex, { dishCode, dishName, quantity, sum }] of lines.entries()) {
           const all: Mapping = {
             'OpenDate.Typed': shift.accountingDay,
             SessionNum: shift.number,
             OrderNum: number,
-            DishCode: dishCode,
+            CloseTime: shift.hasNoCloseTimes === true ? null : (closedAt ?? shift.closedAt ?? shift.openedAt),
+            // The training till knows no dish without a code. A real one may.
+            DishCode: dishCode === '' ? null : dishCode,
             DishName: dishName,
           };
           const key = Object.fromEntries(groupBy.map((field) => [field, all[field]]));

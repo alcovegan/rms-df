@@ -85,7 +85,7 @@ function objects(source: Mapping, name: string): Mapping[] {
   return parseObjects(JSON.stringify(source[name] ?? null));
 }
 
-function readRecipe(source: Mapping): Recipe {
+export function readRecipe(source: Mapping): Recipe {
   return {
     id: text(source, 'id'),
     validFrom: text(source, 'validFrom'),
@@ -192,9 +192,9 @@ export class KitchenApi {
     };
   }
 
-  /** The entries about recipes, the newest first. They are the only ones without a document. */
+  /** The entries about recipes of preparations, the newest first. Those of dishes are for `sales-api.ts`. */
   async recipeEntries(): Promise<Mapping[]> {
-    return (await this.#api.wholeAuditLog()).filter(({ action }) => action === RECIPE_RECORDED);
+    return (await this.#api.wholeAuditLog()).filter((entry) => entry['action'] === RECIPE_RECORDED && !('dish' in entry));
   }
 
   sendRecipe(body: unknown, user: Pick<Named, 'id'> | undefined): Promise<StatusAnswer> {

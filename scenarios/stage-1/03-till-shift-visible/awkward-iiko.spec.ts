@@ -157,6 +157,7 @@ test.describe('reports that do not agree', () => {
 
       const shown = await load(trainingShift({ receipts: lines.map((dish, index) => receipt(index + 1, dish)) }));
       expect(plainAmount(shown.total)).toBe(total);
+      await api.waitUntilCalculated();
       const loaded = countRows(system.databaseContainer);
       await api.waitForSuccesses(2);
 

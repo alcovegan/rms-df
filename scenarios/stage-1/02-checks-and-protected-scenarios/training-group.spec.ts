@@ -81,7 +81,9 @@ test('group M has the structure from the product description and is the same on 
   launch,
 }) => {
   allowStarts(2);
-  const first = await launch();
+  // Without a shift: RMS calculates its costs as soon as there are dishes, and that would look like a part of the group.
+  const environment = { TRAINING_TILL_SHIFTS: 'none' };
+  const first = await launch({ environment });
   await first.waitUntilReady();
 
   const group = await createGroup(first);
@@ -127,7 +129,7 @@ test('group M has the structure from the product description and is the same on 
 
   // Not needed any more: the second database must not depend on anything from the first one.
   first.destroy();
-  const second = await launch();
+  const second = await launch({ environment });
   await second.waitUntilReady();
   expect(await createGroup(second)).toEqual(group);
 });

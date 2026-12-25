@@ -19,6 +19,8 @@ export interface TrainingLine {
 }
 export interface TrainingReceipt {
   readonly number: number | null;
+  /** Local time of the payment. By default that of the closing of the shift, or now while the shift is open. */
+  readonly closedAt?: string;
   readonly lines: readonly TrainingLine[];
 }
 export interface TrainingShift {
@@ -26,6 +28,8 @@ export interface TrainingShift {
   readonly accountingDay: string;
   readonly openedAt: string;
   readonly closedAt: string | null;
+  /** UUID. The training till has one of its own if none is given. */
+  readonly pointOfSale?: string;
   readonly receipts: readonly TrainingReceipt[];
 }
 
@@ -131,6 +135,15 @@ export class TrainingTill {
     await this.#control('PUT', '/training/shifts', { shifts });
   }
 
+  /** One more receipt in the open shift of today, `POST /training/sales`. */
+  async sell(sale: TrainingLine): Promise<void> {
+    await this.#control('POST', '/training/sales', sale);
+  }
+
+  async closeShift(): Promise<void> {
+    await this.#control('POST', '/training/close-shift');
+  }
+
   async configure(settings: Partial<TillSettings>): Promise<void> {
     await this.#control('PUT', '/training/settings', settings);
   }
@@ -157,7 +170,7 @@ export class TrainingTill {
   }
 
   /**
-   * RMS asks its till as soon as it starts and then leaves it alone for five minutes. Before that the only place could be
+   * RMS asks its till as soon as it starts and then leaves it alone for five minutes, see `QUIET_TILL`. Before that the only place could be
    * taken from under a scenario.
    */
   async waitForFirstPollOfRms(): Promise<void> {
