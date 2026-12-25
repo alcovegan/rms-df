@@ -11,22 +11,27 @@ export {
   takeForCooking,
   type TakenIngredient,
 } from './recipes.ts';
+export {
+  DOCUMENT_KINDS,
+  type DocumentKind,
+  type LedgerEntry,
+  type RecordedCooking,
+  type RecordedMovement,
+  type RecordedSale,
+  type WarehouseEntry,
+  withPrices,
+} from './ledger-entries.ts';
 export { roundToKopecks } from './rounding.ts';
-export { averagePriceOf, MOVEMENT_KINDS, type MovementKind, type StockBalance } from './stock.ts';
+export { averagePriceOf, MOVEMENT_KINDS, type MovementKind, type StockBalance, type UndividedPrice } from './stock.ts';
 export { sumOf } from './sums.ts';
 export {
+  type Calculation as WarehouseCalculation,
   CALCULATION_VERSION,
   type CalculationOptions,
   calculateStock,
   calculateWarehouse,
-  DOCUMENT_KINDS,
-  type DocumentKind,
-  type MovementRefusal,
-  type RecordedCooking,
-  type RecordedMovement,
-  recordMovements,
-  type Shortage,
-  type WarehouseEntry,
+  ENTRIES_BETWEEN_STATES,
+  type SaleCost,
   type WarehouseState,
-  withPrices,
 } from './warehouse-stock.ts';
+export { type MovementRefusal, recordMovements, type Shortage } from './warehouse-recording.ts';

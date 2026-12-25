@@ -14,7 +14,7 @@ export interface RecipeQuantities {
   readonly ingredients: readonly TakenIngredient[];
 }
 
-/** What a cooking takes if so much has come out. */
+/** What a cooking takes if so much has come out, and a sale of so many portions. */
 export function takeForCooking({ output, ingredients }: RecipeQuantities, made: Decimal): TakenIngredient[] {
   return ingredients.map(({ stockItemId, quantity }) => ({
     stockItemId,
@@ -34,7 +34,7 @@ function replaces(one: DatedRecipe, other: DatedRecipe): boolean {
   return one.validFrom === other.validFrom ? one.recordingOrder > other.recordingOrder : one.validFrom > other.validFrom;
 }
 
-/** Out of the recipes of one preparation, in any order. */
+/** Out of the recipes of one preparation or of one dish, in any order. Prices of a dish are in force the same way. */
 export function recipeInForce<T extends DatedRecipe>(recipes: readonly T[], day: string): T | undefined {
   const begun = recipes.filter(({ validFrom }) => validFrom <= day);
   return begun.reduce<T | undefined>((best, recipe) => (best && replaces(best, recipe) ? best : recipe), undefined);
