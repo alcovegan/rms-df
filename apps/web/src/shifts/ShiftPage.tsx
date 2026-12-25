@@ -172,22 +172,25 @@ function Dishes({ shift: { dishes } }: { readonly shift: ShiftDetails }) {
   );
 }
 
-/** On a phone the numbers stand in two pairs below the name, on a wide screen in columns beside it. */
+/**
+ * The numbers stand in two pairs below the name, on a wide screen in columns beside it. On a tablet the columns would
+ * leave the name so little room that even a short one breaks, beside the empty place of a cost that is not known.
+ */
 function DishRow({ dish: { dishCode, dishName, quantity, sum, cost, foodCost, problem, missing } }: { readonly dish: SoldDish }) {
   return (
-    <li className="grid grid-cols-2 items-baseline gap-x-4 gap-y-1 px-3 py-3.5 not-first:border-t md:grid-cols-[minmax(0,1fr)_7.5rem_9rem_9rem_5rem]">
-      <p className="col-span-2 text-base leading-snug font-medium wrap-anywhere md:col-span-1">{dishName ?? texts.nameless}</p>
-      <p className="num text-[15px] text-muted-foreground md:text-right">{formatPortions(quantity)}</p>
+    <li className="grid grid-cols-2 items-baseline gap-x-4 gap-y-1 px-3 py-3.5 not-first:border-t lg:grid-cols-[minmax(0,1fr)_7.5rem_9rem_9rem_5rem]">
+      <p className="col-span-2 text-base leading-snug font-medium wrap-anywhere lg:col-span-1">{dishName ?? texts.nameless}</p>
+      <p className="num text-[15px] text-muted-foreground lg:text-right">{formatPortions(quantity)}</p>
       <p className="num text-right text-base font-medium wrap-anywhere whitespace-normal">{formatMoney(sum)}</p>
       {cost !== null && (
-        <div className="col-span-2 flex flex-wrap justify-between gap-x-4 gap-y-1 md:contents">
-          <p className="text-[15px] text-muted-foreground md:text-right">
-            <span className="text-sm md:block">{pageTexts.cost}</span> <span className="num font-medium text-foreground">{formatCalculatedMoney(cost)}</span>
+        <div className="col-span-2 flex flex-wrap justify-between gap-x-4 gap-y-1 lg:contents">
+          <p className="text-[15px] text-muted-foreground lg:text-right">
+            <span className="text-sm lg:block">{pageTexts.cost}</span> <span className="num font-medium text-foreground">{formatCalculatedMoney(cost)}</span>
           </p>
           <p className="text-right text-[15px] text-muted-foreground">
             {foodCost !== null && (
               <>
-                <span className="text-sm md:block">{pageTexts.foodCost}</span> <span className="num font-medium text-foreground">{formatPercent(foodCost)}</span>
+                <span className="text-sm lg:block">{pageTexts.foodCost}</span> <span className="num font-medium text-foreground">{formatPercent(foodCost)}</span>
               </>
             )}
           </p>
@@ -207,7 +210,7 @@ interface ProblemProps {
 function Problem({ problem, dishCode, missing }: ProblemProps) {
   const { name, advice } = describeProblem(problem, missing);
   return (
-    <div className="col-span-2 mt-1 flex flex-col gap-1.5 rounded-2xl bg-muted p-3 text-[15px] leading-snug md:col-span-full">
+    <div className="col-span-2 mt-1 flex flex-col gap-1.5 rounded-2xl bg-muted p-3 text-[15px] leading-snug lg:col-span-full">
       <p className="flex items-start gap-1.5 font-medium">
         <CircleHelp aria-hidden className="mt-0.5 size-4 shrink-0" />
         <span className={cn(problem === 'no_price_yet' && 'min-w-0 text-pretty wrap-anywhere')}>{name}</span>
