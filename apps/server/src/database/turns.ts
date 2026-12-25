@@ -36,6 +36,11 @@ export async function waitForRecipes(transaction: NodePgDatabase): Promise<void>
   await waitForTurn(transaction, RECIPE_TURN, ALL_RECIPES);
 }
 
+/** From here on nobody records a recipe, but others may hold them still at the same time. */
+export async function holdRecipes(transaction: NodePgDatabase): Promise<void> {
+  await transaction.execute(sql`select pg_advisory_xact_lock_shared(${RECIPE_TURN}, hashtext(${ALL_RECIPES}))`);
+}
+
 /** From here on nobody else agrees a price with this supplier, and nobody orders at the prices from before. */
 export async function waitForPricesOf(transaction: NodePgDatabase, supplierId: string): Promise<void> {
   await waitForTurn(transaction, SUPPLIER_TURN, supplierId);
@@ -44,9 +49,4 @@ export async function waitForPricesOf(transaction: NodePgDatabase, supplierId: s
 /** From here on the prices of this supplier stay as they are. Others may order at them at the same time. */
 export async function holdPricesOf(transaction: NodePgDatabase, supplierId: string): Promise<void> {
   await transaction.execute(sql`select pg_advisory_xact_lock_shared(${SUPPLIER_TURN}, hashtext(${supplierId}))`);
-}
-
-/** From here on nobody records a recipe, but others may hold them still at the same time. */
-export async function holdRecipes(transaction: NodePgDatabase): Promise<void> {
-  await transaction.execute(sql`select pg_advisory_xact_lock_shared(${RECIPE_TURN}, hashtext(${ALL_RECIPES}))`);
 }
