@@ -12,12 +12,15 @@ const warehouseSchema = z.object({
 });
 const warehousesSchema = z.object({ warehouses: z.array(warehouseSchema) });
 const usersSchema = z.object({ users: z.array(z.object({ id: z.string(), name: z.string(), position: z.string() })) });
-const stockItemsSchema = z.object({ stockItems: z.array(z.object({ id: z.string(), name: z.string(), unit: unitSchema })) });
+/** The server always tells it. An item without it is ordinary goods. */
+const kindSchema = z.enum(['goods', 'preparation']).optional();
+const stockItemsSchema = z.object({ stockItems: z.array(z.object({ id: z.string(), name: z.string(), unit: unitSchema, kind: kindSchema })) });
 
 export const stockRowSchema = z.object({
   stockItemId: z.string(),
   name: z.string(),
   unit: unitSchema,
+  kind: kindSchema,
   quantity: exactNumberSchema,
   cost: exactNumberSchema,
   /** Rounded to kopecks, empty if there is nothing in stock. */
@@ -45,13 +48,18 @@ export function chooseWarehouse(warehouses: readonly Warehouse[], wantedId: stri
   return warehouses.find(({ id }) => id === wantedId) ?? warehouses[0];
 }
 
+/** What there is in one warehouse. */
+export function askItems(request: typeof fetch, warehouseId: string): Promise<ServerAnswer<{ items: StockRow[] }>> {
+  return askServer(request, `/api/warehouses/${encodeURIComponent(warehouseId)}/stock`, stockSchema);
+}
+
 export async function askStock(request: typeof fetch, wantedId: string | undefined): Promise<ServerAnswer<StockReport>> {
   const answer = await askServer(request, '/api/warehouses', warehousesSchema);
   if (answer.state !== 'answered') return answer;
   const { warehouses } = answer.data;
   const warehouse = chooseWarehouse(warehouses, wantedId);
   if (!warehouse) return { state: 'answered', data: { warehouses, warehouseId: undefined, items: [], isGroupComplete: false } };
-  const stock = await askServer(request, `/api/warehouses/${encodeURIComponent(warehouse.id)}/stock`, stockSchema);
+  const stock = await askItems(request, warehouse.id);
   if (stock.state !== 'answered') return stock;
   const { items } = stock.data;
   const report = { warehouses, warehouseId: warehouse.id, items };

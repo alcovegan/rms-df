@@ -1,7 +1,10 @@
 import { ChevronDown, CircleAlert } from 'lucide-react';
 import { type ComponentProps, type ReactNode, useId } from 'react';
 
+import { createPressWatch } from '@/lib/after-press.ts';
 import { cn } from '@/lib/utils.ts';
+
+const afterPress = createPressWatch(window);
 
 /** At least 16 points of text: a smaller field makes an iPhone zoom in. A closed field looks like plain text. */
 const FIELD =
@@ -45,6 +48,7 @@ function describeMistake(id: string, mistake: string | undefined) {
 interface NumberFieldProps extends FieldProps {
   readonly value: string;
   readonly onValue: (value: string) => void;
+  /** Never in the middle of a click: a message that appears now must not push the clicked button away. */
   readonly onLeave: () => void;
 }
 
@@ -60,9 +64,32 @@ export function NumberField({ label, mistake, value, onValue, onLeave }: NumberF
         autoComplete="off"
         value={value}
         onChange={(event) => onValue(event.target.value)}
-        onBlur={onLeave}
+        onBlur={() => afterPress(onLeave)}
         {...describeMistake(id, mistake)}
         className={cn(FIELD, 'num', mistake !== undefined && 'border-bad')}
+      />
+    </FieldFrame>
+  );
+}
+
+interface DayFieldProps extends FieldProps {
+  /** `YYYY-MM-DD`, or empty while the day is not complete. */
+  readonly value: string;
+  readonly onValue: (day: string) => void;
+}
+
+/** The calendar of the phone itself. */
+export function DayField({ label, mistake, value, onValue }: DayFieldProps) {
+  const id = useId();
+  return (
+    <FieldFrame id={id} label={label} mistake={mistake}>
+      <input
+        id={id}
+        type="date"
+        value={value}
+        onChange={(event) => onValue(event.target.value)}
+        {...describeMistake(id, mistake)}
+        className={cn(FIELD, 'num appearance-none', mistake !== undefined && 'border-bad')}
       />
     </FieldFrame>
   );

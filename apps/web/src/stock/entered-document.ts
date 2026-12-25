@@ -1,8 +1,9 @@
 import { COUNTED_QUANTITY, type Decimal, decimal, findNumberProblem, type NumberProblem, PRICE, RECEIVED_QUANTITY, sumOf } from '@rms/domain';
 import { z } from 'zod';
 
+import { readEntered, toNumberText } from '../forms/entered-number.ts';
 import type { ExactNumber } from '../lib/exact-number.ts';
-import type { Choices, StockRow, Warehouse } from './ask-stock.ts';
+import type { Choices, StockItem, StockRow, Warehouse } from './ask-stock.ts';
 
 export type DocumentKind = 'goods_receipt' | 'stocktake';
 
@@ -49,18 +50,18 @@ export interface Mistakes {
   readonly count: number;
 }
 
-/** A keypad of a phone has either a comma or a point, depending on its language. */
-function toNumberText(entered: string): string {
-  return entered.trim().replace(',', '.');
-}
-
 function quantityRule(kind: DocumentKind) {
   return kind === 'stocktake' ? COUNTED_QUANTITY : RECEIVED_QUANTITY;
 }
 
+/** A preparation is made and not bought. It can be there from the beginning. */
+export function findOfferedItems(kind: DocumentKind, stockItems: readonly StockItem[]): StockItem[] {
+  return stockItems.filter((item) => kind === 'stocktake' || item.kind !== 'preparation');
+}
+
 function findItemMistake(kind: DocumentKind, lines: readonly EnteredLine[], index: number, { stockItems }: Choices) {
   const chosen = lines[index]?.stockItemId;
-  if (!stockItems.some(({ id }) => id === chosen)) return 'missing';
+  if (!findOfferedItems(kind, stockItems).some(({ id }) => id === chosen)) return 'missing';
   // An item may arrive at two prices, but it is counted once.
   const isRepeated = kind === 'stocktake' && lines.slice(0, index).some(({ stockItemId }) => stockItemId === chosen);
   return isRepeated ? 'repeated' : undefined;
@@ -88,21 +89,25 @@ export function hasContent({ stockItemId, quantity, price }: EnteredLine): boole
   return [stockItemId, quantity, price].some((text) => text.trim() !== '');
 }
 
+/** The one of a form, if it is another one than the person has chosen since. */
+export function findOtherWarehouse(warehouseId: string, warehouses: readonly Warehouse[], chosenId: string | undefined): Warehouse | undefined {
+  if (warehouseId === chosenId || !warehouses.some(({ id }) => id === chosenId)) return undefined;
+  return warehouses.find(({ id }) => id === warehouseId);
+}
+
 /** The warehouse of a draft that was begun before a person has chosen another one. */
 export function findForeignWarehouse(
   { warehouseId, lines }: EnteredDocument,
   warehouses: readonly Warehouse[],
   chosenId: string | undefined,
 ): Warehouse | undefined {
-  if (warehouseId === chosenId || !lines.some(hasContent) || !warehouses.some(({ id }) => id === chosenId)) return undefined;
-  return warehouses.find(({ id }) => id === warehouseId);
+  return lines.some(hasContent) ? findOtherWarehouse(warehouseId, warehouses, chosenId) : undefined;
 }
 
 /** Exact cost of a line. Undefined while one of its numbers is missing or wrong. */
 export function costOfLine(kind: DocumentKind, { quantity, price }: EnteredLine): Decimal | undefined {
-  const [quantityText, priceText] = [toNumberText(quantity), toNumberText(price)];
-  if (findNumberProblem(quantityText, quantityRule(kind)) || findNumberProblem(priceText, PRICE)) return undefined;
-  return decimal(quantityText).times(priceText);
+  const [exactQuantity, exactPrice] = [readEntered(quantity, quantityRule(kind)), readEntered(price, PRICE)];
+  return exactQuantity && exactPrice && exactQuantity.times(exactPrice);
 }
 
 /** Sum of the lines that can be counted already. */

@@ -1,27 +1,35 @@
 import { PackageOpen } from 'lucide-react';
-import { useCallback, useState } from 'react';
+import { useCallback } from 'react';
 
-import { OPENING_ADDRESS, RECEIPT_ADDRESS } from '@/addresses.ts';
+import { COOKING_ADDRESS, OPENING_ADDRESS, RECEIPT_ADDRESS } from '@/addresses.ts';
 import { AppLink } from '@/components/AppLink.tsx';
 import { ConnectionNotice } from '@/components/ConnectionNotice.tsx';
 import { EmptyCard } from '@/components/EmptyCard.tsx';
+import { ChoiceField } from '@/components/fields.tsx';
 import { LoadingCard } from '@/components/LoadingCard.tsx';
+import { PageHeading } from '@/components/PageHeading.tsx';
 import { Card } from '@/components/ui/card.tsx';
 import { mainButton, secondButton } from '@/lib/button-look.ts';
 import { formatMoney } from '@/lib/format.ts';
 import { type Memory, useQuestion } from '@/lib/use-question.ts';
 
 import { askStock, chooseWarehouse, type StockReport, type StockRow } from './ask-stock.ts';
-import { ChoiceField } from './fields.tsx';
 import { formatAveragePrice, formatQuantity } from './format.ts';
 import { NoGroup } from './NoGroup.tsx';
-import { readRememberedWarehouse, rememberWarehouse } from './remembered-warehouse.ts';
+import { rememberWarehouse } from './remembered-warehouse.ts';
 import { emptyStockText, stockTexts } from './texts.ts';
+import { useChosenWarehouse } from './use-chosen-warehouse.ts';
+
+const ACTIONS = [
+  { address: RECEIPT_ADDRESS, name: stockTexts.receive, look: mainButton },
+  { address: COOKING_ADDRESS, name: stockTexts.cook, look: secondButton },
+  { address: OPENING_ADDRESS, name: stockTexts.open, look: secondButton },
+] as const;
 
 const memory: Memory<StockReport> = { data: undefined };
 
 export function StockPage() {
-  const [wantedId, setWantedId] = useState(readRememberedWarehouse);
+  const [wantedId, choose] = useChosenWarehouse();
   const ask = useCallback(() => askStock(fetch, wantedId), [wantedId]);
   const { state, data: report } = useQuestion(memory, ask);
 
@@ -31,14 +39,9 @@ export function StockPage() {
   const isGroupMissing = report && (!warehouse || (items && !report.isGroupComplete));
   const isDown = state === 'server-down' || state === 'database-down';
 
-  const choose = (id: string): void => {
-    rememberWarehouse(id);
-    setWantedId(id);
-  };
-
   return (
-    <main className="flex flex-1 flex-col gap-3 pb-12 sm:gap-4">
-      <h1 className="px-2 pt-2 pb-1 text-3xl font-medium tracking-tight">{stockTexts.heading}</h1>
+    <>
+      <PageHeading>{stockTexts.heading}</PageHeading>
       <div aria-live="polite" className="empty:hidden">
         {isDown && (
           <ConnectionNotice state={state}>{items && items.length > 0 && stockTexts.olderData}</ConnectionNotice>
@@ -47,14 +50,15 @@ export function StockPage() {
       {isGroupMissing && !isDown && <NoGroup />}
       {warehouse && !isGroupMissing && (
         <Card className="gap-4 p-4 shadow-card ring-0 sm:p-5">
-          <ChoiceField label={stockTexts.warehouse} value={warehouse.id} choices={report.warehouses} onValue={choose} />
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <AppLink href={RECEIPT_ADDRESS} className={mainButton} onClickCapture={() => rememberWarehouse(warehouse.id)}>
-              {stockTexts.receive}
-            </AppLink>
-            <AppLink href={OPENING_ADDRESS} className={secondButton} onClickCapture={() => rememberWarehouse(warehouse.id)}>
-              {stockTexts.open}
-            </AppLink>
+          <div className="lg:max-w-xl">
+            <ChoiceField label={stockTexts.warehouse} value={warehouse.id} choices={report.warehouses} onValue={choose} />
+          </div>
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+            {ACTIONS.map(({ address, name, look }) => (
+              <AppLink key={address} href={address} className={look} onClickCapture={() => rememberWarehouse(warehouse.id)}>
+                {name}
+              </AppLink>
+            ))}
           </div>
         </Card>
       )}
@@ -65,7 +69,7 @@ export function StockPage() {
         </EmptyCard>
       )}
       {!isDown && (!report || (warehouse && !items)) && <LoadingCard text={stockTexts.loading} />}
-    </main>
+    </>
   );
 }
 
@@ -81,18 +85,21 @@ function StockList({ items }: { readonly items: readonly StockRow[] }) {
   );
 }
 
-/** The quantity is what a person looks for, the money stands below it. */
-function StockLine({ item: { name, unit, quantity, cost, averagePrice } }: { readonly item: StockRow }) {
+/** The quantity is what a person looks for. The money stands below it, on a wide screen beside it. */
+function StockLine({ item: { name, unit, kind, quantity, cost, averagePrice } }: { readonly item: StockRow }) {
   return (
-    <li className="grid gap-y-1 rounded-2xl px-3 py-3 sm:hover:bg-muted">
-      <div className="flex items-baseline justify-between gap-4">
-        <p className="min-w-0 text-base leading-snug font-medium wrap-anywhere">{name}</p>
-        <p className="num shrink-0 text-right text-[17px] font-medium">{formatQuantity(quantity, unit)}</p>
-      </div>
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 text-[15px] text-muted-foreground">
-        <p className="num">{averagePrice !== null && formatAveragePrice(averagePrice, unit)}</p>
-        <p className="num ml-auto text-right">{formatMoney(cost)}</p>
-      </div>
+    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-1 rounded-2xl px-3 py-3 sm:hover:bg-muted md:grid-cols-[minmax(0,1fr)_9rem_11rem_10rem]">
+      <p className="text-base leading-snug font-medium wrap-anywhere">
+        {name}
+        {kind === 'preparation' && (
+          <span className="ml-2 inline-flex min-h-6 items-center rounded-full bg-good-soft px-2.5 text-[13px] font-medium whitespace-nowrap text-good">
+            {stockTexts.preparation}
+          </span>
+        )}
+      </p>
+      <p className="num text-right text-[17px] font-medium">{formatQuantity(quantity, unit)}</p>
+      <p className="num text-[15px] text-muted-foreground md:text-right">{averagePrice !== null && formatAveragePrice(averagePrice, unit)}</p>
+      <p className="num text-right text-[15px] text-muted-foreground">{formatMoney(cost)}</p>
     </li>
   );
 }

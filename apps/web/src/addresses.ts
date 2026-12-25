@@ -4,9 +4,18 @@ export const SHIFTS_ADDRESS = '/shifts';
 export const STOCK_ADDRESS = '/stock';
 export const RECEIPT_ADDRESS = '/stock/receipt';
 export const OPENING_ADDRESS = '/stock/opening';
+export const COOKING_ADDRESS = '/stock/cooking';
+/** The id of the document follows. */
+export const CORRECTION_ADDRESS = '/stock/correction';
+export const RECIPES_ADDRESS = '/recipes';
+export const NEW_RECIPE_ADDRESS = '/recipes/new';
 export const JOURNAL_ADDRESS = '/journal';
 
 /** Where an address leads, if it has no page of its own. The start address is kept free for the morning screen. */
 export function redirectFrom(path: string): string | undefined {
   return path === '/' ? SYSTEM_ADDRESS : undefined;
+}
+
+export function correctionAddress(documentId: string): string {
+  return `${CORRECTION_ADDRESS}/${documentId}`;
 }
