@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 import { toEnteredText, toNumberText } from '../forms/entered-number.ts';
 import type { Choices } from '../stock/ask-stock.ts';
-import type { Recipe } from './ask-preparations.ts';
+import type { Preparation, PreparationsReport, Recipe } from './ask-preparations.ts';
 
 /** As the server takes it. */
 export const MOST_INGREDIENTS = 50;
@@ -52,6 +52,12 @@ export function beginWith(recipe: Recipe | undefined, createKey: () => string): 
     begunWith: recipe?.id ?? null,
     isTouched: false,
   };
+}
+
+/** The other preparation that the numbers were taken from, if the person has changed them and then chosen this one. */
+export function findOrigin({ begunWith, preparationId }: EnteredRecipe, { preparations }: PreparationsReport): Preparation | undefined {
+  const origin = preparations.find(({ recipes }) => recipes.some(({ id }) => id === begunWith));
+  return origin?.id === preparationId ? undefined : origin;
 }
 
 export interface IngredientMistakes {

@@ -15,7 +15,7 @@ import { describePeople } from '@/stock/people.ts';
 import { unitNames } from '@/stock/units.ts';
 
 import { findCurrentRecipe, type PreparationsReport } from './ask-preparations.ts';
-import { type EnteredIngredient, findRecipeMistakes, type IngredientMistakes, MOST_INGREDIENTS } from './entered-recipe.ts';
+import { type EnteredIngredient, findOrigin, findRecipeMistakes, type IngredientMistakes, MOST_INGREDIENTS } from './entered-recipe.ts';
 import type { RecipeForm, RecipeFormState } from './recipe-form.ts';
 import { recipeFate, recipeFormTexts as texts, recipeMistakes, recipeRefusals } from './texts.ts';
 
@@ -34,6 +34,7 @@ export function RecipeFields({ form, formState: { entered, phase }, choices, rep
   const preparation = preparations.find(({ id }) => id === entered.preparationId);
   const begunWith = preparation?.recipes.find(({ id }) => id === entered.begunWith);
   const current = findCurrentRecipe(report, entered.preparationId);
+  const origin = findOrigin(entered, report);
 
   const send = (): void => {
     if (phase.name !== 'unknown' && mistakes.count > 0) {
@@ -93,9 +94,14 @@ export function RecipeFields({ form, formState: { entered, phase }, choices, rep
                 {texts.begun} <span className="num">{formatCalendarDay(begunWith.validFrom, today)}</span>. {texts.begunAdvice}
               </p>
             )}
-            {current && current.id !== entered.begunWith && phase.name === 'editing' && (
+            {origin && phase.name === 'editing' && (
+              <p className="px-1 text-[15px] text-pretty wrap-anywhere">
+                {texts.leftFrom} {origin.name}
+              </p>
+            )}
+            {(current ? current.id !== entered.begunWith : origin) && phase.name === 'editing' && (
               <button type="button" onClick={() => form.startWith(current)} className={cn(secondButton, 'max-sm:px-3 max-sm:text-[15px] sm:self-start')}>
-                {texts.startWithCurrent}
+                {current ? texts.startWithCurrent : texts.startAnew}
               </button>
             )}
           </div>

@@ -24,8 +24,8 @@ export interface RecipeForm extends Omit<Form, 'change' | 'suggest'> {
   readonly choose: (change: Partial<Pick<EnteredRecipe, 'userId' | 'validFrom'>>) => void;
   /** Begins with the recipe in force of the preparation, unless the person has written numbers of their own. */
   readonly choosePreparation: (preparationId: string, current: Recipe | undefined) => void;
-  /** Replaces the numbers, whatever they are. */
-  readonly startWith: (recipe: Recipe) => void;
+  /** Replaces the numbers, whatever they are. Without a recipe they are emptied. */
+  readonly startWith: (recipe: Recipe | undefined) => void;
   readonly changeOutput: (output: string) => void;
   readonly changeIngredient: (key: string, change: Partial<Omit<EnteredIngredient, 'key'>>) => void;
   readonly addIngredient: () => void;
