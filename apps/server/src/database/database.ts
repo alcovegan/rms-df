@@ -8,6 +8,8 @@ const RECORDING_CONNECTIONS = 5;
 const API_QUERY_TIMEOUT_MS = 1_500;
 /** A little less: PostgreSQL has to stop waiting for a turn itself. It does not notice that nobody listens any more. */
 const RECORDING_LOCK_TIMEOUT_MS = 1_400;
+/** Less again: whoever came at the same time would otherwise get the connection that is free then, and wait twice. */
+const RECORDING_CONNECT_TIMEOUT_MS = 1_300;
 /** Nobody waits for the background work, but it must notice a database that hangs. */
 const BACKGROUND_QUERY_TIMEOUT_MS = 10_000;
 
@@ -73,14 +75,19 @@ async function runTransaction<T>(
 }
 
 export function openDatabase({ url, onConnectionLost }: DatabaseOptions): Database {
-  const openPool = (limits: Pick<PoolConfig, 'max' | 'query_timeout' | 'lock_timeout'>): Pool => {
+  const openPool = (limits: Pick<PoolConfig, 'max' | 'connectionTimeoutMillis' | 'query_timeout' | 'lock_timeout'>): Pool => {
     const pool = new Pool({ connectionString: url, connectionTimeoutMillis: CONNECT_TIMEOUT_MS, ...limits });
     // Without a listener a restart of the database would end the whole server process.
     pool.on('error', onConnectionLost);
     return pool;
   };
   const apiPool = openPool({ query_timeout: API_QUERY_TIMEOUT_MS });
-  const recordingPool = openPool({ max: RECORDING_CONNECTIONS, query_timeout: API_QUERY_TIMEOUT_MS, lock_timeout: RECORDING_LOCK_TIMEOUT_MS });
+  const recordingPool = openPool({
+    max: RECORDING_CONNECTIONS,
+    connectionTimeoutMillis: RECORDING_CONNECT_TIMEOUT_MS,
+    query_timeout: API_QUERY_TIMEOUT_MS,
+    lock_timeout: RECORDING_LOCK_TIMEOUT_MS,
+  });
   const backgroundPool = openPool({ max: 1, query_timeout: BACKGROUND_QUERY_TIMEOUT_MS });
   const costingPool = openPool({ max: COSTING_CONNECTIONS, query_timeout: BACKGROUND_QUERY_TIMEOUT_MS, lock_timeout: COSTING_LOCK_TIMEOUT_MS });
 
