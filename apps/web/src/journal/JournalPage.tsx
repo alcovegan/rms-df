@@ -153,7 +153,7 @@ function CorrectedShift({ entry }: { readonly entry: ShiftEntry }) {
         <ShiftSum name={journalTexts.after} total={total} receiptCount={receiptCount} />
       </dl>
       {hasSameNumbers(entry, { total: previousTotal, receiptCount: previousReceiptCount }) && (
-        <p className="max-w-prose text-[15px] text-pretty">{shiftTexts.sameNumbers}</p>
+        <p className="text-[15px] text-pretty">{shiftTexts.sameNumbers}</p>
       )}
       <AppLink href={shiftAddress(shift.id)} className={ENTRY_LINK}>
         {journalTexts.openShift}

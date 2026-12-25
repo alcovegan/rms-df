@@ -89,7 +89,7 @@ function NoDishes() {
   return (
     <Card className="gap-1.5 p-4 shadow-card ring-0 sm:p-5">
       <p className="text-lg leading-snug font-medium tracking-tight">{noDishesText.heading}</p>
-      <p className="max-w-prose text-[15px] text-pretty text-muted-foreground">
+      <p className="text-[15px] text-pretty text-muted-foreground">
         <TextWithCommand text={noDishesText.explanation} />
       </p>
     </Card>

@@ -10,6 +10,7 @@ import { hasSameNumbers } from './same-numbers.ts';
 export const DISH_PROBLEMS = ['unmatched', 'no_recipe', 'no_warehouse', 'no_price_yet'] as const;
 export type DishProblem = (typeof DISH_PROBLEMS)[number];
 
+const missingItemSchema = z.object({ stockItemId: z.string(), name: z.string() });
 const soldDishSchema = z.object({
   dishCode: z.string().nullable(),
   /** As the till calls it. */
@@ -20,6 +21,8 @@ const soldDishSchema = z.object({
   cost: exactNumberSchema.nullable(),
   foodCost: exactNumberSchema.nullable(),
   problem: z.enum(DISH_PROBLEMS).nullable(),
+  /** Ingredients that had no price yet when a part of the portions was sold. A page that is newer than its server does without. */
+  missing: z.array(missingItemSchema).optional(),
 });
 const takenItemSchema = z.object({
   stockItemId: z.string(),
@@ -44,6 +47,7 @@ const shiftDetailsSchema = shiftSchema.extend({
 
 export type ShiftDetails = z.infer<typeof shiftDetailsSchema>;
 export type SoldDish = z.infer<typeof soldDishSchema>;
+export type MissingItem = z.infer<typeof missingItemSchema>;
 export type TakenItem = z.infer<typeof takenItemSchema>;
 export type ShiftVersion = z.infer<typeof versionSchema>;
 
