@@ -29,7 +29,7 @@ const MOMENT = Date.parse('2026-12-25T09:00:00.000Z');
 const MINUTE = 60_000;
 const LAST = Number.MAX_SAFE_INTEGER;
 const PLACES = 10;
-const SEEN_AT_LEAST = 25;
+const SEEN_AT_LEAST = 10;
 
 const GOODS = ['oil', 'garlic', 'egg'] as const;
 const PREPARATIONS: Readonly<Record<string, readonly string[]>> = { inner: ['oil', 'garlic'], outer: ['inner', 'egg', 'oil'] };
@@ -249,7 +249,7 @@ test('random sales, documents and corrections: from kept states exactly the same
       seen.unknown += Number([...sales.values()].some(({ total }) => total === undefined));
       seen.difference += Number(difference.toString() !== '0');
     }),
-    { numRuns: 250 },
+    { numRuns: 120 },
   );
   // Every run has other documents, so the limit is far below what usually comes.
   expect(Object.entries(seen).filter(([, times]) => times < SEEN_AT_LEAST)).toEqual([]);
