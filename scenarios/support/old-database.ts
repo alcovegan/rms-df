@@ -49,10 +49,15 @@ export async function prepareOldDatabase({ directory, project, port, migrations,
   }
 }
 
-/** Columns that the table does not have (yet) are left out. */
+/** Columns that the table does not have (yet) are left out, and so are those that only the database itself may fill. */
 export function insertRows(container: string, table: string, rows: readonly Row[]): void {
   const json = JSON.stringify(rows).replaceAll("'", "''");
-  query(container, `insert into ${table} select * from jsonb_populate_recordset(null::${table}, '${json}')`);
+  const columns = query(
+    container,
+    `select string_agg(quote_ident(attname), ', ' order by attnum) from pg_attribute
+     where attrelid = '${table}'::regclass and attnum > 0 and not attisdropped and attidentity = ''`,
+  );
+  query(container, `insert into ${table} (${columns}) select ${columns} from jsonb_populate_recordset(null::${table}, '${json}')`);
 }
 
 /** The columns that are not named get their usual values. All rows name the same ones. */

@@ -89,7 +89,10 @@ export class PageLine {
     this.#troubles.clear();
   }
 
-  /** Answers for the server. An address ending with `*` stands for everything that begins like it. */
+  /**
+   * Answers for the server. An address ending with `*` stands for everything that begins like it. `POST /api/…` is only
+   * the answer to a document, for addresses that also answer questions.
+   */
   answerWith(answers: Readonly<Record<string, unknown>>): void {
     for (const [path, json] of Object.entries(answers)) this.#answers.set(path, json);
   }
@@ -138,7 +141,7 @@ export class PageLine {
     const trouble = this.#troubles.get(errand);
     if (trouble) return spoil(route, trouble);
     if (errand === 'documents' && this.#refusal) return route.fulfill(this.#refusal);
-    const answer = this.#findAnswer(pathname);
+    const answer = (errand === 'documents' ? this.#answers.get(`POST ${pathname}`) : undefined) ?? this.#findAnswer(pathname);
     if (answer !== undefined) return route.fulfill({ json: answer });
     return route.fulfill({ response: await route.fetch() });
   }

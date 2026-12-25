@@ -109,10 +109,12 @@ export function documentLine(item: Named, quantity: string, price: string): Docu
   return { stockItemId: item.id, quantity, price };
 }
 
-/** They are not about a document, see `kitchen-api.ts` and `sales-api.ts`. */
+/** They are not about a document, see `kitchen-api.ts`, `sales-api.ts` and `purchases-api.ts`. */
 export const RECIPE_RECORDED = 'recipe_recorded';
 export const SHIFT_CORRECTED = 'shift_corrected';
-const WITHOUT_DOCUMENT: readonly unknown[] = [RECIPE_RECORDED, SHIFT_CORRECTED];
+export const AGREED_PRICE_RECORDED = 'agreed_price_recorded';
+export const PURCHASE_ORDER_RECORDED = 'purchase_order_recorded';
+const WITHOUT_DOCUMENT: readonly unknown[] = [RECIPE_RECORDED, SHIFT_CORRECTED, AGREED_PRICE_RECORDED, PURCHASE_ORDER_RECORDED];
 const WITHOUT_PRICES = 'cooking_recorded';
 
 function readAuditLine(line: Mapping, action: string): AuditLine {
