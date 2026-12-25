@@ -1,9 +1,15 @@
 import { buildApp } from './app.ts';
+import { createVenueDay } from './calendar-day.ts';
 import { openDatabase } from './database/database.ts';
 import { createIikoTill } from './iiko/iiko-till.ts';
 import { createLoggerOptions } from './logging.ts';
 import { startQueue } from './queue.ts';
+import { createPreparationReader } from './recipes/preparation-reader.ts';
+import { createRecipeRecorder } from './recipes/recipe-store.ts';
 import { readServerSettings, readTillSettings } from './settings.ts';
+import { createCookingRecorder } from './stock/cooking-store.ts';
+import { createPriceCorrector } from './stock/correction-store.ts';
+import { createDocumentReader } from './stock/document-reader.ts';
 import { createDocumentRecorder } from './stock/document-store.ts';
 import { createStockReader } from './stock/stock-store.ts';
 import { type Exchange, NOT_ASKED_YET, startExchange } from './till/exchange.ts';
@@ -28,13 +34,25 @@ const database = openDatabase({
   url: databaseUrl,
   onConnectionLost: (error) => app.log.warn({ err: error }, 'lost a connection to the database'),
 });
+const dayOf = createVenueDay(tillAccess.timeZone);
 const store = createShiftStore(database);
 let exchange: Exchange | undefined;
 const app = await buildApp({
   logger: createLoggerOptions(),
   readDatabaseTime: () => database.readTime(),
   shifts: { readShifts: () => store.readShifts(), readExchangeReport: () => exchange?.report ?? NOT_ASKED_YET },
-  stock: { ...createUserStore(database), reader: createStockReader(database), recordDocument: createDocumentRecorder(database) },
+  stock: {
+    ...createUserStore(database),
+    reader: createStockReader(database),
+    recordDocument: createDocumentRecorder(database),
+    kitchen: {
+      readPreparations: createPreparationReader({ ...database, dayOf }),
+      recordRecipe: createRecipeRecorder(database),
+      recordCooking: createCookingRecorder({ ...database, dayOf }),
+      correctPrices: createPriceCorrector(database),
+      readDocument: createDocumentReader(database),
+    },
+  },
 });
 const queue = await startQueue({
   databaseUrl,

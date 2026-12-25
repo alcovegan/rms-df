@@ -3,7 +3,7 @@ import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Client } from 'pg';
 
 import * as tables from '../database/schema.ts';
-import { findMissingPart, isEmpty, type MissingPart, type TrainingGroup } from './group-content.ts';
+import { findMissingPart, isEmpty, type MissingPart, type StoredGroup, type TrainingGroup } from './group-content.ts';
 
 const CONNECT_TIMEOUT_MS = 5_000;
 const QUERY_TIMEOUT_MS = 10_000;
@@ -25,6 +25,8 @@ const TABLES = [
   tables.warehouses,
   tables.users,
   tables.stockItems,
+  tables.recipes,
+  tables.recipeIngredients,
 ];
 
 type Transaction = Parameters<Parameters<NodePgDatabase['transaction']>[0]>[0];
@@ -41,7 +43,7 @@ async function isMigrated(transaction: Transaction): Promise<boolean> {
  * What makes a group. Shifts do not count: RMS asks the till as soon as it starts, before anybody can create a group.
  * Everything else that a person writes down needs one of these first.
  */
-async function readGroup(transaction: Transaction): Promise<TrainingGroup> {
+async function readGroup(transaction: Transaction): Promise<StoredGroup> {
   return {
     legalEntities: await transaction.select().from(tables.legalEntities),
     brands: await transaction.select().from(tables.brands),
@@ -50,12 +52,20 @@ async function readGroup(transaction: Transaction): Promise<TrainingGroup> {
     warehouses: await transaction.select().from(tables.warehouses),
     users: await transaction.select().from(tables.users),
     stockItems: await transaction.select().from(tables.stockItems),
+    recipes: await transaction.select({ id: tables.recipes.id }).from(tables.recipes),
   };
 }
 
-async function writePeopleAndGoods(transaction: Transaction, { users, stockItems }: MissingPart): Promise<void> {
+/** Everything besides the structure. Nothing of it gets into the audit log: nobody has done it in RMS. */
+async function writePeopleAndGoods(transaction: Transaction, { users, stockItems, recipes = [] }: MissingPart): Promise<void> {
   if (users.length > 0) await transaction.insert(tables.users).values([...users]);
   if (stockItems.length > 0) await transaction.insert(tables.stockItems).values([...stockItems]);
+  for (const { ingredients, ...recipe } of recipes) {
+    await transaction.insert(tables.recipes).values(recipe);
+    await transaction
+      .insert(tables.recipeIngredients)
+      .values(ingredients.map((ingredient, index) => ({ ...ingredient, recipeId: recipe.id, lineNumber: index + 1 })));
+  }
 }
 
 /**

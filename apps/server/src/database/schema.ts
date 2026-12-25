@@ -1,4 +1,4 @@
-import { MOVEMENT_KINDS } from '@rms/domain';
+import { DOCUMENT_KINDS } from '@rms/domain';
 import { sql } from 'drizzle-orm';
 import {
   type AnyPgColumn,
@@ -180,6 +180,10 @@ export const users = rms.table('users', {
 export const UNITS = ['kg', 'l', 'piece'] as const;
 export type Unit = (typeof UNITS)[number];
 
+/** Goods are bought, a preparation is made by the kitchen. Both have balances and can be ingredients. */
+export const STOCK_ITEM_KINDS = ['goods', 'preparation'] as const;
+export type StockItemKind = (typeof STOCK_ITEM_KINDS)[number];
+
 export const stockItems = rms.table(
   'stock_items',
   {
@@ -187,14 +191,70 @@ export const stockItems = rms.table(
     name: text().notNull(),
     /** Quantities and prices of the item are always for this unit. */
     unit: text({ enum: UNITS }).notNull(),
+    kind: text({ enum: STOCK_ITEM_KINDS }).notNull().default('goods'),
   },
-  (table) => [check('stock_items_unit', sql`${table.unit} in ('kg', 'l', 'piece')`)],
+  (table) => [
+    check('stock_items_unit', sql`${table.unit} in ('kg', 'l', 'piece')`),
+    check('stock_items_kind', sql`${table.kind} in ('goods', 'preparation')`),
+  ],
 );
 
 /*
- * Documents that people record: goods receipts and stocktakes. They are the source of truth (docs/adr/0005), and the
- * database lets the server only add to them. A correction will be a new version, the earlier ones stay. Shifts of the
- * till are documents too, but they live in tables of their own above.
+ * Recipes. They are only added: the one in force on a day is the latest that has begun, and of two that begin on the same
+ * day the one recorded later. A cooking keeps its own ingredients, so a recipe never changes what is already cooked.
+ */
+
+export const recipes = rms.table(
+  'recipes',
+  {
+    /** Made by the phone, so that a repeated sending is recognised. */
+    id: uuid().primaryKey(),
+    preparationId: uuid()
+      .notNull()
+      .references(() => stockItems.id),
+    /** A day in the time zone of the venue. */
+    validFrom: date().notNull(),
+    /** How much comes out of the ingredients. */
+    output: numeric().notNull(),
+    authorId: uuid()
+      .notNull()
+      .references(() => users.id),
+    recordedAt: moment().notNull().default(sql`clock_timestamp()`),
+    recordingOrder: bigint({ mode: 'number' }).notNull().generatedAlwaysAsIdentity(),
+  },
+  (table) => [
+    unique('recipes_recording_order').on(table.recordingOrder),
+    index().on(table.preparationId),
+    check('recipes_output', sql`${table.output} > 0`),
+  ],
+);
+
+export const recipeIngredients = rms.table(
+  'recipe_ingredients',
+  {
+    recipeId: uuid()
+      .notNull()
+      .references(() => recipes.id),
+    /** 1, 2, 3 and so on, as the author has written them. */
+    lineNumber: integer().notNull(),
+    stockItemId: uuid()
+      .notNull()
+      .references(() => stockItems.id),
+    /** How much is taken for the output of the recipe. */
+    quantity: numeric().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.recipeId, table.lineNumber] }),
+    unique('recipe_ingredients_once').on(table.recipeId, table.stockItemId),
+    check('recipe_ingredients_quantity', sql`${table.quantity} > 0`),
+  ],
+);
+
+/*
+ * Documents that people record: goods receipts, stocktakes and cookings. They are the source of truth (docs/adr/0005),
+ * and the database lets the server only add to them. A correction is a new version with all of its lines, the earlier ones
+ * stay. The last version is the one in force. Shifts of the till are documents too, but they live in tables of their own
+ * above.
  */
 
 export const documents = rms.table(
@@ -202,13 +262,13 @@ export const documents = rms.table(
   {
     /** Made by the phone, so that a repeated sending is recognised. */
     id: uuid().primaryKey(),
-    kind: text({ enum: MOVEMENT_KINDS }).notNull(),
+    kind: text({ enum: DOCUMENT_KINDS }).notNull(),
     /** Decides between documents that happened at the same moment. A correction does not move a document. */
     recordingOrder: bigint({ mode: 'number' }).notNull().generatedAlwaysAsIdentity(),
   },
   (table) => [
     unique('documents_recording_order').on(table.recordingOrder),
-    check('documents_kind', sql`${table.kind} in ('goods_receipt', 'stocktake')`),
+    check('documents_kind', sql`${table.kind} in ('goods_receipt', 'stocktake', 'cooking')`),
   ],
 );
 
@@ -219,9 +279,16 @@ export interface StoredBalance {
   readonly cost: string;
 }
 
+/** The stock as an author was told about it. */
+export interface AnsweredBalance extends StoredBalance {
+  /** After a correction: what a unit was worth before it, rounded to kopecks. Null if there was nothing. */
+  readonly averagePriceBefore?: string | null;
+}
+
 export const documentVersions = rms.table(
   'document_versions',
   {
+    /** Of a correction it is made by the phone, like the id of a document. */
     id: id(),
     documentId: uuid()
       .notNull()
@@ -240,7 +307,7 @@ export const documentVersions = rms.table(
      * What the author was told about the stock. Whoever sends the same document again gets the same answer, also if the
      * stock has changed since. Nothing is calculated from it.
      */
-    answeredStock: jsonb().$type<readonly StoredBalance[]>().notNull(),
+    answeredStock: jsonb().$type<readonly AnsweredBalance[]>().notNull(),
   },
   (table) => [
     unique('document_versions_document_id_version').on(table.documentId, table.version),
@@ -260,14 +327,36 @@ export const documentLines = rms.table(
       .notNull()
       .references(() => stockItems.id),
     quantity: numeric().notNull(),
-    /** For a unit. */
-    price: numeric().notNull(),
+    /** For a unit. Empty for what a cooking has taken: that follows from the documents before it. */
+    price: numeric(),
   },
   (table) => [
     primaryKey({ columns: [table.documentVersionId, table.lineNumber] }),
     index().on(table.stockItemId),
     check('document_lines_not_negative', sql`${table.quantity} >= 0 and ${table.price} >= 0`),
   ],
+);
+
+/** What a cooking has made. The ingredients that it has taken are the lines of its version. */
+export const cookings = rms.table(
+  'cookings',
+  {
+    documentVersionId: uuid()
+      .primaryKey()
+      .references(() => documentVersions.id),
+    preparationId: uuid()
+      .notNull()
+      .references(() => stockItems.id),
+    /** What has really come out. */
+    quantity: numeric().notNull(),
+    /** By which recipe. The lines count, so nothing changes if another recipe is recorded for that day. */
+    recipeId: uuid()
+      .notNull()
+      .references(() => recipes.id),
+    /** What the author was told about the money of the cooking, like `answered_stock`. Nothing is calculated from it. */
+    answeredCost: numeric().notNull(),
+  },
+  (table) => [check('cookings_quantity', sql`${table.quantity} > 0`)],
 );
 
 /**
@@ -289,21 +378,38 @@ export const stockBalances = rms.table(
   (table) => [primaryKey({ columns: [table.warehouseId, table.stockItemId] })],
 );
 
-export const AUDIT_ACTIONS = ['goods_receipt_recorded', 'stocktake_recorded'] as const;
-export type AuditAction = (typeof AUDIT_ACTIONS)[number];
+export const DOCUMENT_ACTIONS = ['goods_receipt_recorded', 'stocktake_recorded', 'cooking_recorded', 'price_corrected'] as const;
+export type DocumentAction = (typeof DOCUMENT_ACTIONS)[number];
+export const AUDIT_ACTIONS = [...DOCUMENT_ACTIONS, 'recipe_recorded'] as const;
+
+interface AuditedItem {
+  readonly name: string;
+  readonly unit: Unit;
+  readonly quantity: string;
+}
 
 /** Names are kept as they were at that moment: a later change of a name must not rewrite the past. */
 export interface AuditedDocument {
   readonly warehouseName: string;
   /** ISO 8601 in UTC. */
   readonly happenedAt: string;
-  readonly lines: {
+  /** Only of a cooking: what it has made. */
+  readonly preparation?: AuditedItem;
+  readonly lines: (AuditedItem & {
     readonly stockItemId: string;
-    readonly name: string;
-    readonly unit: Unit;
-    readonly quantity: string;
-    readonly price: string;
-  }[];
+    /** Nobody writes a price into a cooking. */
+    readonly price?: string;
+    /** Only of a correction. */
+    readonly previousPrice?: string;
+  })[];
+}
+
+export interface AuditedRecipe {
+  readonly recipeId: string;
+  /** What comes out of it. */
+  readonly preparation: AuditedItem;
+  readonly validFrom: string;
+  readonly lines: (AuditedItem & { readonly stockItemId: string })[];
 }
 
 /** Who did what and when. The database lets the server only add and read. */
@@ -318,10 +424,9 @@ export const auditLog = rms.table(
       .notNull()
       .references(() => users.id),
     action: text({ enum: AUDIT_ACTIONS }).notNull(),
-    documentId: uuid()
-      .notNull()
-      .references(() => documents.id),
-    content: jsonb().$type<AuditedDocument>().notNull(),
+    /** Empty for a recipe: it is not a document. */
+    documentId: uuid().references(() => documents.id),
+    content: jsonb().$type<AuditedDocument | AuditedRecipe>().notNull(),
   },
   (table) => [unique('audit_log_entry_order').on(table.entryOrder)],
 );

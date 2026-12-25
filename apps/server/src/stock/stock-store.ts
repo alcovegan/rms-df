@@ -1,7 +1,17 @@
 import { asc, desc, eq } from 'drizzle-orm';
 
 import type { Database } from '../database/database.ts';
-import { type AuditAction, type AuditedDocument, auditLog, stockBalances, stockItems, users, venues, warehouses } from '../database/schema.ts';
+import {
+  type AuditedDocument,
+  type AuditedRecipe,
+  auditLog,
+  type DocumentAction,
+  stockBalances,
+  stockItems,
+  users,
+  venues,
+  warehouses,
+} from '../database/schema.ts';
 import { describeBalance, type NamedItem, type StockRow } from './balances.ts';
 
 /** What the API shows. Older entries stay in the database. */
@@ -14,13 +24,30 @@ export interface Warehouse {
   readonly venueName: string | null;
 }
 
-export interface AuditEntry extends AuditedDocument {
+interface EntryFacts {
   readonly id: string;
   /** When it was recorded, ISO 8601 in UTC. */
   readonly at: string;
   readonly userName: string;
-  readonly action: AuditAction;
+}
+
+export interface DocumentEntry extends EntryFacts, AuditedDocument {
+  readonly action: DocumentAction;
   readonly documentId: string;
+}
+
+/** A recipe is not a document: it belongs to no warehouse and to no moment. */
+export interface RecipeEntry extends EntryFacts, AuditedRecipe {
+  readonly action: 'recipe_recorded';
+}
+
+export type AuditEntry = DocumentEntry | RecipeEntry;
+
+function describeEntry({ id, at, action, documentId, content }: typeof auditLog.$inferSelect, userName: string): AuditEntry {
+  const facts: EntryFacts = { id, at: at.toISOString(), userName };
+  if (action === 'recipe_recorded' && 'validFrom' in content) return { ...content, ...facts, action };
+  if (action !== 'recipe_recorded' && documentId !== null && 'happenedAt' in content) return { ...content, ...facts, action, documentId };
+  throw new Error(`The entry ${id} of the audit log does not fit its action`);
 }
 
 /** Everything about the stock that is only read. */
@@ -64,14 +91,7 @@ export function createStockReader({ api }: Pick<Database, 'api'>): StockReader {
         .innerJoin(users, eq(users.id, auditLog.userId))
         .orderBy(desc(auditLog.entryOrder))
         .limit(SHOWN_ENTRIES);
-      return rows.map(({ entry: { id, at, action, documentId, content }, userName }) => ({
-        ...content,
-        id,
-        at: at.toISOString(),
-        userName,
-        action,
-        documentId,
-      }));
+      return rows.map(({ entry, userName }) => describeEntry(entry, userName));
     },
   };
 }

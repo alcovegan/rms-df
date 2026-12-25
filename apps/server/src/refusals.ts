@@ -1,0 +1,37 @@
+import type { ApiError } from './api-errors.ts';
+import type { RecipeRefusal } from './recipes/recipe-store.ts';
+import type { CookingRefusal } from './stock/cooking-store.ts';
+import type { CorrectionRefusal } from './stock/correction-store.ts';
+import type { DocumentRefusal } from './stock/document-store.ts';
+
+export const CREATED = 201;
+export const REPEATED = 200;
+
+export type Refusal = DocumentRefusal | CookingRefusal | CorrectionRefusal | RecipeRefusal;
+
+interface RefusalAnswer {
+  readonly status: 400 | 404 | 409;
+  readonly error: ApiError['error'];
+}
+
+const WRONG: RefusalAnswer = { status: 400, error: 'invalid_request' };
+
+function conflict(error: ApiError['error']): RefusalAnswer {
+  return { status: 409, error };
+}
+
+/** What the API says if something is not recorded. */
+export const REFUSALS: Readonly<Record<Refusal, RefusalAnswer>> = {
+  happens_later: WRONG,
+  wrong_kind_of_item: WRONG,
+  nothing_to_correct: WRONG,
+  not_found: { status: 404, error: 'not_found' },
+  recorded_differently: conflict('recorded_differently'),
+  not_first_stocktake: conflict('not_first_stocktake'),
+  before_first_stocktake: conflict('before_first_stocktake'),
+  not_enough: conflict('not_enough'),
+  no_recipe: conflict('no_recipe'),
+  recipe_changed: conflict('recipe_changed'),
+  recipe_in_circle: conflict('recipe_in_circle'),
+  changed_meanwhile: conflict('changed_meanwhile'),
+};

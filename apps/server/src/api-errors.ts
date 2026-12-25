@@ -14,12 +14,30 @@ const ERROR_CODES = [
   'recorded_differently',
   'not_first_stocktake',
   'before_first_stocktake',
+  /** An ingredient would be below zero, now or at a later moment. The answer names them. */
+  'not_enough',
+  'no_recipe',
+  /** Another recipe is in force than the one that the person has seen. */
+  'recipe_changed',
+  /** A preparation would contain itself, directly or through others. */
+  'recipe_in_circle',
+  /** Somebody has corrected the document since the person has looked at it. */
+  'changed_meanwhile',
 ] as const;
 
 /** Body of every answer that is not a success. The interface chooses the words for a person by this code. */
 export const apiErrorSchema = z
   .object({ error: z.enum(ERROR_CODES) })
   .meta({ id: 'ApiError' });
+
+/** Answers of an address that records something. */
+export const RECORDING_ERRORS = {
+  400: apiErrorSchema,
+  401: apiErrorSchema,
+  404: apiErrorSchema,
+  409: apiErrorSchema,
+  503: apiErrorSchema,
+} as const;
 
 export type ApiError = z.infer<typeof apiErrorSchema>;
 

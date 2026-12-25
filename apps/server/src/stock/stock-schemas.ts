@@ -1,15 +1,20 @@
+import { DOCUMENT_KINDS } from '@rms/domain';
 import { z } from 'zod';
 
-import { AUDIT_ACTIONS, UNITS } from '../database/schema.ts';
+import { apiErrorSchema } from '../api-errors.ts';
+import { DOCUMENT_ACTIONS, STOCK_ITEM_KINDS, UNITS } from '../database/schema.ts';
 
-const exactNumberSchema = z.string().regex(/^-?\d+(\.\d+)?$/);
-const unitSchema = z.enum(UNITS);
+export const exactNumberSchema = z.string().regex(/^-?\d+(\.\d+)?$/);
+export const unitSchema = z.enum(UNITS);
+/** The server always tells it. */
+const kindSchema = z.enum(STOCK_ITEM_KINDS).optional().describe('Goods are bought, a preparation is made by the kitchen');
 
 export const stockRowSchema = z
   .object({
     stockItemId: z.uuid(),
     name: z.string(),
     unit: unitSchema,
+    kind: kindSchema,
     quantity: exactNumberSchema,
     cost: exactNumberSchema.describe('Roubles for the whole quantity, exact'),
     averagePrice: exactNumberSchema.nullable().describe('Roubles for a unit, rounded to kopecks. Null for quantity 0'),
@@ -25,7 +30,7 @@ export const warehousesSchema = z
   .meta({ id: 'Warehouses' });
 
 export const stockItemsSchema = z
-  .object({ stockItems: z.array(z.object({ id: z.uuid(), name: z.string(), unit: unitSchema })) })
+  .object({ stockItems: z.array(z.object({ id: z.uuid(), name: z.string(), unit: unitSchema, kind: kindSchema })) })
   .meta({ id: 'StockItems' });
 
 export const stockSchema = z.object({ items: z.array(stockRowSchema) }).meta({ id: 'Stock' });
@@ -34,21 +39,81 @@ export const recordedSchema = z
   .object({ id: z.uuid(), items: z.array(stockRowSchema).describe('The items of the document as they were right after it') })
   .meta({ id: 'RecordedDocument' });
 
-export const auditLogSchema = z
+const amountSchema = z.object({ name: z.string(), unit: unitSchema, quantity: exactNumberSchema });
+const priceSchema = exactNumberSchema.describe('Roubles for a unit. Not there for a cooking: nobody has written a price');
+
+export const cookedSchema = z
   .object({
-    entries: z
+    id: z.uuid(),
+    cost: exactNumberSchema.describe('The money of this cooking when it was recorded, exact'),
+    items: z.array(stockRowSchema).describe('The preparation and all ingredients as they were right after it'),
+  })
+  .meta({ id: 'RecordedCooking' });
+
+export const cookingRefusalSchema = apiErrorSchema
+  .extend({
+    shortages: z
       .array(
-        z.object({
-          id: z.uuid(),
-          at: z.iso.datetime().describe('When it was recorded, by the clock of the database'),
-          userName: z.string(),
-          action: z.enum(AUDIT_ACTIONS),
-          documentId: z.uuid(),
-          happenedAt: z.iso.datetime(),
-          warehouseName: z.string(),
-          lines: z.array(z.object({ name: z.string(), unit: unitSchema, quantity: exactNumberSchema, price: exactNumberSchema })),
+        amountSchema.omit({ quantity: true }).extend({
+          stockItemId: z.uuid(),
+          needed: exactNumberSchema,
+          available: exactNumberSchema.describe('The most that could be taken at that moment'),
         }),
       )
-      .describe('The last recorded first'),
+      .optional()
+      .describe('Only with the error "not_enough"'),
   })
+  .meta({ id: 'CookingRefusal' });
+
+export const correctedSchema = z
+  .object({
+    id: z.uuid(),
+    items: z
+      .array(stockRowSchema.extend({ averagePriceBefore: exactNumberSchema.nullable() }))
+      .describe('Everything whose cost has changed, also what was made of the goods'),
+  })
+  .meta({ id: 'RecordedCorrection' });
+
+export const documentSchema = z
+  .object({
+    id: z.uuid(),
+    kind: z.enum(DOCUMENT_KINDS),
+    version: z.int().describe('The one in force'),
+    warehouseName: z.string(),
+    happenedAt: z.iso.datetime(),
+    userName: z.string().describe('Who recorded the document. Who corrected it later is in the audit log'),
+    preparation: amountSchema.optional().describe('Only of a cooking: what it has made'),
+    lines: z.array(amountSchema.extend({ lineNumber: z.int(), price: priceSchema.optional() })),
+  })
+  .meta({ id: 'Document' });
+
+const entrySchema = z.object({
+  id: z.uuid(),
+  at: z.iso.datetime().describe('When it was recorded, by the clock of the database'),
+  userName: z.string(),
+});
+
+const documentEntrySchema = entrySchema.extend({
+  action: z.enum(DOCUMENT_ACTIONS),
+  documentId: z.uuid(),
+  happenedAt: z.iso.datetime(),
+  warehouseName: z.string(),
+  preparation: amountSchema.optional().describe('Only of a cooking: what it has made'),
+  lines: z.array(
+    amountSchema.extend({
+      price: priceSchema.optional(),
+      previousPrice: exactNumberSchema.optional().describe('Only of a corrected price'),
+    }),
+  ),
+});
+
+const recipeEntrySchema = entrySchema.extend({
+  action: z.literal('recipe_recorded'),
+  preparation: amountSchema.describe('What comes out of the recipe'),
+  validFrom: z.iso.date(),
+  lines: z.array(amountSchema),
+});
+
+export const auditLogSchema = z
+  .object({ entries: z.array(z.discriminatedUnion('action', [documentEntrySchema, recipeEntrySchema])).describe('The last recorded first') })
   .meta({ id: 'AuditLog' });

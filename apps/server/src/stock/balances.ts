@@ -1,6 +1,6 @@
 import { averagePriceOf, decimal, roundToKopecks, type StockBalance } from '@rms/domain';
 
-import type { StoredBalance, Unit } from '../database/schema.ts';
+import type { AnsweredBalance, StockItemKind, StoredBalance, Unit } from '../database/schema.ts';
 
 const KOPECK_DECIMAL_PLACES = 2;
 
@@ -8,14 +8,22 @@ export interface NamedItem {
   readonly id: string;
   readonly name: string;
   readonly unit: Unit;
+  /** The database always tells it. */
+  readonly kind?: StockItemKind | undefined;
 }
 
 /** An item of the stock as people see it. Exact numbers as text, only the average price is rounded. */
 export interface StockRow extends StoredBalance {
   readonly name: string;
   readonly unit: Unit;
+  readonly kind?: StockItemKind | undefined;
   /** For a unit, two decimal places. Null if there is nothing. */
   readonly averagePrice: string | null;
+}
+
+/** What has become of an item after a correction. */
+export interface CorrectedRow extends StockRow {
+  readonly averagePriceBefore: string | null;
 }
 
 function balanceOf({ quantity, cost }: StoredBalance): StockBalance {
@@ -30,16 +38,21 @@ export function toStoredBalances(balances: ReadonlyMap<string, StockBalance>): S
   }));
 }
 
-export function describeBalance({ id, name, unit }: NamedItem, stored: StoredBalance): StockRow {
-  const balance = balanceOf(stored);
+function showAveragePrice(balance: StockBalance): string | null {
   const averagePrice = averagePriceOf(balance);
+  return averagePrice ? roundToKopecks(averagePrice).toFixed(KOPECK_DECIMAL_PLACES) : null;
+}
+
+export function describeBalance({ id, name, unit, kind }: NamedItem, stored: StoredBalance): StockRow {
+  const balance = balanceOf(stored);
   return {
     stockItemId: id,
     name,
     unit,
+    kind,
     quantity: balance.quantity.toString(),
     cost: balance.cost.toString(),
-    averagePrice: averagePrice ? roundToKopecks(averagePrice).toFixed(KOPECK_DECIMAL_PLACES) : null,
+    averagePrice: showAveragePrice(balance),
   };
 }
 
@@ -52,14 +65,42 @@ export function describeStock(items: readonly NamedItem[], balances: readonly St
   });
 }
 
+/** The rows of `describeStock` together with the prices from before the correction. */
+export function describeCorrection(items: readonly NamedItem[], balances: readonly AnsweredBalance[]): CorrectedRow[] {
+  const before = new Map(balances.map(({ stockItemId, averagePriceBefore = null }) => [stockItemId, averagePriceBefore]));
+  return describeStock(items, balances).map((row) => ({ ...row, averagePriceBefore: before.get(row.stockItemId) ?? null }));
+}
+
+function isSameBalance(one: StockBalance, other: StockBalance | undefined): boolean {
+  return one.quantity.toString() === other?.quantity.toString() && one.cost.toString() === other.cost.toString();
+}
+
+export interface BalanceChanges {
+  /** The new balances of the items that are new or have changed. */
+  readonly changed: readonly StoredBalance[];
+  /** Items that no document knows. */
+  readonly gone: readonly string[];
+}
+
+/** What has to be written, so that the stored balances are the calculated ones. */
+export function findChanges(stored: readonly StoredBalance[], calculated: ReadonlyMap<string, StockBalance>): BalanceChanges {
+  const before = new Map(stored.map((row) => [row.stockItemId, balanceOf(row)]));
+  const changed = [...calculated].filter(([stockItemId, balance]) => !isSameBalance(balance, before.get(stockItemId)));
+  return { changed: toStoredBalances(new Map(changed)), gone: [...before.keys()].filter((stockItemId) => !calculated.has(stockItemId)) };
+}
+
+/** Everything whose cost a correction has changed, each with its average price from before. */
+export function findCorrected(stored: readonly StoredBalance[], calculated: ReadonlyMap<string, StockBalance>): AnsweredBalance[] {
+  const before = new Map(stored.map((row) => [row.stockItemId, balanceOf(row)]));
+  return toStoredBalances(calculated).flatMap((balance) => {
+    const earlier = before.get(balance.stockItemId);
+    if (earlier?.cost.toString() === balance.cost) return [];
+    return [{ ...balance, averagePriceBefore: earlier ? showAveragePrice(earlier) : null }];
+  });
+}
+
 /** How many items have another balance than the documents say, or have one only on one side. */
 export function countDifferences(stored: readonly StoredBalance[], calculated: ReadonlyMap<string, StockBalance>): number {
-  const wrong = stored.filter((row) => {
-    const right = calculated.get(row.stockItemId);
-    const balance = balanceOf(row);
-    return balance.quantity.toString() !== right?.quantity.toString() || balance.cost.toString() !== right.cost.toString();
-  });
-  const known = new Set(stored.map(({ stockItemId }) => stockItemId));
-  const lost = [...calculated.keys()].filter((stockItemId) => !known.has(stockItemId));
-  return wrong.length + lost.length;
+  const { changed, gone } = findChanges(stored, calculated);
+  return changed.length + gone.length;
 }
