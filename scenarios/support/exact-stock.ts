@@ -2,9 +2,9 @@
  * What the stock has to be, counted without the code of the product and without decimal fractions: whole thousandths of
  * a unit, whole kopecks and their products, all of them `bigint`.
  */
-const QUANTITY_PLACES = 3;
-const PRICE_PLACES = 2;
-const COST_PLACES = QUANTITY_PLACES + PRICE_PLACES;
+export const QUANTITY_PLACES = 3;
+export const PRICE_PLACES = 2;
+export const COST_PLACES = QUANTITY_PLACES + PRICE_PLACES;
 
 export interface PricedQuantity {
   readonly quantity: string;
@@ -19,7 +19,7 @@ export interface ExactStock {
 }
 
 /** `9.5` with three places is 9500n. */
-function toUnits(text: string, places: number): bigint {
+export function toUnits(text: string, places: number): bigint {
   const [whole = '', fraction = ''] = text.split('.');
   if (!/^\d+$/.test(whole) || !/^\d*$/.test(fraction) || fraction.length > places) {
     throw new Error(`"${text}" does not fit into ${places} decimal places`);
@@ -27,13 +27,13 @@ function toUnits(text: string, places: number): bigint {
   return BigInt(whole + fraction.padEnd(places, '0'));
 }
 
-function toText(units: bigint, places: number): string {
+export function toText(units: bigint, places: number): string {
   if (units < 0n) return `-${toText(-units, places)}`;
   const digits = String(units).padStart(places + 1, '0');
   return `${digits.slice(0, -places)}.${digits.slice(-places)}`;
 }
 
-function withoutZeros(text: string): string {
+export function withoutZeros(text: string): string {
   return text.replace(/\.?0+$/, '');
 }
 
