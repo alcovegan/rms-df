@@ -55,6 +55,13 @@ export function insertRows(container: string, table: string, rows: readonly Row[
   query(container, `insert into ${table} select * from jsonb_populate_recordset(null::${table}, '${json}')`);
 }
 
+/** The columns that are not named get their usual values. All rows name the same ones. */
+export function addRows(container: string, table: string, rows: readonly Row[]): void {
+  const columns = Object.keys(rows[0] ?? {}).join(', ');
+  const json = JSON.stringify(rows).replaceAll("'", "''");
+  query(container, `insert into ${table} (${columns}) select ${columns} from jsonb_populate_recordset(null::${table}, '${json}')`);
+}
+
 /** Copies the rows that are wanted from one database into another. */
 export function copyRows(from: string, to: string, table: string, isWanted: (row: Row) => boolean): void {
   insertRows(to, table, readRows(from, table).filter(isWanted));

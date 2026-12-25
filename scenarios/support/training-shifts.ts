@@ -1,3 +1,4 @@
+import { type Mapping, parseObjects } from './json.js';
 import type { TrainingLine, TrainingReceipt, TrainingShift } from './training-till.js';
 
 /** The clock of the training till and the default of TILL_TIME_ZONE. Moscow has had no summer time since 2014. */
@@ -52,6 +53,11 @@ export function trainingShift(changes: Partial<TrainingShift> = {}): TrainingShi
     receipts: [receipt(1, line('Борщ', '450.5')), receipt(2, line('Пицца', '1050'))],
     ...changes,
   };
+}
+
+/** The bare list that `GET /resto/api/v2/cashshifts/list` answers with. */
+export function rowsOfList(text: string): Mapping[] {
+  return parseObjects(text);
 }
 
 /** An exact number as text without zeros at the end: `84500.00` and `84500` are the same amount. */

@@ -1,3 +1,4 @@
+import { run } from './commands.js';
 import { docker } from './docker.js';
 import { type Mapping, parseObjects } from './json.js';
 
@@ -19,6 +20,12 @@ function inDatabase(container: string, ...command: string[]): string {
 
 export function query(container: string, sql: string): string {
   return inDatabase(container, 'psql', '-X', '-q', '-A', '-t', '-v', 'ON_ERROR_STOP=1', '-c', sql);
+}
+
+/** Runs the SQL without waiting for it here. The promise ends together with it. */
+export async function queryInBackground(container: string, sql: string): Promise<void> {
+  const { exitCode, output } = await run('docker', ['exec', container, 'sh', '-c', AS_IMAGE_USER, 'sh', 'psql', '-X', '-q', '-v', 'ON_ERROR_STOP=1', '-c', sql]);
+  if (exitCode !== 0) throw new Error(`The SQL in the background ended with ${exitCode}: ${output}`);
 }
 
 /** Result of the SQL as another role of the database, like a program that has logged in under it. */

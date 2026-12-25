@@ -177,3 +177,36 @@ export function measureEdges(page: Page): Promise<{ readonly header: Edges; read
     return { header: edgesOf('header', header), content: edgesOf('content', [...document.querySelectorAll('main *')].filter(isPainted)) };
   });
 }
+
+/**
+ * The edges of every row of cards in the content. One wide button could hide from `measureEdges` that all the cards above
+ * it are narrow. Cards that stand side by side are one row. Links, buttons and small marks are no cards.
+ */
+export function measureCardRows(page: Page): Promise<Edges[]> {
+  return page.evaluate(() => {
+    const leastHeight = 48;
+    const isPainted = (element: Element) => {
+      const { backgroundColor, boxShadow, borderTopWidth } = getComputedStyle(element);
+      return !/^(transparent|rgba\(0, 0, 0, 0\))$/.test(backgroundColor) || boxShadow !== 'none' || Number.parseFloat(borderTopWidth) > 0;
+    };
+    const cards: Element[] = [];
+    const visit = (element: Element): void => {
+      if (element.matches('a, button, input, select') || !element.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return;
+      const isCard = isPainted(element) && element.getBoundingClientRect().height >= leastHeight;
+      if (isCard) cards.push(element);
+      else for (const child of element.children) visit(child);
+    };
+    for (const child of document.querySelector('main')?.children ?? []) visit(child);
+    const boxes = cards.map((card) => card.getBoundingClientRect()).toSorted((one, other) => one.top - other.top);
+    const rows: { left: number; right: number; bottom: number }[] = [];
+    for (const { left, right, top, bottom } of boxes) {
+      const last = rows.at(-1);
+      if (last && top < last.bottom - 1) {
+        last.left = Math.min(last.left, left);
+        last.right = Math.max(last.right, right);
+        last.bottom = Math.max(last.bottom, bottom);
+      } else rows.push({ left, right, bottom });
+    }
+    return rows.map(({ left, right }) => ({ left, right }));
+  });
+}
