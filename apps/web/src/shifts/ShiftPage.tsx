@@ -235,7 +235,7 @@ function Corrections({ shift: { versions }, now }: { readonly shift: ShiftDetail
     <Section heading={texts.corrected}>
       <p className="max-w-prose px-3 text-[15px] text-pretty text-muted-foreground">{texts.correctedExplanation}</p>
       <ul>
-        {corrections.map(({ at, previousTotal, previousReceiptCount }) => (
+        {corrections.map(({ at, previousTotal, previousReceiptCount, isSameInNumbers }) => (
           <li key={at} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 px-3 py-3 text-[15px] not-first:border-t">
             <time dateTime={at} className="flex items-center gap-1.5 text-muted-foreground">
               <History aria-hidden className="size-4" />
@@ -244,6 +244,7 @@ function Corrections({ shift: { versions }, now }: { readonly shift: ShiftDetail
             <p>
               {texts.before} <span className="num font-medium">{formatMoney(previousTotal)}</span>, <span className="num">{countReceipts(previousReceiptCount)}</span>
             </p>
+            {isSameInNumbers && <p className="w-full max-w-prose text-pretty">{texts.sameNumbers}</p>}
           </li>
         ))}
       </ul>

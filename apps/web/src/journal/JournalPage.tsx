@@ -13,6 +13,8 @@ import { formatCalendarDay, formatMoment, formatMoney, formatPortions, localDayO
 import { type Memory, useQuestion } from '@/lib/use-question.ts';
 import { cn } from '@/lib/utils.ts';
 import { countReceipts } from '@/shifts/format.ts';
+import { hasSameNumbers } from '@/shifts/same-numbers.ts';
+import { shiftTexts } from '@/shifts/texts.ts';
 import { formatPrice, formatQuantity } from '@/stock/format.ts';
 
 import { askJournal, type JournalEntry, type JournalLine, type JournalPart } from './ask-journal.ts';
@@ -150,6 +152,9 @@ function CorrectedShift({ entry }: { readonly entry: ShiftEntry }) {
         <ShiftSum name={journalTexts.before} total={previousTotal} receiptCount={previousReceiptCount} />
         <ShiftSum name={journalTexts.after} total={total} receiptCount={receiptCount} />
       </dl>
+      {hasSameNumbers(entry, { total: previousTotal, receiptCount: previousReceiptCount }) && (
+        <p className="max-w-prose text-[15px] text-pretty">{shiftTexts.sameNumbers}</p>
+      )}
       <AppLink href={shiftAddress(shift.id)} className={ENTRY_LINK}>
         {journalTexts.openShift}
       </AppLink>

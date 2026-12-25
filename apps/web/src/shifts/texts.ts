@@ -47,6 +47,8 @@ export const shiftTexts = {
   corrected: 'Касса исправила смену',
   correctedExplanation: 'Смена уже была закрыта, а потом касса прислала её другой. Выше — то, что действует сейчас.',
   before: 'До этого было',
+  /** Below two equal pairs of numbers: they alone would look like a mistake of RMS. */
+  sameNumbers: 'Сумма и число чеков те же: касса изменила блюда, время или точку продаж.',
 } as const;
 
 export const unknownShift: NoticeText = {
@@ -70,7 +72,8 @@ export const dishProblems: Readonly<Record<DishProblem, { readonly name: string;
   },
   no_price_yet: {
     name: 'Не было остатка',
-    advice: 'Когда блюдо продали, одного из продуктов на складе ещё не посчитали. Введите начальный остаток, и у следующих продаж будет себестоимость.',
+    advice:
+      'Все порции или их часть продали до того, как продукты на складе посчитали. Если начальный остаток какого-то продукта ещё не введён, введите его. У следующих продаж себестоимость будет.',
   },
 };
 

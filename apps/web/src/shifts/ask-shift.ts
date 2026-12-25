@@ -4,6 +4,7 @@ import { askServer, type ServerAnswer } from '../lib/ask-server.ts';
 import { exactNumberSchema } from '../lib/exact-number.ts';
 import { unitSchema } from '../stock/units.ts';
 import { costingSchema, SHIFTS_URL, shiftSchema } from './ask-shifts.ts';
+import { hasSameNumbers } from './same-numbers.ts';
 
 /** Why nobody knows what a dish has cost. Every one of them needs something else to be done. */
 export const DISH_PROBLEMS = ['unmatched', 'no_recipe', 'no_warehouse', 'no_price_yet'] as const;
@@ -56,12 +57,16 @@ export interface ShiftCorrection {
   /** What was there until then. */
   readonly previousTotal: ShiftVersion['total'];
   readonly previousReceiptCount: number;
+  /** The till has changed something else than the sum and the number of receipts. */
+  readonly isSameInNumbers?: true;
 }
 
 /** Every version after the first one is a correction of the till. The newest first. */
 export function findCorrections(versions: readonly ShiftVersion[]): ShiftCorrection[] {
-  return versions.flatMap(({ loadedAt }, index) => {
+  return versions.flatMap((version, index) => {
     const previous = versions[index + 1];
-    return previous ? [{ at: loadedAt, previousTotal: previous.total, previousReceiptCount: previous.receiptCount }] : [];
+    if (!previous) return [];
+    const correction = { at: version.loadedAt, previousTotal: previous.total, previousReceiptCount: previous.receiptCount };
+    return [hasSameNumbers(version, previous) ? { ...correction, isSameInNumbers: true } : correction];
   });
 }
