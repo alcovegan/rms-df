@@ -45,6 +45,7 @@ const cashShiftsSchema = z
       openDate: localTime,
       closeDate: localTime.nullish(),
       payOrders: exactDecimal.nullish(),
+      pointOfSale: z.guid().nullish(),
     }),
   )
   .refine((shifts) => new Set(shifts.map(({ id }) => id)).size === shifts.length, 'one shift comes twice');
@@ -57,13 +58,16 @@ const salesGroup = {
   DishDiscountSumInt: exactDecimal,
 };
 const reportOf = <T extends z.ZodType>(row: T) => z.object({ data: z.array(row) }).transform(({ data }) => data);
-const shiftReportSchema = reportOf(z.object({ ...salesGroup, UniqOrderId: integer.pipe(z.int().min(0)) }));
+const receiptReportSchema = reportOf(
+  z.object({ ...salesGroup, OrderNum: integer.nullish(), CloseTime: localTime.nullish(), UniqOrderId: integer.pipe(z.int().min(0)) }),
+);
 const lineReportSchema = reportOf(
   z.object({ ...salesGroup, OrderNum: integer.nullish(), DishCode: text.nullish(), DishName: text.nullish() }),
 );
 
 export type CashShift = z.infer<typeof cashShiftsSchema>[number];
-export type ShiftReportRow = z.infer<typeof shiftReportSchema>[number];
+/** Receipts with the same number and the same time of payment. */
+export type ReceiptReportRow = z.infer<typeof receiptReportSchema>[number];
 export type LineReportRow = z.infer<typeof lineReportSchema>[number];
 
 function parse<T>(schema: z.ZodType<T>, body: string, what: string): T {
@@ -79,7 +83,7 @@ function parse<T>(schema: z.ZodType<T>, body: string, what: string): T {
 }
 
 export const parseCashShifts = (body: string): CashShift[] => parse(cashShiftsSchema, body, 'the list of shifts');
-export const parseShiftReport = (body: string): ShiftReportRow[] => parse(shiftReportSchema, body, 'the report by shift');
+export const parseReceiptReport = (body: string): ReceiptReportRow[] => parse(receiptReportSchema, body, 'the report by receipt');
 export const parseLineReport = (body: string): LineReportRow[] => parse(lineReportSchema, body, 'the report by dish');
 
 export interface SalesPeriod {
@@ -89,6 +93,7 @@ export interface SalesPeriod {
 }
 
 const SHIFT_FIELDS = ['OpenDate.Typed', 'SessionNum'];
+const RECEIPT_FIELDS = [...SHIFT_FIELDS, 'OrderNum', 'CloseTime'];
 const LINE_FIELDS = [...SHIFT_FIELDS, 'OrderNum', 'DishCode', 'DishName'];
 const SUMS = ['DishAmountInt', 'DishDiscountSumInt'];
 
@@ -113,6 +118,9 @@ function salesReport(groups: readonly string[], aggregates: readonly string[], {
   });
 }
 
-/** Receipts can be counted only here: in the report by dish those without a number fall together. */
-export const shiftReport = (period: SalesPeriod): string => salesReport(SHIFT_FIELDS, ['UniqOrderId', ...SUMS], period);
+/**
+ * Receipts can be counted only here: in the report by dish those without a number fall together. The time of payment does
+ * not fit into the other report, it would be the eighth field.
+ */
+export const receiptReport = (period: SalesPeriod): string => salesReport(RECEIPT_FIELDS, ['UniqOrderId', ...SUMS], period);
 export const lineReport = (period: SalesPeriod): string => salesReport(LINE_FIELDS, SUMS, period);

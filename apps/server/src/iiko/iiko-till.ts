@@ -2,7 +2,7 @@ import type { Leftover, Till, TillShift } from '../till/till.ts';
 import { type IikoAccess, IikoVisit } from './iiko-visit.ts';
 import { isOpenedIn, listedDays, type Period, periodsOf, reportedDays } from './periods.ts';
 import { type Joined, joinSales } from './sales-of-shifts.ts';
-import { type CashShift, lineReport, parseCashShifts, parseLineReport, parseShiftReport, shiftReport } from './wire-format.ts';
+import { type CashShift, lineReport, parseCashShifts, parseLineReport, parseReceiptReport, receiptReport } from './wire-format.ts';
 
 const ANSWER_TIMEOUT_MS = 30_000;
 /** Between two reports the till may sell something, three times in a row it hardly does. */
@@ -28,9 +28,9 @@ async function readPeriod(visit: IikoVisit, period: Period, timeZone: string): P
   const days = reportedDays(period);
   const ask = (json: string) => visit.ask({ method: 'POST', path: '/resto/api/v2/reports/olap', json }, 'report of sales');
   for (let attempt = 1; ; attempt += 1) {
-    const shiftRows = parseShiftReport(await ask(shiftReport(days)));
+    const receiptRows = parseReceiptReport(await ask(receiptReport(days)));
     const lineRows = parseLineReport(await ask(lineReport(days)));
-    const { shifts: all, leftovers } = joinSales(listed, { shiftRows, lineRows }, timeZone);
+    const { shifts: all, leftovers } = joinSales(listed, { receiptRows, lineRows }, timeZone);
     const shifts = all.filter(({ source }) => isOpenedIn(source, period));
     if (attempt === MAX_REPORT_ATTEMPTS || shifts.every(({ isConsistent }) => isConsistent)) return { shifts, leftovers };
   }
