@@ -61,7 +61,7 @@ export class Purchases {
     const all = await this.api.suppliers();
     const found = all.find((one) => one.name === name);
     if (!found) throw new Error(`There is no "${name}" among ${all.map((one) => one.name).join(', ')}`);
-    return found;
+    return { id: found.id, name };
   }
 
   async agree(supplier: Named, item: Named, price: string, changes: Partial<AgreedPriceBody> = {}, user?: User): Promise<AgreedPriceBody> {
