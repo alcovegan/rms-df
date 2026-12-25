@@ -13,9 +13,13 @@ const VARIABLE_OF_TILL = /^TILL_/;
 
 export type TillVariables = Readonly<Record<'TILL_URL' | keyof typeof DEFAULTS, string>>;
 
-/** Which till the server works with. The server itself checks the values. */
+function trainingTillUrl(port: number): string {
+  return `http://127.0.0.1:${port}`;
+}
+
+/** Which till the server works with, as if it were a real one. The server itself checks the values. */
 export function tillVariables(environment: NodeJS.ProcessEnv, trainingTillPort: number): TillVariables {
-  const trainingUrl = `http://127.0.0.1:${trainingTillPort}`;
+  const trainingUrl = trainingTillUrl(trainingTillPort);
   const { TILL_URL: url, TILL_LOGIN: login, TILL_PASSWORD: password } = environment;
   if (url && url !== trainingUrl && !(login && password)) {
     throw new Error(
@@ -25,6 +29,16 @@ export function tillVariables(environment: NodeJS.ProcessEnv, trainingTillPort: 
   const defaults: TillVariables = { TILL_URL: trainingUrl, ...DEFAULTS };
   const given = Object.entries(environment).filter(([name, value]) => Object.hasOwn(defaults, name) && value);
   return { ...defaults, ...Object.fromEntries(given) };
+}
+
+/** Whoever sells something at the training till looks at RMS right after it. A real till gets its rest. */
+const TRAINING_POLL_SECONDS = '15';
+
+/** What the server gets from "pnpm dev". */
+export function serverTillVariables(environment: NodeJS.ProcessEnv, trainingTillPort: number): TillVariables {
+  const variables = tillVariables(environment, trainingTillPort);
+  const isTraining = variables.TILL_URL === trainingTillUrl(trainingTillPort);
+  return isTraining && !environment['TILL_POLL_SECONDS'] ? { ...variables, TILL_POLL_SECONDS: TRAINING_POLL_SECONDS } : variables;
 }
 
 /** Only the server talks to the till, so nobody else has to know its password. */

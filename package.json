@@ -17,6 +17,8 @@
     "db:migrate": "node scripts/migrate.ts",
     "group:create": "node scripts/create-group.ts",
     "stock:recalculate": "node scripts/recalculate-stock.ts",
+    "till:sell": "node scripts/till-sell.ts",
+    "till:close": "node scripts/till-close.ts",
     "typecheck": "node checks/typecheck.ts",
     "lint": "node checks/lint.ts",
     "test": "node checks/unit-tests.ts",
