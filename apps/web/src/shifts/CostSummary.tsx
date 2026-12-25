@@ -27,14 +27,21 @@ export function CostLine({ shift }: { readonly shift: Shift }) {
   );
 }
 
+interface IncompleteNoteProps {
+  readonly costs: CostView & { readonly state: 'known' };
+  /** Why the rest has no cost, where that is known. */
+  readonly reason?: string | undefined;
+}
+
 /** A food cost of a part of the revenue looks better than it is, so the rest is always named. */
-export function IncompleteNote({ costs }: { readonly costs: CostView & { readonly state: 'known' } }) {
+export function IncompleteNote({ costs, reason }: IncompleteNoteProps) {
   if (costs.revenueWithoutCost === undefined) return undefined;
   return (
     <p className="flex gap-1.5">
       <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
-      <span className="min-w-0 text-pretty">
+      <span className="min-w-0 text-pretty wrap-anywhere">
         {texts.incomplete} <span className="num">{formatMoney(costs.revenueWithoutCost)}</span>
+        {reason !== undefined && `. ${reason}.`}
       </span>
     </p>
   );

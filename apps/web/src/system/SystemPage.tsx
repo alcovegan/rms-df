@@ -42,7 +42,7 @@ export function SystemPage() {
         <span className={cn('flex size-12 items-center justify-center rounded-full', icon)}>
           <Icon aria-hidden className={cn('size-6', state === 'loading' && 'animate-spin')} />
         </span>
-        <div aria-live="polite" className="flex max-w-prose flex-col gap-2">
+        <div aria-live="polite" className="flex flex-col gap-2">
           <h1 className="text-3xl leading-tight font-medium tracking-tight text-balance">{heading}</h1>
           <p className="text-base text-pretty">
             <TextWithCommand text={explanation} />

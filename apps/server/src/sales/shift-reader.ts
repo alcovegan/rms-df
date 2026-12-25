@@ -89,6 +89,7 @@ async function readDetails(database: NodePgDatabase, id: string): Promise<ShiftD
       new Map(menu.map((dish) => [dish.id, dish])),
       version,
       new Map(matches.map(({ tillDishCode, dishId }) => [tillDishCode, dishId])),
+      items,
     ),
     taken: describeTaken(sales ?? [], items),
     versions: versions.map((one) => ({

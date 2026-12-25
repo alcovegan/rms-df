@@ -52,6 +52,7 @@ export function StockPage() {
       {isGroupMissing && !isDown && <NoGroup />}
       {warehouse && !isGroupMissing && (
         <Card className="gap-4 p-4 shadow-card ring-0 sm:p-5">
+          {/* A field with one short name in it: across the whole card its arrow would stand far away from the name. */}
           <div className="lg:max-w-xl">
             <ChoiceField label={stockTexts.warehouse} value={warehouse.id} choices={report.warehouses} onValue={choose} />
           </div>

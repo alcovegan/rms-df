@@ -189,6 +189,7 @@ function ShiftRow({ shift, now }: { readonly shift: Shift; readonly now: Date })
         <div className="flex min-w-0 flex-col gap-1 text-sm text-muted-foreground sm:text-[15px]">
           <div className="flex items-baseline justify-between gap-4 text-foreground">
             <p className="min-w-0 text-[15px] leading-snug font-medium sm:text-base">{shownDayOf(shift, now)}</p>
+            {/* An enormous sum breaks into two lines, so that it leaves the day its place. */}
             <p className="num max-w-[70%] shrink-0 text-right text-base font-medium wrap-anywhere whitespace-normal sm:text-[17px]">{formatMoney(shift.total)}</p>
           </div>
           <div className="flex items-baseline justify-between gap-4">

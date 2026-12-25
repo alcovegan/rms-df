@@ -27,6 +27,7 @@ interface MainButtonProps {
 
 /** The only main button. If the id is taken, sending again would not help, so another action takes its place. */
 export function MainButton({ phase, name, asAnother = sendingTexts.asAnother, onSend, onAnother }: MainButtonProps) {
+  // A button as wide as the window would look like a bar and not like a button.
   const look = cn(mainButton, 'min-h-14 grow text-[17px] md:max-w-96');
   if (phase.name === 'editing' && phase.refusal === 'recorded_differently') {
     return (

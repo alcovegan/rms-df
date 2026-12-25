@@ -10,6 +10,13 @@ interface NoticeText {
 /** After a number: 1 чек, 3 чека, 5 чеков. */
 export const receiptWords = { one: 'чек', few: 'чека', many: 'чеков' } as const;
 
+/** Around a number of dishes. */
+export const notCostedWords = {
+  one: { verb: 'Не посчитано', dishes: 'блюдо' },
+  few: { verb: 'Не посчитаны', dishes: 'блюда' },
+  many: { verb: 'Не посчитано', dishes: 'блюд' },
+} as const;
+
 export const pageTexts = {
   heading: 'Смены',
   loading: 'Загружаем смены…',
@@ -76,6 +83,26 @@ export const dishProblems: Readonly<Record<DishProblem, { readonly name: string;
       'Все порции или их часть продали до того, как продукты на складе посчитали. Если начальный остаток какого-то продукта ещё не введён, введите его. У следующих продаж себестоимость будет.',
   },
 };
+
+/** Instead of the general words if it is known what had no price. The names follow the heading. */
+export const missingTexts = {
+  name: 'Не было на складе:',
+  adviceForOne:
+    'Когда продавали это блюдо, RMS ещё не знала цену. Если продукта до сих пор нет на складе, введите начальный остаток: у следующих продаж себестоимость будет.',
+  adviceForMany:
+    'Когда продавали это блюдо, RMS ещё не знала цен. Если какого-то из этих продуктов до сих пор нет на складе, введите его начальный остаток: у следующих продаж себестоимость будет.',
+} as const;
+
+/** Right below an unknown cost. Names follow a colon, so nobody has to decline them. */
+export const reasonTexts = {
+  noPriceYet: 'На складе не было:',
+  noRecipe: 'Нет рецептуры:',
+  unmatchedOne: 'RMS не знает блюдо:',
+  unmatchedMany: 'RMS не знает блюда:',
+  noWarehouse: 'RMS не знает, с какого склада продаёт эта касса',
+  several: 'причины ниже',
+  more: 'и ещё',
+} as const;
 
 /** What a person can do about it. The words of iiko stay out of here: later there will be other tills. */
 export const problemTexts: Readonly<Record<Problem, NoticeText>> = {
