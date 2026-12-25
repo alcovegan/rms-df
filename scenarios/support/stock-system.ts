@@ -20,8 +20,8 @@ import type { TrainingTill } from './training-till.js';
 
 export { expect } from '@playwright/test';
 
-/** The database keeps the real time, so a moment taken from the clock of the server is seen at once. */
-const SERVER_CLOCK_OFFSET_MS = 3 * 3_600_000;
+/** The database keeps the real time, so a moment taken from the clock of the server is seen at once. The training till lives by the clock of the server. */
+export const SERVER_CLOCK_OFFSET_MS = 3 * 3_600_000;
 /** Neither the zone of the till nor UTC, otherwise a day counted by a wrong clock would look right on some machines. */
 const MACHINE_TIME_ZONE = 'America/New_York';
 const WAREHOUSES = 'rms.warehouses';
@@ -102,6 +102,8 @@ export interface TestFixtures {
   /** Everything between the page of the scenario and the server. */
   readonly pageLine: PageLine;
   readonly outputOnFailure: void;
+  /** Nothing of a scenario may still be written while the next one counts rows. */
+  readonly quietEnd: void;
 }
 export interface WorkerFixtures {
   readonly stock: StockSystem;
@@ -133,6 +135,13 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
     async ({ stock }, use, testInfo) => {
       await use();
       await attachOutputOnFailure(testInfo, stock.system);
+    },
+    { auto: true },
+  ],
+  quietEnd: [
+    async ({ stock }, use, testInfo) => {
+      await use();
+      if (testInfo.status === testInfo.expectedStatus) await stock.shifts.waitUntilCalculated();
     },
     { auto: true },
   ],

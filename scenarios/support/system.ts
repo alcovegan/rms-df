@@ -24,6 +24,11 @@ const CLEANUP_PAUSE_MS = 300;
 const OUTPUT_TAIL_LENGTH = 4_000;
 const COMMAND_PREVIEW_LENGTH = 200;
 const PROJECT_VARIABLE = 'COMPOSE_PROJECT_NAME';
+/**
+ * `pnpm dev` asks its training till every 15 seconds. That would change the database and take the only place at the till
+ * in the middle of a scenario, so here RMS leaves the till alone after the first time unless the scenario wants it otherwise.
+ */
+const QUIET_TILL = { TILL_POLL_SECONDS: '300' };
 
 /** What the outer `pnpm test:scenarios`, Playwright or the developer's shell must not pass on to the system. */
 const FOREIGN_VARIABLE =
@@ -68,8 +73,8 @@ export interface LaunchOptions {
   readonly nodeClockOffsetMs?: number;
   /** Path of an ES module that every Node process of the system loads first. */
   readonly preload?: string;
-  /** More variables for `pnpm dev`, for example another till. */
-  readonly environment?: Readonly<Record<string, string>>;
+  /** More variables for `pnpm dev`, for example another till. An undefined one stays unset. */
+  readonly environment?: Readonly<Record<string, string | undefined>>;
 }
 
 export async function findFreePorts(): Promise<SystemPorts> {
@@ -93,6 +98,7 @@ function systemEnvironment(options: LaunchOptions, project: string, nodeOptions:
     [PROJECT_VARIABLE]: project,
     ...Object.fromEntries(VARIABLES_BY_PROGRAM.map(([name, program]) => [name, String(options.ports[program])])),
     ...(nodeOptions === '' ? {} : { NODE_OPTIONS: nodeOptions }),
+    ...QUIET_TILL,
     ...options.environment,
   };
   for (const variable of options.unsetPorts ?? []) delete environment[variable];

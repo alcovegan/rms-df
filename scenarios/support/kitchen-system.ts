@@ -203,7 +203,7 @@ export class Ledger {
 
   async correct(kind: 'stocktake' | 'goods_receipt', id: string, prices: Readonly<Record<number, string>>): Promise<StatusAnswer> {
     const found = this.#recorded.find((one) => one.id === id);
-    if (!found || found.document.kind === 'cooking') throw new Error(`There is no ${kind} ${id}`);
+    if (!found || !('lines' in found.document)) throw new Error(`There is no ${kind} ${id}`);
     const body = correctionOf(found.version, prices);
     const answer = await this.#kitchen.api.sendCorrection(kind, id, body, await this.#kitchen.stock.user());
     if (answer.status !== 201) throw new Error(`The correction was not recorded, ${answerText(answer)}`);
@@ -238,7 +238,7 @@ export class Ledger {
 
   /** The cost of everything that has been brought into the warehouse. */
   brought(): string {
-    const priced = this.#recorded.flatMap(({ document }) => (document.kind === 'cooking' ? [] : [document]));
+    const priced = this.#recorded.flatMap(({ document }) => ('lines' in document ? [document] : []));
     const costs = priced.map((document) => exactSum([...exactWarehouse([document]).items.values()].map(({ cost }) => cost)));
     return exactSum(costs);
   }
@@ -280,7 +280,7 @@ export const FOR_SAUCE = [
   { name: LEMON_JUICE, quantity: '0.2', price: '250' },
 ] as const;
 
-interface KitchenFixtures {
+export interface KitchenFixtures {
   readonly kitchen: Kitchen;
 }
 

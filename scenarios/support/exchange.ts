@@ -13,7 +13,7 @@ export const RETRY_SECONDS = 2;
 const MACHINE_TIME_ZONE = 'America/New_York';
 
 /** Variables that make RMS ask the till at the other end of the line, and often. */
-export function fastExchange(line: TillLine, { login, password }: TillAccess): Record<string, string> {
+export function fastExchange(line: Pick<TillLine, 'url'>, { login, password }: TillAccess): Record<string, string> {
   return {
     TILL_URL: line.url,
     TILL_LOGIN: login,

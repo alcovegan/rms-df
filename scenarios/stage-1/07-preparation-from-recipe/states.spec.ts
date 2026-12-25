@@ -52,6 +52,9 @@ const PREPARATIONS = {
     { id: SAUCE.id, name: SAUCE.name, unit: 'kg', recipes: [recipe(33, '2099-02-01', '4', '7.7'), recipe(32, '2026-11-20', '999999.999', '5'), recipe(31, '2026-01-01', '3', '6.6')] },
   ],
 };
+/** Since ticket 08 the pages of the recipes ask for the dishes too. The states of the dishes are looked at there. */
+const DISHES = { today: PREPARATIONS.today, dishes: [{ id: id(41), name: 'Салат «Цезарь»', brandName: 'Лукошко Пицца', price: '450', recipes: [recipe(42, '2026-01-01', '1', '0.15')] }] };
+const NO_DISHES = { today: PREPARATIONS.today, dishes: [] };
 const DOCUMENT = {
   id: RECEIPT_ID,
   kind: 'goods_receipt',
@@ -73,6 +76,7 @@ const FULL = {
   ...LISTS,
   '/api/stock-items': { stockItems: [OIL, EGG, SAUCE, BARE] },
   '/api/preparations': PREPARATIONS,
+  '/api/dishes': DISHES,
   '/api/warehouses/*': { items: ROWS },
   '/api/documents/*': DOCUMENT,
 };
@@ -81,12 +85,14 @@ const WITHOUT_PREPARATIONS = {
   ...FULL,
   '/api/stock-items': { stockItems: [OIL, EGG] },
   '/api/preparations': { today: PREPARATIONS.today, preparations: [] },
+  '/api/dishes': NO_DISHES,
 };
 const WITHOUT_GROUP = {
   '/api/users': { users: [] },
   '/api/warehouses': { warehouses: [] },
   '/api/stock-items': { stockItems: [] },
   '/api/preparations': { today: PREPARATIONS.today, preparations: [] },
+  '/api/dishes': NO_DISHES,
 };
 
 function pagesOf(stock: StockSystem, page: Page): KitchenPages {

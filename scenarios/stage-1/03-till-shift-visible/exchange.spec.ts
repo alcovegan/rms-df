@@ -140,6 +140,7 @@ test.describe('the same shift again', () => {
     const journals = changedTables(idle, countRows(system.databaseContainer));
     await till.putShifts(shift);
     const first = await api.waitForShift(shift.number);
+    await api.waitUntilCalculated();
     const rows = countRows(system.databaseContainer);
 
     await api.waitForSuccesses(SEVERAL_POLLS);

@@ -130,6 +130,19 @@ export class ShiftsApi {
     });
   }
 
+  /**
+   * Costs are calculated right after a shift is saved. Until then something is still going to be written. A shift that
+   * says nothing about its cost has nothing to wait for.
+   */
+  async waitUntilCalculated(): Promise<void> {
+    await waitFor('the costs of all shifts are calculated', EXCHANGE_TIMEOUT_MS, async () => {
+      const { status, body } = await this.request();
+      if (status !== 200) return undefined;
+      const states = parseObjects(JSON.stringify(mappingOf(body)['shifts'] ?? [])).map(({ costing }) => mappingOf(costing)['state']);
+      return states.includes('calculating') ? undefined : true;
+    });
+  }
+
   /** Waits until RMS has asked the till successfully, beginning not earlier than now. */
   async waitForSuccesses(count = 1): Promise<void> {
     let previous = (await this.read()).exchange.lastSuccessAt;
