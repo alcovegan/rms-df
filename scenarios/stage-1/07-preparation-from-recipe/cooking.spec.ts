@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { changedTables, countRows, query } from '../../support/database.js';
 import {
+  contentOf,
   type CookingBody,
   cookingOf,
   correctionOf,
@@ -282,7 +283,7 @@ test.describe('exactly once', () => {
     const body = cookingOf(warehouse, recipe, '2');
     const first = await kitchen.api.sendCooking(body, user);
     expect(first.status, answerText(first)).toBe(CREATED);
-    expect(first.body).toMatchObject({ id: body.id, cost: '420' });
+    expect(contentOf(first)).toMatchObject({ id: body.id, cost: '420' });
 
     // The goods become dearer, the recipe changes, and the eggs are used up.
     const late = documentOf(warehouse, [documentLine(oil, '5', '350')], { happenedAt: minutesAgo(20) });
@@ -296,7 +297,7 @@ test.describe('exactly once', () => {
       for (const again of [body, respelled, Object.fromEntries(Object.entries(body).toReversed())]) {
         const answer = await kitchen.api.sendCooking(again, user);
         expect(answer.status, answerText(answer)).toBe(REPEATED);
-        expect(answer.body).toEqual(first.body);
+        expect(contentOf(answer)).toEqual(contentOf(first));
       }
     });
     expect(await stock.api.stock(warehouse)).toEqual(now);
@@ -312,7 +313,8 @@ test.describe('exactly once', () => {
       const answers = await Promise.all(Array.from({ length: 6 }, () => kitchen.api.sendCooking(body, user)));
 
       expect(sorted(answers.map(({ status }) => status))).toEqual([REPEATED, REPEATED, REPEATED, REPEATED, REPEATED, CREATED]);
-      for (const answer of answers) expect(answer.body).toEqual(answers[0]?.body);
+      const [some] = answers;
+      for (const answer of answers) expect(contentOf(answer)).toEqual(some && contentOf(some));
       const rows = await kitchen.rows(warehouse);
       expect(rows.get(sauce.id)).toMatchObject({ quantity: '2', cost: '420' });
       expect(rows.get(oil.id)).toMatchObject({ quantity: '3.8', cost: '950' });
@@ -328,7 +330,8 @@ test.describe('exactly once', () => {
 
       expect(sorted(answers.map(({ status }) => status))).toEqual([CREATED, CONFLICT]);
       const refused = answers.find(({ status }) => status === CONFLICT);
-      expect(refused?.body).toMatchObject({ error: 'not_enough', shortages: [{ stockItemId: eggs.id, needed: '20', available: '10' }] });
+      expect(refused?.body).toMatchObject({ error: 'not_enough' });
+      expect(refused && shortagesOf(refused)).toMatchObject([{ stockItemId: eggs.id, needed: '20', available: '10' }]);
       expect((await kitchen.rows(warehouse)).get(sauce.id)).toMatchObject({ quantity: '4', cost: '840' });
     }
   });

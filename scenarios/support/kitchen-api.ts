@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { type Mapping, mappingOf, parseObjects } from './json.js';
 import type { StatusAnswer } from './status-api.js';
-import { amount, DOCUMENT_PATHS, type DocumentKind, list, minutesAgo, type Named, RECIPE_RECORDED, type StockApi, text } from './stock-api.js';
+import { amount, DOCUMENT_PATHS, type DocumentKind, itemsOf, list, minutesAgo, type Named, RECIPE_RECORDED, type StockApi, text } from './stock-api.js';
 
 export const COOKINGS = '/api/cookings';
 export const RECIPES = '/api/recipes';
@@ -125,6 +125,14 @@ export function shortagesOf(answer: StatusAnswer): Shortage[] {
 /** What this cooking has cost, exact. */
 export function costOf(answer: StatusAnswer): string {
   return amount(mappingOf(answer.body), 'cost');
+}
+
+/** Everything in the answer to a cooking or a correction, whatever way its numbers are written. */
+export function contentOf(answer: StatusAnswer): object {
+  const body = mappingOf(answer.body);
+  const items = itemsOf(answer).toSorted((one, other) => (one.stockItemId < other.stockItemId ? -1 : 1));
+  if ('cost' in body) return { id: body['id'], cost: costOf(answer), items };
+  return { id: body['id'], items, before: Object.fromEntries(averagesBefore(answer)) };
 }
 
 /** Average prices before a correction by the id of the item. */

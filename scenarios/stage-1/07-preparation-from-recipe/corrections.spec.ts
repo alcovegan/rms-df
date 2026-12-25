@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { readRows } from '../../support/database.js';
 import { mappingOf } from '../../support/json.js';
-import { averagesBefore, correctionOf, take } from '../../support/kitchen-api.js';
+import { averagesBefore, contentOf, correctionOf, take } from '../../support/kitchen-api.js';
 import { answerText, expect, type Kitchen, test } from '../../support/kitchen-system.js';
 import type { StatusAnswer } from '../../support/status-api.js';
 import { type DocumentBody, documentLine, documentOf, itemsOf, minutesAgo, type Named, type StockItem } from '../../support/stock-api.js';
@@ -118,7 +118,7 @@ test('a correction that is sent three times counts once and gets the first answe
     for (const again of [body, { ...body, prices: [{ lineNumber: 1, price: '210.00' }, { lineNumber: 2, price: '12.5' }] }]) {
       const answer = await kitchen.api.sendCorrection('goods_receipt', receipt.id, again, anna);
       expect(answer.status, `it still says version 1: ${answerText(answer)}`).toBe(REPEATED);
-      expect(answer.body).toEqual(first.body);
+      expect(contentOf(answer)).toEqual(contentOf(first));
     }
   });
   expect(await stock.api.stock(warehouse)).toEqual(now);
@@ -134,7 +134,8 @@ test('the same correction six times at the same moment is recorded by exactly on
 
     const statuses = answers.map(({ status }) => status).toSorted((one, other) => one - other);
     expect(statuses).toEqual([REPEATED, REPEATED, REPEATED, REPEATED, REPEATED, CREATED]);
-    for (const answer of answers) expect(answer.body).toEqual(answers[0]?.body);
+    const [some] = answers;
+    for (const answer of answers) expect(contentOf(answer)).toEqual(some && contentOf(some));
     expect((await kitchen.api.document(receipt.id)).version).toBe(2);
   }
 });

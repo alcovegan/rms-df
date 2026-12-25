@@ -41,7 +41,9 @@ test('S2: from the opening balances to the sauce, its price on the stock and the
 
   await test.step('what will be taken is told before', async () => {
     await pages.goTo('stock');
-    await pages.action(/^приготовить/i).first().tap();
+    const cook = pages.action(/^приготовить/i).first();
+    await expect(cook).toBeVisible();
+    await cook.tap();
     await expect(pages.heading('stock/cooking')).toBeVisible();
     await expect(page).toHaveURL(`${stock.system.webUrl}stock/cooking`);
     await expect.poll(() => pages.chosen(WAREHOUSE), 'the chosen warehouse is remembered').toContain(warehouse.name);
@@ -372,12 +374,15 @@ test('an opening balance is corrected at its own address', async ({ kitchen, pag
 test('the navigation has names that can be read on a phone, and marks where a person is', async ({ kitchen, page }) => {
   const pages = pagesOf(kitchen, page);
   await pages.open('recipes');
-  const navigation = page.getByRole('navigation');
+  // The sign of the system may stand beside the name of the product.
+  const navigation = page.getByRole('banner');
   const names = await navigation.getByRole('link').evaluateAll((links) => links.map((one) => one.getAttribute('aria-label') ?? one.textContent?.trim()));
-  expect(names).toEqual(['Склад', 'Рецептуры', 'Журнал', 'Смены', 'Состояние системы']);
-  for (const name of names.slice(0, -1)) {
-    const link = navigation.getByRole('link', { name: name ?? '', exact: true });
-    const width = await link.getByText(name ?? '', { exact: true }).or(link).last().evaluate((element) => {
+  const readable = ['Склад', 'Рецептуры', 'Журнал', 'Смены'];
+  expect(names.filter((name) => name !== 'Состояние системы')).toEqual(readable);
+  expect(names).toContain('Состояние системы');
+  for (const name of readable) {
+    const link = navigation.getByRole('link', { name, exact: true });
+    const width = await link.getByText(name, { exact: true }).or(link).last().evaluate((element) => {
       const range = document.createRange();
       range.selectNodeContents(element);
       return range.getBoundingClientRect().width;

@@ -188,21 +188,23 @@ test('quantities have at most three places on the page, and a little is not noth
   await pages.expectNoText(/\d,\d{4}/);
 });
 
-test('a journal of all kinds of entries, also of recipes, is told in words', async ({ page, pageLine, stock }) => {
-  const line = { name: 'Масло оливковое', unit: 'l', quantity: '0.6666666666' };
+/** One entry of every kind, the newest first. */
+function journalOf(goods: string, sauce: string) {
+  const line = { name: goods, unit: 'l', quantity: '0.6666666666' };
   const about = { warehouseName: WAREHOUSE_NAME, happenedAt: '2026-12-24T09:40:00.000Z' };
   const entry = (number: number, action: string, more: object) => ({ id: id(number), at: `2026-12-24T09:${number}:00.000Z`, userName: USER.name, action, ...more });
-  pageLine.answerWith({
-    ...FULL,
-    '/api/audit-log': {
-      entries: [
-        entry(45, 'price_corrected', { ...about, documentId: RECEIPT_ID, lines: [{ ...line, quantity: '2', price: '370', previousPrice: '360' }] }),
-        entry(44, 'cooking_recorded', { ...about, documentId: id(61), preparation: { name: 'Соус «Цезарь»', unit: 'kg', quantity: '2' }, lines: [line] }),
-        entry(43, 'recipe_recorded', { preparation: { name: 'Чесночное масло', unit: 'l', quantity: '3' }, validFrom: '2026-02-01', lines: [{ ...line, quantity: '4' }] }),
-        entry(42, 'goods_receipt_recorded', { ...about, documentId: RECEIPT_ID, lines: [{ ...line, quantity: '2', price: '360' }] }),
-      ],
-    },
-  });
+  return {
+    entries: [
+      entry(45, 'price_corrected', { ...about, documentId: RECEIPT_ID, lines: [{ ...line, quantity: '2', price: '370', previousPrice: '360' }] }),
+      entry(44, 'cooking_recorded', { ...about, documentId: id(61), preparation: { name: sauce, unit: 'kg', quantity: '2' }, lines: [line] }),
+      entry(43, 'recipe_recorded', { preparation: { name: 'Чесночное масло', unit: 'l', quantity: '3' }, validFrom: '2026-02-01', lines: [{ ...line, quantity: '4' }] }),
+      entry(42, 'goods_receipt_recorded', { ...about, documentId: RECEIPT_ID, lines: [{ ...line, quantity: '2', price: '360' }] }),
+    ],
+  };
+}
+
+test('a journal of all kinds of entries, also of recipes, is told in words', async ({ page, pageLine, stock }) => {
+  pageLine.answerWith({ ...FULL, '/api/audit-log': journalOf('Масло оливковое', 'Соус «Цезарь»') });
   const pages = pagesOf(stock, page);
   await pages.open('journal');
 
@@ -321,6 +323,16 @@ test.describe('S51: phone, contrast and themes', () => {
     'the cooking without a server': { address: 'stock/cooking', prepare: (line) => line.breakFor('questions', 'server silent'), landmark: SERVER_SILENT },
     'the recipes without a database': { address: 'recipes', prepare: (line) => line.breakFor('questions', 'database down'), landmark: DATABASE_DOWN },
     'the recipes on their way': { address: 'recipes', prepare: (line) => line.hold(), landmark: LOADING },
+    'the journal with entries of all kinds': { address: 'journal', answers: { '/api/audit-log': journalOf(LONG_NAME, LONG_SAUCE) }, landmark: /370 ₽/ },
+    'a correction after somebody else’s': {
+      address: 'correction',
+      act: async (pages, line) => {
+        line.refuseWith(409, { error: 'changed_meanwhile' });
+        await correct(pages);
+      },
+      landmark: /уже|измени|исправил/i,
+    },
+    'nothing to correct': { address: 'correction', answers: { '/api/documents/*': { ...DOCUMENT, kind: 'cooking', preparation: { name: LONG_SAUCE, unit: 'kg', quantity: '2' }, lines: [{ lineNumber: 1, name: LONG_NAME, unit: 'l', quantity: '1' }] } }, landmark: /нет|нельзя/i },
     'no preparations': { address: 'recipes', answers: WITHOUT_PREPARATIONS, landmark: /group:create/ },
   };
 
