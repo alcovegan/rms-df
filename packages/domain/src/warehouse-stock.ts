@@ -5,7 +5,8 @@ import { sumOf } from './sums.ts';
 
 /*
  * Everything that has happened in one warehouse, and what is there because of it. The balances follow from the documents
- * alone (docs/adr/0005), so there is one way to get them: all documents in the order of happening.
+ * alone (docs/adr/0005), so there is one way to get them: all documents in the order of happening. The way need not begin
+ * at the first document: it leaves states behind, and from any of them it goes on to the same end.
  */
 
 /** The money that leaves with an ingredient has so many decimal places. Everything else follows exactly. */
@@ -73,26 +74,82 @@ function cook(balances: Map<string, StockBalance>, { stockItemId, quantity: made
   return total;
 }
 
-interface Replay {
+/**
+ * What was in the warehouse right before a moment. Everything that happened earlier is in it, and nothing of the moment
+ * itself. So it stands between moments and never between two documents of the same one. It has every item that any earlier
+ * document has touched, also if nothing is left of it.
+ */
+export interface WarehouseState {
+  readonly before: Date;
+  readonly balances: ReadonlyMap<string, StockBalance>;
+}
+
+/**
+ * Another number whenever the calculation makes something else out of the same documents, or needs something in a state
+ * that was not there before. States that were kept under another number are of no use any more.
+ */
+export const CALCULATION_VERSION = 1;
+
+/** Whoever records something of now calculates at most about so many entries again. Every state has all items in it. */
+const ENTRIES_BETWEEN_STATES = 500;
+
+export interface CalculationOptions {
+  /** Where to begin instead of the first document. Then the entries are only those that happened at its moment or later. */
+  readonly start?: WarehouseState | undefined;
+  /** After how many entries the next state is kept. */
+  readonly distance?: number;
+}
+
+interface Calculation {
   readonly balances: Map<string, StockBalance>;
+  /**
+   * The states after `start`, in the order of time. Where they stand follows only from the entries: whoever begins at any
+   * of them gets the same ones after it.
+   */
+  readonly states: readonly WarehouseState[];
+}
+
+interface Replay extends Calculation {
   /** The money of every cooking. */
   readonly costs: ReadonlyMap<WarehouseEntry, Decimal>;
 }
 
-/** Throws if something is taken that is not there: such a document is never recorded. */
-function replay(entries: readonly WarehouseEntry[]): Replay {
-  const balances = new Map<string, StockBalance>();
-  const costs = new Map<WarehouseEntry, Decimal>();
-  for (const entry of entries.toSorted(compareEntries)) {
-    if (entry.kind === 'cooking') costs.set(entry, cook(balances, entry));
-    else balances.set(entry.stockItemId, addMovement(balances.get(entry.stockItemId), entry));
+function refuseOlder(entries: readonly WarehouseEntry[], start: WarehouseState | undefined): void {
+  if (start && entries.some(({ happenedAt }) => happenedAt < start.before)) {
+    throw new Error('An entry is older than the state to begin with');
   }
-  return { balances, costs };
 }
 
-/** Balances of all items of one warehouse. The entries may come in any order. */
+/** Throws if something is taken that is not there: such a document is never recorded. */
+function replay(entries: readonly WarehouseEntry[], { start, distance = ENTRIES_BETWEEN_STATES }: CalculationOptions): Replay {
+  refuseOlder(entries, start);
+  const balances = new Map(start?.balances);
+  const states: WarehouseState[] = [];
+  const costs = new Map<WarehouseEntry, Decimal>();
+  let sinceState = 0;
+  let last: Date | undefined;
+  for (const entry of entries.toSorted(compareEntries)) {
+    if (last && last < entry.happenedAt && sinceState >= distance) {
+      states.push({ before: entry.happenedAt, balances: new Map(balances) });
+      sinceState = 0;
+    }
+    if (entry.kind === 'cooking') costs.set(entry, cook(balances, entry));
+    else balances.set(entry.stockItemId, addMovement(balances.get(entry.stockItemId), entry));
+    last = entry.happenedAt;
+    sinceState += 1;
+  }
+  return { balances, states, costs };
+}
+
+/** Balances of all items of one warehouse, and the states to keep. The entries may come in any order. */
+export function calculateWarehouse(entries: readonly WarehouseEntry[], options: CalculationOptions = {}): Calculation {
+  const { balances, states } = replay(entries, options);
+  return { balances, states };
+}
+
+/** Only the balances, from the first document on. */
 export function calculateStock(entries: readonly WarehouseEntry[]): Map<string, StockBalance> {
-  return replay(entries).balances;
+  return replay(entries, {}).balances;
 }
 
 function itemsOf(entry: WarehouseEntry): string[] {
@@ -114,16 +171,22 @@ export interface Shortage {
   readonly available: Decimal;
 }
 
-function findWrongOrder(recorded: readonly WarehouseEntry[], next: readonly WarehouseEntry[]): MovementRefusal | undefined {
+/** An opening balance from before the state cannot be in the way: nothing new is older than the state. */
+function findWrongOrder(
+  recorded: readonly WarehouseEntry[],
+  next: readonly WarehouseEntry[],
+  start: WarehouseState | undefined,
+): MovementRefusal | undefined {
+  const known = new Set([...(start?.balances.keys() ?? []), ...recorded.flatMap(itemsOf)]);
+  const openings = new Map(recorded.filter(({ kind }) => kind === 'stocktake').map((entry) => [entry.stockItemId, entry.happenedAt]));
   for (const entry of next) {
     for (const item of itemsOf(entry)) {
-      const earlier = recorded.filter((one) => itemsOf(one).includes(item));
       if (entry.kind === 'stocktake') {
-        if (earlier.length > 0) return 'not_first_stocktake';
+        if (known.has(item)) return 'not_first_stocktake';
         continue;
       }
-      const opening = earlier.find(({ kind }) => kind === 'stocktake');
-      if (opening && entry.happenedAt < opening.happenedAt) return 'before_first_stocktake';
+      const opening = openings.get(item);
+      if (opening && entry.happenedAt < opening) return 'before_first_stocktake';
     }
   }
   return undefined;
@@ -138,8 +201,13 @@ function changeOf(entry: WarehouseEntry, stockItemId: string): Decimal {
 }
 
 /** The smallest quantity from right before the new entry on: what is taken now is lacking at every later moment too. */
-function availableFor(next: WarehouseEntry, inOrder: readonly WarehouseEntry[], stockItemId: string): Decimal {
-  let quantity = decimal('0');
+function availableFor(
+  next: WarehouseEntry,
+  inOrder: readonly WarehouseEntry[],
+  stockItemId: string,
+  start: WarehouseState | undefined,
+): Decimal {
+  let { quantity } = start?.balances.get(stockItemId) ?? NOTHING;
   let least: Decimal | undefined;
   for (const entry of inOrder) {
     if (least === undefined && compareEntries(entry, next) > 0) least = quantity;
@@ -149,13 +217,17 @@ function availableFor(next: WarehouseEntry, inOrder: readonly WarehouseEntry[], 
   return least ?? quantity;
 }
 
-function findShortages(recorded: readonly WarehouseEntry[], next: readonly WarehouseEntry[]): Shortage[] {
+function findShortages(
+  recorded: readonly WarehouseEntry[],
+  next: readonly WarehouseEntry[],
+  start: WarehouseState | undefined,
+): Shortage[] {
   const cookings = next.filter((entry) => entry.kind === 'cooking');
   if (cookings.length === 0) return [];
   const inOrder = recorded.toSorted(compareEntries);
   return cookings.flatMap((cooking) =>
     cooking.ingredients
-      .map(({ stockItemId, quantity }) => ({ stockItemId, needed: quantity, available: availableFor(cooking, inOrder, stockItemId) }))
+      .map(({ stockItemId, quantity }) => ({ stockItemId, needed: quantity, available: availableFor(cooking, inOrder, stockItemId, start) }))
       .filter(({ needed, available }) => needed.isMoreThan(available)),
   );
 }
@@ -169,22 +241,29 @@ export type RecordingResult =
       readonly balances: Map<string, StockBalance>;
       /** Of everything in the warehouse: a late document also changes what was made since. */
       readonly warehouse: Map<string, StockBalance>;
+      readonly states: Calculation['states'];
       /** The money of the cookings in the document. */
       readonly cost: Decimal;
     };
 
 /** What becomes of the warehouse if a document is recorded after everything else there. */
-export function recordMovements(recorded: readonly WarehouseEntry[], next: readonly WarehouseEntry[]): RecordingResult {
-  const refusal = findWrongOrder(recorded, next);
+export function recordMovements(
+  recorded: readonly WarehouseEntry[],
+  next: readonly WarehouseEntry[],
+  options: CalculationOptions = {},
+): RecordingResult {
+  refuseOlder(next, options.start);
+  const refusal = findWrongOrder(recorded, next, options.start);
   if (refusal !== undefined) return { refusal };
-  const shortages = findShortages(recorded, next);
+  const shortages = findShortages(recorded, next, options.start);
   if (shortages.length > 0) return { refusal: 'not_enough', shortages };
 
-  const { balances: warehouse, costs } = replay([...recorded, ...next]);
+  const { balances: warehouse, states, costs } = replay([...recorded, ...next], options);
   const items = new Set(next.flatMap(itemsOf));
   return {
     balances: new Map([...warehouse].filter(([item]) => items.has(item))),
     warehouse,
+    states,
     cost: sumOf(next.flatMap((entry) => costs.get(entry) ?? [])),
   };
 }

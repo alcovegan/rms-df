@@ -10,7 +10,7 @@ import { readServerSettings, readTillSettings } from './settings.ts';
 import { createCookingRecorder } from './stock/cooking-store.ts';
 import { createPriceCorrector } from './stock/correction-store.ts';
 import { createDocumentReader } from './stock/document-reader.ts';
-import { createDocumentRecorder } from './stock/document-store.ts';
+import { createDocumentRecorder, type RecorderOptions } from './stock/document-store.ts';
 import { createStockReader } from './stock/stock-store.ts';
 import { type Exchange, NOT_ASKED_YET, startExchange } from './till/exchange.ts';
 import { createShiftStore } from './till/shift-store.ts';
@@ -34,6 +34,10 @@ const database = openDatabase({
   url: databaseUrl,
   onConnectionLost: (error) => app.log.warn({ err: error }, 'lost a connection to the database'),
 });
+const recording: RecorderOptions = {
+  ...database,
+  onUselessState: (state) => app.log.warn(state, 'a kept state is of no use, the warehouse is calculated from its first document'),
+};
 const dayOf = createVenueDay(tillAccess.timeZone);
 const store = createShiftStore(database);
 let exchange: Exchange | undefined;
@@ -44,12 +48,12 @@ const app = await buildApp({
   stock: {
     ...createUserStore(database),
     reader: createStockReader(database),
-    recordDocument: createDocumentRecorder(database),
+    recordDocument: createDocumentRecorder(recording),
     kitchen: {
       readPreparations: createPreparationReader({ ...database, dayOf }),
       recordRecipe: createRecipeRecorder(database),
-      recordCooking: createCookingRecorder({ ...database, dayOf }),
-      correctPrices: createPriceCorrector(database),
+      recordCooking: createCookingRecorder({ ...recording, dayOf }),
+      correctPrices: createPriceCorrector(recording),
       readDocument: createDocumentReader(database),
     },
   },
