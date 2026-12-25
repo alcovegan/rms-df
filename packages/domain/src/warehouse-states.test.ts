@@ -193,7 +193,10 @@ function correctPrice(warehouse: Warehouse, { recordingOrder, lineNumber, happen
   };
 }
 
-test('random warehouses: what begins at a kept state is to the last digit what begins at the first document', async () => {
+/** Two hundred warehouses. A busy machine of GitHub needs more than the five seconds of Vitest. */
+const RANDOM_TIMEOUT_MS = 60_000;
+
+test('random warehouses: what begins at a kept state is to the last digit what begins at the first document', { timeout: RANDOM_TIMEOUT_MS }, async () => {
   const seen = { documents: 0, corrections: 0, not_enough: 0, not_first_stocktake: 0, before_first_stocktake: 0 };
   await fc.assert(
     fc.property(changes, fc.integer({ min: 1, max: 8 }), (all, distance) => {
