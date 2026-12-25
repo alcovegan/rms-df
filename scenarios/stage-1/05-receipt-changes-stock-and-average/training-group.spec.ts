@@ -7,7 +7,7 @@ import { databaseContainer, docker, removeProject } from '../../support/docker.j
 import { allowStarts } from '../../support/fixtures.js';
 import { mappingOf, parseObject, parseObjects } from '../../support/json.js';
 import { StockApi } from '../../support/stock-api.js';
-import { CHICKEN, CREAM, EGG, expect, SCENARIO_WAREHOUSE, test } from '../../support/stock-system.js';
+import { CHICKEN, CREAM, EGG, expect, SCENARIO_ITEM, SCENARIO_WAREHOUSE, test } from '../../support/stock-system.js';
 import { cleanEnvironment, createProjectName, findFreePorts } from '../../support/system.js';
 
 /** What `pnpm group:create M` brings for the stock, and a database that is older than all of it. */
@@ -167,7 +167,9 @@ test('`group:create M` brings people and goods to a group M from before this tic
     const { exitCode, output } = await system.runCommand('group:create', 'M');
     expect(exitCode, output).toBe(0);
     expect(await api.users(), 'the same people with the same ids').toEqual(await stock.api.users());
-    expect(await api.stockItems()).toEqual(await stock.api.stockItems());
+    // Other scenarios add items of their own to the shared system.
+    const ofGroup = (await stock.api.stockItems()).filter(({ name }) => !name.startsWith(SCENARIO_ITEM));
+    expect(await api.stockItems()).toEqual(ofGroup);
     expect(OLD_GROUP_TABLES.map((table) => readRows(container, table))).toEqual(structure);
   });
 

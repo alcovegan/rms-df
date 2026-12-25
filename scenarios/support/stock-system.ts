@@ -22,11 +22,15 @@ export { expect } from '@playwright/test';
 
 /** The database keeps the real time, so a moment taken from the clock of the server is seen at once. */
 const SERVER_CLOCK_OFFSET_MS = 3 * 3_600_000;
+/** Neither the zone of the till nor UTC, otherwise a day counted by a wrong clock would look right on some machines. */
+const MACHINE_TIME_ZONE = 'America/New_York';
 const WAREHOUSES = 'rms.warehouses';
-const LISTS = ['/api/users', '/api/warehouses', '/api/stock-items', '/api/audit-log'] as const;
+const LISTS = ['/api/users', '/api/warehouses', '/api/stock-items', '/api/audit-log', '/api/preparations'] as const;
 
 /** How the names of warehouses that scenarios add begin. */
 export const SCENARIO_WAREHOUSE = 'Кладовая';
+/** And the names of goods and preparations that scenarios add. */
+export const SCENARIO_ITEM = 'Проба';
 
 export const CHICKEN = 'Куриное филе';
 export const CREAM = 'Сливки 33%';
@@ -94,12 +98,12 @@ export class StockSystem {
   }
 }
 
-interface TestFixtures {
+export interface TestFixtures {
   /** Everything between the page of the scenario and the server. */
   readonly pageLine: PageLine;
   readonly outputOnFailure: void;
 }
-interface WorkerFixtures {
+export interface WorkerFixtures {
   readonly stock: StockSystem;
 }
 
@@ -111,7 +115,7 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
         directory: checkout.directory,
         ports,
         nodeClockOffsetMs: SERVER_CLOCK_OFFSET_MS,
-        environment: { TILL_POLL_SECONDS: '1', TILL_RETRY_SECONDS: '2', TRAINING_TILL_SHIFTS: 'none' },
+        environment: { TILL_POLL_SECONDS: '1', TILL_RETRY_SECONDS: '2', TRAINING_TILL_SHIFTS: 'none', TZ: MACHINE_TIME_ZONE },
       });
       try {
         const api = new StockApi(ports.server);

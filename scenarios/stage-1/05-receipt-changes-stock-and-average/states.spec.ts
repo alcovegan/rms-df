@@ -30,8 +30,8 @@ const LISTS = {
   '/api/warehouses': { warehouses: [{ id: WAREHOUSE_ID, name: 'Склад пиццы на Речной', venueName: 'Пицца на Речной' }] },
   '/api/stock-items': {
     stockItems: [
-      { id: '01990000-0000-7000-8000-000000000011', name: 'Куриное филе', unit: 'kg' },
-      { id: '01990000-0000-7000-8000-000000000012', name: LONG_NAME, unit: 'kg' },
+      { id: '01990000-0000-7000-8000-000000000011', name: 'Куриное филе', unit: 'kg', kind: 'goods' },
+      { id: '01990000-0000-7000-8000-000000000012', name: LONG_NAME, unit: 'kg', kind: 'goods' },
     ],
   },
 };
@@ -42,6 +42,8 @@ const NO_LISTS = {
 };
 
 const STOCK = '/api/warehouses/*';
+/** Since ticket 07 the server tells goods and preparations apart. */
+const GOODS = { kind: 'goods' };
 const CHICKEN: StockRow = {
   stockItemId: '01990000-0000-7000-8000-000000000011',
   name: 'Куриное филе',
@@ -94,7 +96,7 @@ const ENTRIES = [
   entry(17, { userName: 'Константин Константинопольский', action: 'stocktake_recorded' }),
 ];
 
-const FULL = { ...LISTS, [STOCK]: { items: [CHICKEN, CREAM, LARGE, EGG] }, '/api/audit-log': { entries: ENTRIES } };
+const FULL = { ...LISTS, [STOCK]: { items: [CHICKEN, CREAM, LARGE, EGG].map((row) => ({ ...row, ...GOODS })) }, '/api/audit-log': { entries: ENTRIES } };
 const EMPTY = { ...LISTS, [STOCK]: { items: [] }, '/api/audit-log': { entries: [] } };
 const WITHOUT_GROUP = { ...NO_LISTS, [STOCK]: { items: [] }, '/api/audit-log': { entries: [] } };
 
@@ -247,7 +249,7 @@ test.describe('S51: phone, contrast and themes', () => {
     await fill(pages);
     await pages.mainButton.tap();
   }
-  const recorded = { id: '01990000-0000-7000-8000-000000000099', items: [LARGE] };
+  const recorded = { id: '01990000-0000-7000-8000-000000000099', items: [{ ...LARGE, ...GOODS }] };
   const full = (line: PageLine) => line.answerWith(FULL);
   const empty = (line: PageLine) => line.answerWith(EMPTY);
 

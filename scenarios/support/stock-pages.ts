@@ -4,7 +4,7 @@ import { AppPage } from './app-page.js';
 import type { ExactStock } from './exact-stock.js';
 import { openPage } from './open-page.js';
 
-const UNITS: Readonly<Record<string, string>> = { kg: 'кг', l: 'л', piece: 'шт' };
+export const UNITS: Readonly<Record<string, string>> = { kg: 'кг', l: 'л', piece: 'шт' };
 
 /** `5120.125` as «5 120,125». */
 function withComma(number: string): string {
@@ -45,11 +45,16 @@ export function shownChange(before: string, after: ExactStock, unit = 'kg'): Reg
 }
 
 export type StockAddress = 'stock' | 'stock/receipt' | 'stock/opening' | 'journal';
-export const HEADINGS: Readonly<Record<StockAddress, string>> = {
+/** Addresses of ticket 07. */
+export type KitchenAddress = 'stock/cooking' | 'recipes' | 'recipes/new';
+export const HEADINGS: Readonly<Record<StockAddress | KitchenAddress, string>> = {
   stock: 'Склад',
   'stock/receipt': 'Приёмка',
   'stock/opening': 'Начальный остаток',
   journal: 'Журнал',
+  'stock/cooking': 'Приготовление',
+  recipes: 'Рецептуры',
+  'recipes/new': 'Новая рецептура',
 };
 
 const LISTS_OF_CHOICE = '[aria-haspopup="listbox"], [aria-haspopup="dialog"], [aria-haspopup="menu"], [aria-haspopup="true"]';
@@ -59,30 +64,30 @@ export const ITEM = /товар/i;
 const QUANTITY = /колич/i;
 const PRICE = /цена/i;
 const ADD_LINE = /добав|ещё/i;
-const MAIN_BUTTON = /принять|запис|сохран|отправ|повтор|ввести/i;
+const MAIN_BUTTON = /принять|запис|сохран|отправ|повтор|ввести|приготов|исправить/i;
 
 /** Pages of ticket 05. Buttons and fields are found by their names, like a screen reader does it. */
 export class StockPages extends AppPage {
   readonly main: Locator;
-  readonly #webUrl: string;
+  readonly webUrl: string;
 
   constructor(page: Page, webUrl: string) {
     super(page, (request) => new URL(request.url()).pathname.startsWith('/api/'));
-    this.#webUrl = webUrl;
+    this.webUrl = webUrl;
     this.main = page.getByRole('main');
   }
 
-  heading(address: StockAddress): Locator {
+  heading(address: StockAddress | KitchenAddress): Locator {
     return this.page.getByRole('heading', { name: HEADINGS[address], level: 1 });
   }
 
-  async open(address: StockAddress): Promise<void> {
-    await openPage(this.page, `${this.#webUrl}${address}`);
+  async open(address: StockAddress | KitchenAddress): Promise<void> {
+    await openPage(this.page, `${this.webUrl}${address}`);
     await expect(this.heading(address)).toBeVisible();
   }
 
   /** Goes there like a person: by the navigation. */
-  async goTo(address: 'stock' | 'journal'): Promise<void> {
+  async goTo(address: 'stock' | 'journal' | 'recipes'): Promise<void> {
     await this.page.getByRole('link', { name: HEADINGS[address], exact: true }).click();
     await expect(this.heading(address)).toBeVisible();
   }
@@ -97,7 +102,7 @@ export class StockPages extends AppPage {
       .first()
       .click();
     await expect(this.heading(address)).toBeVisible();
-    await expect(this.page).toHaveURL(`${this.#webUrl}${address}`);
+    await expect(this.page).toHaveURL(`${this.webUrl}${address}`);
   }
 
   /** After a success the page either shows an empty form at once or offers one more document. */

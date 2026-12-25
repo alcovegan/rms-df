@@ -54,6 +54,7 @@ export class PageLine {
   readonly #troubles = new Map<Errand, PageTrouble>();
   readonly #answers = new Map<string, unknown>();
   #barrier: Promise<void> | undefined;
+  #refusal: { readonly status: number; readonly json: unknown } | undefined;
 
   constructor(page: Page) {
     this.#page = page;
@@ -90,6 +91,16 @@ export class PageLine {
     for (const [path, json] of Object.entries(answers)) this.#answers.set(path, json);
   }
 
+  /** The server answers for itself again. */
+  forgetAnswers(): void {
+    this.#answers.clear();
+  }
+
+  /** Every document is refused with this answer. */
+  refuseWith(status: number, json: unknown): void {
+    this.#refusal = { status, json };
+  }
+
   /** Every request waits until the returned function is called. */
   hold(): () => void {
     const { promise, resolve } = Promise.withResolvers<void>();
@@ -111,6 +122,7 @@ export class PageLine {
     await this.#barrier;
     const trouble = this.#troubles.get(errand);
     if (trouble) return spoil(route, trouble);
+    if (errand === 'documents' && this.#refusal) return route.fulfill(this.#refusal);
     const answer = this.#findAnswer(pathname);
     if (answer !== undefined) return route.fulfill({ json: answer });
     return route.fulfill({ response: await route.fetch() });
