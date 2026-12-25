@@ -13,6 +13,8 @@ export type NumberProblem = 'missing' | 'not_a_number' | 'negative' | 'zero' | '
 const QUANTITY = { decimalPlaces: 3, limit: '1000000' } as const;
 export const RECEIVED_QUANTITY: NumberRule = { ...QUANTITY, isZeroAllowed: false };
 export const COUNTED_QUANTITY: NumberRule = { ...QUANTITY, isZeroAllowed: true };
+/** Of a recipe, taken and made, and what has come out of a cooking. */
+export const RECIPE_QUANTITY: NumberRule = { ...QUANTITY, isZeroAllowed: false };
 /** Roubles for a unit. Goods may come for nothing. */
 export const PRICE: NumberRule = { decimalPlaces: 2, limit: '10000000', isZeroAllowed: true };
 

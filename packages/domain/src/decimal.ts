@@ -16,6 +16,20 @@ function parse(text: string): DecimalLibrary {
   return new Exact(text);
 }
 
+/** What becomes of the digits after the last place that is kept. */
+export type FractionRounding = 'cut' | 'half_away_from_zero';
+
+/** `-9.5` as -95 tenths. */
+function toUnits(value: DecimalLibrary): { readonly units: bigint; readonly places: number } {
+  const text = value.toFixed();
+  const [, fraction = ''] = text.split('.');
+  return { units: BigInt(text.replace('.', '')), places: fraction.length };
+}
+
+function absoluteOf(value: bigint): bigint {
+  return value < 0n ? -value : value;
+}
+
 /**
  * An exact number. Takes only text and other exact numbers: a number of JavaScript has already lost its exact value.
  * Every result is a number: there is neither NaN nor Infinity.
@@ -48,6 +62,24 @@ export class Decimal {
     const divisor = Decimal.from(other).#value;
     if (divisor.isZero()) throw new RangeError('Division by zero');
     return new Decimal(this.#value.dividedBy(divisor));
+  }
+
+  /**
+   * `this x numerator / denominator` with so many decimal places, as if both steps were exact. Two steps one after the
+   * other are not: the product may have more digits than a number keeps here, and a rounded quotient may be rounded twice.
+   */
+  timesFraction(numerator: Decimal | string, denominator: Decimal | string, decimalPlaces: number, rounding: FractionRounding): Decimal {
+    const [value, times, by] = [this.#value, Decimal.from(numerator).#value, Decimal.from(denominator).#value].map(toUnits);
+    if (!value || !times || !by || by.units === 0n) throw new RangeError('Division by zero');
+    const dividend = value.units * times.units * 10n ** BigInt(by.places + decimalPlaces);
+    const divisor = by.units * 10n ** BigInt(value.places + times.places);
+    // BigInt drops the rest, for negative numbers too.
+    const quotient = dividend / divisor;
+    const rest = dividend % divisor;
+    const isHalf = 2n * absoluteOf(rest) >= absoluteOf(divisor);
+    const away = rest < 0n === divisor < 0n ? 1n : -1n;
+    const units = rounding === 'half_away_from_zero' && isHalf ? quotient + away : quotient;
+    return new Decimal(new Exact(`${units}e-${decimalPlaces}`));
   }
 
   absolute(): Decimal {
