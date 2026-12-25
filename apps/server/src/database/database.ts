@@ -6,6 +6,8 @@ const CONNECT_TIMEOUT_MS = 1_500;
 /** Documents of one warehouse wait for each other. While they do, the questions of the API need connections too. */
 const RECORDING_CONNECTIONS = 5;
 const API_QUERY_TIMEOUT_MS = 1_500;
+/** A little less: PostgreSQL has to stop waiting for a turn itself. It does not notice that nobody listens any more. */
+const RECORDING_LOCK_TIMEOUT_MS = 1_400;
 /** Nobody waits for the background work, but it must notice a database that hangs. */
 const BACKGROUND_QUERY_TIMEOUT_MS = 10_000;
 
@@ -78,7 +80,7 @@ export function openDatabase({ url, onConnectionLost }: DatabaseOptions): Databa
     return pool;
   };
   const apiPool = openPool({ query_timeout: API_QUERY_TIMEOUT_MS });
-  const recordingPool = openPool({ max: RECORDING_CONNECTIONS, query_timeout: API_QUERY_TIMEOUT_MS });
+  const recordingPool = openPool({ max: RECORDING_CONNECTIONS, query_timeout: API_QUERY_TIMEOUT_MS, lock_timeout: RECORDING_LOCK_TIMEOUT_MS });
   const backgroundPool = openPool({ max: 1, query_timeout: BACKGROUND_QUERY_TIMEOUT_MS });
   const costingPool = openPool({ max: COSTING_CONNECTIONS, query_timeout: BACKGROUND_QUERY_TIMEOUT_MS, lock_timeout: COSTING_LOCK_TIMEOUT_MS });
 
