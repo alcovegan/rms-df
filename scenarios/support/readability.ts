@@ -144,3 +144,36 @@ export function findSmallButtons(page: Page): Promise<string[]> {
     { selector: BUTTONS, minSize: MIN_BUTTON_SIZE },
   );
 }
+
+export interface Edges {
+  readonly left: number;
+  readonly right: number;
+}
+
+/**
+ * The left and right edges of what a person sees in the header and in the content of the page. In the header these are
+ * its texts and links with their own padding, in the content everything that is painted: cards, fields, buttons, bars. A
+ * wide `main` with a narrow card in the middle is therefore narrow. A background as wide as the window has no edges.
+ */
+export function measureEdges(page: Page): Promise<{ readonly header: Edges; readonly content: Edges }> {
+  return page.evaluate(() => {
+    const isVisible = (element: Element) => element.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+    const hasOwnText = (element: Element) => [...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim());
+    const isPainted = (element: Element) => {
+      const style = getComputedStyle(element);
+      const isFilled = !/^(transparent|rgba\(0, 0, 0, 0\))$/.test(style.backgroundColor);
+      const hasBorder = ['Top', 'Left', 'Bottom', 'Right'].some((side) => Number.parseFloat(style.getPropertyValue(`border-${side.toLowerCase()}-width`)) > 0);
+      return isFilled || hasBorder || style.boxShadow !== 'none';
+    };
+    const edgesOf = (name: string, elements: readonly Element[]) => {
+      const boxes = elements
+        .filter(isVisible)
+        .map((element) => element.getBoundingClientRect())
+        .filter(({ width, height }) => width > 1 && height > 1 && width < document.documentElement.clientWidth);
+      if (boxes.length === 0) throw new Error(`There is nothing to be seen in the ${name}`);
+      return { left: Math.min(...boxes.map(({ left }) => left)), right: Math.max(...boxes.map(({ right }) => right)) };
+    };
+    const header = [...document.querySelectorAll('header *')].filter((element) => element.matches('a, button') || hasOwnText(element));
+    return { header: edgesOf('header', header), content: edgesOf('content', [...document.querySelectorAll('main *')].filter(isPainted)) };
+  });
+}

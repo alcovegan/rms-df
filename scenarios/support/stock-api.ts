@@ -6,7 +6,7 @@ import { requestStatus, type StatusAnswer } from './status-api.js';
 import { plainAmount } from './training-shifts.js';
 
 export type DocumentKind = 'goods_receipt' | 'stocktake';
-const DOCUMENT_PATHS: Readonly<Record<DocumentKind, string>> = {
+export const DOCUMENT_PATHS: Readonly<Record<DocumentKind, string>> = {
   goods_receipt: '/api/goods-receipts',
   stocktake: '/api/stocktakes',
 };
@@ -42,9 +42,12 @@ export interface StockRow {
   readonly averagePrice: string | null;
 }
 
-export interface AuditLine extends PricedQuantity {
+export interface AuditLine {
   readonly name: string;
   readonly unit: string;
+  readonly quantity: string;
+  /** Not there in the entry of a cooking: nobody has written any prices. */
+  readonly price?: string;
 }
 export interface AuditEntry {
   readonly id: string;
@@ -57,18 +60,18 @@ export interface AuditEntry {
   readonly lines: readonly AuditLine[];
 }
 
-function text(source: Mapping, name: string): string {
+export function text(source: Mapping, name: string): string {
   const value = source[name];
   // Also for numbers: as numbers of JSON they would have lost their exact value.
   if (typeof value !== 'string') throw new Error(`Expected a text in "${name}" of ${JSON.stringify(source)}`);
   return value;
 }
 
-function amount(source: Mapping, name: string): string {
+export function amount(source: Mapping, name: string): string {
   return plainAmount(text(source, name));
 }
 
-function list(answer: StatusAnswer, name: string): Mapping[] {
+export function list(answer: StatusAnswer, name: string): Mapping[] {
   if (answer.status !== 200) throw new Error(`Expected "${name}", got ${answer.status}: ${JSON.stringify(answer.body)}`);
   return parseObjects(JSON.stringify(mappingOf(answer.body)[name] ?? null));
 }
@@ -104,6 +107,15 @@ export function documentOf(
 
 export function documentLine(item: Named, quantity: string, price: string): DocumentLine {
   return { stockItemId: item.id, quantity, price };
+}
+
+/** The only entry that is not about a document, see `kitchen-api.ts`. */
+export const RECIPE_RECORDED = 'recipe_recorded';
+const WITHOUT_PRICES = 'cooking_recorded';
+
+function readAuditLine(line: Mapping, action: string): AuditLine {
+  const facts = { name: text(line, 'name'), unit: text(line, 'unit'), quantity: amount(line, 'quantity') };
+  return action === WITHOUT_PRICES ? facts : { ...facts, price: amount(line, 'price') };
 }
 
 /** Addresses of ticket 05 of one system. */
@@ -146,8 +158,15 @@ export class StockApi {
     return list(await this.ask(`/api/warehouses/${warehouse.id}/stock`), 'items').map(readRow);
   }
 
+  /** All entries as the server gives them. */
+  async wholeAuditLog(): Promise<Mapping[]> {
+    return list(await this.ask('/api/audit-log'), 'entries');
+  }
+
+  /** The entries about documents. */
   async auditLog(): Promise<AuditEntry[]> {
-    return list(await this.ask('/api/audit-log'), 'entries').map((source) => ({
+    const entries = (await this.wholeAuditLog()).filter(({ action }) => action !== RECIPE_RECORDED);
+    return entries.map((source) => ({
       id: text(source, 'id'),
       at: text(source, 'at'),
       userName: text(source, 'userName'),
@@ -155,18 +174,17 @@ export class StockApi {
       documentId: text(source, 'documentId'),
       happenedAt: text(source, 'happenedAt'),
       warehouseName: text(source, 'warehouseName'),
-      lines: parseObjects(JSON.stringify(source['lines'] ?? null)).map((line) => ({
-        name: text(line, 'name'),
-        unit: text(line, 'unit'),
-        quantity: amount(line, 'quantity'),
-        price: amount(line, 'price'),
-      })),
+      lines: parseObjects(JSON.stringify(source['lines'] ?? null)).map((line) => readAuditLine(line, text(source, 'action'))),
     }));
   }
 
   /** Sends anything as a document, also what must be refused. Without a user there is no header at all. */
   send(kind: DocumentKind, body: unknown, user: Pick<Named, 'id'> | undefined): Promise<StatusAnswer> {
-    return requestStatus(`${this.#origin}${DOCUMENT_PATHS[kind]}`, {
+    return this.post(DOCUMENT_PATHS[kind], body, user);
+  }
+
+  post(path: string, body: unknown, user: Pick<Named, 'id'> | undefined): Promise<StatusAnswer> {
+    return requestStatus(`${this.#origin}${path}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', ...(user === undefined ? {} : { 'x-rms-user': user.id }) },
       body: JSON.stringify(body),

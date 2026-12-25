@@ -39,17 +39,28 @@ export function rolesOfServer(container: string): string[] {
 }
 
 /**
- * Adds a copy of any row of the table with another id and name. The other columns stay as they are, so the scenario need
- * not know them.
+ * Adds copies of a row of the table with other ids and names, of any row unless told which. The other columns stay as
+ * they are, so the scenario need not know them.
  */
-export function addCopyOfRow(container: string, table: string, changes: { readonly id: string; readonly name: string }): void {
-  const values = `jsonb_build_object('id', '${changes.id}', 'name', '${changes.name}')`;
+export function addCopiesOfRow(
+  container: string,
+  table: string,
+  copies: readonly { readonly id: string; readonly name: string }[],
+  sourceId?: string,
+): void {
+  const source = sourceId === undefined ? `(select id from ${table} order by id limit 1)` : `'${sourceId}'`;
+  const values = copies.map(({ id, name }) => `('${id}', '${name}')`).join(', ');
   const added = query(
     container,
-    `insert into ${table} select (jsonb_populate_record(t, ${values})).* from ${table} t
-     where id = (select id from ${table} order by id limit 1) returning id`,
+    `insert into ${table}
+     select (jsonb_populate_record(t, jsonb_build_object('id', copy.id, 'name', copy.name))).*
+     from ${table} t cross join (values ${values}) as copy (id, name) where t.id = ${source} returning id`,
   );
-  if (added !== changes.id) throw new Error(`There is no row in ${table} to copy`);
+  if (added.split('\n').length !== copies.length || added === '') throw new Error(`There is no row in ${table} to copy`);
+}
+
+export function addCopyOfRow(container: string, table: string, copy: { readonly id: string; readonly name: string }): void {
+  addCopiesOfRow(container, table, [copy]);
 }
 
 /** Current time of the database in milliseconds since the epoch. */
