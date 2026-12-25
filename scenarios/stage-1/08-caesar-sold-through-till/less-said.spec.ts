@@ -72,7 +72,8 @@ test('a till that stops naming the times and the point of sale makes RMS forget 
   expect(corrected.pointOfSale).toEqual(begun.pointOfSale);
   expect(corrected.costing).toMatchObject({ cost: '500', revenueWithoutCost: '0' });
   expect(corrected.versions).toHaveLength(2);
-  expect(await shop.readStock()).toEqual({ [oil.id]: { quantity: '8', cost: '1500', averagePrice: '187.5' } });
+  // 1000 and 1100 have come, 500 are sold.
+  expect(await shop.readStock()).toEqual({ [oil.id]: { quantity: '8', cost: '1600', averagePrice: '200' } });
 });
 
 test('with a till of your own `pnpm till:sell` and `pnpm till:close` refuse in words, and the training till stays as it is', async () => {
