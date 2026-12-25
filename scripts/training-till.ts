@@ -1,4 +1,5 @@
 import { loadEnvironmentFile, readDevSettings } from './settings.ts';
+import { isTrainingTill } from './till-variables.ts';
 
 /** The till answers at once, it works on this machine. */
 const ANSWER_TIMEOUT_MS = 5_000;
@@ -11,7 +12,14 @@ export interface TillReply {
 /** Talks to the training till over the network only: it is a stranger to RMS (docs/adr/0006). */
 export async function askTrainingTill(method: 'GET' | 'POST', path: string, json?: unknown): Promise<TillReply> {
   loadEnvironmentFile();
-  const address = `http://127.0.0.1:${readDevSettings(process.env).ports.TRAINING_TILL_PORT}`;
+  const port = readDevSettings(process.env).ports.TRAINING_TILL_PORT;
+  if (!isTrainingTill(process.env['TILL_URL'], port)) {
+    // RMS would never hear of it. The address stays out of the message: somebody may have written a password into it.
+    throw new Error(
+      'TILL_URL указывает на другую кассу. RMS спрашивает её, а об учебной ничего не узнает, поэтому команда ничего не сделала. Чтобы работать с учебной кассой, уберите TILL_URL из .env или окружения и перезапустите pnpm dev.',
+    );
+  }
+  const address = `http://127.0.0.1:${port}`;
   try {
     const response = await fetch(`${address}${path}`, {
       method,

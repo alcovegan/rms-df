@@ -7,9 +7,9 @@
  * Purpose: one more receipt in the open shift of today. If there is none, the till opens one.
  * Why this exists: a person wants to see how RMS counts revenue, cost and food cost without writing a request by hand.
  * When to use: while "pnpm dev" is running with its training till.
- * When not to use: with a till of your own (TILL_URL). RMS does not look at the training till then.
- * Inputs: how many portions; the code of a dish, by default 00012, «Салат «Цезарь»»; TRAINING_TILL_PORT and WEB_PORT from
- *   the environment or .env.
+ * When not to use: with a till of your own (TILL_URL). RMS does not look at the training till then, so the script refuses.
+ * Inputs: how many portions; the code of a dish, by default 00012, «Салат «Цезарь»»; TRAINING_TILL_PORT, WEB_PORT and
+ *   TILL_URL from the environment or .env.
  * Outputs: what has been sold, for how much and where to look; exit code 0, or 1 with the reason in words.
  * Side effects: a receipt in the memory of the training till. RMS takes it into its database within 15 seconds.
  * Safety: never touches a real till. Nothing is sold if anything is wrong with the command.

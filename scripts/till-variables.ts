@@ -17,6 +17,11 @@ function trainingTillUrl(port: number): string {
   return `http://127.0.0.1:${port}`;
 }
 
+/** Whether "pnpm dev" with this `TILL_URL` makes RMS ask the training till. */
+export function isTrainingTill(url: string | undefined, port: number): boolean {
+  return !url || [trainingTillUrl(port), `http://localhost:${port}`].includes(URL.parse(url)?.origin ?? '');
+}
+
 /** Which till the server works with, as if it were a real one. The server itself checks the values. */
 export function tillVariables(environment: NodeJS.ProcessEnv, trainingTillPort: number): TillVariables {
   const trainingUrl = trainingTillUrl(trainingTillPort);

@@ -7,8 +7,8 @@
  * Purpose: ends the shift that "pnpm till:sell" has opened today.
  * Why this exists: a closed shift behaves differently. Everything the till changes in it later is a correction.
  * When to use: after "pnpm till:sell", while "pnpm dev" is running.
- * When not to use: with a till of your own (TILL_URL). RMS does not look at the training till then.
- * Inputs: TRAINING_TILL_PORT and WEB_PORT from the environment or .env.
+ * When not to use: with a till of your own (TILL_URL). RMS does not look at the training till then, so the script refuses.
+ * Inputs: TRAINING_TILL_PORT, WEB_PORT and TILL_URL from the environment or .env.
  * Outputs: which shift has been closed and where to look; exit code 0, or 1 with the reason in words.
  * Side effects: the shift in the memory of the training till is closed. The next sale opens another one.
  * Safety: never touches a real till, sells nothing.
