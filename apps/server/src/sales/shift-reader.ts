@@ -16,7 +16,7 @@ import {
   warehouses,
 } from '../database/schema.ts';
 import { selectSales } from '../stock/costed-sales.ts';
-import type { LoadedShift, LoadedShifts } from '../till/shift-store.ts';
+import { lastVersions, type LoadedShift, type LoadedShifts } from '../till/shift-store.ts';
 import { type Costing, describeCosting, describeDishes, describeTaken, type SoldDish, type TakenItem } from './shift-details.ts';
 
 /** What the API shows in the list. Older shifts stay in the database and have an address of their own. */
@@ -103,7 +103,7 @@ async function readDetails(database: NodePgDatabase, id: string): Promise<ShiftD
 export function createShiftReader({ api, inSnapshot }: Pick<Database, 'api' | 'inSnapshot'>): ShiftReader {
   return {
     async readShifts() {
-      const last = api.selectDistinctOn([shiftVersions.shiftId]).from(shiftVersions).orderBy(shiftVersions.shiftId, desc(shiftVersions.version)).as('last_versions');
+      const last = lastVersions(api);
       const [rows, [exchange]] = await Promise.all([
         api
           .select()

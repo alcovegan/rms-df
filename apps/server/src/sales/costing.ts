@@ -1,5 +1,5 @@
 import { calculateWarehouse, decimal } from '@rms/domain';
-import { and, asc, desc, eq, inArray, isNotNull, isNull, max, ne, or, type SQL, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, max, ne, or, type SQL, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { costedSales, dishMatches, pointsOfSale, recipes, saleLines, shiftCosts, shiftVersions } from '../database/schema.ts';
@@ -10,6 +10,7 @@ import { countDifferences } from '../stock/balances.ts';
 import { readLedger } from '../stock/warehouse-ledger.ts';
 import { type OnUselessState, readHistory, type WarehouseHistory } from '../stock/warehouse-states.ts';
 import { readBalances, writeWarehouse } from '../stock/warehouse-writer.ts';
+import { lastVersions } from '../till/shift-store.ts';
 import { type SaleFacts, salesOf, type ShiftSale, type ShiftToCost, type SoldLine } from './shift-sales.ts';
 import type { Place } from './write-off.ts';
 
@@ -33,11 +34,7 @@ function chunksOf<T>(all: readonly T[], size: number): T[][] {
  * point of sale says now.
  */
 function selectShifts(database: NodePgDatabase) {
-  const last = database
-    .selectDistinctOn([shiftVersions.shiftId])
-    .from(shiftVersions)
-    .orderBy(shiftVersions.shiftId, desc(shiftVersions.version))
-    .as('last_versions');
+  const last = lastVersions(database);
   const held = database
     .select({ warehouseId: sql<string | null>`${costedSales.warehouseId}`.as('held_by') })
     .from(costedSales)

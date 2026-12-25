@@ -19,8 +19,8 @@ interface CurrentVersion extends StoredVersion {
   readonly total: string;
 }
 
-/** The last version of every shift. */
-function lastVersions(database: NodePgDatabase) {
+/** The last version of every shift: the one in force. */
+export function lastVersions(database: NodePgDatabase) {
   return database
     .selectDistinctOn([shiftVersions.shiftId])
     .from(shiftVersions)
