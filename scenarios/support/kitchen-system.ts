@@ -135,6 +135,13 @@ function newName(word: string): string {
   return `${SCENARIO_ITEM} ${randomBytes(4).toString('hex')}, ${word}`;
 }
 
+/** So many minutes ago, or exactly this moment. */
+type When = number | Date;
+
+function momentOf(when: When): string {
+  return typeof when === 'number' ? minutesAgo(when) : when.toISOString();
+}
+
 interface Recorded {
   readonly id: string;
   readonly happenedAt: number;
@@ -161,19 +168,19 @@ export class Ledger {
     this.warehouse = kitchen.stock.newWarehouse();
   }
 
-  async open(lines: readonly (readonly [Named, string, string])[], minutes: number): Promise<string> {
-    return this.#record('stocktake', lines, minutes);
+  async open(lines: readonly (readonly [Named, string, string])[], when: When): Promise<string> {
+    return this.#record('stocktake', lines, when);
   }
 
-  async receive(lines: readonly (readonly [Named, string, string])[], minutes: number): Promise<string> {
-    return this.#record('goods_receipt', lines, minutes);
+  async receive(lines: readonly (readonly [Named, string, string])[], when: When): Promise<string> {
+    return this.#record('goods_receipt', lines, when);
   }
 
-  async #record(kind: 'stocktake' | 'goods_receipt', lines: readonly (readonly [Named, string, string])[], minutes: number): Promise<string> {
+  async #record(kind: 'stocktake' | 'goods_receipt', lines: readonly (readonly [Named, string, string])[], when: When): Promise<string> {
     const body: DocumentBody = documentOf(
       this.warehouse,
       lines.map(([item, quantity, price]) => documentLine(item, quantity, price)),
-      { happenedAt: minutesAgo(minutes) },
+      { happenedAt: momentOf(when) },
     );
     await this.#kitchen.stock.record(kind, body);
     const exact = lines.map(([item, quantity, price]) => ({ item: item.id, quantity, price }));
@@ -181,8 +188,8 @@ export class Ledger {
     return body.id;
   }
 
-  async cook(recipe: RecipeBody, quantity: string, minutes: number): Promise<StatusAnswer> {
-    const happenedAt = minutesAgo(minutes);
+  async cook(recipe: RecipeBody, quantity: string, when: When): Promise<StatusAnswer> {
+    const happenedAt = momentOf(when);
     const answer = await this.#kitchen.cook(this.warehouse, recipe, quantity, { happenedAt });
     this.#add(String(mappingOf(answer.body)['id']), happenedAt, cookingDocument(recipe, quantity));
     expect(costOf(answer), 'the money of this cooking').toBe(this.costOfCooking(-1));
