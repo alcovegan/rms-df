@@ -43,13 +43,23 @@ test.each([
   ['/api/warehouses', { warehouses: [WAREHOUSE] }],
   ['/api/stock-items', { stockItems: [CHICKEN] }],
   [`/api/warehouses/${WAREHOUSE.id}/stock`, { items: [ROW] }],
-  ['/api/audit-log', { entries: [ENTRY] }],
 ])('%s', async (url, body) => {
   const response = await ask(url);
 
   expect(response.statusCode).toBe(200);
   expect(response.headers['cache-control']).toBe('no-store');
   expect(response.json()).toEqual(body);
+});
+
+test('/api/audit-log', async () => {
+  const response = await ask('/api/audit-log');
+
+  expect(response.statusCode).toBe(200);
+  expect(response.headers['cache-control']).toBe('no-store');
+  const { entries, ...others } = response.json<{ entries: unknown }>();
+  expect(entries).toEqual([ENTRY]);
+  // Besides the entries the answer may only say whether there are older ones.
+  expect([{}, { hasOlder: false }]).toContainEqual(others);
 });
 
 test('the stock of an unknown warehouse is not found', async () => {

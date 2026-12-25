@@ -50,9 +50,12 @@ async function spoil(route: Route, trouble: PageTrouble): Promise<void> {
 export class PageLine {
   /** Documents that the page has sent, whatever has become of them. */
   readonly sent: SentDocument[] = [];
+  /** Addresses that the page has asked for, with everything after the question mark. */
+  readonly asked: string[] = [];
   readonly #page: Page;
   readonly #troubles = new Map<Errand, PageTrouble>();
   readonly #answers = new Map<string, unknown>();
+  readonly #heldQuestions = new Map<string, Promise<void>>();
   #barrier: Promise<void> | undefined;
   #refusal: { readonly status: number; readonly json: unknown } | undefined;
 
@@ -111,15 +114,27 @@ export class PageLine {
     };
   }
 
+  /** Only questions to this address wait until the returned function is called. */
+  holdQuestions(path: string): () => void {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    this.#heldQuestions.set(path, promise);
+    return () => {
+      this.#heldQuestions.delete(path);
+      resolve();
+    };
+  }
+
   async #handle(route: Route): Promise<void> {
     const request = route.request();
     const errand = errandOf(route);
-    const { pathname } = new URL(request.url());
+    const { pathname, search } = new URL(request.url());
     if (errand === 'documents') {
       const body: unknown = request.postDataJSON();
       this.sent.push({ path: pathname, userId: request.headers()['x-rms-user'], body: mappingOf(body) });
     }
+    if (errand === 'questions') this.asked.push(`${pathname}${search}`);
     await this.#barrier;
+    if (errand === 'questions') await this.#heldQuestions.get(pathname);
     const trouble = this.#troubles.get(errand);
     if (trouble) return spoil(route, trouble);
     if (errand === 'documents' && this.#refusal) return route.fulfill(this.#refusal);
