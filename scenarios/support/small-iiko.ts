@@ -33,6 +33,8 @@ export interface IikoShift extends Omit<TrainingShift, 'number'> {
   readonly disagreement?: string;
   /** The report leaves the times of its receipts empty. */
   readonly hasNoCloseTimes?: boolean;
+  /** The list does not say where the till works. */
+  readonly hasNoPointOfSale?: boolean;
 }
 
 export interface IikoHabits {
@@ -219,7 +221,7 @@ export class SmallIiko {
           openDate: shift.openedAt, closeDate: shift.closedAt, acceptDate: null, managerId: id, responsibleUser: id,
           sessionStartCash: 0, payOrders, sumWriteoffOrders: 0, salesCash: payOrders, salesCredit: 0, salesCard: 0,
           payIn: 0, payOut: 0, payIncome: 0, cashRemain: 0, cashDiff: 0,
-          sessionStatus: shift.closedAt === null ? 'OPEN' : 'UNACCEPTED', conception: null, pointOfSale: shift.pointOfSale ?? id,
+          sessionStatus: shift.closedAt === null ? 'OPEN' : 'UNACCEPTED', conception: null, pointOfSale: shift.hasNoPointOfSale === true ? null : (shift.pointOfSale ?? id),
         }; // prettier-ignore
       });
     return { status: 200, text: JSON.stringify(rows), contentType: 'application/json' };

@@ -237,6 +237,33 @@ test('S57: the open shift shows the new sum and the earlier version, and the jou
   await keep(page, 'the journal');
 });
 
+/** One sentence that names everything that the till may have changed without changing a sum. */
+function saysWhatElseHasChanged(text: string): boolean {
+  return text.split(/[.!?]/).some((sentence) => [/блюд/i, /врем/i, /точк/i].every((word) => word.test(sentence)));
+}
+
+test('a correction that leaves the sum and the number of receipts as they were says what the till may have changed', async ({ page, shop, trade }) => {
+  const oil = await shop.goods();
+  const [wrong, right] = [await shop.dish([take(oil, '1')]), await shop.dish([take(oil, '2')])];
+  await shop.open([[oil, '100', '100']], 200);
+  const paid = shop.receipt(60, shop.line(wrong, '1'));
+  const shift = shop.shift([paid]);
+  const { id } = await shop.sell(shift);
+  await shop.put({ ...shift, receipts: [{ ...paid, lines: [shop.line(right, '1')] }] });
+  await expect.poll(async () => (await trade.api.waitForCosts(shift.number)).versions.length, { timeout: TILL_TO_PAGE_TIMEOUT_MS }).toBe(2);
+
+  const pages = pagesOf(trade, page);
+  await pages.openShift(id);
+  const earlier = await pages.waitForBlock([/касса исправила смену/i, shownSum('450')]);
+  expect(saysWhatElseHasChanged(earlier.text), earlier.text).toBe(true);
+  await keep(page, 'the shift with the same sum');
+
+  await pages.goTo('journal');
+  const entry = await pages.waitForBlock([/исправ/i, /касса/i, wholeNumber(shift.number)]);
+  expect(saysWhatElseHasChanged(entry.text), entry.text).toBe(true);
+  await keep(page, 'the journal with the same sum');
+});
+
 test('an unmatched dish is marked, and the food cost says that it is not complete', async ({ page, shop, trade }) => {
   const oil = await shop.goods();
   const dish = await shop.dish([take(oil, '1')]);
