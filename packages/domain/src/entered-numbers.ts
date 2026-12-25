@@ -17,6 +17,8 @@ export const COUNTED_QUANTITY: NumberRule = { ...QUANTITY, isZeroAllowed: true }
 export const RECIPE_QUANTITY: NumberRule = { ...QUANTITY, isZeroAllowed: false };
 /** Roubles for a unit. Goods may come for nothing. */
 export const PRICE: NumberRule = { decimalPlaces: 2, limit: '10000000', isZeroAllowed: true };
+/** Agreed with a supplier: nobody agrees to get something for nothing. */
+export const AGREED_PRICE: NumberRule = { ...PRICE, isZeroAllowed: false };
 
 const NUMBER = /^(-?)\d+(?:\.(\d+))?$/;
 

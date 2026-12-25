@@ -1,4 +1,5 @@
 import { type Decimal, decimal } from './decimal.ts';
+import { compareWithOrder, type PricedQuantity } from './purchase-orders.ts';
 import { type TakenIngredient, takeForCooking } from './recipes.ts';
 import { KOPECK_DECIMAL_PLACES, roundToKopecks } from './rounding.ts';
 import { averagePriceOf, balanceAfter, MOVEMENT_KINDS, type MovementKind, type StockBalance, type StockMovement } from './stock.ts';
@@ -45,6 +46,15 @@ function readPricedQuantity(input: unknown): Omit<StockMovement, 'kind'> {
 
 function readMovement(input: unknown): StockMovement {
   return { kind: readKind(input), ...readPricedQuantity(input) };
+}
+
+function readPricedLine(input: unknown): PricedQuantity {
+  return { stockItemId: readText(input, 'item'), ...readPricedQuantity(input) };
+}
+
+/** Exact numbers as text, without zeros at the end. */
+function showNumbers(numbers: Readonly<Record<string, Decimal>>): Record<string, string> {
+  return Object.fromEntries(Object.entries(numbers).map(([name, number]) => [name, number.toString()]));
 }
 
 /** What a recipe takes for so much. */
@@ -155,6 +165,35 @@ export const calculations: Readonly<Record<string, Calculation>> = {
       items: showItems(balances),
       sales: [...sales.values()].map(({ total }) => ({ cost: total?.toFixed(KOPECK_DECIMAL_PLACES) ?? null })),
       difference: difference.toFixed(KOPECK_DECIMAL_PLACES),
+    };
+  },
+  /**
+   * An order against everything that has come for it, in the order in which it came:
+   * `{ "ordered": [{ "item": "chicken", "quantity": "10", "price": "350" }], "received": [{ "item": "chicken", "quantity": "9.5", "price": "360" }] }`
+   * -> `{ "items": { "chicken": { "received": "9.5", "quantityDifference": "-0.5", "prices": [{ "price": "360", "quantity": "9.5",
+   * "priceDifference": "10" }], "overpaid": "95" } }, "notOrdered": {}, "overpaid": "95" }`. Everything is exact. What was not
+   * ordered has no differences: `{ "garlic": { "received", "prices": [{ "price", "quantity" }] } }`. Throws if an item is ordered
+   * twice.
+   */
+  'order-comparison': (input) => {
+    const { items, notOrdered, overpaid } = compareWithOrder(readList(input, 'ordered').map(readPricedLine), readList(input, 'received').map(readPricedLine));
+    return {
+      items: Object.fromEntries(
+        [...items].map(([item, { received, quantityDifference, prices, overpaid: ofItem }]) => [
+          item,
+          {
+            ...showNumbers({ received, quantityDifference, overpaid: ofItem }),
+            prices: prices.map(({ price, quantity, priceDifference }) => showNumbers({ price, quantity, priceDifference })),
+          },
+        ]),
+      ),
+      notOrdered: Object.fromEntries(
+        [...notOrdered].map(([item, { received, prices }]) => [
+          item,
+          { received: received.toString(), prices: prices.map(({ price, quantity }) => showNumbers({ price, quantity })) },
+        ]),
+      ),
+      overpaid: overpaid.toString(),
     };
   },
 };
