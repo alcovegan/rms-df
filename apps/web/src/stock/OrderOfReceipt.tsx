@@ -1,0 +1,84 @@
+import { FilePen, PackageX, Undo2 } from 'lucide-react';
+
+import { InfoCard } from '@/components/InfoCard.tsx';
+import { Card } from '@/components/ui/card.tsx';
+import { secondButton } from '@/lib/button-look.ts';
+import { cn } from '@/lib/utils.ts';
+import type { Order, OrderLine } from '@/purchases/ask-orders.ts';
+import { describePostponedOrder, orderChoiceTexts as texts } from '@/purchases/texts.ts';
+
+import { formatPrice, formatQuantity } from './format.ts';
+
+/** What the page of a receipt knows about the orders that can be received. */
+export interface ReceivableOrders {
+  readonly orders: readonly Order[];
+  /** «Сегодня» in their names means this moment. */
+  readonly now: Date;
+}
+
+/** «Заказано 10 кг, договорились по 350 ₽/кг, уже привезли 6 кг». Only told: what has come has to be counted. */
+export function OrderedAmount({ line: { quantity, unit, agreedPrice, received, quantityDifference } }: { readonly line: OrderLine }) {
+  return (
+    <p className="px-1 text-[15px] text-muted-foreground tabular-nums">
+      {texts.ordered} {formatQuantity(quantity, unit)}, {texts.agreed} {formatPrice(agreedPrice, unit)}
+      {quantityDifference !== null && `, ${texts.alreadyCame} ${formatQuantity(received, unit)}`}
+    </p>
+  );
+}
+
+/** What the choice of an order means: below it, and on a wide screen beside it. */
+export function OrderHint({ isOrderChosen, isOrderOffered }: { readonly isOrderChosen: boolean; readonly isOrderOffered: boolean }) {
+  return (
+    <p className="px-1 text-[15px] leading-snug text-pretty text-muted-foreground md:self-center">
+      {isOrderChosen ? texts.count : `${isOrderOffered ? `${texts.waitingHere} ` : ''}${texts.offAgreement}`}
+    </p>
+  );
+}
+
+interface NotComeProps {
+  readonly lines: readonly OrderLine[];
+  /** Undefined while nothing may be changed. */
+  readonly onReturn: ((stockItemId: string) => void) | undefined;
+}
+
+/** Ordered items without a line: a removed line is a statement, and a slip of the thumb can be taken back. */
+export function NotCome({ lines, onReturn }: NotComeProps) {
+  return (
+    <Card className="gap-3 p-4 shadow-card ring-0 sm:p-5">
+      <ul className="flex flex-col gap-3">
+        {lines.map((line) => (
+          <li key={line.stockItemId} className="flex items-center justify-between gap-3 not-first:border-t not-first:pt-3">
+            <div className="flex min-w-0 gap-3">
+              <PackageX aria-hidden className="mt-0.5 size-5 shrink-0 text-bad" />
+              <div className="min-w-0">
+                <p className="text-base leading-snug font-medium wrap-anywhere">{line.name}</p>
+                <p className="px-1 text-[15px] font-medium text-bad">{texts.notCome}</p>
+                <OrderedAmount line={line} />
+              </div>
+            </div>
+            {onReturn && (
+              <button type="button" onClick={() => onReturn(line.stockItemId)} aria-label={`${texts.returnLine}: ${line.name}`} className={cn(secondButton, 'shrink-0 px-4')}>
+                <Undo2 aria-hidden className="size-5" />
+                <span className="max-sm:sr-only">{texts.returnShort}</span>
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
+/** «Принять» was pressed beside an order, but the form is about something else. */
+export function PostponedOrder({ order, onBegin }: { readonly order: Order; readonly onBegin: () => void }) {
+  return (
+    <InfoCard Icon={FilePen}>
+      <p>{describePostponedOrder(order.supplier.name)}</p>
+      <div className="mt-3">
+        <button type="button" onClick={onBegin} className={cn(secondButton, 'max-sm:px-4')}>
+          {texts.begin}
+        </button>
+      </div>
+    </InfoCard>
+  );
+}

@@ -10,6 +10,9 @@ export const journalTexts = {
   made: 'Получилось',
   output: 'Получается',
   validFrom: 'Действует с',
+  valid: 'Действует',
+  supplier: 'Поставщик:',
+  offAgreement: 'вне договорённостей',
   taken: 'Списано',
   ingredients: 'Берём',
   previousPrice: 'была',
@@ -38,6 +41,8 @@ export const actionNames: Readonly<Record<JournalEntry['action'], string>> = {
   price_corrected: 'Исправление цены',
   recipe_recorded: 'Новая рецептура',
   shift_corrected: 'Исправление смены',
+  agreed_price_recorded: 'Договорная цена',
+  purchase_order_recorded: 'Заказ поставщику',
 };
 
 export const emptyJournalText = {

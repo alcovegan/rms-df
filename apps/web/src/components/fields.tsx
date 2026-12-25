@@ -76,10 +76,14 @@ interface DayFieldProps extends FieldProps {
   /** `YYYY-MM-DD`, or empty while the day is not complete. */
   readonly value: string;
   readonly onValue: (day: string) => void;
+  /** What an empty field means, or another short advice. */
+  readonly hint?: string;
+  /** Tells whether only a part of the day is filled in: the value is empty then, as if nobody had touched the field. */
+  readonly onLeave?: (isIncomplete: boolean) => void;
 }
 
 /** The calendar of the phone itself. */
-export function DayField({ label, mistake, value, onValue }: DayFieldProps) {
+export function DayField({ label, mistake, value, onValue, hint, onLeave }: DayFieldProps) {
   const id = useId();
   return (
     <FieldFrame id={id} label={label} mistake={mistake}>
@@ -88,9 +92,14 @@ export function DayField({ label, mistake, value, onValue }: DayFieldProps) {
         type="date"
         value={value}
         onChange={(event) => onValue(event.target.value)}
+        onBlur={({ target }) => {
+          const { badInput } = target.validity;
+          if (onLeave) afterPress(() => onLeave(badInput));
+        }}
         {...describeMistake(id, mistake)}
         className={cn(FIELD, 'num appearance-none', mistake !== undefined && 'border-bad')}
       />
+      {hint !== undefined && <p className="px-1 text-sm text-pretty text-muted-foreground">{hint}</p>}
     </FieldFrame>
   );
 }

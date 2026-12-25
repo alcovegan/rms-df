@@ -1,5 +1,6 @@
 import type { NumberProblem } from '@rms/domain';
 
+import type { DayMistake } from './entered-day.ts';
 import type { Refusal } from './send.ts';
 
 export interface NoticeText {
@@ -55,6 +56,11 @@ export const commonRefusals = {
 } as const satisfies RefusalTexts;
 
 export const userMistake = 'Выберите, кто записывает';
+
+export const dayMistakes: Readonly<Record<DayMistake, string>> = {
+  day: 'Введите дату целиком',
+  oldDay: 'Проверьте год',
+};
 
 export const quantityMistakes: Readonly<Record<NumberProblem, string>> = {
   missing: 'Введите количество',

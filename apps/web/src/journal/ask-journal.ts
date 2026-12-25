@@ -16,9 +16,12 @@ const documentSchema = factsSchema.extend({ documentId: z.string(), happenedAt: 
 
 const entrySchema = z.discriminatedUnion('action', [
   documentSchema.extend({
-    action: z.enum(['goods_receipt_recorded', 'stocktake_recorded']),
+    action: z.literal('goods_receipt_recorded'),
+    /** From whom it was ordered, or null for an off-agreement purchase. Left out if nobody was asked about an order yet. */
+    purchase: z.object({ supplierName: z.string() }).nullish(),
     lines: z.array(amountSchema.extend(priceSchema.shape)),
   }),
+  documentSchema.extend({ action: z.literal('stocktake_recorded'), lines: z.array(amountSchema.extend(priceSchema.shape)) }),
   documentSchema.extend({
     action: z.literal('price_corrected'),
     /** Only those that have changed. */
@@ -34,6 +37,24 @@ const entrySchema = z.discriminatedUnion('action', [
     dish: z.object({ name: z.string(), portions: exactNumberSchema }).optional(),
     validFrom: z.iso.date(),
     lines: z.array(amountSchema),
+  }),
+  /** Neither an agreed price nor an order touches the stock, so neither has a moment of its own. */
+  factsSchema.extend({
+    action: z.literal('agreed_price_recorded'),
+    supplier: z.object({ name: z.string() }),
+    item: amountSchema.omit({ quantity: true }),
+    price: exactNumberSchema,
+    validFrom: z.iso.date(),
+    /** Null: without an end. */
+    validTo: z.iso.date().nullable(),
+    lines: z.array(z.never()).default([]),
+  }),
+  factsSchema.extend({
+    action: z.literal('purchase_order_recorded'),
+    supplier: z.object({ name: z.string() }),
+    warehouseName: z.string(),
+    /** With the agreed prices. */
+    lines: z.array(amountSchema.extend(priceSchema.shape)),
   }),
   /** The till has changed a shift that was closed. No person has done it. */
   factsSchema.extend({

@@ -1,4 +1,4 @@
-import { commonRefusals, type FateTexts, type NoticeText, type RefusalTexts, sendingTexts } from '../forms/texts.ts';
+import { commonRefusals, dayMistakes, type FateTexts, type NoticeText, type RefusalTexts, sendingTexts } from '../forms/texts.ts';
 import { GROUP_COMMAND } from '../system/texts.ts';
 
 export const recipesTexts = {
@@ -93,6 +93,5 @@ export const recipeMistakes = {
   missing: 'Выберите ингредиент',
   repeated: 'Этот ингредиент уже есть выше',
   itself: 'Заготовка не может состоять из самой себя',
-  day: 'Введите дату целиком',
-  oldDay: 'Проверьте год',
+  ...dayMistakes,
 } as const;

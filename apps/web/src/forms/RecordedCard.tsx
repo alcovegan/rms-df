@@ -6,12 +6,14 @@ import { Card } from '@/components/ui/card.tsx';
 interface RecordedCardProps {
   readonly heading: string;
   readonly children?: ReactNode;
+  /** A card of its own between this one and the actions. */
+  readonly more?: ReactNode;
   /** Where to go from here. */
   readonly actions: ReactNode;
 }
 
 /** It is done. Takes the focus: the form that had it is gone. */
-export function RecordedCard({ heading, children, actions }: RecordedCardProps) {
+export function RecordedCard({ heading, children, more, actions }: RecordedCardProps) {
   const headingElement = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -31,6 +33,7 @@ export function RecordedCard({ heading, children, actions }: RecordedCardProps) 
         </div>
         {children}
       </Card>
+      {more}
       <div className="flex flex-col gap-2 sm:flex-row">{actions}</div>
     </>
   );

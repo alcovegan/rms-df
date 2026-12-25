@@ -5,9 +5,12 @@ import { priceMistakes, quantityMistakes } from '@/forms/texts.ts';
 import { useLeftFields } from '@/forms/use-left-fields.ts';
 import { formatMoney } from '@/lib/format.ts';
 import { cn } from '@/lib/utils.ts';
+import type { OrderLine } from '@/purchases/ask-orders.ts';
+import { orderChoiceTexts } from '@/purchases/texts.ts';
 
 import type { StockItem } from './ask-stock.ts';
 import { costOfLine, type DocumentKind, type EnteredLine, type LineMistakes, toExactNumber } from './entered-document.ts';
+import { OrderedAmount } from './OrderOfReceipt.tsx';
 import { choiceMistakes, formTexts } from './texts.ts';
 import { unitNames } from './units.ts';
 
@@ -19,6 +22,10 @@ interface DocumentLineProps {
   readonly number: number;
   readonly line: EnteredLine;
   readonly stockItems: readonly StockItem[];
+  /** The same item in the chosen order. */
+  readonly ordered: OrderLine | undefined;
+  /** An order is chosen, and the item is not in it. */
+  readonly isNotOrdered: boolean;
   readonly mistakes: LineMistakes;
   /** Somebody has tried to send the document: now empty fields are mistakes too. */
   readonly isChecked: boolean;
@@ -27,7 +34,7 @@ interface DocumentLineProps {
   readonly onRemove: (() => void) | undefined;
 }
 
-export function DocumentLine({ kind, number, line, stockItems, mistakes, isChecked, onChange, onRemove }: DocumentLineProps) {
+export function DocumentLine({ kind, number, line, stockItems, ordered, isNotOrdered, mistakes, isChecked, onChange, onRemove }: DocumentLineProps) {
   const { isLeft, leave } = useLeftFields<NumberName>();
   const unit = stockItems.find(({ id }) => id === line.stockItemId)?.unit;
   const cost = costOfLine(kind, line);
@@ -40,15 +47,19 @@ export function DocumentLine({ kind, number, line, stockItems, mistakes, isCheck
       {/* On a wide screen a line of the document is one line. */}
       <Card className="grid grid-cols-2 gap-3 p-4 shadow-card ring-0 sm:p-5 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_11rem]">
         <div className="col-span-2 min-w-0 md:col-span-1">
-          <ChoiceField
-            label={formTexts.item}
-            value={line.stockItemId}
-            choices={stockItems}
-            placeholder={formTexts.chooseItem}
-            goneText={formTexts.goneFromList}
-            mistake={mistakes.stockItemId && (isChecked || mistakes.stockItemId === 'repeated') ? choiceMistakes[mistakes.stockItemId] : undefined}
-            onValue={(stockItemId) => onChange({ stockItemId })}
-          />
+          {line.isOrdered && ordered ? (
+            <OrderedName name={ordered.name} />
+          ) : (
+            <ChoiceField
+              label={formTexts.item}
+              value={line.stockItemId}
+              choices={stockItems}
+              placeholder={formTexts.chooseItem}
+              goneText={formTexts.goneFromList}
+              mistake={mistakes.stockItemId && (isChecked || mistakes.stockItemId === 'repeated') ? choiceMistakes[mistakes.stockItemId] : undefined}
+              onValue={(stockItemId) => onChange({ stockItemId })}
+            />
+          )}
         </div>
         <NumberField
           label={unit ? `${formTexts.quantity}, ${unitNames[unit]}` : formTexts.quantity}
@@ -74,7 +85,22 @@ export function DocumentLine({ kind, number, line, stockItems, mistakes, isCheck
           <p className="num min-w-0 text-base font-medium">{cost && formatMoney(toExactNumber(cost))}</p>
           {onRemove && <RemoveButton name={`${formTexts.removeLine} ${number}`} onRemove={onRemove} />}
         </div>
+        {(ordered ?? isNotOrdered) && (
+          <div className="col-span-2 md:col-span-4">
+            {ordered ? <OrderedAmount line={ordered} /> : <p className="px-1 text-[15px] text-muted-foreground">{orderChoiceTexts.notOrdered}</p>}
+          </div>
+        )}
       </Card>
     </fieldset>
+  );
+}
+
+/** The order has named the item already, so there is nothing to choose. It stands where the choice would. */
+function OrderedName({ name }: { readonly name: string }) {
+  return (
+    <div className="flex h-full flex-col gap-1.5">
+      <p className="px-1 text-sm text-muted-foreground max-md:hidden">{formTexts.item}</p>
+      <p className="flex min-h-7 items-center px-1 text-[17px] leading-snug font-medium wrap-anywhere md:min-h-13">{name}</p>
+    </div>
   );
 }

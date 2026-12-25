@@ -16,12 +16,16 @@ const enteredLineSchema = z.object({
   stockItemId: z.string(),
   quantity: z.string(),
   price: z.string(),
+  /** Brought by the chosen order: then the item is no question any more. */
+  isOrdered: z.boolean().optional(),
 });
 
 /** What a person has chosen and typed, right or wrong. Nothing chosen is an empty text. */
 export const enteredDocumentSchema = z.object({
   userId: z.string(),
   warehouseId: z.string(),
+  /** Only of a receipt. Left out or empty if there is no order, as in every draft from before the orders. */
+  purchaseOrderId: z.string().optional(),
   lines: z.array(enteredLineSchema).min(1),
 });
 
@@ -32,6 +36,7 @@ export const documentBodySchema = z.object({
   id: z.string(),
   warehouseId: z.string(),
   happenedAt: z.string(),
+  purchaseOrderId: z.string().optional(),
   lines: z.array(z.object({ stockItemId: z.string(), quantity: z.string(), price: z.string() })),
 });
 export type DocumentBody = z.infer<typeof documentBodySchema>;
@@ -85,6 +90,11 @@ export function findMistakes(kind: DocumentKind, { userId, warehouseId, lines }:
   return { isUserMissing, isWarehouseMissing, lines: lineMistakes, count };
 }
 
+/** Whether something has been typed: a chosen item alone is quickly chosen again. */
+export function hasNumbers({ quantity, price }: EnteredLine): boolean {
+  return [quantity, price].some((text) => text.trim() !== '');
+}
+
 export function hasContent({ stockItemId, quantity, price }: EnteredLine): boolean {
   return [stockItemId, quantity, price].some((text) => text.trim() !== '');
 }
@@ -130,11 +140,12 @@ export function quantityBefore({ lines }: DocumentBody, { stockItemId, quantity 
 }
 
 /** Only for a document without mistakes. */
-export function toDocumentBody(id: string, happenedAt: string, { warehouseId, lines }: EnteredDocument): DocumentBody {
+export function toDocumentBody(id: string, happenedAt: string, { warehouseId, purchaseOrderId, lines }: EnteredDocument): DocumentBody {
   return {
     id,
     warehouseId,
     happenedAt,
+    ...(purchaseOrderId && { purchaseOrderId }),
     lines: lines.map(({ stockItemId, quantity, price }) => ({
       stockItemId,
       quantity: toNumberText(quantity),

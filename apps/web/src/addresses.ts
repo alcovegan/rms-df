@@ -7,6 +7,9 @@ export const OPENING_ADDRESS = '/stock/opening';
 export const COOKING_ADDRESS = '/stock/cooking';
 /** The id of the document follows. */
 export const CORRECTION_ADDRESS = '/stock/correction';
+export const PURCHASES_ADDRESS = '/purchases';
+export const NEW_ORDER_ADDRESS = '/purchases/order';
+export const AGREED_PRICE_ADDRESS = '/purchases/price';
 export const RECIPES_ADDRESS = '/recipes';
 export const NEW_RECIPE_ADDRESS = '/recipes/new';
 export const JOURNAL_ADDRESS = '/journal';
