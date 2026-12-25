@@ -31,12 +31,19 @@ export interface Database {
 
 export interface DatabaseOptions {
   readonly url: string;
-  /** Called when an idle connection breaks. The pool replaces it by itself. */
+  /** Called when a connection breaks, idle or between two statements of a transaction. The pool replaces it by itself. */
   readonly onConnectionLost: (error: Error) => void;
 }
 
-async function runTransaction<T>(pool: Pool, work: (transaction: NodePgDatabase) => Promise<T>): Promise<T> {
+async function runTransaction<T>(
+  pool: Pool,
+  onConnectionLost: DatabaseOptions['onConnectionLost'],
+  work: (transaction: NodePgDatabase) => Promise<T>,
+): Promise<T> {
   const client = await pool.connect();
+  // The pool listens only to idle connections. Without a listener a connection that breaks between two statements would end
+  // the whole server process. The work learns of it from its next statement.
+  client.on('error', onConnectionLost);
   try {
     await client.query('begin');
     const result = await work(drizzle(client, NAMING));
@@ -47,6 +54,9 @@ async function runTransaction<T>(pool: Pool, work: (transaction: NodePgDatabase)
     // Without a rollback: a database that hangs would not answer it either. It rolls back when the connection ends.
     client.release(true);
     throw error;
+  } finally {
+    // From its release on the pool listens again.
+    client.off('error', onConnectionLost);
   }
 }
 
@@ -69,8 +79,8 @@ export function openDatabase({ url, onConnectionLost }: DatabaseOptions): Databa
       return row.databaseTime;
     },
     api: drizzle(apiPool, NAMING),
-    inTransaction: (work) => runTransaction(backgroundPool, work),
-    inShortTransaction: (work) => runTransaction(recordingPool, work),
+    inTransaction: (work) => runTransaction(backgroundPool, onConnectionLost, work),
+    inShortTransaction: (work) => runTransaction(recordingPool, onConnectionLost, work),
     async close() {
       await Promise.all([apiPool.end(), recordingPool.end(), backgroundPool.end()]);
     },
