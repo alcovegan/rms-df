@@ -97,15 +97,15 @@ function StockLine({ item: { name, unit, kind, quantity, cost, averagePrice } }:
   const isLacking = isBelowZero(quantity);
   return (
     <li className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-1 rounded-2xl px-3 py-3 sm:hover:bg-muted md:grid-cols-[minmax(0,1fr)_9rem_11rem_10rem]">
-      <p className="text-base leading-snug font-medium wrap-anywhere">
-        {name}
+      <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-base leading-snug font-medium wrap-anywhere">
+        <span className="min-w-0">{name}</span>
         {kind === 'preparation' && (
-          <span className="ml-2 inline-flex min-h-6 items-center rounded-full bg-good-soft px-2.5 text-[13px] font-medium whitespace-nowrap text-good">
+          <span className="inline-flex min-h-6 items-center rounded-full bg-good-soft px-2.5 text-[13px] font-medium whitespace-nowrap text-good">
             {stockTexts.preparation}
           </span>
         )}
         {isLacking && (
-          <span className="ml-2 inline-flex min-h-6 items-center rounded-full bg-bad-soft px-2.5 text-[13px] font-medium whitespace-nowrap text-bad">
+          <span className="inline-flex min-h-6 items-center rounded-full bg-bad-soft px-2.5 text-[13px] font-medium whitespace-nowrap text-bad">
             {stockTexts.belowZero}
           </span>
         )}
