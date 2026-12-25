@@ -57,11 +57,13 @@ test('after 20 000 receipts of the till a receipt of now is recorded within a se
 
   await test.step('everything is loaded and written off', async () => {
     await till.putShifts(...shifts);
-    // RMS has asked its empty till already. As if that had been before all of the shifts, so it asks about them again.
-    query(system.databaseContainer, `update rms.till_exchange set last_success_at = last_success_at - interval '${DAYS + 3} days'`);
     await waitFor('all shifts are loaded and have their costs', LOAD_TIMEOUT_MS, async () => {
       const shown = (await trade.api.shifts()).filter(({ total }) => total !== '0');
-      return shown.length === DAYS && shown.every(({ costing }) => costing.state === 'calculated') ? true : undefined;
+      if (shown.length === DAYS) return shown.every(({ costing }) => costing.state === 'calculated') ? true : undefined;
+      // RMS has asked its empty till already. As if that had been before all of the shifts, so it asks about them again. A
+      // visit that is going on writes its own time over it, so once is not enough. All shifts of a visit are saved at once.
+      query(system.databaseContainer, `update rms.till_exchange set last_success_at = last_success_at - interval '${DAYS + 3} days' where last_success_at > now() - interval '1 day'`);
+      return undefined;
     });
     const rows = await trade.kitchen.rows(shop.warehouse);
     expect(rows.get(chicken.id)).toMatchObject({ quantity: '1000', cost: '353100' });

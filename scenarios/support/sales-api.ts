@@ -174,6 +174,13 @@ export class SalesApi {
     return readShiftDetails(mappingOf(body));
   }
 
+  /** The names of what had no price yet when the dish was sold, in the order of the answer, by the code of the dish. */
+  async missingIn(id: string): Promise<Map<string | null, string[]>> {
+    const { status, body } = await this.askForShift(id);
+    if (status !== 200) throw new Error(`Expected the shift ${id}, got ${status}: ${JSON.stringify(body)}`);
+    return new Map(objects(mappingOf(body), 'dishes').map((dish) => [textOrNull(dish, 'dishCode'), objects(dish, 'missing').map((item) => text(item, 'name'))]));
+  }
+
   /** The newest shift with this number, as the list shows it. */
   async shiftWithNumber(number: number): Promise<CostedShift | undefined> {
     const entries = list(await this.#api.ask(SHIFTS), 'shifts');
