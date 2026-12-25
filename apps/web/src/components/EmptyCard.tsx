@@ -16,7 +16,7 @@ export function EmptyCard({ Icon, heading, children }: EmptyCardProps) {
       <span className="flex size-14 items-center justify-center rounded-full bg-muted text-muted-foreground">
         <Icon aria-hidden className="size-6" />
       </span>
-      <div className="flex max-w-sm flex-col gap-1.5">
+      <div className="flex flex-col gap-1.5">
         <h2 className="text-xl font-medium tracking-tight">{heading}</h2>
         <p className="text-base text-pretty text-muted-foreground">{children}</p>
       </div>

@@ -47,7 +47,7 @@ export function NeedsCard({ recipe, unit, today, needs, isStockOutdated }: Needs
       </ul>
       {needs.some(({ isLacking }) => isLacking) && (
         <div className="flex flex-col gap-3 px-1 md:flex-row md:items-center md:justify-between md:gap-6">
-          <p className="max-w-prose text-[15px] leading-snug text-pretty">{texts.lackingAdvice}</p>
+          <p className="text-[15px] leading-snug text-pretty">{texts.lackingAdvice}</p>
           <AppLink href={RECEIPT_ADDRESS} className={secondButton}>
             {texts.receive}
           </AppLink>
