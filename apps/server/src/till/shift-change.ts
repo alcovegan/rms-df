@@ -1,4 +1,4 @@
-import { hasSameContent, type ShiftContent, tellsMore } from './shift-content.ts';
+import { completeWith, hasSameContent, type ShiftContent, tellsMore } from './shift-content.ts';
 import type { TillShift } from './till.ts';
 
 export interface StoredVersion {
@@ -26,4 +26,16 @@ export function chooseChange(stored: StoredVersion | undefined, loaded: TillShif
   if (hasSales(content) && !hasSales(loaded) && !isDeclaredEmpty) return 'refuse';
   if (hasSameContent(content, loaded)) return tellsMore(content, loaded) ? 'fill' : 'none';
   return version === 1 && content.closedAt === null ? 'rewrite' : 'add';
+}
+
+export interface PlannedChange {
+  readonly change: ShiftChange;
+  /** What is written then. */
+  readonly shift: TillShift;
+}
+
+/** A till that says less than before must not make RMS forget anything, whatever else has changed in the shift. */
+export function planChange(stored: StoredVersion | undefined, loaded: TillShift): PlannedChange {
+  const shift = stored ? completeWith(loaded, stored.content) : loaded;
+  return { change: chooseChange(stored, shift), shift };
 }

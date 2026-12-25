@@ -1,7 +1,7 @@
 import { decimal } from '@rms/domain';
 import { expect, test } from 'vitest';
 
-import { chooseChange } from './shift-change.ts';
+import { chooseChange, planChange } from './shift-change.ts';
 import { completeWith } from './shift-content.ts';
 import type { SaleLine, TillShift } from './till.ts';
 
@@ -65,4 +65,32 @@ test('filling in keeps what only RMS still knows', () => {
   const loaded = shift({ pointOfSaleId: null, saleLines: [line(1, null), line(null, EVENING)] });
 
   expect(completeWith(loaded, known)).toMatchObject({ pointOfSaleId: HERE, saleLines: [{ soldAt: NOON }, { soldAt: EVENING }] });
+});
+
+/** Both receipts of `shift()`, without their moments, and a third one that is new. */
+const SILENT = shift({ pointOfSaleId: null, receiptCount: 3, saleLines: [line(1, null), line(null), line(3, null)] });
+
+test.each<[string, 'rewrite' | 'add', TillShift, TillShift]>([
+  ['has grown', 'rewrite', shift({ closedAt: null }), { ...SILENT, closedAt: null }],
+  ['was closed', 'rewrite', shift({ closedAt: null }), SILENT],
+  ['was corrected', 'add', shift(), SILENT],
+])('a till that says less than before makes RMS forget nothing about a shift that %s', (_what, expected, stored, loaded) => {
+  const { change: planned, shift: written } = planChange({ version: 1, content: stored }, loaded);
+
+  expect(planned).toBe(expected);
+  expect(written.pointOfSaleId).toBe(HERE);
+  expect(written.saleLines.map(({ soldAt }) => soldAt), 'nobody knows when the new receipt was paid').toEqual([NOON, EVENING, null]);
+});
+
+test('what the till names counts, also if RMS knows it differently', () => {
+  const loaded = shift({ pointOfSaleId: THERE, saleLines: [line(1, EVENING), line(null, null)] });
+
+  expect(planChange({ version: 1, content: shift() }, loaded)).toMatchObject({
+    change: 'add',
+    shift: { pointOfSaleId: THERE, saleLines: [{ soldAt: EVENING }, { soldAt: EVENING }] },
+  });
+});
+
+test('a shift that RMS does not know yet is written as the till tells it', () => {
+  expect(planChange(undefined, SILENT)).toEqual({ change: 'add', shift: SILENT });
 });

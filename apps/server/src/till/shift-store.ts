@@ -6,8 +6,8 @@ import type { Database } from '../database/database.ts';
 import { auditLog, saleLines, shifts, shiftVersions, tillExchange } from '../database/schema.ts';
 import type { Costing } from '../sales/shift-details.ts';
 import type { ShiftStore } from './exchange.ts';
-import { chooseChange, type StoredVersion } from './shift-change.ts';
-import { completeWith, type ShiftContent } from './shift-content.ts';
+import { planChange, type StoredVersion } from './shift-change.ts';
+import type { ShiftContent } from './shift-content.ts';
 import type { TillShift } from './till.ts';
 
 /** One statement of PostgreSQL takes 65 535 values, a line has eight of them. */
@@ -152,8 +152,7 @@ async function rewriteVersion(transaction: NodePgDatabase, shift: TillShift, { v
 }
 
 /** The shift is still the one that was loaded then, RMS only knows more about it. */
-async function fillVersion(transaction: NodePgDatabase, loaded: TillShift, { versionId, content }: CurrentVersion): Promise<void> {
-  const shift = completeWith(loaded, content);
+async function fillVersion(transaction: NodePgDatabase, shift: TillShift, { versionId }: CurrentVersion): Promise<void> {
   await transaction
     .update(shiftVersions)
     .set({ pointOfSaleId: shift.pointOfSaleId ?? null, revision: NEXT_REVISION })
@@ -191,9 +190,9 @@ export function createShiftStore(database: Pick<Database, 'inTransaction'>): Shi
         const current = await readCurrentVersions(transaction, answer.shifts.map(({ tillShiftId }) => tillShiftId));
         const refusedShifts: number[] = [];
         let changedShifts = 0;
-        for (const shift of answer.shifts) {
-          const known = current.get(shift.tillShiftId);
-          const change = chooseChange(known, shift);
+        for (const loaded of answer.shifts) {
+          const known = current.get(loaded.tillShiftId);
+          const { change, shift } = planChange(known, loaded);
           if (change === 'refuse') refusedShifts.push(shift.number);
           if (change === 'refuse' || change === 'none') continue;
           changedShifts += 1;
