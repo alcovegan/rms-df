@@ -1,5 +1,7 @@
 import type { Problem } from './problems.ts';
 
+import type { DishProblem } from './ask-shift.ts';
+
 interface NoticeText {
   readonly heading: string;
   readonly explanation: string;
@@ -19,7 +21,58 @@ export const pageTexts = {
   triesAt: 'RMS попробует снова в',
   triesNow: 'RMS пробует снова прямо сейчас.',
   olderData: 'Ниже — то, что загружено раньше.',
+  revenue: 'Выручка',
+  cost: 'Себестоимость',
+  foodCost: 'Фудкост',
+  calculating: 'Считаем себестоимость…',
+  unknownCost: 'Себестоимость неизвестна',
+  incomplete: 'Фудкост неполный: выручка без себестоимости —',
 } as const;
+
+/** In the place of the number. */
+export const costWords = { calculating: 'Считаем…', unknown: 'Неизвестна' } as const;
+
+export const shiftTexts = {
+  loading: 'Загружаем смену…',
+  all: 'Все смены',
+  noPointOfSale: 'Точка продаж неизвестна',
+  from: 'с',
+  dishes: 'Блюда',
+  portions: 'Продано',
+  noDishes: 'Продаж в этой смене пока нет.',
+  nameless: 'Блюдо без названия',
+  code: 'код',
+  writeRecipe: 'Записать рецептуру',
+  taken: 'Списано со склада',
+  corrected: 'Касса исправила смену',
+  correctedExplanation: 'Смена уже была закрыта, а потом касса прислала её другой. Выше — то, что действует сейчас.',
+  before: 'До этого было',
+} as const;
+
+export const unknownShift: NoticeText = {
+  heading: 'Такой смены нет',
+  explanation: 'Возможно, в адресе ошибка. Выберите смену в списке.',
+};
+
+/** Why nobody knows what a dish has cost, and what a person can do about it. */
+export const dishProblems: Readonly<Record<DishProblem, { readonly name: string; readonly advice: string }>> = {
+  unmatched: {
+    name: 'Не распознано',
+    advice: 'В RMS нет блюда с таким кодом. Передайте код тому, кто настраивает систему: он укажет, какое это блюдо.',
+  },
+  no_recipe: {
+    name: 'Нет рецептуры',
+    advice: 'На день смены её не было. Запишите рецептуру с этой датой, и себестоимость появится сама.',
+  },
+  no_warehouse: {
+    name: 'Склад неизвестен',
+    advice: 'RMS не знает, с какого склада продаёт эта касса. Сообщите тому, кто настраивает систему.',
+  },
+  no_price_yet: {
+    name: 'Не было остатка',
+    advice: 'Когда блюдо продали, по одному из продуктов ещё не записали ни приёмку, ни начальный остаток. Введите их, и у следующих продаж будет себестоимость.',
+  },
+};
 
 /** What a person can do about it. The words of iiko stay out of here: later there will be other tills. */
 export const problemTexts: Readonly<Record<Problem, NoticeText>> = {

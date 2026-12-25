@@ -11,6 +11,7 @@ import { isComplete } from '@/stock/ask-stock.ts';
 import { ChoicesTrouble } from '@/stock/ChoicesTrouble.tsx';
 import { useChoices } from '@/stock/use-choices.ts';
 
+import { askDishes, dishesMemory, type DishesReport } from './ask-dishes.ts';
 import { askPreparations, preparationsMemory, type PreparationsReport } from './ask-preparations.ts';
 import { NoPreparations } from './NoPreparations.tsx';
 import { type RecipeFormState, recipeForm, type SentRecipe } from './recipe-form.ts';
@@ -18,6 +19,7 @@ import { RecipeFields } from './RecipeFields.tsx';
 import { recipeFate, recipeFormTexts } from './texts.ts';
 
 const ask = () => askPreparations(fetch);
+const askForDishes = () => askDishes(fetch);
 /** The form needs to know the day and what is in force now. Both change seldom. */
 const USUAL_PAUSE_MS = 30_000;
 
@@ -25,15 +27,21 @@ export function NewRecipePage() {
   const formState = useSyncExternalStore(recipeForm.subscribe, recipeForm.getState);
   useEffect(() => recipeForm.open(), []);
   const preparations = useQuestion(preparationsMemory, ask, USUAL_PAUSE_MS);
+  const dishes = useQuestion(dishesMemory, askForDishes, USUAL_PAUSE_MS);
   const { phase } = formState;
 
   return (
     <>
       <PageHeading explanation={phase.name === 'editing' && recipeFormTexts.explanation}>{recipeFormTexts.heading}</PageHeading>
       {phase.name === 'recorded' ? (
-        <RecordedRecipe sent={phase.sent} report={preparations.data} />
+        <RecordedRecipe sent={phase.sent} report={preparations.data} menu={dishes.data} />
       ) : (
-        <OpenRecipe formState={formState} state={preparations.state} report={preparations.data} />
+        <OpenRecipe
+          formState={formState}
+          state={preparations.state === 'answered' ? dishes.state : preparations.state}
+          report={preparations.data}
+          menu={dishes.data}
+        />
       )}
     </>
   );
@@ -43,16 +51,19 @@ interface OpenRecipeProps {
   readonly formState: RecipeFormState;
   readonly state: ReturnType<typeof useQuestion>['state'];
   readonly report: PreparationsReport | undefined;
+  readonly menu: DishesReport | undefined;
 }
 
-function OpenRecipe({ formState, state, report }: OpenRecipeProps) {
+function OpenRecipe({ formState, state, report, menu }: OpenRecipeProps) {
   const { phase } = formState;
   const refusal = phase.name === 'editing' ? phase.refusal : undefined;
   const lists = useChoices(refusal === 'user_unknown' || refusal === 'not_found');
   const { choices } = lists;
 
-  if (report?.preparations.length === 0) return <NoPreparations />;
-  if (report && choices && isComplete(choices)) return <RecipeFields form={recipeForm} formState={formState} choices={choices} report={report} />;
+  if (report?.preparations.length === 0 && menu?.dishes.length === 0) return <NoPreparations />;
+  if (report && menu && choices && isComplete(choices)) {
+    return <RecipeFields form={recipeForm} formState={formState} choices={choices} report={report} dishes={menu.dishes} />;
+  }
   return (
     <ChoicesTrouble state={lists.state === 'answered' ? state : lists.state} isGroupMissing={choices !== undefined && !isComplete(choices)}>
       {phase.name === 'unknown' && recipeFate.unknownWithoutForm}
@@ -60,9 +71,13 @@ function OpenRecipe({ formState, state, report }: OpenRecipeProps) {
   );
 }
 
-function RecordedRecipe({ sent, report }: { readonly sent: SentRecipe; readonly report: PreparationsReport | undefined }) {
-  const { preparationId, validFrom } = sent.body;
-  const name = report?.preparations.find(({ id }) => id === preparationId)?.name;
+interface RecordedRecipeProps extends Pick<OpenRecipeProps, 'report' | 'menu'> {
+  readonly sent: SentRecipe;
+}
+
+function RecordedRecipe({ sent, report, menu }: RecordedRecipeProps) {
+  const { preparationId, dishId, validFrom } = sent.body;
+  const name = [...(report?.preparations ?? []), ...(menu?.dishes ?? [])].find(({ id }) => id === (dishId ?? preparationId))?.name;
   return (
     <RecordedCard
       heading={recipeFormTexts.recorded}

@@ -11,6 +11,11 @@ export const RECIPES_ADDRESS = '/recipes';
 export const NEW_RECIPE_ADDRESS = '/recipes/new';
 export const JOURNAL_ADDRESS = '/journal';
 
+/** The id of the shift follows. */
+export function shiftAddress(shiftId: string): string {
+  return `${SHIFTS_ADDRESS}/${shiftId}`;
+}
+
 /** Where an address leads, if it has no page of its own. The start address is kept free for the morning screen. */
 export function redirectFrom(path: string): string | undefined {
   return path === '/' ? SYSTEM_ADDRESS : undefined;

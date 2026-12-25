@@ -24,7 +24,9 @@ export interface RecipeForm extends Omit<Form, 'change' | 'suggest'> {
   readonly choose: (change: Partial<Pick<EnteredRecipe, 'userId' | 'validFrom'>>) => void;
   /** Begins with the recipe in force of the preparation, unless the person has written numbers of their own. */
   readonly choosePreparation: (preparationId: string, current: Recipe | undefined) => void;
-  /** Replaces the numbers, whatever they are. Without a recipe they are emptied. */
+  /** The same for a dish: a recipe is either for the one or for the other. */
+  readonly chooseDish: (dishId: string, current: Recipe | undefined) => void;
+  /** Replaces the numbers, whatever they are. Without a recipe they are emptied, for a dish down to one portion. */
   readonly startWith: (recipe: Recipe | undefined) => void;
   readonly changeOutput: (output: string) => void;
   readonly changeIngredient: (key: string, change: Partial<Omit<EnteredIngredient, 'key'>>) => void;
@@ -47,7 +49,7 @@ export function createRecipeForm(options: RecipeFormOptions): RecipeForm {
     ...options,
     enteredSchema: enteredRecipeSchema,
     sentSchema: sentRecipeSchema,
-    createEmpty: (last) => ({ userId: last?.userId ?? '', preparationId: '', validFrom: null, ...beginWith(undefined, createId) }),
+    createEmpty: (last) => ({ userId: last?.userId ?? '', preparationId: '', dishId: '', validFrom: null, ...beginWith(undefined, createId) }),
     // Without the clock: a recipe has a day and no moment.
     prepare: async (id, entered, { today }) => ({ sent: { userId: entered.userId, body: toRecipeBody(id, entered, today) } }),
   });
@@ -59,9 +61,13 @@ export function createRecipeForm(options: RecipeFormOptions): RecipeForm {
     choose: (choice) => change({ ...entered(), ...choice }),
     choosePreparation(preparationId, current) {
       const { isTouched } = entered();
-      change({ ...entered(), preparationId, ...(!isTouched && beginWith(current, createId)) });
+      change({ ...entered(), preparationId, dishId: '', ...(!isTouched && beginWith(current, createId)) });
     },
-    startWith: (recipe) => change({ ...entered(), ...beginWith(recipe, createId) }),
+    chooseDish(dishId, current) {
+      const { isTouched } = entered();
+      change({ ...entered(), dishId, preparationId: '', ...(!isTouched && beginWith(current, createId, true)) });
+    },
+    startWith: (recipe) => change({ ...entered(), ...beginWith(recipe, createId, Boolean(entered().dishId)) }),
     changeOutput: (output) => change({ ...entered(), output, isTouched: true }),
     changeIngredient: (key, ingredientChange) =>
       changeIngredients(entered().ingredients.map((one) => (one.key === key ? { ...one, ...ingredientChange } : one))),

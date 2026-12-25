@@ -48,10 +48,12 @@ export function takenBy({ output, ingredients }: Recipe, made: Decimal): Map<str
 export function findNeeds(recipe: Recipe, quantity: string, stock: readonly StockRow[] | undefined): Need[] {
   const made = readEntered(quantity, RECIPE_QUANTITY);
   const taken = made && takenBy(recipe, made);
-  const inStock = stock && new Map(stock.map((row) => [row.stockItemId, decimal(row.quantity)]));
+  const zero = decimal('0');
+  // Below zero there is as little to take as at zero.
+  const inStock = stock && new Map(stock.map((row) => [row.stockItemId, zero.isMoreThan(row.quantity) ? zero : decimal(row.quantity)]));
   return recipe.ingredients.map(({ stockItemId, name, unit }) => {
     const needed = taken?.get(stockItemId);
-    const available = inStock && (inStock.get(stockItemId) ?? decimal('0'));
+    const available = inStock && (inStock.get(stockItemId) ?? zero);
     return { stockItemId, name, unit, needed, available, isLacking: Boolean(needed && available && needed.isMoreThan(available)) };
   });
 }

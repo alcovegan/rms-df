@@ -8,6 +8,7 @@ import { EmptyCard } from '@/components/EmptyCard.tsx';
 import { LoadingCard } from '@/components/LoadingCard.tsx';
 import { PageHeading } from '@/components/PageHeading.tsx';
 import { mainButton } from '@/lib/button-look.ts';
+import { decodeId } from '@/lib/decode-id.ts';
 import { cn } from '@/lib/utils.ts';
 import { isComplete } from '@/stock/ask-stock.ts';
 import { ChoicesTrouble } from '@/stock/ChoicesTrouble.tsx';
@@ -24,15 +25,6 @@ export function CorrectionPage() {
   const documentId = decodeId(useAddress().slice(CORRECTION_ADDRESS.length + 1));
   // Another document is another page: nothing of this one may stay.
   return <DocumentCorrection key={documentId} documentId={documentId} />;
-}
-
-function decodeId(text: string): string {
-  try {
-    return decodeURIComponent(text);
-  } catch {
-    // Not even an address. The server does not know such a document either.
-    return text;
-  }
 }
 
 function DocumentCorrection({ documentId }: { readonly documentId: string }) {

@@ -6,7 +6,7 @@ import type { Memory } from '../lib/use-question.ts';
 import { unitSchema } from '../stock/units.ts';
 
 const ingredientSchema = z.object({ stockItemId: z.string(), name: z.string(), unit: unitSchema, quantity: exactNumberSchema });
-const recipeSchema = z.object({
+export const recipeSchema = z.object({
   id: z.string(),
   /** A day in the venue, `YYYY-MM-DD`. */
   validFrom: z.iso.date(),
@@ -50,6 +50,11 @@ export function sortRecipes(recipes: readonly Recipe[], today: string): SortedRe
 }
 
 export function findCurrentRecipe({ today, preparations }: PreparationsReport, preparationId: string): Recipe | undefined {
-  const preparation = preparations.find(({ id }) => id === preparationId);
-  return preparation && sortRecipes(preparation.recipes, today).current;
+  return findCurrentOf(preparations, preparationId, today);
+}
+
+/** Dishes and preparations have their recipes in the same way. */
+export function findCurrentOf(all: readonly { readonly id: string; readonly recipes: readonly Recipe[] }[], id: string, today: string): Recipe | undefined {
+  const maker = all.find((one) => one.id === id);
+  return maker && sortRecipes(maker.recipes, today).current;
 }

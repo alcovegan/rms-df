@@ -18,9 +18,15 @@ export function formatLessThanShown(unit: Unit): string {
 
 /** «14,5 кг», at most three decimal places. What is too little for them is not nothing: «меньше 0,001 кг». */
 export function formatQuantity(quantity: ExactNumber, unit: Unit): string {
-  const shown = quantityFormat.format(quantity);
-  const isTooLittle = shown === quantityFormat.format('0') && !ZERO.test(quantity);
-  return isTooLittle ? formatLessThanShown(unit) : `${shown}${NO_BREAK_SPACE}${unitNames[unit]}`;
+  const isTooLittle = [quantityFormat.format('0'), quantityFormat.format('-0')].includes(quantityFormat.format(quantity)) && !ZERO.test(quantity);
+  if (!isTooLittle) return `${quantityFormat.format(quantity)}${NO_BREAK_SPACE}${unitNames[unit]}`;
+  // «−меньше» would be no word.
+  return isBelowZero(quantity) ? `минус${NO_BREAK_SPACE}${formatLessThanShown(unit)}` : formatLessThanShown(unit);
+}
+
+/** More was sold than there was. */
+export function isBelowZero(quantity: ExactNumber): boolean {
+  return quantity.startsWith('-') && !ZERO.test(quantity);
 }
 
 /** «353,10 ₽/кг» */

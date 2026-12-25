@@ -10,5 +10,6 @@ export const appTexts = {
   newRecipe: 'Новая рецептура',
   journal: 'Журнал',
   shifts: 'Смены',
+  shift: 'Смена',
   system: 'Состояние системы',
 } as const;

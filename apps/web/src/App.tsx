@@ -20,6 +20,7 @@ import { JournalPage } from '@/journal/JournalPage.tsx';
 import { cn } from '@/lib/utils.ts';
 import { NewRecipePage } from '@/recipes/NewRecipePage.tsx';
 import { RecipesPage } from '@/recipes/RecipesPage.tsx';
+import { ShiftPage } from '@/shifts/ShiftPage.tsx';
 import { ShiftsPage } from '@/shifts/ShiftsPage.tsx';
 import { OpeningPage, ReceiptPage } from '@/stock/DocumentPage.tsx';
 import { StockPage } from '@/stock/StockPage.tsx';
@@ -50,12 +51,15 @@ const PAGES: readonly AppPage[] = [
   { address: COOKING_ADDRESS, name: appTexts.cooking, Page: CookingPage },
   { address: NEW_RECIPE_ADDRESS, name: appTexts.newRecipe, Page: NewRecipePage },
 ];
-/** Every document has an address of its own there. */
-const CORRECTION: AppPage = { address: CORRECTION_ADDRESS, name: appTexts.correction, Page: CorrectionPage };
+/** Every document and every shift has an address of its own there: the id follows. */
+const PAGES_OF_ONE: readonly AppPage[] = [
+  { address: CORRECTION_ADDRESS, name: appTexts.correction, Page: CorrectionPage },
+  { address: SHIFTS_ADDRESS, name: appTexts.shift, Page: ShiftPage },
+];
 
 function findPage(address: string): AppPage {
-  if (address.startsWith(`${CORRECTION_ADDRESS}/`)) return CORRECTION;
-  return PAGES.find((page) => page.address === address) ?? SYSTEM;
+  const isInside = (page: AppPage) => address.startsWith(`${page.address}/`);
+  return PAGES.find((page) => page.address === address) ?? PAGES_OF_ONE.find(isInside) ?? SYSTEM;
 }
 
 /**
@@ -106,7 +110,7 @@ interface PageLinkProps {
 
 function PageLink({ page, current, children }: PageLinkProps) {
   const { address } = page;
-  // The forms of documents belong to the stock, a new recipe to the recipes.
+  // The forms of documents belong to the stock, a new recipe to the recipes, a shift to the shifts.
   const isInside = current.startsWith(`${address}/`);
   const isCurrent = current === address;
   return (

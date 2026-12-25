@@ -1,6 +1,6 @@
 import { receiptWords } from './texts.ts';
 
-export { formatMoment, formatMoney, formatTime, localDayOf } from '../lib/format.ts';
+export { formatCalculatedMoney, formatMoment, formatMoney, formatPercent, formatPortions, formatTime, localDayOf } from '../lib/format.ts';
 
 const RUSSIAN = 'ru-RU';
 
