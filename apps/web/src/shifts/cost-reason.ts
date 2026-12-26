@@ -6,7 +6,7 @@ import { dishProblems, missingTexts, reasonTexts, shiftTexts } from './texts.ts'
 const MOST_NAMES = 3;
 const NAMES_BEFORE_THE_REST = 2;
 
-function listNames(names: readonly string[]): string {
+export function listNames(names: readonly string[]): string {
   if (names.length <= MOST_NAMES) return names.join(', ');
   return `${names.slice(0, NAMES_BEFORE_THE_REST).join(', ')} ${reasonTexts.more} ${names.length - NAMES_BEFORE_THE_REST}`;
 }

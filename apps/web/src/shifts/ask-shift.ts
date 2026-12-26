@@ -11,7 +11,7 @@ export const DISH_PROBLEMS = ['unmatched', 'no_recipe', 'no_warehouse', 'no_pric
 export type DishProblem = (typeof DISH_PROBLEMS)[number];
 
 const missingItemSchema = z.object({ stockItemId: z.string(), name: z.string() });
-const soldDishSchema = z.object({
+export const soldDishSchema = z.object({
   dishCode: z.string().nullable(),
   /** As the till calls it. */
   dishName: z.string().nullable(),
@@ -24,7 +24,7 @@ const soldDishSchema = z.object({
   /** Ingredients that had no price yet when a part of the portions was sold. A page that is newer than its server does without. */
   missing: z.array(missingItemSchema).optional(),
 });
-const takenItemSchema = z.object({
+export const takenItemSchema = z.object({
   stockItemId: z.string(),
   name: z.string(),
   unit: unitSchema,
