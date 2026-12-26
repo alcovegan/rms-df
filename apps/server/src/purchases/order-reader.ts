@@ -57,7 +57,7 @@ function isShownInList(database: NodePgDatabase): SQL | undefined {
   const received = database
     .select({ found: sql`1` })
     .from(receipt)
-    // The second condition says nothing new, but with it PostgreSQL leaves out all the other documents.
+    // The second condition says nothing new, but only with it PostgreSQL may use the index of these receipts alone.
     .where(and(eq(receipt.purchaseOrderId, purchaseOrders.id), isNotNull(receipt.purchaseOrderId)));
   const later = database
     .select({ found: sql`1` })
