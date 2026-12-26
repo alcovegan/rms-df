@@ -200,6 +200,7 @@ export const orderChoiceTexts = {
   alreadyCame: 'уже привезли',
   notOrdered: 'Этого не заказывали',
   notCome: 'Не привезли',
+  restNotCome: 'Остальное не привезли',
   returnLine: 'Вернуть в список',
   returnShort: 'Вернуть',
   compared: 'Сравнили с заказом',

@@ -6,6 +6,7 @@ import { secondButton } from '@/lib/button-look.ts';
 import { formatMoment } from '@/lib/format.ts';
 import { cn } from '@/lib/utils.ts';
 import type { Order, OrderLine } from '@/purchases/ask-orders.ts';
+import { hasCome } from '@/purchases/differences.ts';
 import { describePostponedOrder, orderChoiceTexts as texts } from '@/purchases/texts.ts';
 
 import { formatPrice, formatQuantity } from './format.ts';
@@ -18,11 +19,12 @@ export interface ReceivableOrders {
 }
 
 /** «Заказано 10 кг, договорились по 350 ₽/кг, уже привезли 6 кг». Only told: what has come has to be counted. */
-export function OrderedAmount({ line: { quantity, unit, agreedPrice, received, quantityDifference } }: { readonly line: OrderLine }) {
+export function OrderedAmount({ line }: { readonly line: OrderLine }) {
+  const { quantity, unit, agreedPrice, received } = line;
   return (
     <p className="text-[15px] text-muted-foreground tabular-nums">
       {texts.ordered} {formatQuantity(quantity, unit)}, {texts.agreed}&nbsp;<span className="num">{formatPrice(agreedPrice, unit)}</span>
-      {quantityDifference !== null && `, ${texts.alreadyCame} ${formatQuantity(received, unit)}`}
+      {hasCome(line) && `, ${texts.alreadyCame} ${formatQuantity(received, unit)}`}
     </p>
   );
 }
@@ -60,7 +62,7 @@ export function NotCome({ lines, onReturn }: NotComeProps) {
               <PackageX aria-hidden className="mt-0.5 size-5 shrink-0 text-bad" />
               <div className="min-w-0">
                 <p className="text-base leading-snug font-medium wrap-anywhere">{line.name}</p>
-                <p className="text-[15px] font-medium text-bad">{texts.notCome}</p>
+                <p className="text-[15px] font-medium text-bad">{hasCome(line) ? texts.restNotCome : texts.notCome}</p>
                 <OrderedAmount line={line} />
               </div>
             </div>

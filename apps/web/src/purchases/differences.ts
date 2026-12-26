@@ -42,7 +42,7 @@ function describePart({ quantity, price }: { readonly quantity: ExactNumber; rea
 
 function describeQuantity({ received, quantityDifference, unit }: OrderLine): Difference[] {
   if (quantityDifference === null || signOf(quantityDifference) === 0) return [];
-  if (signOf(received) === 0) return [{ kind: 'less', text: texts.notCome }];
+  if (!hasCome({ received })) return [{ kind: 'less', text: texts.notCome }];
   const isLess = signOf(quantityDifference) < 0;
   const quantity = formatQuantity(withoutSign(quantityDifference), unit);
   return [{ kind: isLess ? 'less' : 'more', text: `${texts.cameBy} ${quantity} ${isLess ? texts.less : texts.more}` }];
@@ -88,6 +88,11 @@ export function describeOrderSum({ lines, overpaid }: Order): string | undefined
   const sign = signOf(overpaid);
   if (sign === 0) return texts.orderSame;
   return `${texts.orderSum} ${byMoney(overpaid)} ${sign > 0 ? texts.more : texts.less}, ${texts.thanAgreed}`;
+}
+
+/** Whether a part of the item is here already, by any receipt of the order. */
+export function hasCome({ received }: Pick<OrderLine, 'received'>): boolean {
+  return signOf(received) > 0;
 }
 
 /** Whether something of the order can still come. */

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 
 import { type Order, orderSchema } from './ask-orders.ts';
-import { describeLine, describeNotOrdered, describeOrderSum, isAsAgreed, type OrderLineFacts } from './differences.ts';
+import { describeLine, describeNotOrdered, describeOrderSum, findLacking, hasCome, isAsAgreed, type OrderLineFacts } from './differences.ts';
 
 type Price = readonly [price: string, quantity: string, priceDifference: string];
 
@@ -99,6 +99,14 @@ test('what nobody has ordered at one price is named once', () => {
   if (!flour) throw new Error('Flour has come');
 
   expect(wordsOf([describeNotOrdered(flour)])).toEqual(['Не заказывали, а привезли 25 кг по 45,50 ₽']);
+});
+
+test('what is still lacking, and whether a part of it is here', () => {
+  const [part, nothing, all, waiting] = [line('-0.5', [['350', '9.5', '0']], '0'), line('-10', [], '0'), line('2', [['350', '12', '0']], '0'), line(null, [], null)].map(parsed);
+  if (!part || !nothing || !all || !waiting) throw new Error('There are four lines');
+
+  expect(findLacking([part, nothing, all, waiting])).toEqual([part, nothing, waiting]);
+  expect([part, nothing, waiting].map(hasCome)).toEqual([true, false, false]);
 });
 
 describe('the whole order', () => {
