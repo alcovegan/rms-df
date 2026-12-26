@@ -102,9 +102,9 @@ export function toShownCount({ userName, warehouseName, body }: SentCount, { ite
     warehouseId: body.warehouseId,
     warehouseName,
     happenedAt: body.happenedAt,
-    lines: items.map(({ stockItemId, name, unit, quantity, bookQuantity, quantityDifference, costDifference }) => {
+    lines: items.map(({ stockItemId, name, unit, kind, quantity, bookQuantity, quantityDifference, costDifference }) => {
       const difference = { bookQuantity, quantityDifference, costDifference };
-      return { stockItemId, name, unit, counted: counted.get(stockItemId) ?? quantity, ...difference, atRecording: difference };
+      return { stockItemId, name, unit, kind, counted: counted.get(stockItemId) ?? quantity, ...difference, atRecording: difference };
     }),
     shortageCost: sumAbove(costs, '-1'),
     surplusCost: sumAbove(costs, '1'),

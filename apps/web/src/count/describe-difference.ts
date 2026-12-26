@@ -2,7 +2,7 @@ import { decimal } from '@rms/domain';
 
 import type { ExactNumber } from '../lib/exact-number.ts';
 import { formatCalculatedMoney, formatMoney } from '../lib/format.ts';
-import { formatQuantity } from '../stock/format.ts';
+import { formatQuantity, isBelowZero } from '../stock/format.ts';
 import type { Unit } from '../stock/units.ts';
 import type { CountLine, Difference } from './ask-count.ts';
 import { resultTexts as texts } from './texts.ts';
@@ -53,6 +53,13 @@ export function inOrderOfResult<Line extends Pick<Difference, 'quantityDifferenc
 export function findFirstDifference(line: CountLine): string | undefined {
   const [now, first] = [describeDifference(line, line.unit).text, describeDifference(line.atRecording, line.unit).text];
   return now === first ? undefined : `${texts.atFirst} ${first.charAt(0).toLowerCase()}${first.slice(1)}`;
+}
+
+/** What to do if more has gone than there was by the books. Undefined if that is not so. */
+export function explainBelowZero({ bookQuantity, kind }: Pick<CountLine, 'bookQuantity' | 'kind'>): string | undefined {
+  if (!isBelowZero(bookQuantity)) return undefined;
+  // Nobody can receive what the kitchen makes.
+  return kind === 'preparation' ? texts.preparationBelowZero : texts.goodsBelowZero;
 }
 
 /** The money of everything that is missing or too much. */

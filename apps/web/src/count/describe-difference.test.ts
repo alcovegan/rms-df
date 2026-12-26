@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 
 import type { Unit } from '../stock/units.ts';
 import type { CountLine, Difference } from './ask-count.ts';
-import { describeDifference, describeSum, findFirstDifference, inOrderOfResult } from './describe-difference.ts';
+import { describeDifference, describeSum, explainBelowZero, findFirstDifference, inOrderOfResult } from './describe-difference.ts';
 import { describeRest } from './texts.ts';
 
 const difference = (quantityDifference: Difference['quantityDifference'], costDifference: Difference['costDifference']) => ({ quantityDifference, costDifference });
@@ -41,6 +41,25 @@ describe('a difference that is not the one of the recording', () => {
   test('is nothing if a person could not tell the two apart', () => {
     expect(findFirstDifference(line('масло', LESS))).toBeUndefined();
     expect(findFirstDifference(line('масло', LESS, { ...LESS, costDifference: '-20.0000000001' }))).toBeUndefined();
+  });
+});
+
+describe('books below zero', () => {
+  const below = (kind?: CountLine['kind']): CountLine => ({ ...line('соус', { ...MORE, bookQuantity: '-2' }), kind });
+
+  test.each([undefined, 'goods'] as const)('goods (%s): most likely a receipt is missing, and whoever records it now counts again', (kind) => {
+    expect(explainBelowZero(below(kind))).toMatch(/не записана приёмка\..*посчитайте товар ещё раз/);
+  });
+
+  test('a preparation is made and never received', () => {
+    const text = explainBelowZero(below('preparation'));
+    expect(text).toMatch(/не записано приготовление\..*посчитайте .* ещё раз/);
+    expect(text).not.toMatch(/приёмк/);
+  });
+
+  test('nothing is said about books that are not', () => {
+    expect(explainBelowZero(line('соль', LESS))).toBeUndefined();
+    expect(explainBelowZero(line('соль', MORE))).toBeUndefined();
   });
 });
 

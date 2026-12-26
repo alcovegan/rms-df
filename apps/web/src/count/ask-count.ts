@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { askServer, type ServerAnswer } from '../lib/ask-server.ts';
 import { exactNumberSchema } from '../lib/exact-number.ts';
+import { stockRowSchema } from '../stock/ask-stock.ts';
 import { unitSchema } from '../stock/units.ts';
 
 const sheetItemSchema = z.object({ stockItemId: z.string(), name: z.string(), unit: unitSchema });
@@ -33,6 +34,7 @@ export const differenceSchema = z.object({
 export type Difference = z.infer<typeof differenceSchema>;
 
 const lineSchema = sheetItemSchema.extend({
+  kind: stockRowSchema.shape.kind,
   counted: exactNumberSchema,
   ...differenceSchema.shape,
   /** What the count had found when it was recorded. */

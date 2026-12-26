@@ -14,12 +14,12 @@ import { formatMoment } from '@/lib/format.ts';
 import { requestUntil } from '@/lib/request-until.ts';
 import { type Memory, useQuestion } from '@/lib/use-question.ts';
 import { cn } from '@/lib/utils.ts';
-import { formatQuantity, isBelowZero } from '@/stock/format.ts';
+import { formatQuantity } from '@/stock/format.ts';
 import { useAddress } from '@/use-address.ts';
 
 import { askCount, type CountLine, type ShownCount } from './ask-count.ts';
 import { beginWith, countForm, findRecorded, USUAL_PAUSE_MS } from './count-memory.ts';
-import { describeSum, findFirstDifference, inOrderOfResult } from './describe-difference.ts';
+import { describeSum, explainBelowZero, findFirstDifference, inOrderOfResult } from './describe-difference.ts';
 import { DifferenceText } from './DifferenceText.tsx';
 import { type CountRest, findRest } from './entered-count.ts';
 import { describeRest, resultTexts as texts, unknownCount } from './texts.ts';
@@ -176,7 +176,7 @@ function WayOn({ Icon, text, children }: { readonly Icon: LucideIcon; readonly t
 /** What was counted and what the books say, and on a wide screen the difference beside them. */
 function ResultLine({ line }: { readonly line: CountLine }) {
   const { name, unit, counted, bookQuantity } = line;
-  const first = findFirstDifference(line);
+  const [first, belowZero] = [findFirstDifference(line), explainBelowZero(line)];
   return (
     <li className="grid gap-x-6 gap-y-2 py-4 text-[15px] leading-snug md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
       <div className="flex min-w-0 flex-col gap-1">
@@ -189,7 +189,7 @@ function ResultLine({ line }: { readonly line: CountLine }) {
       <div className="flex min-w-0 flex-col gap-1 px-1">
         <DifferenceText difference={line} unit={unit} />
         {first !== undefined && <p className="pl-5.5 tabular-nums">{first}</p>}
-        {isBelowZero(bookQuantity) && <p className="pl-5.5 text-pretty">{texts.belowZero}</p>}
+        {belowZero !== undefined && <p className="pl-5.5 text-pretty">{belowZero}</p>}
       </div>
     </li>
   );

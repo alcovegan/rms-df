@@ -3,9 +3,9 @@ import { commonRefusals, type FateTexts, type NoticeText, type RefusalTexts, sen
 export const countTexts = {
   ...sendingTexts,
   heading: 'Инвентаризация',
-  /** Why no figure of the books is shown, and when to count. */
+  /** What to do before, when to count, and why no figure of the books is shown. */
   explanation:
-    'RMS не показывает, сколько должно быть по учёту, чтобы это не влияло на подсчёт. Считайте, пока кухня не работает: проданное за это время исказит итог.',
+    'Сначала запишите все приёмки и приготовления. Считайте, пока кухня не работает: проданное исказит итог. Остаток по учёту RMS не показывает, чтобы не влиять на подсчёт.',
   user: 'Кто считает',
   warehouse: 'Склад',
   chooseWarehouse: 'Выберите склад',
@@ -64,13 +64,18 @@ export const resultTexts = {
   counted: 'Посчитали',
   books: 'По учёту',
   agrees: 'Сходится',
-  belowZero: 'Продали больше, чем записали. Скорее всего, не записана приёмка.',
+  /** A document of now comes after the count, so it adds goods that have been counted already. */
+  goodsBelowZero:
+    'По записям ушло больше, чем было. Скорее всего, не записана приёмка. Если запишете её теперь, посчитайте товар ещё раз: иначе она прибавится к уже посчитанному.',
+  preparationBelowZero:
+    'По записям ушло больше, чем было. Скорее всего, не записано приготовление. Если запишете его теперь, посчитайте заготовку ещё раз: иначе оно прибавится к уже посчитанному.',
   /** Something from before the count has come or was corrected. */
   changed:
     'Что-то, что случилось до этого подсчёта, записали или исправили позже, и цифры стали другими. У таких товаров ниже сказано, что получилось сначала.',
   atFirst: 'Сначала:',
   /** The same words for every count: a doubt about a certain number would be a guess. */
-  mistyped: 'Ввели не то число? Посчитайте этот товар ещё раз, и остаток станет верным. Первая разница останется в журнале.',
+  mistyped:
+    'Ввели не то число? Посчитайте этот товар ещё раз, и остаток станет верным. Первая разница останется в журнале, а новая будет считаться от ошибочного числа: это не настоящая недостача и не настоящий излишек.',
   countAgain: 'Посчитать ещё раз',
   countRest: 'Записать остальное',
   openStock: 'Открыть склад',
