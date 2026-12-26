@@ -150,6 +150,9 @@ function AgreedNow({ agreed, today }: { readonly agreed: readonly AgreedPrice[];
   );
 }
 
+/** «200 ₽/л» in a sentence. */
+const PRICE = /([\d,\u00A0]+₽\/[а-яё]+)/;
+
 interface ForeseenProps {
   readonly item: StockItem;
   readonly agreed: readonly AgreedPrice[];
@@ -181,7 +184,10 @@ function Foreseen({ item: { name, unit }, agreed, next, today }: ForeseenProps) 
     <InfoCard Icon={CalendarClock}>
       <div className="flex flex-col gap-1.5">
         {sentences.map((sentence) => (
-          <p key={sentence}>{sentence}</p>
+          <p key={sentence}>
+            {/* A price is not broken between two lines. */}
+            {sentence.split(PRICE).map((part, place) => (place % 2 === 1 ? <span key={place} className="num">{part}</span> : part))}
+          </p>
         ))}
       </div>
     </InfoCard>

@@ -173,7 +173,7 @@ export function DocumentFields({ kind, form, formState: { entered, phase }, choi
               {formTexts.addLine}
             </button>
           ) : (
-            <p className="px-2 text-[15px] text-muted-foreground">{formTexts.mostLines}</p>
+            !isTooLong && <p className="px-2 text-[15px] text-muted-foreground">{formTexts.mostLines}</p>
           ))}
       </fieldset>
       <ActionBar
