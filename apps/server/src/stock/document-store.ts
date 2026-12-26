@@ -92,8 +92,8 @@ export function createDocumentRecorder({ inShortTransaction, onUselessState }: R
       const items = await readItems(transaction, itemIds);
       const order = purchase?.orderId ? await findOrderedFrom(transaction, purchase.orderId) : undefined;
       if (warehouseName === null || items.length < itemIds.length || (purchase?.orderId && !order)) return refuse('not_found');
-      if (kind === 'goods_receipt' && items.some((item) => item.kind === 'preparation')) return refuse('wrong_kind_of_item');
       if (order && order.warehouseId !== warehouseId) return refuse('order_of_another_warehouse');
+      if (kind === 'goods_receipt' && items.some((item) => item.kind === 'preparation')) return refuse('wrong_kind_of_item');
       if (isTooLate) return refuse('happens_later');
 
       const history = await readHistory(transaction, warehouseId, happenedAt, onUselessState);
