@@ -33,7 +33,7 @@ export function pauseAfter<T>({ state, data }: { readonly state: ServerAnswer<T>
  * Keeps asking the server while somebody sees the page. `ask` and `usualPause` have to be the same as long as the question
  * is the same: with another one the page asks at once.
  */
-export function useQuestion<T>(memory: Memory<T>, ask: () => Promise<ServerAnswer<T>>, usualPause: Pause<T> = PAUSE_MS): QuestionView<T> {
+export function useQuestion<T>(memory: Memory<T>, ask: (signal: AbortSignal) => Promise<ServerAnswer<T>>, usualPause: Pause<T> = PAUSE_MS): QuestionView<T> {
   const [view, setView] = useState<QuestionView<T>>(() => ({ state: 'loading', data: memory.data, now: new Date() }));
   useEffect(
     () =>

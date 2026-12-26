@@ -35,6 +35,11 @@ export interface SendingFormOptions<Entered, Sent, Answer, Context> {
   readonly sentSchema: z.ZodType<Sent>;
   /** What a new form begins with. Something of the last one may stay, for example the person. */
   readonly createEmpty: (last: Entered | undefined) => Entered;
+  /**
+   * Only for a form that is recorded in parts: what stays in it after this part. It is kept like everything else that was
+   * typed, and so is what is left after emptying the form.
+   */
+  readonly leaveRest?: (entered: Entered, sent: Sent) => Entered;
   /** Puts together what is sent, once for every id. Never rejects. */
   readonly prepare: (id: string, entered: Entered, context: Context) => Promise<Prepared<Sent>>;
   /** Never rejects. */
@@ -82,7 +87,7 @@ export function createSendingForm<Entered, Sent, Answer extends object, Context>
   options: SendingFormOptions<Entered, Sent, Answer, Context>,
 ): SendingForm<Entered, Sent, Answer, Context> {
   type State = FormState<Entered, Sent, Answer>;
-  const { storage, storageKey, enteredSchema, sentSchema, createEmpty, createId } = options;
+  const { storage, storageKey, enteredSchema, sentSchema, createEmpty, leaveRest, createId } = options;
   const draftSchema: z.ZodType<Draft<Entered, Sent>> = z.object({ id: z.string(), entered: enteredSchema, sent: sentSchema.optional() });
 
   let draft: Draft<Entered, Sent> = readStored(storage, storageKey, draftSchema) ?? { id: createId(), entered: createEmpty(undefined) };
@@ -109,9 +114,14 @@ export function createSendingForm<Entered, Sent, Answer extends object, Context>
     show(phase.refusal === 'recorded_differently' ? phase : { name: 'editing' });
   };
 
+  const begin = (entered: Entered): void => {
+    draft = { id: createId(), entered };
+    writeStored(storage, storageKey, leaveRest && draft);
+  };
+
   const startNext = (): void => {
-    draft = { id: createId(), entered: createEmpty(draft.entered) };
-    writeStored(storage, storageKey, undefined);
+    // With a rest it has begun already, right after the recording.
+    if (!leaveRest) begin(createEmpty(draft.entered));
     show({ name: 'editing' });
   };
 
@@ -126,8 +136,11 @@ export function createSendingForm<Entered, Sent, Answer extends object, Context>
       show({ name: 'editing', refusal: outcome.refusal, shortages: outcome.shortages });
       return;
     }
-    draft = rest;
-    writeStored(storage, storageKey, undefined);
+    if (leaveRest) begin(leaveRest(draft.entered, sent));
+    else {
+      draft = rest;
+      writeStored(storage, storageKey, undefined);
+    }
     show({ ...outcome, name: 'recorded', sent });
   };
 
@@ -183,7 +196,8 @@ export function createSendingForm<Entered, Sent, Answer extends object, Context>
     clear() {
       if (state.phase.name !== 'editing') return;
       isJustEmptied = true;
-      startNext();
+      begin(createEmpty(draft.entered));
+      show({ name: 'editing' });
     },
     startNext() {
       if (state.phase.name === 'recorded') startNext();

@@ -12,6 +12,7 @@ import { PageHeading } from '@/components/PageHeading.tsx';
 import { Card } from '@/components/ui/card.tsx';
 import { mainButton, secondButton } from '@/lib/button-look.ts';
 import { formatMoney } from '@/lib/format.ts';
+import { requestUntil } from '@/lib/request-until.ts';
 import { type Memory, useQuestion } from '@/lib/use-question.ts';
 import { cn } from '@/lib/utils.ts';
 
@@ -33,7 +34,7 @@ const memory: Memory<StockReport> = { data: undefined };
 
 export function StockPage() {
   const [wantedId, choose] = useChosenWarehouse();
-  const ask = useCallback(() => askStock(fetch, wantedId), [wantedId]);
+  const ask = useCallback((signal: AbortSignal) => askStock(requestUntil(signal), wantedId), [wantedId]);
   const { state, data: report } = useQuestion(memory, ask);
 
   const warehouse = report && chooseWarehouse(report.warehouses, wantedId);
