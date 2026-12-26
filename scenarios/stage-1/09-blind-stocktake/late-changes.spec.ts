@@ -261,6 +261,76 @@ test.describe('what a cooking may take around a count', () => {
   }
 });
 
+test.describe('every document was accepted, and together they leave a cooking short', () => {
+  const [OPENING, EARLY_COOKING, COUNT, LATE_COOKING] = [300, 200, 100, 50];
+
+  /** Ten litres at 100, eight of them cooked, then a count of one from before that, then nine cooked before the count. */
+  async function acceptAll(shop: Shop, trade: Trade) {
+    const [oil, sauce] = [await shop.goods('l'), await shop.preparation()];
+    const recipe = await trade.kitchen.recipe(sauce, '1', [take(oil, '1')]);
+    const opening = await shop.open([[oil, '10', '100']], OPENING);
+    await shop.cook(recipe, '8', LATE_COOKING);
+    await shop.check('eight are cooked');
+    await shop.count([[oil, '1']], COUNT);
+    await shop.check('one was found before that');
+    // Ten were there up to the count, so nobody can refuse it, although neither a sale nor the count has taken the eight away.
+    await shop.cook(recipe, '9', EARLY_COOKING);
+    await shop.check('nine were cooked before the count');
+    return { oil, sauce, recipe, opening };
+  }
+
+  test('nothing is refused as a failure, and every figure agrees after each of them and after `pnpm stock:recalculate`', async ({ shop, trade }) => {
+    const { oil, sauce, recipe, opening } = await acceptAll(shop, trade);
+    // 10 - 9 = 1, exactly what was found. Then one for 100 and seven that are not there for 700.
+    expect(await shop.readStock()).toEqual({
+      [oil.id]: { quantity: '-7', cost: '-700', averagePrice: '100' },
+      [sauce.id]: { quantity: '17', cost: '1700', averagePrice: '100' },
+    });
+    await trade.kitchen.recalculate();
+    await shop.check('calculated anew');
+
+    const dish = await shop.dish([take(oil, '1')]);
+    await shop.sell(shop.shift([shop.receipt(150, shop.line(dish, '4')), shop.receipt(70, shop.line(dish, '1'))]));
+    await shop.check('sales before the count and after it');
+    await shop.correct('stocktake', opening, { 1: '130' });
+    await shop.check('another price of the opening balance');
+    await shop.count([[oil, '3']], 60);
+    await shop.check('a second late count');
+    await shop.receive([[oil, '2', '70']], 250);
+    await shop.check('a late delivery');
+
+    const answer = await trade.kitchen.api.sendCooking(cookingOf(shop.warehouse, recipe, '1', { happenedAt: shop.iso(NOW) }), await trade.stock.user());
+    expect(answer.status, answerText(answer)).toBe(409);
+    expect(shortagesOf(answer), 'a new one is refused as always').toMatchObject([{ needed: '1', available: '0' }]);
+    await shop.receive([[oil, '20', '110']], 5);
+    await shop.cook(recipe, '6', NOW);
+    await shop.check('a delivery and a cooking of now');
+    await trade.kitchen.recalculate();
+    await shop.check('calculated anew at the end');
+  });
+
+  test('the same in a long history, wherever the calculation begins', async ({ shop, trade }) => {
+    const { oil, recipe } = await acceptAll(shop, trade);
+    const salt = await shop.goods();
+    const lines = Array.from({ length: 200 }, () => [salt, '0.5', '10'] as const);
+    // So many lines that RMS may begin between the count and the later cooking.
+    for (const minutes of [96, 94, 92, 90]) await shop.receive(lines, minutes);
+    await shop.check('eight hundred lines later');
+
+    for (const [what, act] of [
+      ['a delivery right before the later cooking', () => shop.receive([[oil, '1', '150']], LATE_COOKING + 1)],
+      ['a count among the lines', () => shop.count([[oil, '0.5']], 93)],
+      ['a cooking before everything that is short', () => shop.cook(recipe, '1', EARLY_COOKING + 1)],
+      ['a delivery before the count', () => shop.receive([[oil, '3', '90']], EARLY_COOKING + 5)],
+    ] as const) {
+      await act();
+      await shop.check(what);
+    }
+    await trade.kitchen.recalculate();
+    await shop.check('calculated anew');
+  });
+});
+
 /** Everything that follows from the documents, to the last digit. */
 const CALCULATED = ['rms.stock_count_differences', 'rms.stock_balances', 'rms.stock_states', 'rms.costed_sales', 'rms.shift_costs'];
 
