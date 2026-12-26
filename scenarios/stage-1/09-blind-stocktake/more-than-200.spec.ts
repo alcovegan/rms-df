@@ -185,3 +185,46 @@ test('without the right time nothing leaves, two quick taps record the first 200
   await pages.action(CLEAR).first().tap();
   await expect.poll(async () => new Set(await pages.values())).toEqual(new Set(['']));
 });
+
+test('a mistake after the first 200 stops nothing and stays in its field, one among them stops the sending', async ({ page, pageLine, shop }) => {
+  const room = await openStoreroom(page, shop, 203);
+  const { pages, items } = room;
+  await type(room);
+  const [among, after] = [pages.fields.nth(4), pages.fields.nth(201)];
+  const recordFirst = async (): Promise<void> => {
+    if (!(await pages.firstPartButton.isVisible())) await pages.mainButton.tap();
+    if (await pages.firstPartButton.isVisible()) await pages.firstPartButton.tap();
+  };
+
+  await test.step('the fifth is wrong', async () => {
+    const calm = await pages.textsNear(among);
+    await among.fill('3,2005');
+    await among.blur();
+    await recordFirst();
+    await expect.poll(async () => (await pages.textsNear(among)).filter((text) => !calm.includes(text)).join(' '), 'a message at the field').toMatch(/знак|запят/i);
+    await sleep(SECOND_ANSWER_MS);
+    expect(pageLine.sent).toEqual([]);
+    await among.fill(FOUND);
+  });
+
+  await test.step('the 202nd is wrong', async () => {
+    await after.fill('3,2005');
+    await after.blur();
+    await pages.mainButton.tap();
+    await expect(pages.firstPartButton).toBeVisible();
+    await pages.firstPartButton.tap();
+    await pages.expectText(REST_WAITS);
+    expect(pageLine.sent.map(({ body }) => body['lines'])).toEqual([linesOf(items.slice(0, AT_ONCE))]);
+  });
+
+  await test.step('it is still there, and now it stops the rest', async () => {
+    await pages.countAgain.tap();
+    await expect.poll(async () => (await pages.values()).slice(AT_ONCE)).toEqual([FOUND, '3,2005', FOUND]);
+    await pages.mainButton.tap();
+    await sleep(SECOND_ANSWER_MS);
+    expect(pageLine.sent).toHaveLength(1);
+    await after.fill(FOUND);
+    await pages.mainButton.tap();
+    await expect.poll(async () => (await countsIn(shop)).map(({ lines }) => lines.length)).toEqual([AT_ONCE, 3]);
+  });
+});

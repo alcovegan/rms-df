@@ -14,6 +14,7 @@ export const WAREHOUSE_ID = '019b7000-0000-7000-8000-000000000401';
 export const FULL_COUNT_ID = id(11);
 export const CHANGED_COUNT_ID = id(12);
 export const AGREED_COUNT_ID = id(13);
+export const LACKING_SAUCE_ID = id(14);
 
 const MEAT = { stockItemId: id(21), name: LONG_ITEM, unit: 'kg', kind: 'goods' };
 const EGG = { stockItemId: id(22), name: 'Яйцо', unit: 'piece', kind: 'goods' };
@@ -44,6 +45,7 @@ function line(lineNumber: number, item: Item, counted: string, figures: readonly
  */
 export const FULL_COUNT: ShownCount = {
   id: FULL_COUNT_ID,
+  warehouseId: WAREHOUSE_ID,
   warehouseName: WAREHOUSE_NAME,
   happenedAt: '2026-12-25T07:42:00.000Z',
   userName: LONG_USER,
@@ -71,10 +73,19 @@ export const CHANGED_COUNT: ShownCount = {
 
 export const AGREED_COUNT: ShownCount = { ...FULL_COUNT, id: AGREED_COUNT_ID, lines: [line(1, FLOUR, '25', ['25', '0', '0'])], shortageCost: '0', surplusCost: '0' };
 
+/** Only a preparation is below zero: nobody can receive it. */
+export const LACKING_SAUCE: ShownCount = {
+  ...FULL_COUNT,
+  id: LACKING_SAUCE_ID,
+  lines: [line(1, SAUCE, '1', ['-0.5', '1.5', '450']), line(2, FLOUR, '25', ['25', '0', '0'])],
+  shortageCost: '0',
+  surplusCost: '450',
+};
+
 /** What the server says right after a count of everything in `FULL_COUNT`, by name. */
-export const RECORDED = {
-  id: FULL_COUNT_ID,
-  items: FULL_COUNT.lines.map(({ stockItemId, name, unit, kind, counted, bookQuantity, quantityDifference, costDifference }) => ({
+const recorded = ({ id: countId, lines }: ShownCount) => ({
+  id: countId,
+  items: lines.map(({ stockItemId, name, unit, kind, counted, bookQuantity, quantityDifference, costDifference }) => ({
     stockItemId,
     name,
     unit,
@@ -86,7 +97,9 @@ export const RECORDED = {
     quantityDifference,
     costDifference,
   })),
-};
+});
+export const RECORDED = recorded(FULL_COUNT);
+export const RECORDED_SAUCE = recorded(LACKING_SAUCE);
 
 const entry = (number: number, action: string, more: object) => ({ id: id(number), at: `2026-12-24T09:${number}:00.000Z`, userName: 'Анна Волкова', action, ...more });
 export const JOURNAL = {
@@ -109,6 +122,7 @@ export const FULL = {
   [`/api/stock-counts/${FULL_COUNT_ID}`]: FULL_COUNT,
   [`/api/stock-counts/${CHANGED_COUNT_ID}`]: CHANGED_COUNT,
   [`/api/stock-counts/${AGREED_COUNT_ID}`]: AGREED_COUNT,
+  [`/api/stock-counts/${LACKING_SAUCE_ID}`]: LACKING_SAUCE,
   // The page may show what it has just recorded from the answer, or ask for it by the id that it has made.
   '/api/stock-counts/*': FULL_COUNT,
   '/api/audit-log': JOURNAL,
