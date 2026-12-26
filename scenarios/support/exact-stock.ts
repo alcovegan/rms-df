@@ -106,10 +106,12 @@ export interface ExactWarehouse {
   readonly difference: string;
   /** One for every count, in the order of the documents: the differences by the item. */
   readonly counts: readonly ReadonlyMap<string, ExactDifference>[];
+  /** The last average price of every item that a document has touched. Null if there has never been anything of it. */
+  readonly lastPrices: ReadonlyMap<string, Price | null>;
 }
 
 /** A price as it is: money for a quantity, never divided. */
-interface Price {
+export interface Price {
   readonly cost: bigint;
   readonly quantity: bigint;
 }
@@ -284,7 +286,8 @@ export function exactWarehouse(documents: readonly (ExactDocument | ExactCountDo
       averagePrice: averageNow(balance),
     },
   ]);
-  return { items: new Map(items), cookings, sales, difference: withoutZeros(toText(difference, LONG_PLACES)), counts };
+  const lastPrices = new Map([...balances].map(([item, { lastPrice }]) => [item, lastPrice ?? null] as const));
+  return { items: new Map(items), cookings, sales, difference: withoutZeros(toText(difference, LONG_PLACES)), counts, lastPrices };
 }
 
 /** A number of the API or of this file, also one below zero. */
