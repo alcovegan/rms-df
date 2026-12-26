@@ -1,5 +1,5 @@
 import { CalendarClock, HandCoins } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { ChoiceField, DayField, NumberField } from '@/components/fields.tsx';
 import { InfoCard } from '@/components/InfoCard.tsx';
@@ -32,6 +32,7 @@ export function PriceFields({ form, formState: { entered, phase }, choices, repo
   const { fields, isChecked, showMistakes, forget } = useChecking();
   const { isLeft, leave } = useLeftFields<'price'>();
   const [isEndIncomplete, setEndIncomplete] = useState(false);
+  const endField = useRef<HTMLInputElement>(null);
 
   const goods = findOfferedItems('goods_receipt', choices.stockItems);
   const item = goods.find(({ id }) => id === entered.stockItemId);
@@ -48,7 +49,10 @@ export function PriceFields({ form, formState: { entered, phase }, choices, repo
     return (isChecked || isEndIncomplete) && mistakes.validTo ? dayMistakes[mistakes.validTo] : undefined;
   };
   const send = (): void => {
-    if (phase.name !== 'unknown' && isWrong) {
+    // Half a day looks like none, and the field tells of it only after this press: the price would have no end.
+    const isHalfDay = endField.current?.validity.badInput === true;
+    if (isHalfDay) setEndIncomplete(true);
+    if (phase.name !== 'unknown' && (isWrong || isHalfDay)) {
       showMistakes();
       return;
     }
@@ -106,6 +110,7 @@ export function PriceFields({ form, formState: { entered, phase }, choices, repo
             onValue={(validFrom) => form.choose({ validFrom })}
           />
           <DayField
+            ref={endField}
             label={texts.validTo}
             hint={texts.noEnd}
             value={entered.validTo}

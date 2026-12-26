@@ -1,5 +1,5 @@
 import { ChevronDown, CircleAlert } from 'lucide-react';
-import { type ComponentProps, type ReactNode, useId } from 'react';
+import { type ComponentProps, type ReactNode, type Ref, useId } from 'react';
 
 import { createPressWatch } from '@/lib/after-press.ts';
 import { cn } from '@/lib/utils.ts';
@@ -80,14 +80,17 @@ interface DayFieldProps extends FieldProps {
   readonly hint?: string;
   /** Tells whether only a part of the day is filled in: the value is empty then, as if nobody had touched the field. */
   readonly onLeave?: (isIncomplete: boolean) => void;
+  /** For a form that has to know it before `onLeave` tells: a press on its button comes first. */
+  readonly ref?: Ref<HTMLInputElement>;
 }
 
 /** The calendar of the phone itself. */
-export function DayField({ label, mistake, value, onValue, hint, onLeave }: DayFieldProps) {
+export function DayField({ label, mistake, value, onValue, hint, onLeave, ref }: DayFieldProps) {
   const id = useId();
   return (
     <FieldFrame id={id} label={label} mistake={mistake}>
       <input
+        ref={ref}
         id={id}
         type="date"
         value={value}
