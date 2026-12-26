@@ -80,7 +80,9 @@ export function measureTextContrast(page: Page): Promise<TextContrast[]> {
       const { width, height } = element.getBoundingClientRect();
       if (width <= 1 || height <= 1) continue; // text for screen readers only
       const layers = layersOf(element);
-      const color = parseColor(getComputedStyle(element).color);
+      const style = getComputedStyle(element);
+      // The text of a chart is painted with its fill.
+      const color = parseColor(element instanceof SVGElement ? style.fill : style.color);
       const [first = 0, second = 0] = [
         luminance(paint(layers, canvas, color)),
         luminance(paint(layers, canvas, undefined)),
@@ -229,6 +231,8 @@ export function findNeedlessWraps(page: Page): Promise<string[]> {
     const range = document.createRange();
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       if (!node.textContent?.trim() || !node.parentElement || !isVisible(node.parentElement)) continue;
+      // The texts of a chart stand where its days are, none of them goes on in another line.
+      if (node.parentElement.closest('svg')) continue;
       let box: Element = node.parentElement;
       while (box !== main && box.parentElement && getComputedStyle(box).display.startsWith('inline')) box = box.parentElement;
       if (box.matches('a, button, select, option, label')) continue;

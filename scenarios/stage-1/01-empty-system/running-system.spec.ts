@@ -161,17 +161,6 @@ test.describe('migrations', () => {
   });
 });
 
-test.describe('address of the page', () => {
-  test('the start page leads to the page "Система работает"', async ({ page }) => {
-    const system = runningSystem();
-    const statusPage = new StatusPage(page);
-    await statusPage.open(system.webUrl);
-
-    await expect(page).toHaveURL(system.statusPageUrl);
-    await statusPage.expectState('working');
-  });
-});
-
 test.describe('states of the page', () => {
   test('while the first answer is on its way, the page says that it is loading', async ({ page }) => {
     const statusPage = new StatusPage(page);

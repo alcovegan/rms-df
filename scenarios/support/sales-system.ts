@@ -11,7 +11,9 @@ import {
   type ExactSaleDocument,
   exactSum,
   exactWarehouse,
+  type ExactTaken,
   multiplyExact,
+  type Price,
 } from './exact-stock.js';
 import { cookingOf, correctionOf, type Ingredient, LONG_AGO, type RecipeBody } from './kitchen-api.js';
 import { answerText, type Kitchen, test as base } from './kitchen-system.js';
@@ -148,6 +150,41 @@ interface ExactSold {
   readonly names: Set<string>;
   readonly quantities: string[];
   readonly sums: string[];
+  readonly receiptNumbers: Set<number>;
+}
+
+/** Something that has happened in the warehouse. */
+interface Entry {
+  readonly at: number;
+  readonly isSale: boolean;
+  readonly key: string;
+  readonly document: ExactDocument | ExactCountDocument;
+  readonly sold?: ExactSold;
+  readonly countId?: string;
+}
+
+/** One sale as it has to be: everything of one dish at one moment of one shift. */
+export interface ExpectedSale {
+  readonly shift: number;
+  readonly at: number;
+  readonly dishCode: string;
+  readonly dishName: string;
+  readonly receiptNumbers: readonly number[];
+  readonly quantity: string;
+  readonly sum: string;
+  /** Null if it is not known. */
+  readonly cost: string | null;
+  readonly taken: readonly ExactTaken[];
+}
+
+/** What a document has brought of one item. */
+export interface ExpectedDelivery {
+  readonly id: string;
+  readonly at: number;
+  readonly kind: 'goods_receipt' | 'stocktake' | 'cooking';
+  readonly quantity: string;
+  /** Null for a cooking. */
+  readonly price: string | null;
 }
 
 export interface ExpectedShift {
@@ -369,16 +406,8 @@ export class Shop {
     return this.#isUnknown ? 'no_warehouse' : null;
   }
 
-  /** The stock and the shifts as they have to be. */
-  exact(): { readonly stock: Record<string, object>; readonly difference: string; readonly shifts: ReadonlyMap<number, ExpectedShift>; readonly counts: ReadonlyMap<string, ReadonlyMap<string, ExactDifference>> } {
-    interface Entry {
-      readonly at: number;
-      readonly isSale: boolean;
-      readonly key: string;
-      readonly document: ExactDocument | ExactCountDocument;
-      readonly sold?: ExactSold;
-      readonly countId?: string;
-    }
+  /** Everything that has happened here, in the order of happening, and what every shift has sold. */
+  #history(): { readonly inOrder: readonly Entry[]; readonly soldIn: ReadonlyMap<number, readonly ExactSold[]> } {
     const entries: Entry[] = this.#recorded.map(({ id, at, document }, index) => ({
       at,
       isSale: false,
@@ -402,6 +431,47 @@ export class Shop {
     const inOrder = entries.toSorted(
       (one, other) => one.at - other.at || Number(one.isSale) - Number(other.isSale) || (one.key < other.key ? -1 : Number(one.key > other.key)),
     );
+    return { inOrder, soldIn };
+  }
+
+  /** The shifts of this shop that are in the till. */
+  get tillShifts(): readonly TrainingShift[] {
+    return [...this.#shifts.values()];
+  }
+
+  /** An item as the shop knows it. */
+  itemOf(id: string): StockItem & { readonly kind: string } {
+    const item = this.#items.get(id);
+    if (!item) throw new Error(`The shop does not know the item ${id}`);
+    return item;
+  }
+
+  /** Every document in force that has brought something of the item, with the quantity and the price of its first line. In the order of happening. */
+  broughtBy(itemId: string): readonly ExpectedDelivery[] {
+    const found = this.#recorded.flatMap(({ id, at, document }): ExpectedDelivery[] => {
+      if (document.kind === 'stock_count') return [];
+      if (document.kind === 'cooking') return document.item === itemId ? [{ id, at, kind: document.kind, quantity: document.quantity, price: null }] : [];
+      const line = document.lines.find(({ item }) => item === itemId);
+      return line ? [{ id, at, kind: document.kind, quantity: line.quantity, price: line.price }] : [];
+    });
+    return found.toSorted((one, other) => one.at - other.at);
+  }
+
+  /** The last average price of every item that a document of before the moment has touched. */
+  pricesBefore(moment: number): ReadonlyMap<string, Price | null> {
+    const earlier = this.#history().inOrder.filter(({ at }) => at < moment);
+    return exactWarehouse(earlier.map(({ document }) => document), { isAccepted: true }).lastPrices;
+  }
+
+  /** The stock and the shifts as they have to be. */
+  exact(): {
+    readonly stock: Record<string, object>;
+    readonly difference: string;
+    readonly shifts: ReadonlyMap<number, ExpectedShift>;
+    readonly counts: ReadonlyMap<string, ReadonlyMap<string, ExactDifference>>;
+    readonly sales: readonly ExpectedSale[];
+  } {
+    const { inOrder, soldIn } = this.#history();
     // Without a count a cooking that never had enough must not be here: the server should have refused it. With one the
     // order of recording decides, and nobody can tell it from the documents alone.
     const isAccepted = this.#counts.length > 0;
@@ -409,13 +479,14 @@ export class Shop {
     const differences = new Map(inOrder.flatMap(({ countId }) => countId ?? []).map((id, index) => [id, counts[index] ?? new Map<string, ExactDifference>()] as const));
     const costs = new Map(inOrder.flatMap(({ sold }) => sold ?? []).map((sold, index) => [sold, sales[index]] as const));
 
+    const costIn = (one: ExactSold, day: string): string | null => {
+      if (this.#problemOf(one.code, day) !== null) return null;
+      const sale = costs.get(one);
+      return sale === undefined ? '0' : sale.cost;
+    };
     const shifts = [...soldIn].map(([number, sold]) => {
       const day = this.#shiftNumbered(number).accountingDay;
-      const costOf = (one: ExactSold): string | null => {
-        if (this.#problemOf(one.code, day) !== null) return null;
-        const sale = costs.get(one);
-        return sale === undefined ? '0' : sale.cost;
-      };
+      const costOf = (one: ExactSold) => costIn(one, day);
       const rows = [...Map.groupBy(sold, ({ code, names }) => JSON.stringify([code, [...names][0]])).values()].map((same): SoldDish => {
         const { code, names } = same[0] ?? { code: '', names: new Set<string>() };
         const known = this.#dishes.get(code);
@@ -447,9 +518,7 @@ export class Shop {
         },
         dishes: rows,
         taken: [...taken].map(([id, own]) => {
-          const item = this.#items.get(id);
-          if (!item) throw new Error(`The shop does not know the item ${id}`);
-          const { name, unit, kind } = item;
+          const { name, unit, kind } = this.itemOf(id);
           return { stockItemId: id, name, unit, kind, quantity: exactSum(own.map(({ quantity }) => quantity)), cost: exactSum(own.map((one) => one.cost)) };
         }),
       };
@@ -459,7 +528,20 @@ export class Shop {
       const averagePrice = plainOrNull(row.averagePrice);
       return [id, { quantity: row.quantity, cost: row.cost, averagePrice }] as const;
     });
-    return { stock: Object.fromEntries(stock), difference, shifts: new Map(shifts), counts: differences };
+    const expectedSales = [...soldIn].flatMap(([number, sold]) =>
+      sold.map((one): ExpectedSale => ({
+        shift: number,
+        at: one.at,
+        dishCode: one.code,
+        dishName: [...one.names].join(),
+        receiptNumbers: [...one.receiptNumbers].toSorted((first, second) => first - second),
+        quantity: exactSum(one.quantities),
+        sum: exactSum(one.sums),
+        cost: costIn(one, this.#shiftNumbered(number).accountingDay),
+        taken: costs.get(one)?.taken ?? [],
+      })),
+    );
+    return { stock: Object.fromEntries(stock), difference, shifts: new Map(shifts), counts: differences, sales: expectedSales };
   }
 
   /** The cost of everything that has been brought into the warehouse. */
@@ -546,11 +628,12 @@ function soldOf({ receipts }: TrainingShift): ExactSold[] {
     const at = moments.get(number) ?? 0;
     for (const { dishCode, dishName, quantity, sum } of lines) {
       const key = `${at} ${dishCode}`;
-      const one = sold.get(key) ?? { at, code: dishCode, names: new Set<string>(), quantities: [], sums: [] };
+      const one = sold.get(key) ?? { at, code: dishCode, names: new Set<string>(), quantities: [], sums: [], receiptNumbers: new Set<number>() };
       one.names.add(dishName);
       if (one.names.size > 1) throw new Error('Nobody has said how one sale is divided between two names');
       one.quantities.push(quantity);
       one.sums.push(sum);
+      if (number !== null) one.receiptNumbers.add(number);
       sold.set(key, one);
     }
   }
