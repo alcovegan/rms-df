@@ -155,6 +155,24 @@ test('less than a kopeck is not nothing', async ({ page, pageLine, stock }) => {
   await pages.expectNoText(AS_AGREED);
 });
 
+test('the sum of an order is about what has come, and less than a kopeck of it is not worth a sentence', async ({ page, pageLine, stock }) => {
+  const [flour] = AGREED_ORDER.lines;
+  if (!flour) throw new Error('The order has a line');
+  const little = { ...flour, quantity: '1', received: '0.001', quantityDifference: '-0.999', prices: [{ price: '45.51', quantity: '0.001', priceDifference: '0.01' }], overpaid: '0.00001' };
+  const orderOfTwo = { ...AGREED_ORDER, lines: [little, { ...little, stockItemId: WAITING_ORDER.lines[1]?.stockItemId, name: 'Сахар' }], overpaid: '0.00002' };
+  pageLine.answerWith({ ...FULL, '/api/purchase-orders': { orders: [orderOfTwo] } });
+  const pages = pagesOf(stock, page);
+  await pages.openPurchases();
+  await pages.waitForBlock([/Сахар/, shownDearer('0.01')]);
+  await pages.expectNoText(/копейку (больше|меньше)|копейку[^.]{0,20}договорн/i);
+
+  // Here a part has not come at all.
+  pageLine.answerWith(FULL);
+  await pages.openPurchases();
+  await pages.expectText(/(?<![\d,.])5 ₽ меньше[^.]{0,20}договорн/i);
+  await pages.expectNoText(/(весь|всего) заказ/i);
+});
+
 test('the journal tells the new entries in words, and says nothing about agreements where nobody was asked', async ({ page, pageLine, stock }) => {
   pageLine.answerWith(FULL);
   const pages = pagesOf(stock, page);

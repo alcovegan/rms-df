@@ -73,6 +73,14 @@ export function shownPrice(money: string, unit = 'kg'): RegExp {
   return perUnit('', money, unit);
 }
 
+/** A calendar day `2026-12-05` as «5 декабря» or «05.12», wherever the browser is. */
+export function shownDay(day: string): RegExp {
+  const date = new Date(`${day}T00:00:00Z`);
+  const words = date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+  const [, month = '', number = ''] = day.split('-');
+  return new RegExp(`(?<!\\d)(${words}|${number}\\.${month}(?!\\d))`, 'i');
+}
+
 /** Pages of ticket 06 on top of the earlier ones. */
 export class PurchasePages extends KitchenPages {
   override get mainButton(): Locator {
@@ -120,6 +128,17 @@ export class PurchasePages extends KitchenPages {
     const button = this.page.getByRole('button', { name: RECEIVE }).or(this.page.getByRole('link', { name: RECEIVE }));
     // Of the boxes around it the innermost one comes last.
     return this.main.locator('*').filter({ hasText: named(supplier) }).filter({ has: button }).last().locator(button);
+  }
+
+  /** The person has looked at another program and comes back: the page asks the server at once and not only after its pause. */
+  async lookAgain(): Promise<void> {
+    await this.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  }
+
+  /** The receipt of this order by its address, like a new tab or a link from somewhere else. */
+  async openReceiptOf(orderId: string): Promise<void> {
+    await openPage(this.page, `${this.webUrl}stock/receipt?order=${orderId}`);
+    await expect(this.heading('stock/receipt')).toBeVisible();
   }
 
   /** On the page of a receipt. */

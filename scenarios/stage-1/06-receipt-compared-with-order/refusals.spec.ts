@@ -130,6 +130,17 @@ test('a receipt takes only an order of its own warehouse', async ({ kitchen, pur
   await deal.check('the refused receipt with the right order');
 });
 
+test('what nobody knows is not found, also if the moment of the receipt is wrong', async ({ kitchen, purchases, stock }) => {
+  const { meat } = await purchases.goods();
+  const [deal, user] = [await purchases.deal([[meat, '10', '350']]), await stock.user()];
+  const late = receiptFor(deal.body, [documentLine(meat, '1', '350')], { happenedAt: minutesAgo(-10) });
+  const unknown = { order: { ...late, purchaseOrderId: UNKNOWN.id }, item: { ...late, lines: [documentLine(UNKNOWN, '1', '350')] }, warehouse: { ...late, warehouseId: UNKNOWN.id } };
+  await kitchen.expectNoTrace(async () => {
+    for (const [what, body] of Object.entries(unknown)) expect.soft(said(await purchases.api.sendReceipt(body, user)), `an unknown ${what}`).toEqual(NOT_FOUND);
+    expect(said(await purchases.api.sendReceipt(late, user)), 'everything is known, only the moment is wrong').toEqual(WRONG);
+  });
+});
+
 test('the refusals of a receipt are the same with an order, and the order goes on waiting', async ({ kitchen, purchases, stock }) => {
   const { meat } = await purchases.goods();
   const [deal, user] = [await purchases.deal([[meat, '10', '350']]), await stock.user()];

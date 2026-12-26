@@ -98,8 +98,8 @@ function writeOldDocuments(container: string): void {
   addRows(container, 'rms.stock_balances', [{ warehouse_id: warehouse?.['id'], stock_item_id: chicken?.['id'], quantity: 15.5, cost: 5470, last_quantity: 15.5, last_cost: 5470 }]);
 }
 
-/** It is always another day there than in Moscow or in UTC for more than half of the time. */
-const FAR_TIME_ZONE = 'Pacific/Kiritimati';
+/** Whatever the hour is, there it is another day than in UTC: from 10 o'clock on already tomorrow, before that still yesterday. */
+const FAR_TIME_ZONE = new Date().getUTCHours() >= 10 ? 'Pacific/Kiritimati' : 'Pacific/Pago_Pago';
 const DAY_MS = 24 * 3_600_000;
 
 test('a database of ticket 08 goes on: old receipts say nothing about agreements, new ones are compared, and the day is the one of the till', async ({
