@@ -164,7 +164,11 @@ test('the page has no doubts about a strange quantity: a warning would tell the 
     await pages.field(plenty).fill(quantity);
     await pages.field(plenty).blur();
     await sleep(500);
-    return pages.text();
+    const look = await pages.field(plenty).evaluate((field) => {
+      const { color, backgroundColor, borderColor } = getComputedStyle(field);
+      return [color, backgroundColor, borderColor].join(' ');
+    });
+    return `${await pages.text()} ${look}`;
   };
   const usual = await textWith('4,137');
   for (const strange of ['999999,999', '0,001', '41,37']) expect(await textWith(strange), strange).toBe(usual);
