@@ -59,6 +59,16 @@ const entrySchema = z.discriminatedUnion('action', [
     /** With the agreed prices. */
     lines: z.array(amountSchema.extend(priceSchema.shape)),
   }),
+  /** Belongs to a venue and to no warehouse. */
+  factsSchema.extend({
+    action: z.literal('food_cost_target_recorded'),
+    venue: z.object({ name: z.string() }),
+    percent: exactNumberSchema,
+    /** Null for the first one of the venue. */
+    previousPercent: exactNumberSchema.nullable(),
+    validFrom: z.iso.date(),
+    lines: z.array(z.never()),
+  }),
   /** The till has changed a shift that was closed. No person has done it. */
   factsSchema.extend({
     action: z.literal('shift_corrected'),

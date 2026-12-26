@@ -77,9 +77,14 @@ export interface Choices {
   readonly stockItems: readonly StockItem[];
 }
 
+/** The people who record something. */
+export function askUsers(request: typeof fetch): Promise<ServerAnswer<Pick<Choices, 'users'>>> {
+  return askServer(request, '/api/users', usersSchema);
+}
+
 export async function askChoices(request: typeof fetch): Promise<ServerAnswer<Choices>> {
   const [users, warehouses, stockItems] = await Promise.all([
-    askServer(request, '/api/users', usersSchema),
+    askUsers(request),
     askServer(request, '/api/warehouses', warehousesSchema),
     askServer(request, '/api/stock-items', stockItemsSchema),
   ]);

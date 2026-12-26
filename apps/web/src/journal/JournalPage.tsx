@@ -11,7 +11,7 @@ import { Card } from '@/components/ui/card.tsx';
 import { inOrderOfResult } from '@/count/describe-difference.ts';
 import { DifferenceText } from '@/count/DifferenceText.tsx';
 import { secondButton } from '@/lib/button-look.ts';
-import { formatCalendarDay, formatMoment, formatMoney, formatPortions, localDayOf } from '@/lib/format.ts';
+import { formatCalendarDay, formatMoment, formatMoney, formatPlainPercent, formatPortions, localDayOf } from '@/lib/format.ts';
 import { type Memory, useQuestion } from '@/lib/use-question.ts';
 import { cn } from '@/lib/utils.ts';
 import { describeTerm } from '@/purchases/term.ts';
@@ -104,6 +104,7 @@ function Entry({ entry, now }: { readonly entry: JournalEntry; readonly now: Dat
           {entry.action === 'shift_corrected' && <CorrectedShift entry={entry} />}
           <Made entry={entry} />
           {entry.action === 'agreed_price_recorded' && <AgreedPrice entry={entry} />}
+          {entry.action === 'food_cost_target_recorded' && <Target entry={entry} />}
           {entry.lines.length > 0 && <Lines lines={entry.action === 'stock_count_recorded' ? inOrderOfResult(entry.lines) : entry.lines} />}
           {entry.action === 'stock_count_recorded' && (
             <AppLink href={countAddress(entry.documentId)} className={ENTRY_LINK}>
@@ -137,6 +138,16 @@ function About({ entry, now }: { readonly entry: JournalEntry; readonly now: Dat
       <p>
         {journalTexts.validFrom} <span className="num">{formatCalendarDay(entry.validFrom, today)}</span>
       </p>
+    );
+  }
+  if (entry.action === 'food_cost_target_recorded') {
+    return (
+      <>
+        <p className="wrap-anywhere">{entry.venue.name}</p>
+        <p>
+          {journalTexts.validFrom} <span className="num">{formatCalendarDay(entry.validFrom, today)}</span>
+        </p>
+      </>
     );
   }
   if (entry.action === 'agreed_price_recorded') {
@@ -244,6 +255,19 @@ function AgreedPrice({ entry: { item, price } }: { readonly entry: Extract<Journ
     <p className="flex flex-wrap items-baseline justify-between gap-x-4 text-[15px]">
       <span className="min-w-0 wrap-anywhere">{item.name}</span>
       <span className="num ml-auto font-medium">{formatPrice(price, item.unit)}</span>
+    </p>
+  );
+}
+
+function Target({ entry: { percent, previousPercent } }: { readonly entry: Extract<JournalEntry, { readonly action: 'food_cost_target_recorded' }> }) {
+  return (
+    <p className="text-base leading-snug">
+      {journalTexts.target} <span className="num font-medium">{formatPlainPercent(percent)}</span>
+      {previousPercent !== null && (
+        <>
+          , {journalTexts.previousTarget} <span className="num">{formatPlainPercent(previousPercent)}</span>
+        </>
+      )}
     </p>
   );
 }

@@ -24,6 +24,8 @@ export const journalTexts = {
   openShift: 'Открыть смену',
   correct: 'Исправить цену',
   openCount: 'Открыть итог',
+  target: 'План фудкоста:',
+  previousTarget: 'было',
   showOlder: 'Показать более ранние',
   loadingOlder: 'Загружаем более ранние…',
   more: 'Показать остальное, строк:',
@@ -45,6 +47,7 @@ export const actionNames: Readonly<Record<JournalEntry['action'], string>> = {
   shift_corrected: 'Исправление смены',
   agreed_price_recorded: 'Договорная цена',
   purchase_order_recorded: 'Заказ поставщику',
+  food_cost_target_recorded: 'Новый план',
 };
 
 export const emptyJournalText = {
