@@ -1,8 +1,6 @@
-import { averagePriceOf, decimal, roundToKopecks, type StockBalance } from '@rms/domain';
+import { averagePriceOf, decimal, KOPECK_DECIMAL_PLACES, roundToKopecks, type StockBalance } from '@rms/domain';
 
 import type { AnsweredBalance, StockItemKind, StoredBalance, Unit } from '../database/schema.ts';
-
-const KOPECK_DECIMAL_PLACES = 2;
 
 export interface NamedItem {
   readonly id: string;

@@ -39,9 +39,9 @@ function countDifferent(before: ReadonlyMap<string, string>, after: ReadonlyMap<
 }
 
 /**
- * Throws everything calculated away and makes it from the documents and the shifts again: balances, kept states and costs
- * of what was sold. Warehouse by warehouse: goods are received and sold meanwhile, and if the work is interrupted, every
- * warehouse is still either the earlier or the new one.
+ * Throws everything calculated away and makes it from the documents and the shifts again: balances, kept states, what the
+ * counts have found and costs of what was sold. Warehouse by warehouse: goods are received and sold meanwhile, and if the
+ * work is interrupted, every warehouse is still either the earlier or the new one.
  */
 export async function recalculateStock(databaseUrl: string): Promise<RecalculationReport> {
   const client = new Client({

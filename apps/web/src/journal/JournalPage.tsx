@@ -1,13 +1,15 @@
 import { NotebookPen } from 'lucide-react';
 import { useSyncExternalStore } from 'react';
 
-import { correctionAddress, shiftAddress } from '@/addresses.ts';
+import { correctionAddress, countAddress, shiftAddress } from '@/addresses.ts';
 import { AppLink } from '@/components/AppLink.tsx';
 import { ConnectionNotice } from '@/components/ConnectionNotice.tsx';
 import { EmptyCard } from '@/components/EmptyCard.tsx';
 import { LoadingCard } from '@/components/LoadingCard.tsx';
 import { PageHeading } from '@/components/PageHeading.tsx';
 import { Card } from '@/components/ui/card.tsx';
+import { inOrderOfResult } from '@/count/describe-difference.ts';
+import { DifferenceText } from '@/count/DifferenceText.tsx';
 import { secondButton } from '@/lib/button-look.ts';
 import { formatCalendarDay, formatMoment, formatMoney, formatPortions, localDayOf } from '@/lib/format.ts';
 import { type Memory, useQuestion } from '@/lib/use-question.ts';
@@ -102,7 +104,12 @@ function Entry({ entry, now }: { readonly entry: JournalEntry; readonly now: Dat
           {entry.action === 'shift_corrected' && <CorrectedShift entry={entry} />}
           <Made entry={entry} />
           {entry.action === 'agreed_price_recorded' && <AgreedPrice entry={entry} />}
-          {entry.lines.length > 0 && <Lines lines={entry.lines} />}
+          {entry.lines.length > 0 && <Lines lines={entry.action === 'stock_count_recorded' ? inOrderOfResult(entry.lines) : entry.lines} />}
+          {entry.action === 'stock_count_recorded' && (
+            <AppLink href={countAddress(entry.documentId)} className={ENTRY_LINK}>
+              {journalTexts.openCount}
+            </AppLink>
+          )}
           {isCorrectable && (
             <AppLink
               href={correctionAddress(entry.documentId)}
@@ -296,6 +303,11 @@ function LineList({ lines }: { readonly lines: readonly JournalLine[] }) {
               </span>
             )}
           </span>
+          {'quantityDifference' in line && (
+            <div className="w-full">
+              <DifferenceText difference={line} unit={line.unit} />
+            </div>
+          )}
         </li>
       ))}
     </ul>

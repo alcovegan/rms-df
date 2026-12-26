@@ -400,7 +400,7 @@ export const purchaseOrderLines = rms.table(
 );
 
 /*
- * Documents that people record: goods receipts, stocktakes and cookings. They are the source of truth (docs/adr/0005),
+ * Documents that people record: goods receipts, opening balances, cookings and stock counts. They are the source of truth (docs/adr/0005),
  * and the database lets the server only add to them. A correction is a new version with all of its lines, the earlier ones
  * stay. The last version is the one in force. Shifts of the till are documents too, but they live in tables of their own
  * above.
@@ -417,7 +417,7 @@ export const documents = rms.table(
   },
   (table) => [
     unique('documents_recording_order').on(table.recordingOrder),
-    check('documents_kind', sql`${table.kind} in ('goods_receipt', 'stocktake', 'cooking')`),
+    check('documents_kind', sql`${table.kind} in ('goods_receipt', 'stocktake', 'cooking', 'stock_count')`),
   ],
 );
 
@@ -435,6 +435,16 @@ export interface StoredBalance {
 export interface AnsweredBalance extends StoredBalance {
   /** After a correction: what a unit was worth before it, rounded to kopecks. Null if there was nothing. */
   readonly averagePriceBefore?: string | null;
+  /** After a count: what it had found then. */
+  readonly found?: FoundDifference;
+}
+
+/** What the books said right before a count, and by how much the count is more. Exact numbers as text. */
+export interface FoundDifference {
+  readonly bookQuantity: string;
+  /** Below zero something is missing. */
+  readonly quantityDifference: string;
+  readonly costDifference: string;
 }
 
 export const documentVersions = rms.table(
@@ -498,8 +508,8 @@ export const documentLines = rms.table(
       .references(() => stockItems.id),
     quantity: numeric().notNull(),
     /**
-     * For a unit. Empty for what a cooking has taken: that follows from the documents before it. The kind of the document
-     * stands in another table, so only the program sees to it: docs/architecture.md.
+     * For a unit. Empty for what a cooking has taken and for what somebody has counted: that follows from the documents
+     * before it. The kind of the document stands in another table, so only the program sees to it: docs/architecture.md.
      */
     price: numeric(),
   },
@@ -555,6 +565,27 @@ export const stockBalances = rms.table(
     priceOfNothing: numeric(),
   },
   (table) => [primaryKey({ columns: [table.warehouseId, table.stockItemId] })],
+);
+
+/**
+ * What every line of a count has found. What was counted stands in the document, and what the books said then follows from
+ * everything before it. So this is as much calculated as the balances: `pnpm stock:recalculate` makes all rows again. What
+ * the author was told is in `answered_stock` of the version.
+ */
+export const stockCountDifferences = rms.table(
+  'stock_count_differences',
+  {
+    documentId: uuid()
+      .notNull()
+      .references(() => documents.id),
+    lineNumber: integer().notNull(),
+    /** Below zero if more had been sold than there was. */
+    bookQuantity: numeric().notNull(),
+    /** Below zero something is missing. */
+    quantityDifference: numeric().notNull(),
+    costDifference: numeric().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.documentId, table.lineNumber] })],
 );
 
 /**
@@ -653,7 +684,7 @@ export const shiftCosts = rms.table('shift_costs', {
   revenueWithoutCost: numeric().notNull(),
 });
 
-export const DOCUMENT_ACTIONS = ['goods_receipt_recorded', 'stocktake_recorded', 'cooking_recorded', 'price_corrected'] as const;
+export const DOCUMENT_ACTIONS = ['goods_receipt_recorded', 'stocktake_recorded', 'cooking_recorded', 'stock_count_recorded', 'price_corrected'] as const;
 export type DocumentAction = (typeof DOCUMENT_ACTIONS)[number];
 export const AUDIT_ACTIONS = [...DOCUMENT_ACTIONS, 'recipe_recorded', 'shift_corrected', 'agreed_price_recorded', 'purchase_order_recorded'] as const;
 
@@ -675,9 +706,9 @@ export interface AuditedDocument {
    * orders do not have it: nobody was asked then.
    */
   readonly purchase?: { readonly supplierName: string } | null;
-  readonly lines: (AuditedItem & {
+  readonly lines: (AuditedItem & Partial<FoundDifference> & {
     readonly stockItemId: string;
-    /** Nobody writes a price into a cooking. */
+    /** Nobody writes a price into a cooking or a count. */
     readonly price?: string;
     /** Only of a correction. */
     readonly previousPrice?: string;

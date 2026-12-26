@@ -5,7 +5,8 @@ import { sumOf } from './sums.ts';
 
 /* What happens in a warehouse, and in which order. */
 
-export const DOCUMENT_KINDS = ['goods_receipt', 'stocktake', 'cooking'] as const satisfies readonly (MovementKind | 'cooking')[];
+/** `stocktake` is an opening balance with a price, `stock_count` what somebody has counted later. */
+export const DOCUMENT_KINDS = ['goods_receipt', 'stocktake', 'cooking', 'stock_count'] as const satisfies readonly (MovementKind | 'cooking' | 'stock_count')[];
 export type DocumentKind = (typeof DOCUMENT_KINDS)[number];
 
 interface PlaceInTime {
@@ -30,8 +31,18 @@ export interface RecordedCooking extends PlaceInTime {
   readonly ingredients: readonly TakenIngredient[];
 }
 
-/** From a document that a person has recorded. */
+/** From a document that brings something in or makes something. */
 export type WarehouseEntry = RecordedMovement | RecordedCooking;
+
+/** One line of a stock count: so much there was at that moment, whatever the books say. */
+export interface RecordedCount extends PlaceInTime {
+  readonly kind: 'stock_count';
+  readonly stockItemId: string;
+  readonly quantity: Decimal;
+}
+
+/** From any document that a person has recorded. */
+export type DocumentEntry = WarehouseEntry | RecordedCount;
 
 /** Everything of one dish that one shift has sold at one moment. */
 export interface RecordedSale {
@@ -44,7 +55,11 @@ export interface RecordedSale {
   readonly ingredients: readonly TakenIngredient[];
 }
 
+/** What brings, makes and takes. */
 export type LedgerEntry = WarehouseEntry | RecordedSale;
+
+/** Everything that can happen in a warehouse. */
+export type HistoryEntry = LedgerEntry | RecordedCount;
 
 /** Sign by sign, as the till has written them: no language has a say in it. */
 function compareTexts(one: string, other: string): number {
@@ -53,7 +68,7 @@ function compareTexts(one: string, other: string): number {
 }
 
 /** At the same moment what people have recorded comes first: the goods were there before they were sold. */
-export function compareEntries(one: LedgerEntry, other: LedgerEntry): number {
+export function compareEntries(one: HistoryEntry, other: HistoryEntry): number {
   const apart = one.happenedAt.getTime() - other.happenedAt.getTime();
   if (apart !== 0) return apart;
   if (one.kind === 'sale') {
@@ -63,7 +78,7 @@ export function compareEntries(one: LedgerEntry, other: LedgerEntry): number {
   return one.recordingOrder - other.recordingOrder || one.lineNumber - other.lineNumber;
 }
 
-export function itemsOf(entry: LedgerEntry): string[] {
+export function itemsOf(entry: HistoryEntry): string[] {
   const ingredients = entry.kind === 'cooking' || entry.kind === 'sale' ? entry.ingredients.map(({ stockItemId }) => stockItemId) : [];
   return entry.kind === 'sale' ? ingredients : [entry.stockItemId, ...ingredients];
 }
@@ -77,13 +92,13 @@ export function changeOf(entry: LedgerEntry, stockItemId: string): Decimal {
 }
 
 /** The same warehouse, only with other prices in the lines of one document. Its place among the others stays. */
-export function withPrices<Entry extends LedgerEntry>(
+export function withPrices<Entry extends HistoryEntry>(
   recorded: readonly Entry[],
   recordingOrder: number,
   prices: ReadonlyMap<number, Decimal>,
 ): Entry[] {
   return recorded.map((entry) => {
-    if (entry.kind === 'sale' || entry.kind === 'cooking' || entry.recordingOrder !== recordingOrder) return entry;
+    if (!('price' in entry) || entry.recordingOrder !== recordingOrder) return entry;
     const price = prices.get(entry.lineNumber);
     return price ? { ...entry, price } : entry;
   });

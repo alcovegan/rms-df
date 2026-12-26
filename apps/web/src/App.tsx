@@ -5,6 +5,7 @@ import {
   AGREED_PRICE_ADDRESS,
   COOKING_ADDRESS,
   CORRECTION_ADDRESS,
+  COUNT_ADDRESS,
   JOURNAL_ADDRESS,
   NEW_ORDER_ADDRESS,
   NEW_RECIPE_ADDRESS,
@@ -19,6 +20,8 @@ import {
 import { AppLink } from '@/components/AppLink.tsx';
 import { CookingPage } from '@/cooking/CookingPage.tsx';
 import { CorrectionPage } from '@/correction/CorrectionPage.tsx';
+import { CountPage } from '@/count/CountPage.tsx';
+import { CountResultPage } from '@/count/CountResultPage.tsx';
 import { JournalPage } from '@/journal/JournalPage.tsx';
 import { cn } from '@/lib/utils.ts';
 import { OrderPage } from '@/purchases/OrderPage.tsx';
@@ -55,14 +58,16 @@ const PAGES: readonly AppPage[] = [
   { address: RECEIPT_ADDRESS, name: appTexts.receipt, Page: ReceiptPage },
   { address: OPENING_ADDRESS, name: appTexts.opening, Page: OpeningPage },
   { address: COOKING_ADDRESS, name: appTexts.cooking, Page: CookingPage },
+  { address: COUNT_ADDRESS, name: appTexts.count, Page: CountPage },
   { address: PURCHASES_ADDRESS, name: appTexts.purchases, Page: PurchasesPage },
   { address: NEW_ORDER_ADDRESS, name: appTexts.newOrder, Page: OrderPage },
   { address: AGREED_PRICE_ADDRESS, name: appTexts.agreedPrice, Page: PricePage },
   { address: NEW_RECIPE_ADDRESS, name: appTexts.newRecipe, Page: NewRecipePage },
 ];
-/** Every document and every shift has an address of its own there: the id follows. */
+/** Every document, every count and every shift has an address of its own there: the id follows. */
 const PAGES_OF_ONE: readonly AppPage[] = [
   { address: CORRECTION_ADDRESS, name: appTexts.correction, Page: CorrectionPage },
+  { address: COUNT_ADDRESS, name: appTexts.countResult, Page: CountResultPage },
   { address: SHIFTS_ADDRESS, name: appTexts.shift, Page: ShiftPage },
 ];
 

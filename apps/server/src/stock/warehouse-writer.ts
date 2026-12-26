@@ -5,6 +5,7 @@ import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { stockBalances, type StoredBalance } from '../database/schema.ts';
 import { findChanges } from './balances.ts';
 import { writeSaleCosts } from './costed-sales.ts';
+import { writeCountDifferences } from './count-differences.ts';
 import type { CountedRow } from './warehouse-ledger.ts';
 import { replaceStates, type WarehouseHistory } from './warehouse-states.ts';
 
@@ -51,7 +52,7 @@ async function writeBalances(
 
 export interface CalculatedWarehouse {
   /** What was calculated from, together with where it began. */
-  readonly history: Pick<WarehouseHistory, 'start' | 'sales' | 'counted'>;
+  readonly history: Pick<WarehouseHistory, 'start' | 'sales' | 'counts' | 'counted'>;
   /** A document that is in the calculation, but was not in the database yet when the history was read. */
   readonly added?: CountedRow;
   /** All balances of the warehouse as they are in the database. */
@@ -59,19 +60,21 @@ export interface CalculatedWarehouse {
   readonly balances: ReadonlyMap<string, StockBalance>;
   readonly states: WarehouseCalculation['states'];
   readonly sales: WarehouseCalculation['sales'];
+  readonly counts: WarehouseCalculation['counts'];
 }
 
 /**
- * Everything that follows from a change in the warehouse: balances, costs of what was sold since, and kept states. Returns
- * the shifts whose sums have to be made again.
+ * Everything that follows from a change in the warehouse: balances, costs of what was sold since, what the counts since have
+ * found, and kept states. Returns the shifts whose sums have to be made again.
  */
 export async function writeWarehouse(
   transaction: NodePgDatabase,
   warehouseId: string,
-  { history, added, stored, balances, states, sales }: CalculatedWarehouse,
+  { history, added, stored, balances, states, sales, counts }: CalculatedWarehouse,
 ): Promise<ReadonlySet<string>> {
   await writeBalances(transaction, warehouseId, stored, balances);
   const shiftIds = await writeSaleCosts(transaction, history.sales, sales);
+  await writeCountDifferences(transaction, history.counts, counts);
   await replaceStates(transaction, warehouseId, { start: history.start, counted: added ? [...history.counted, added] : history.counted }, states);
   return shiftIds;
 }

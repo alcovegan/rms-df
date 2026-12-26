@@ -1,7 +1,7 @@
 import { PackageMinus, PackageOpen } from 'lucide-react';
 import { useCallback } from 'react';
 
-import { COOKING_ADDRESS, OPENING_ADDRESS, PURCHASES_ADDRESS, RECEIPT_ADDRESS } from '@/addresses.ts';
+import { COOKING_ADDRESS, COUNT_ADDRESS, OPENING_ADDRESS, PURCHASES_ADDRESS, RECEIPT_ADDRESS } from '@/addresses.ts';
 import { AppLink } from '@/components/AppLink.tsx';
 import { ConnectionNotice } from '@/components/ConnectionNotice.tsx';
 import { EmptyCard } from '@/components/EmptyCard.tsx';
@@ -12,6 +12,7 @@ import { PageHeading } from '@/components/PageHeading.tsx';
 import { Card } from '@/components/ui/card.tsx';
 import { mainButton, secondButton } from '@/lib/button-look.ts';
 import { formatMoney } from '@/lib/format.ts';
+import { requestUntil } from '@/lib/request-until.ts';
 import { type Memory, useQuestion } from '@/lib/use-question.ts';
 import { cn } from '@/lib/utils.ts';
 
@@ -25,6 +26,7 @@ import { useChosenWarehouse } from './use-chosen-warehouse.ts';
 const ACTIONS = [
   { address: RECEIPT_ADDRESS, name: stockTexts.receive, look: mainButton },
   { address: COOKING_ADDRESS, name: stockTexts.cook, look: secondButton },
+  { address: COUNT_ADDRESS, name: stockTexts.count, look: secondButton },
   { address: PURCHASES_ADDRESS, name: stockTexts.purchases, look: secondButton },
   { address: OPENING_ADDRESS, name: stockTexts.open, look: secondButton },
 ] as const;
@@ -33,7 +35,7 @@ const memory: Memory<StockReport> = { data: undefined };
 
 export function StockPage() {
   const [wantedId, choose] = useChosenWarehouse();
-  const ask = useCallback(() => askStock(fetch, wantedId), [wantedId]);
+  const ask = useCallback((signal: AbortSignal) => askStock(requestUntil(signal), wantedId), [wantedId]);
   const { state, data: report } = useQuestion(memory, ask);
 
   const warehouse = report && chooseWarehouse(report.warehouses, wantedId);

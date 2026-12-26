@@ -40,7 +40,45 @@ export const recordedSchema = z
   .meta({ id: 'RecordedDocument' });
 
 const amountSchema = z.object({ name: z.string(), unit: unitSchema, quantity: exactNumberSchema });
-const priceSchema = exactNumberSchema.describe('Roubles for a unit. Not there for a cooking: nobody has written a price');
+const priceSchema = exactNumberSchema.describe('Roubles for a unit. Not there for a cooking and a count: nobody has written a price');
+
+const differenceSchema = z.object({
+  bookQuantity: exactNumberSchema.describe('What there was by the books right before the count. Below zero: more was sold than there was'),
+  quantityDifference: exactNumberSchema.describe('Counted minus the books: below zero something is missing'),
+  costDifference: exactNumberSchema.describe('Roubles, exact. Below zero something is missing'),
+});
+
+const sheetItemSchema = z.object({ stockItemId: z.uuid(), name: z.string(), unit: unitSchema, kind: kindSchema });
+
+/** Whatever else the server knows of an item is left out of the answer: the person who counts must not learn it. */
+export const countSheetSchema = z.object({ items: z.array(sheetItemSchema).describe('By name') }).meta({ id: 'CountSheet' });
+
+export const recordedCountSchema = z
+  .object({
+    id: z.uuid(),
+    items: z.array(stockRowSchema.extend(differenceSchema.shape)).describe('The counted items as they were right after it, by name'),
+  })
+  .meta({ id: 'RecordedStockCount' });
+
+export const shownCountSchema = z
+  .object({
+    id: z.uuid(),
+    warehouseId: z.uuid(),
+    warehouseName: z.string(),
+    happenedAt: z.iso.datetime(),
+    userName: z.string(),
+    lines: z.array(
+      sheetItemSchema.extend({
+        lineNumber: z.int(),
+        counted: exactNumberSchema,
+        ...differenceSchema.shape,
+        atRecording: differenceSchema.describe('What the author was told. Something from before the count may have been recorded since'),
+      }),
+    ),
+    shortageCost: exactNumberSchema.describe('Everything that is missing, roubles, not below zero'),
+    surplusCost: exactNumberSchema.describe('Everything that is too much, roubles, not below zero'),
+  })
+  .meta({ id: 'ShownStockCount' });
 
 export const cookedSchema = z
   .object({
@@ -110,6 +148,8 @@ const documentEntrySchema = entrySchema.extend({
     amountSchema.extend({
       price: priceSchema.optional(),
       previousPrice: exactNumberSchema.optional().describe('Only of a corrected price'),
+      // Only of a count, as they were when it was recorded.
+      ...differenceSchema.partial().shape,
     }),
   ),
 });

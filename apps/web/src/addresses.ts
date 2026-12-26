@@ -5,6 +5,8 @@ export const STOCK_ADDRESS = '/stock';
 export const RECEIPT_ADDRESS = '/stock/receipt';
 export const OPENING_ADDRESS = '/stock/opening';
 export const COOKING_ADDRESS = '/stock/cooking';
+/** The form of a count. The id of a recorded one may follow. */
+export const COUNT_ADDRESS = '/stock/count';
 /** The id of the document follows. */
 export const CORRECTION_ADDRESS = '/stock/correction';
 export const PURCHASES_ADDRESS = '/purchases';
@@ -22,6 +24,11 @@ export function shiftAddress(shiftId: string): string {
 /** Where an address leads, if it has no page of its own. The start address is kept free for the morning screen. */
 export function redirectFrom(path: string): string | undefined {
   return path === '/' ? SYSTEM_ADDRESS : undefined;
+}
+
+/** What a count has found. */
+export function countAddress(countId: string): string {
+  return `${COUNT_ADDRESS}/${countId}`;
 }
 
 export function correctionAddress(documentId: string): string {

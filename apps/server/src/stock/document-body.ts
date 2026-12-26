@@ -1,6 +1,7 @@
 import { COUNTED_QUANTITY, decimal, findNumberProblem, type MovementKind, type NumberRule, PRICE, RECEIVED_QUANTITY, RECIPE_QUANTITY } from '@rms/domain';
 import { z } from 'zod';
 
+import type { CountContent } from './count-content.ts';
 import type { CookingContent, DocumentContent, PriceCorrection } from './document-content.ts';
 
 export const MOST_LINES = 200;
@@ -31,6 +32,12 @@ function linesSchema(quantity: NumberRule) {
   return z.array(line).min(1).max(MOST_LINES);
 }
 
+/** For everything that is counted. */
+function isEveryItemOnce(lines: readonly { readonly stockItemId: string }[]): boolean {
+  return new Set(lines.map(({ stockItemId }) => stockItemId)).size === lines.length;
+}
+const ONCE = { error: 'An item can be counted only once' } as const;
+
 /** There is no year 0 in PostgreSQL. */
 const FIRST_DAY = '0001-01-01';
 export const daySchema = z.iso.date().refine((day) => day >= FIRST_DAY);
@@ -51,11 +58,29 @@ export const goodsReceiptSchema = documentSchema
 
 export const stocktakeSchema = documentSchema
   .extend({
-    lines: linesSchema(COUNTED_QUANTITY).refine((lines) => new Set(lines.map(({ stockItemId }) => stockItemId)).size === lines.length, {
-      error: 'An item can be counted only once',
-    }),
+    lines: linesSchema(COUNTED_QUANTITY).refine(isEveryItemOnce, ONCE),
   })
   .meta({ id: 'Stocktake' });
+
+/** Without a price: what is found is worth the average price of the books. */
+export const stockCountSchema = documentSchema
+  .extend({
+    lines: z
+      .array(z.object({ stockItemId: idSchema, quantity: numberSchema(COUNTED_QUANTITY) }))
+      .min(1)
+      .max(MOST_LINES)
+      .refine(isEveryItemOnce, ONCE),
+  })
+  .meta({ id: 'StockCount' });
+
+export function toCount({ warehouseId, happenedAt, lines }: z.output<typeof stockCountSchema>, authorId: string): CountContent {
+  return {
+    warehouseId,
+    authorId,
+    happenedAt: new Date(happenedAt),
+    lines: lines.map(({ stockItemId, quantity }) => ({ stockItemId, quantity: decimal(quantity) })),
+  };
+}
 
 export type DocumentBody = z.output<typeof goodsReceiptSchema>;
 

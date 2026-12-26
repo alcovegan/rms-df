@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { askServer, type ServerAnswer } from '../lib/ask-server.ts';
 import { exactNumberSchema } from '../lib/exact-number.ts';
+import { differenceSchema } from '../count/ask-count.ts';
 import { unitSchema } from '../stock/units.ts';
 
 const amountSchema = z.object({ name: z.string(), unit: unitSchema, quantity: exactNumberSchema });
@@ -29,6 +30,8 @@ const entrySchema = z.discriminatedUnion('action', [
   }),
   /** The lines are what has been taken. Nobody has written prices. */
   documentSchema.extend({ action: z.literal('cooking_recorded'), preparation: amountSchema, lines: z.array(amountSchema) }),
+  /** What was counted, and what was missing or too much then. */
+  documentSchema.extend({ action: z.literal('stock_count_recorded'), lines: z.array(amountSchema.extend(differenceSchema.shape)) }),
   /** Belongs to no warehouse and to no moment. */
   factsSchema.extend({
     action: z.literal('recipe_recorded'),
