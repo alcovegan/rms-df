@@ -49,8 +49,11 @@ export function leastOf(one: Decimal, other: Decimal): Decimal {
   return one.isMoreThan(other) ? other : one;
 }
 
-/** The price at which something is taken that is not there. Undefined if there has never been any. */
-function lastPriceOf({ quantity, cost, lastPrice, priceOfNothing }: StockBalance): UndividedPrice | undefined {
+/**
+ * The last average price: that at which something is taken that is not there. Sales and counts leave it as it is. Undefined
+ * if there has never been any.
+ */
+export function lastPriceOf({ quantity, cost, lastPrice, priceOfNothing }: StockBalance): UndividedPrice | undefined {
   if (lastPrice) return lastPrice;
   if (quantity.isMoreThan(ZERO)) return { quantity, cost };
   return priceOfNothing && { quantity: decimal('1'), cost: priceOfNothing };
