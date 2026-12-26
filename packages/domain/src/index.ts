@@ -15,16 +15,19 @@ export {
 } from './recipes.ts';
 export {
   DOCUMENT_KINDS,
+  type DocumentEntry,
   type DocumentKind,
+  type HistoryEntry,
   type LedgerEntry,
   type RecordedCooking,
+  type RecordedCount,
   type RecordedMovement,
   type RecordedSale,
   type WarehouseEntry,
   withPrices,
 } from './ledger-entries.ts';
 export { roundToKopecks } from './rounding.ts';
-export { averagePriceOf, MOVEMENT_KINDS, type MovementKind, type StockBalance, type UndividedPrice } from './stock.ts';
+export { averagePriceOf, type CountDifference, MOVEMENT_KINDS, type MovementKind, type StockBalance, type UndividedPrice } from './stock.ts';
 export { sumOf } from './sums.ts';
 export {
   type Calculation as WarehouseCalculation,

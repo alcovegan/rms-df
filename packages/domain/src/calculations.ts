@@ -4,8 +4,8 @@ import { type TakenIngredient, takeForCooking } from './recipes.ts';
 import { KOPECK_DECIMAL_PLACES, roundToKopecks } from './rounding.ts';
 import { averagePriceOf, balanceAfter, MOVEMENT_KINDS, type MovementKind, type StockBalance, type StockMovement } from './stock.ts';
 import { sumOf } from './sums.ts';
-import type { LedgerEntry, RecordedSale, WarehouseEntry } from './ledger-entries.ts';
-import { calculateStock, calculateWarehouse } from './warehouse-stock.ts';
+import type { HistoryEntry, LedgerEntry, RecordedCount, RecordedSale, WarehouseEntry } from './ledger-entries.ts';
+import { calculateStock, calculateWarehouse, type Calculation as WarehouseCalculation } from './warehouse-stock.ts';
 
 /** Takes and returns plain data, because the numbers come from a file. Throws if the input does not fit. */
 export type Calculation = (input: unknown) => unknown;
@@ -100,13 +100,48 @@ function readSale(input: unknown, happenedAt: Date): RecordedSale {
   return { kind: 'sale', happenedAt, tillShiftId: '', dishCode: '', ingredients: quantity.isMoreThan('0') ? taken : [] };
 }
 
-/** Every one at a moment of its own: within one moment sales would come after the documents. */
-function readLedger(input: unknown): LedgerEntry[] {
-  return readList(input, 'documents').flatMap((document, place): LedgerEntry[] => {
-    const happenedAt = new Date(place);
-    if (readText(document, 'kind') === 'sale') return [readSale(document, happenedAt)];
-    return readDocument(document, place).map((entry) => ({ ...entry, happenedAt }));
+function readLedgerEntries(document: unknown, place: number): LedgerEntry[] {
+  // Every one at a moment of its own: within one moment sales would come after the documents.
+  const happenedAt = new Date(place);
+  if (readText(document, 'kind') === 'sale') return [readSale(document, happenedAt)];
+  return readDocument(document, place).map((entry) => ({ ...entry, happenedAt }));
+}
+
+function readCount(input: unknown, place: number): RecordedCount[] {
+  return readList(input, 'lines').map((line, index) => ({
+    kind: 'stock_count',
+    happenedAt: new Date(place),
+    recordingOrder: place,
+    lineNumber: index + 1,
+    stockItemId: readText(line, 'item'),
+    quantity: decimal(readText(line, 'quantity')),
+  }));
+}
+
+function isCount(document: unknown): boolean {
+  return readText(document, 'kind') === 'stock_count';
+}
+
+function readHistory(documents: readonly unknown[]): HistoryEntry[] {
+  return documents.flatMap((document, place): HistoryEntry[] => (isCount(document) ? readCount(document, place) : readLedgerEntries(document, place)));
+}
+
+/** By the item, one for every count, in the order of the documents. Their places in the list are their places in time. */
+function showCounts(documents: readonly unknown[], counts: WarehouseCalculation['counts']): Record<string, object>[] {
+  return documents.flatMap((document, place) => {
+    if (!isCount(document)) return [];
+    const own = [...counts].filter(([{ recordingOrder }]) => recordingOrder === place);
+    return [Object.fromEntries(own.map(([{ stockItemId }, { costDifference, ...quantities }]) => [stockItemId, { ...showNumbers(quantities), costDifference: costDifference.toFixed(KOPECK_DECIMAL_PLACES) }]))];
   });
+}
+
+/** What `warehouse-sales` and `warehouse-counts` have in common. */
+function showWarehouse({ balances, sales, difference }: WarehouseCalculation) {
+  return {
+    items: showItems(balances),
+    sales: [...sales.values()].map(({ total }) => ({ cost: total?.toFixed(KOPECK_DECIMAL_PLACES) ?? null })),
+    difference: difference.toFixed(KOPECK_DECIMAL_PLACES),
+  };
 }
 
 function showItems(balances: ReadonlyMap<string, StockBalance>): Record<string, object> {
@@ -120,6 +155,9 @@ function showItems(balances: ReadonlyMap<string, StockBalance>): Record<string, 
 function showAveragePrice(balance: StockBalance): string | null {
   return averagePriceOf(balance)?.toFixed(KOPECK_DECIMAL_PLACES) ?? null;
 }
+
+/** Nobody has looked at these documents before. */
+const CHECKED = { refusesShortages: true } as const;
 
 /** Calculations that `checks/hidden-cases.ts` can call by name. Every calculation of the product description goes here. */
 export const calculations: Readonly<Record<string, Calculation>> = {
@@ -150,7 +188,7 @@ export const calculations: Readonly<Record<string, Calculation>> = {
    * -> `{ "items": { "oil": { "quantity": "0.8", "cost": "200.00", "averagePrice": "250.00" }, "sauce": { … } } }`. The
    * quantity is exact, the money has two decimal places. Throws if there is not enough of something.
    */
-  'warehouse-stock': (input) => ({ items: showItems(calculateStock(readList(input, 'documents').flatMap(readDocument))) }),
+  'warehouse-stock': (input) => ({ items: showItems(calculateStock(readList(input, 'documents').flatMap(readDocument), CHECKED)) }),
   /**
    * Like `warehouse-stock` with one more kind of document:
    * `{ "kind": "sale", "quantity": "10", "recipe": { "output": "1", "ingredients": [{ "item": "chicken", "quantity": "0.15" }] } }`
@@ -159,13 +197,18 @@ export const calculations: Readonly<Record<string, Calculation>> = {
    * an ingredient yet. `difference`: what came into a minus was worth so much more than the minus. Throws if there is not
    * enough for a cooking, unless only sales have taken it away.
    */
-  'warehouse-sales': (input) => {
-    const { balances, sales, difference } = calculateWarehouse(readLedger(input));
-    return {
-      items: showItems(balances),
-      sales: [...sales.values()].map(({ total }) => ({ cost: total?.toFixed(KOPECK_DECIMAL_PLACES) ?? null })),
-      difference: difference.toFixed(KOPECK_DECIMAL_PLACES),
-    };
+  'warehouse-sales': (input) => showWarehouse(calculateWarehouse(readList(input, 'documents').flatMap(readLedgerEntries), CHECKED)),
+  /**
+   * Like `warehouse-sales` with one more kind of document: `{ "kind": "stock_count", "lines": [{ "item": "chicken", "quantity": "3.2" }] }`
+   * -> `{ "items": { … }, "sales": [ … ], "difference": "0.00", "counts": [{ "chicken": { "bookQuantity": "4", "quantityDifference": "-0.8",
+   * "costDifference": "-282.48" } }] }`. Afterwards there is exactly what was counted, at the same average price. Below zero
+   * something is missing. Throws if no document has touched a counted item yet, and if a cooking has not enough, unless only
+   * sales and counts have taken it away.
+   */
+  'warehouse-counts': (input) => {
+    const documents = readList(input, 'documents');
+    const calculated = calculateWarehouse(readHistory(documents), CHECKED);
+    return { ...showWarehouse(calculated), counts: showCounts(documents, calculated.counts) };
   },
   /**
    * An order against everything that has come for it, in the order in which it came:

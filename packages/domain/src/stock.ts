@@ -26,7 +26,8 @@ export interface StockBalance {
   readonly cost: Decimal;
   /**
    * The average price since something came in last and there was something in stock after that. Taking does not change an
-   * average, it only leaves crumbs whose own price is mostly rounding. Left out as long as it is the balance itself.
+   * average, it only leaves crumbs whose own price is mostly rounding. Counting does not change it either. Left out as long
+   * as it is the balance itself.
    */
   readonly lastPrice?: UndividedPrice;
   /** The price of the last line about a quantity of 0. Only until there has been something in stock. */
@@ -116,6 +117,46 @@ export function takeOut(before: StockBalance, taken: Decimal): Outflow {
       ...(priceOfNothing && { priceOfNothing }),
     },
     cost,
+  };
+}
+
+/** What a count has found. Below zero something is missing, above zero there is too much. */
+export interface CountDifference {
+  /** What there was by the books right before the count. */
+  readonly bookQuantity: Decimal;
+  readonly quantityDifference: Decimal;
+  readonly costDifference: Decimal;
+}
+
+export interface Recount {
+  readonly balance: StockBalance;
+  readonly difference: CountDifference;
+}
+
+/**
+ * Afterwards there is exactly what was counted. What is missing leaves with its part of the cost, what is too much comes at
+ * the last average price, and a minus is closed with exactly its own money. The last average price stays what it was.
+ */
+export function recount(before: StockBalance, counted: Decimal): Recount {
+  if (ZERO.isMoreThan(counted)) throw new Error('Nobody can count less than nothing');
+  const { quantity, cost } = before;
+  const quantityDifference = counted.minus(quantity);
+  if (!quantityDifference.absolute().isMoreThan(ZERO)) {
+    return { balance: before, difference: { bookQuantity: quantity, quantityDifference, costDifference: ZERO } };
+  }
+  const price = lastPriceOf(before);
+  const worthOf = (units: Decimal): Decimal => (price ? shareOf(price.cost, units, price.quantity) : ZERO);
+  let costAfter: Decimal;
+  if (quantity.isMoreThan(counted)) costAfter = cost.minus(shareOf(cost, quantity.minus(counted), quantity));
+  else if (ZERO.isMoreThan(quantity)) costAfter = worthOf(counted);
+  else costAfter = cost.plus(worthOf(quantityDifference));
+  return {
+    balance: {
+      quantity: counted,
+      cost: costAfter,
+      ...(price && { lastPrice: price }),
+    },
+    difference: { bookQuantity: quantity, quantityDifference, costDifference: costAfter.minus(cost) },
   };
 }
 
