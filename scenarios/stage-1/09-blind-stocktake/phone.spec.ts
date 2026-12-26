@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 
-import { AGREES, CHANGED_SINCE, CLEAR, COUNT_ADDRESS, CountPages, GUESSED, NOT_COUNTED, NOT_FOR_PEOPLE, shownFound, shownProgress, shownShortage, shownSurplus } from '../../support/count-pages.js';
+import { AGREES, CHANGED_SINCE, CLEAR, COUNT_ADDRESS, CountPages, GUESSED, MISTYPED, NOT_COUNTED, NOT_FOR_PEOPLE, shownFound, shownProgress, shownShortage, shownSurplus } from '../../support/count-pages.js';
 import { named } from '../../support/kitchen-pages.js';
 import { expectNotReloaded, markAsLoadedOnce } from '../../support/open-page.js';
 import { LONG_ITEM } from '../../support/prepared-counts.js';
@@ -358,29 +358,40 @@ test('a delivery recorded by somebody else brings its item onto the open sheet b
   await expectNotReloaded(page);
 });
 
-test('more than 200 quantities: the page says how to go on, sends nothing and loses nothing', async ({ page, pageLine, shop, stock }) => {
-  test.setTimeout(180_000);
-  const items = Array.from({ length: 201 }, (_, index) => ({ id: `01990000-0000-7000-8000-000000001${String(index).padStart(3, '0')}`, name: `Специя ${String(index).padStart(3, '0')}, пакет` }));
-  pageLine.answerWith({ [sheetAddress(shop.warehouse)]: { items: items.map(({ id, name }) => ({ stockItemId: id, name, unit: 'piece', kind: 'goods' })) } });
+test('32 typed for 3.2: the result says how to put it right, and counting again does', async ({ page, pageLine, shop, stock }) => {
+  const { chicken } = await fourKilograms(shop);
   const pages = pagesOf(stock, page);
   await pages.openCount();
-  await pages.begin(ANNA, shop.warehouse, at(items, 0), at(items, 200));
-  const fields = await pages.fields.all();
-  expect(fields).toHaveLength(201);
-  for (const field of fields) await field.fill('1');
-  await pages.expectText(shownProgress(201, 201));
-
+  await pages.begin(ANNA, shop.warehouse, chicken);
+  await pages.expectNoText(MISTYPED);
+  await pages.field(chicken).fill('32');
+  await pages.field(chicken).blur();
+  await pages.expectNoText(MISTYPED);
+  pageLine.breakFor('documents', 'answer lost');
   await pages.mainButton.tap();
-  await pages.expectText(/(?<!\d)200(?!\d)/);
-  await pages.expectText(/част|остальн|следующ/i);
-  expect(pageLine.sent).toEqual([]);
-  expect(new Set(await pages.values())).toEqual(new Set(['1']));
-
-  await pages.field(at(items, 200)).fill('');
-  pageLine.refuseWith(409, { error: 'no_opening_balance' });
+  await pages.expectText(/не отвечает|нет ответа|нет связи/i);
+  await pages.expectNoText(MISTYPED);
+  pageLine.repair();
   await pages.mainButton.tap();
-  await expect.poll(() => pageLine.sent.length).toBe(1);
-  expect(linesOf(pageLine.sent[0]?.body)).toHaveLength(200);
+
+  // 28 kg at 5120 / 14.5 are 9886.8965517241.
+  await pages.waitForBlock([named(chicken), shownSurplus('28', '9886.90')]);
+  await pages.expectText(MISTYPED);
+  await expect(pages.countAgain).toBeVisible();
+  await pages.countAgain.tap();
+  await expect(pages.page).toHaveURL(`${pages.webUrl}${COUNT_ADDRESS}`);
+  await pages.begin(ANNA, shop.warehouse, chicken);
+  await expect(pages.field(chicken)).toHaveValue('');
+  await pages.expectNoText(MISTYPED);
+  await pages.field(chicken).fill('3,2');
+  await pages.mainButton.tap();
+
+  // 11299.3103448275 for 32 kg now, and 28.8 kg of them are gone again.
+  await pages.waitForBlock([named(chicken), shownShortage('28.8', '10169.38')]);
+  await pages.expectText(MISTYPED);
+  expect(await stock.onlyRow(shop.warehouse), 'as if nobody had been wrong').toMatchObject({ quantity: '3.2', averagePrice: '353.1' });
+  const counted32 = (await stock.api.auditLog()).filter(({ warehouseName }) => warehouseName === shop.warehouse.name).slice(0, 2);
+  expect(counted32.map(({ lines }) => lines[0]?.quantity), 'both stay in the journal').toEqual(['3.2', '32']);
 });
 
 test('goods that are not on the sheet need an opening balance, and there is a way to it', async ({ page, shop, stock }) => {

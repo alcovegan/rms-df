@@ -9,8 +9,10 @@ import {
   COUNT_ADDRESS,
   CountPages,
   GUESSED,
+  MISTYPED,
   NOT_COUNTED,
   NOT_FOR_PEOPLE,
+  REST_WAITS,
   SHORTAGE,
   shownFound,
   shownProgress,
@@ -27,6 +29,7 @@ import {
   EMPTY_SHEET,
   FULL,
   FULL_COUNT_ID,
+  LARGE_SHEET,
   LONG_ITEM,
   LONG_USER,
   RECORDED,
@@ -294,6 +297,35 @@ test.describe('what the pages say', () => {
     expect(salt.text, 'here nothing has changed').not.toMatch(CHANGED_SINCE);
   });
 
+  test('every result tells in the same words what to do about a typing mistake, whatever its figures are', async ({ page, pageLine, stock }) => {
+    pageLine.answerWith({ ...FULL, 'POST /api/stock-counts': RECORDED });
+    const pages = pagesOf(stock, page);
+    const advice = async (): Promise<string> => (await pages.waitForBlock([MISTYPED, /журнал/i])).text;
+
+    const told: string[] = [];
+    for (const id of [FULL_COUNT_ID, CHANGED_COUNT_ID, AGREED_COUNT_ID]) {
+      await pages.openResult(id);
+      told.push(await advice());
+      await expect(pages.countAgain).toBeVisible();
+    }
+    await pages.openCount();
+    await pages.choose(WHO, USER);
+    await chooseWarehouse(pages);
+    await pages.expectNoText(MISTYPED);
+    await pages.field(MEAT).fill('3,2');
+    await pages.mainButton.click();
+    told.push(await advice());
+
+    expect(told[0]).toMatch(/ошиб|опечат|не (так|то|ту)|неверн|неправильн/i);
+    expect(told[0], 'no figure of this count').not.toMatch(/\d/);
+    expect(new Set(told).size, told.join(' | ')).toBe(1);
+
+    await pages.openResult(AGREED_COUNT_ID);
+    await pages.countAgain.click();
+    await expect(page).toHaveURL(`${pages.webUrl}${COUNT_ADDRESS}`);
+    await chooseWarehouse(pages);
+  });
+
   test('right after the recording the page says the same as by its address', async ({ page, pageLine, stock }) => {
     pageLine.answerWith({ ...FULL, 'POST /api/stock-counts': RECORDED });
     const pages = pagesOf(stock, page);
@@ -393,6 +425,31 @@ test.describe('S51: phone, contrast and themes', () => {
       landmark: /не отвечает|нет ответа|нет связи/i,
     },
     'a count of something without an opening balance': { open: form, act: refused('no_opening_balance'), landmark: /начальн[а-яё]+ остат/i },
+    'more than 200 quantities': {
+      open: form,
+      answers: { [sheetAddress({ id: WAREHOUSE_ID })]: { items: LARGE_SHEET } },
+      async act(pages) {
+        await pages.choose(WHO, USER);
+        await chooseWarehouse(pages);
+        for (const field of await pages.fields.all()) await field.fill('1');
+        await pages.mainButton.tap();
+        await expect(pages.firstPartButton).toBeInViewport({ ratio: 1 });
+        await expect(pages.mainButton).toBeInViewport({ ratio: 1 });
+      },
+      landmark: /(?<!\d)200(?!\d)/,
+    },
+    'a result while the rest still waits': {
+      open: form,
+      answers: { [sheetAddress({ id: WAREHOUSE_ID })]: { items: LARGE_SHEET }, 'POST /api/stock-counts': RECORDED },
+      async act(pages) {
+        await pages.choose(WHO, USER);
+        await chooseWarehouse(pages);
+        for (const field of await pages.fields.all()) await field.fill('1');
+        await pages.mainButton.tap();
+        await pages.firstPartButton.tap();
+      },
+      landmark: REST_WAITS,
+    },
     'a count under an id that is taken': { open: form, act: refused('recorded_differently'), landmark: /уже/i },
     'a recorded count': {
       open: form,

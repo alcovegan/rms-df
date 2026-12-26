@@ -402,7 +402,10 @@ export class Shop {
     const inOrder = entries.toSorted(
       (one, other) => one.at - other.at || Number(one.isSale) - Number(other.isSale) || (one.key < other.key ? -1 : Number(one.key > other.key)),
     );
-    const { items, sales, difference, counts } = exactWarehouse(inOrder.map(({ document }) => document));
+    // Without a count a cooking that never had enough must not be here: the server should have refused it. With one the
+    // order of recording decides, and nobody can tell it from the documents alone.
+    const isAccepted = this.#counts.length > 0;
+    const { items, sales, difference, counts } = exactWarehouse(inOrder.map(({ document }) => document), { isAccepted });
     const differences = new Map(inOrder.flatMap(({ countId }) => countId ?? []).map((id, index) => [id, counts[index] ?? new Map<string, ExactDifference>()] as const));
     const costs = new Map(inOrder.flatMap(({ sold }) => sold ?? []).map((sold, index) => [sold, sales[index]] as const));
 

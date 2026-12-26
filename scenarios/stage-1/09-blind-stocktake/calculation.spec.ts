@@ -183,6 +183,20 @@ const CASES: readonly Case[] = [
     counts: [{ oil: found('10', '-5', '-500.00') }],
   },
   {
+    what: 'a sale and a count together leave too little: without both there were ten, so the cooking takes at the last average',
+    documents: [opening(line('oil', '10', '100')), sale('1', { oil: '6' }), count({ oil: '3' }), cooking('sauce', '8', '8', { oil: '8' })],
+    items: { oil: row('-5', '-500.00', '100.00'), sauce: row('8', '800.00', '100.00') },
+    sales: ['600.00'],
+    counts: [{ oil: found('4', '-1', '-100.00') }],
+  },
+  {
+    what: 'more was found, and then a sale has taken it away: without the sale there would be enough',
+    documents: [opening(line('oil', '5', '100')), count({ oil: '9' }), sale('1', { oil: '6' }), cooking('sauce', '8', '8', { oil: '8' })],
+    items: { oil: row('-5', '-500.00', '100.00'), sauce: row('8', '800.00', '100.00') },
+    sales: ['600.00'],
+    counts: [{ oil: found('5', '4', '400.00') }],
+  },
+  {
     what: 'more was found, and that is enough for a cooking',
     documents: [opening(line('oil', '5', '100')), count({ oil: '10' }), cooking('sauce', '8', '8', { oil: '8' }), count({ sauce: '7' })],
     items: { oil: row('2', '200.00', '100.00'), sauce: row('7', '700.00', '100.00') },
@@ -227,6 +241,10 @@ test('refuses to count what no document has touched, and a cooking that never ha
     [receipt(line('oil', '1', '100')), count({ oil: '1' }), opening(line('oil', '1', '100'))],
     // Neither before the count nor after it.
     [opening(line('oil', '5', '100')), count({ oil: '7' }), cooking('sauce', '8', '8', { oil: '8' })],
+    // With a sale on top it is still not enough.
+    [opening(line('oil', '5', '100')), sale('1', { oil: '2' }), count({ oil: '7' }), cooking('sauce', '8', '8', { oil: '8' })],
+    // The server may have accepted these four, one after the other in another order. Here nobody can tell.
+    [opening(line('oil', '10', '100')), cooking('sauce', '9', '9', { oil: '9' }), count({ oil: '1' }), cooking('sauce', '8', '8', { oil: '8' })],
   ];
 
   expect(await calculate(checkout.directory, NAME, impossible.map((documents) => ({ documents })))).toEqual(impossible.map(() => REFUSED));
@@ -245,7 +263,7 @@ test('the earlier calculations know nothing about counts', async ({ checkout, st
 });
 
 /** A warehouse that is counted every now and then, and that has sold more than it had now and then. */
-function randomDocuments(random: (limit: number) => number): Document[] {
+function randomDocuments(random: (limit: number) => number, refused: Document[][]): Document[] {
   const goods = ['oil', 'garlic', 'egg'];
   const price = () => `${random(500)}.${10 + random(90)}`;
   const documents: Document[] = [];
@@ -258,8 +276,8 @@ function randomDocuments(random: (limit: number) => number): Document[] {
       documents.push(receipt(...goods.filter(() => random(3) > 0).concat('oil').map((item) => line(item, randomQuantity(random, 6), price()))));
     } else if (kind < 5) {
       const next = cooking('garlic oil', randomQuantity(random, 3), randomQuantity(random, 4), { oil: randomQuantity(random, 2), garlic: randomQuantity(random, 1) });
-      // Whether a cooking may be short because of a sale and a count together, nobody has said.
-      if (hasEnough(books, documents, next)) documents.push(next);
+      if (isPossible([...documents, next])) documents.push(next);
+      else refused.push([...documents, next]);
     } else if (kind < 9) {
       const ingredients = { oil: randomQuantity(random, 3), ...(random(2) === 0 ? { 'garlic oil': randomQuantity(random, 2) } : { egg: randomQuantity(random, 4) }) };
       documents.push(sale(randomQuantity(random, 5), ingredients, randomQuantity(random, 3)));
@@ -279,13 +297,10 @@ function countedLike(quantity: string, random: (limit: number) => number): strin
   return randomQuantity(random, 25);
 }
 
-/** The cooking leaves nothing below zero that was above it. */
-function hasEnough(books: ReadonlyMap<string, { readonly quantity: string }>, documents: readonly Document[], next: Document): boolean {
-  if (next.kind !== 'cooking') return false;
-  const names = next.recipe.ingredients.map(({ item }) => item);
+function isPossible(documents: readonly Document[]): boolean {
   try {
-    const left = exactWarehouse([...documents, next]).items;
-    return names.every((name) => !books.get(name)?.quantity.startsWith('-') && !left.get(name)?.quantity.startsWith('-'));
+    exactWarehouse(documents);
+    return true;
   } catch {
     // This is how the calculation says that something is missing.
     return false;
@@ -295,7 +310,9 @@ function hasEnough(books: ReadonlyMap<string, { readonly quantity: string }>, do
 test('agrees with whole numbers on six hundred random warehouses', async ({ checkout, stock }) => {
   expect(stock.system.hasExited).toBe(false);
   const random = createRandom(90_912);
-  const warehouses = Array.from({ length: 600 }, () => randomDocuments(random));
+  const refused: Document[][] = [];
+  const warehouses = Array.from({ length: 600 }, () => randomDocuments(random, refused));
+  expect(refused.length, 'cookings that never had enough').toBeGreaterThan(60);
   const seen = { shortages: 0, surpluses: 0, agreed: 0, 'from below zero': 0, cooked: 0, 'below zero at the end': 0 };
   const expected = warehouses.map((documents) => {
     const { items, sales, difference, counts } = exactWarehouse(documents);
@@ -323,9 +340,9 @@ test('agrees with whole numbers on six hundred random warehouses', async ({ chec
   });
   for (const [what, times] of Object.entries(seen)) expect(times, `warehouses with ${what}`).toBeGreaterThan(60);
 
-  const results = await calculate(checkout.directory, NAME, warehouses.map((documents) => ({ documents })));
+  const results = await calculate(checkout.directory, NAME, [...warehouses, ...refused].map((documents) => ({ documents })));
 
-  expect(results).toEqual(expected);
+  expect(results).toEqual([...expected, ...refused.map(() => REFUSED)]);
 });
 
 test('the counting of these scenarios agrees with the numbers counted by hand', () => {
