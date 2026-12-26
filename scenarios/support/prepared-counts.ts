@@ -24,6 +24,12 @@ const FLOUR = { stockItemId: id(26), name: 'Мука', unit: 'kg', kind: 'goods'
 const SALT = { stockItemId: id(27), name: 'Соль', unit: 'kg', kind: 'goods' };
 export const SHEET_ITEMS = [FLOUR, OIL, SALT, SAUCE, MEAT, SAFFRON, EGG];
 
+/** One more than goes at once. */
+export const LARGE_SHEET = Array.from({ length: 201 }, (_, index) => {
+  const number = String(index + 1).padStart(3, '0');
+  return { stockItemId: `01990000-0000-7000-8000-000000001${number}`, name: `Специя ${number}, пакет`, unit: 'piece', kind: 'goods' };
+});
+
 const SHEET = `/api/warehouses/${WAREHOUSE_ID}/count-sheet`;
 
 type Item = typeof MEAT;
