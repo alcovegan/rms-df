@@ -1,7 +1,9 @@
-import { STOCK_ADDRESS } from '@/addresses.ts';
+import { PURCHASES_ADDRESS, STOCK_ADDRESS } from '@/addresses.ts';
 import { AppLink } from '@/components/AppLink.tsx';
 import { RecordedCard, RecordedItem, RecordedItems, RecordedValue } from '@/forms/RecordedCard.tsx';
 import { mainButton, secondButton } from '@/lib/button-look.ts';
+import { ComparedReceipt } from '@/purchases/ComparedReceipt.tsx';
+import { orderChoiceTexts } from '@/purchases/texts.ts';
 
 import type { StockRow } from './ask-stock.ts';
 import { type DocumentKind, quantityBefore, toExactNumber } from './entered-document.ts';
@@ -19,9 +21,11 @@ interface RecordedDocumentProps {
 /** What has become of the stock, in the numbers of the server. */
 export function RecordedDocument({ kind, sent, items, onNext }: RecordedDocumentProps) {
   const { recorded, next } = documentTexts[kind];
+  const { id, purchaseOrderId } = sent.body;
   return (
     <RecordedCard
       heading={recorded}
+      more={purchaseOrderId && <ComparedReceipt orderId={purchaseOrderId} documentId={id} />}
       actions={
         <>
           <button type="button" onClick={onNext} className={mainButton}>
@@ -30,6 +34,11 @@ export function RecordedDocument({ kind, sent, items, onNext }: RecordedDocument
           <AppLink href={STOCK_ADDRESS} className={secondButton}>
             {formTexts.openStock}
           </AppLink>
+          {purchaseOrderId && (
+            <AppLink href={PURCHASES_ADDRESS} className={secondButton}>
+              {orderChoiceTexts.openPurchases}
+            </AppLink>
+          )}
         </>
       }
     >
@@ -40,6 +49,7 @@ export function RecordedDocument({ kind, sent, items, onNext }: RecordedDocument
           </RecordedItem>
         ))}
       </RecordedItems>
+      {kind === 'goods_receipt' && !purchaseOrderId && <p className="text-[15px] text-pretty">{orderChoiceTexts.recordedOffAgreement}</p>}
     </RecordedCard>
   );
 }

@@ -20,11 +20,13 @@ const GARLIC = '019b7000-0000-7000-8000-000000000607';
 const LEMON_JUICE = '019b7000-0000-7000-8000-000000000608';
 const SAUCE = '019b7000-0000-7000-8000-000000000651';
 const GARLIC_OIL = '019b7000-0000-7000-8000-000000000652';
+const FARM = '019b7000-0000-7000-8000-000000000901';
+const WHOLESALE = '019b7000-0000-7000-8000-000000000902';
 const CAESAR = '019b7000-0000-7000-8000-000000000701';
 const CARBONARA = '019b7000-0000-7000-8000-000000000702';
 
-/** The recipes have always been there: every database says the same about them, also when they were recorded. */
-const RECIPE_FACTS = { validFrom: OPENED_ON, recordedAt: new Date(`${OPENED_ON}T00:00:00Z`), authorId: OWNER };
+/** Recipes and agreed prices have always been there: every database says the same about them, also when they were recorded. */
+const RECORDED_FACTS = { validFrom: OPENED_ON, recordedAt: new Date(`${OPENED_ON}T00:00:00Z`), authorId: OWNER };
 
 /** The small group from section 2 of the product description. The ids never change: scenarios may rely on them. */
 export const groupM: TrainingGroup = {
@@ -98,7 +100,7 @@ export const groupM: TrainingGroup = {
   ],
   recipes: [
     {
-      ...RECIPE_FACTS,
+      ...RECORDED_FACTS,
       id: '019b7000-0000-7000-8000-000000000801',
       preparationId: SAUCE,
       output: '2',
@@ -112,7 +114,7 @@ export const groupM: TrainingGroup = {
       ],
     },
     {
-      ...RECIPE_FACTS,
+      ...RECORDED_FACTS,
       id: '019b7000-0000-7000-8000-000000000802',
       preparationId: GARLIC_OIL,
       output: '1',
@@ -133,7 +135,7 @@ export const groupM: TrainingGroup = {
   ],
   dishRecipes: [
     {
-      ...RECIPE_FACTS,
+      ...RECORDED_FACTS,
       id: '019b7000-0000-7000-8000-000000000811',
       dishId: CAESAR,
       output: '1',
@@ -150,5 +152,18 @@ export const groupM: TrainingGroup = {
   dishMatches: [
     { tillDishCode: '00012', dishId: CAESAR },
     { tillDishCode: '00027', dishId: CARBONARA },
+  ],
+  suppliers: [
+    { id: FARM, name: 'Ферма „Приозёрская“' },
+    { id: WHOLESALE, name: 'Продукты оптом' },
+  ],
+  // The prices of the scenarios S1 and S2. Cream and garlic have none: somebody still has to agree on them.
+  agreedPrices: [
+    { ...RECORDED_FACTS, id: '019b7000-0000-7000-8000-000000000911', supplierId: FARM, stockItemId: CHICKEN, price: '350' },
+    { ...RECORDED_FACTS, id: '019b7000-0000-7000-8000-000000000912', supplierId: FARM, stockItemId: EGG, price: '12' },
+    { ...RECORDED_FACTS, id: '019b7000-0000-7000-8000-000000000913', supplierId: WHOLESALE, stockItemId: OLIVE_OIL, price: '250' },
+    { ...RECORDED_FACTS, id: '019b7000-0000-7000-8000-000000000914', supplierId: WHOLESALE, stockItemId: PARMESAN, price: '1000' },
+    { ...RECORDED_FACTS, id: '019b7000-0000-7000-8000-000000000915', supplierId: WHOLESALE, stockItemId: MUSTARD, price: '300' },
+    { ...RECORDED_FACTS, id: '019b7000-0000-7000-8000-000000000916', supplierId: WHOLESALE, stockItemId: LEMON_JUICE, price: '250' },
   ],
 };

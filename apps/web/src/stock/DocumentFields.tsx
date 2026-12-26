@@ -1,4 +1,5 @@
 import { Plus } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 
 import { ChoiceField } from '@/components/fields.tsx';
 import { Card } from '@/components/ui/card.tsx';
@@ -6,6 +7,8 @@ import { ActionBar, MainButton, PhaseNotice } from '@/forms/FormParts.tsx';
 import { useChecking } from '@/forms/use-checking.ts';
 import { secondButton } from '@/lib/button-look.ts';
 import { formatMoney } from '@/lib/format.ts';
+import { describeOrder, findOfferedOrders } from '@/purchases/order-choices.ts';
+import { orderChoiceTexts } from '@/purchases/texts.ts';
 
 import type { Choices } from './ask-stock.ts';
 import type { DocumentForm, FormState } from './document-form.ts';
@@ -19,9 +22,11 @@ import {
   sumOfDocument,
   toExactNumber,
 } from './entered-document.ts';
+import { findNewReceipts, findNotCome, findOrderLine } from './order-lines.ts';
+import { AlreadyReceived, NotCome, OrderHint, PostponedOrder, type ReceivableOrders, UnknownOrder } from './OrderOfReceipt.tsx';
 import { ForeignDraft } from './ForeignDraft.tsx';
 import { describePeople } from './people.ts';
-import { choiceMistakes, documentTexts, formTexts, refusalTexts } from './texts.ts';
+import { choiceMistakes, describeTooLong, documentTexts, formTexts, refusalTexts } from './texts.ts';
 import { useChosenWarehouse } from './use-chosen-warehouse.ts';
 
 interface DocumentFieldsProps {
@@ -29,9 +34,15 @@ interface DocumentFieldsProps {
   readonly form: DocumentForm;
   readonly formState: FormState;
   readonly choices: Choices;
+  /** Only for a receipt. */
+  readonly receivable?: ReceivableOrders | undefined;
+  readonly isOrderUnknown?: boolean;
 }
 
-export function DocumentFields({ kind, form, formState: { entered, phase }, choices }: DocumentFieldsProps) {
+/** An order has an id of another kind, so this one is nobody's. */
+const WITHOUT_ORDER = 'none';
+
+export function DocumentFields({ kind, form, formState: { entered, phase }, choices, receivable, isOrderUnknown = false }: DocumentFieldsProps) {
   const { fields, isChecked, showMistakes, forget } = useChecking();
   const [chosenWarehouseId, rememberChoice] = useChosenWarehouse();
 
@@ -40,9 +51,33 @@ export function DocumentFields({ kind, form, formState: { entered, phase }, choi
   const foreignWarehouse = findForeignWarehouse(entered, choices.warehouses, chosenWarehouseId);
   const stockItems = findOfferedItems(kind, choices.stockItems);
 
+  const isEditing = phase.name === 'editing';
+  const orderId = entered.purchaseOrderId ?? '';
+  const order = receivable?.orders.find(({ id }) => id === orderId);
+  const offered = receivable ? findOfferedOrders(receivable.orders, entered.warehouseId, orderId) : [];
+  const notCome = order ? findNotCome(order, entered.lines) : [];
+  const newReceipts = order && isEditing ? findNewReceipts(order, entered) : [];
+  const isTooLong = entered.lines.length > MOST_LINES;
+  const alreadyReceived = useRef<HTMLDivElement>(null);
+  /** How many of them the person was led to. The next press after that is meant. */
+  const [toldReceipts, setToldReceipts] = useState(0);
+  const [returnedLines, setReturnedLines] = useState(0);
+  useEffect(() => {
+    // The returned line is the last one, and its quantity comes first in it.
+    if (returnedLines > 0) fields.current?.querySelector<HTMLElement>(':scope > fieldset:last-of-type input')?.focus();
+  }, [returnedLines, fields]);
+  const postponedOrder = isEditing ? form.getPostponedOrder() : undefined;
+
   const send = (): void => {
     if (phase.name !== 'unknown' && mistakes.count > 0) {
       showMistakes();
+      return;
+    }
+    if (phase.name !== 'unknown' && isTooLong) return;
+    if (newReceipts.length > toldReceipts) {
+      setToldReceipts(newReceipts.length);
+      alreadyReceived.current?.focus({ preventScroll: true });
+      alreadyReceived.current?.scrollIntoView({ block: 'center' });
       return;
     }
     forget();
@@ -57,10 +92,27 @@ export function DocumentFields({ kind, form, formState: { entered, phase }, choi
     form.choose({ warehouseId });
   };
 
+  const returnLine = (stockItemId: string): void => {
+    form.returnLine(stockItemId);
+    setReturnedLines(returnedLines + 1);
+  };
+  const beginPostponed = (): void => {
+    if (postponedOrder) rememberChoice(postponedOrder.warehouse.id);
+    forget();
+    form.beginPostponedOrder();
+  };
+
   return (
     <>
       <PhaseNotice phase={phase} fate={texts} refusals={refusalTexts} onClear={clear} />
       {foreignWarehouse && phase.name !== 'unknown' && <ForeignDraft warehouse={foreignWarehouse} />}
+      {isOrderUnknown && isEditing && orderId === '' && <UnknownOrder />}
+      {newReceipts.length > 0 && receivable && (
+        <div ref={alreadyReceived} tabIndex={-1} className="outline-none">
+          <AlreadyReceived receipts={newReceipts} now={receivable.now} />
+        </div>
+      )}
+      {postponedOrder && <PostponedOrder order={postponedOrder} onBegin={beginPostponed} />}
       {/* While the fate of the document is not known, nobody may change it. */}
       <fieldset ref={fields} disabled={phase.name !== 'editing'} className="flex min-w-0 flex-col gap-3">
         <Card className="grid gap-4 p-4 shadow-card ring-0 sm:p-5 md:grid-cols-2">
@@ -82,6 +134,21 @@ export function DocumentFields({ kind, form, formState: { entered, phase }, choi
             mistake={isChecked && mistakes.isWarehouseMissing ? choiceMistakes.warehouse : undefined}
             onValue={chooseWarehouse}
           />
+          {receivable && (
+            <>
+              <ChoiceField
+                label={orderChoiceTexts.order}
+                value={orderId || WITHOUT_ORDER}
+                choices={[{ id: WITHOUT_ORDER, name: orderChoiceTexts.withoutOrder }, ...offered.map((one) => ({ id: one.id, name: describeOrder(one, receivable.now) }))]}
+                goneText={orderChoiceTexts.goneOrder}
+                onValue={(id) => {
+                  setToldReceipts(0);
+                  form.chooseOrder(offered.find((one) => one.id === id));
+                }}
+              />
+              {isEditing && <OrderHint order={order} now={receivable.now} isOrderOffered={offered.length > 0} />}
+            </>
+          )}
         </Card>
         {entered.lines.map((line, index) => (
           <DocumentLine
@@ -90,25 +157,28 @@ export function DocumentFields({ kind, form, formState: { entered, phase }, choi
             number={index + 1}
             line={line}
             stockItems={stockItems}
+            ordered={findOrderLine(order, line.stockItemId)}
+            isNotOrdered={order !== undefined && line.stockItemId !== '' && !findOrderLine(order, line.stockItemId)}
             mistakes={mistakes.lines[index] ?? {}}
             isChecked={isChecked}
             onChange={(change) => form.changeLine(line.key, change)}
             onRemove={entered.lines.length > 1 ? () => form.removeLine(line.key) : undefined}
           />
         ))}
-        {phase.name === 'editing' &&
+        {notCome.length > 0 && <NotCome lines={notCome} onReturn={isEditing ? returnLine : undefined} />}
+        {isEditing &&
           (entered.lines.length < MOST_LINES ? (
             <button type="button" onClick={form.addLine} className={secondButton}>
               <Plus aria-hidden className="size-5" />
               {formTexts.addLine}
             </button>
           ) : (
-            <p className="px-2 text-[15px] text-muted-foreground">{formTexts.mostLines}</p>
+            !isTooLong && <p className="px-2 text-[15px] text-muted-foreground">{formTexts.mostLines}</p>
           ))}
       </fieldset>
       <ActionBar
         summary={<Sum amount={formatMoney(toExactNumber(sumOfDocument(kind, entered.lines)))} />}
-        warning={isChecked && mistakes.count > 0 ? formTexts.mistakes : undefined}
+        warning={isTooLong && isEditing ? describeTooLong(entered.lines.length) : isChecked && mistakes.count > 0 ? formTexts.mistakes : undefined}
       >
         <MainButton phase={phase} name={texts.send} onSend={send} onAnother={form.startAnother} />
       </ActionBar>

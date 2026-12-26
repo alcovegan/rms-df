@@ -12,6 +12,7 @@ import { secondButton } from '@/lib/button-look.ts';
 import { formatCalendarDay, formatMoment, formatMoney, formatPortions, localDayOf } from '@/lib/format.ts';
 import { type Memory, useQuestion } from '@/lib/use-question.ts';
 import { cn } from '@/lib/utils.ts';
+import { describeTerm } from '@/purchases/term.ts';
 import { countReceipts } from '@/shifts/format.ts';
 import { hasSameNumbers } from '@/shifts/same-numbers.ts';
 import { shiftTexts } from '@/shifts/texts.ts';
@@ -100,6 +101,7 @@ function Entry({ entry, now }: { readonly entry: JournalEntry; readonly now: Dat
         <div className="flex flex-col gap-2 border-t pt-3 md:border-t-0 md:pt-0">
           {entry.action === 'shift_corrected' && <CorrectedShift entry={entry} />}
           <Made entry={entry} />
+          {entry.action === 'agreed_price_recorded' && <AgreedPrice entry={entry} />}
           {entry.lines.length > 0 && <Lines lines={entry.lines} />}
           {isCorrectable && (
             <AppLink
@@ -128,6 +130,24 @@ function About({ entry, now }: { readonly entry: JournalEntry; readonly now: Dat
       <p>
         {journalTexts.validFrom} <span className="num">{formatCalendarDay(entry.validFrom, today)}</span>
       </p>
+    );
+  }
+  if (entry.action === 'agreed_price_recorded') {
+    return (
+      <>
+        <Supplier name={entry.supplier.name} />
+        <p>
+          {journalTexts.valid} {describeTerm(entry, today)}
+        </p>
+      </>
+    );
+  }
+  if (entry.action === 'purchase_order_recorded') {
+    return (
+      <>
+        <Supplier name={entry.supplier.name} />
+        <p className="wrap-anywhere">{entry.warehouseName}</p>
+      </>
     );
   }
   if (entry.action !== 'shift_corrected') return <Place entry={entry} now={now} />;
@@ -173,7 +193,29 @@ function ShiftSum({ name, total, receiptCount }: Pick<ShiftEntry, 'total' | 'rec
   );
 }
 
-function Place({ entry: { at, happenedAt, warehouseName, action }, now }: { readonly entry: DocumentEntry; readonly now: Date }) {
+function Supplier({ name }: { readonly name: string }) {
+  return (
+    <p className="wrap-anywhere">
+      {journalTexts.supplier} {name}
+    </p>
+  );
+}
+
+/** Whether a receipt had an order. Nothing about receipts from before the orders: nobody was asked then. */
+function Purchase({ entry }: { readonly entry: DocumentEntry }) {
+  if (entry.action !== 'goods_receipt_recorded' || entry.purchase === undefined) return undefined;
+  if (entry.purchase !== null) return <Supplier name={entry.purchase.supplierName} />;
+  return (
+    <p className="mt-1">
+      <span className="inline-flex min-h-6 items-center rounded-full bg-bad-soft px-2.5 text-[13px] font-medium whitespace-nowrap text-bad">
+        {journalTexts.offAgreement}
+      </span>
+    </p>
+  );
+}
+
+function Place({ entry, now }: { readonly entry: DocumentEntry; readonly now: Date }) {
+  const { at, happenedAt, warehouseName, action } = entry;
   // A correction is always later than its document, so then the moment tells which one it is.
   const isNotable = action === 'price_corrected' || Date.parse(at) - Date.parse(happenedAt) > NOTABLE_DELAY_MS;
   return (
@@ -185,7 +227,17 @@ function Place({ entry: { at, happenedAt, warehouseName, action }, now }: { read
           <span className="num">{formatMoment(happenedAt, now)}</span>
         </p>
       )}
+      <Purchase entry={entry} />
     </>
+  );
+}
+
+function AgreedPrice({ entry: { item, price } }: { readonly entry: Extract<JournalEntry, { readonly action: 'agreed_price_recorded' }> }) {
+  return (
+    <p className="flex flex-wrap items-baseline justify-between gap-x-4 text-[15px]">
+      <span className="min-w-0 wrap-anywhere">{item.name}</span>
+      <span className="num ml-auto font-medium">{formatPrice(price, item.unit)}</span>
+    </p>
   );
 }
 

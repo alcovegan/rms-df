@@ -1,21 +1,16 @@
 import { type Decimal, decimal, RECIPE_QUANTITY, type RecipeQuantities, type TakenIngredient } from '@rms/domain';
 import { z } from 'zod';
 
-import { idSchema, numberSchema } from '../stock/document-body.ts';
+import { daySchema, idSchema, numberSchema } from '../stock/document-body.ts';
 
 const MOST_INGREDIENTS = 50;
-/** There is no year 0 in PostgreSQL. */
-const FIRST_DAY = '0001-01-01';
 
 export const recipeSchema = z
   .object({
     id: idSchema.describe('Made by the phone. The same recipe sent again has the same id'),
     preparationId: idSchema.optional().describe('What it makes. Either this or `dishId`'),
     dishId: idSchema.optional(),
-    validFrom: z.iso
-      .date()
-      .refine((day) => day >= FIRST_DAY)
-      .describe('A day in the venue, in the past or in the future'),
+    validFrom: daySchema.describe('A day in the venue, in the past or in the future'),
     output: numberSchema(RECIPE_QUANTITY).describe('How much comes out. For a dish these are portions'),
     ingredients: z
       .array(z.object({ stockItemId: idSchema, quantity: numberSchema(RECIPE_QUANTITY).describe('How much is taken') }))

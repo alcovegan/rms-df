@@ -11,6 +11,8 @@ import { z } from 'zod';
 
 import { requireAccessDeclarations } from './access-declaration.ts';
 import type { ApiError } from './api-errors.ts';
+import { purchasesRoute, type PurchasesReader } from './purchases/purchases-route.ts';
+import { purchasesRecordingRoute, type PurchasesRecordingOptions } from './purchases/recording-route.ts';
 import { dishesRoute, type DishesRouteOptions } from './recipes/dishes-route.ts';
 import { recipesRoute, type RecipesRouteOptions } from './recipes/recipes-route.ts';
 import { preparationsRoute, type PreparationsRouteOptions } from './recipes/preparations-route.ts';
@@ -43,12 +45,16 @@ export interface StockOptions extends DocumentsRouteOptions, UsersRouteOptions {
   readonly reader: StockReader;
   /** Without them there are neither addresses of the recipes nor of cookings and corrections. */
   readonly kitchen?: KitchenOptions;
+  /** Without them there are no addresses of suppliers and orders. */
+  readonly purchases?: PurchasesOptions;
 }
 
 export type KitchenOptions = Omit<
   PreparationsRouteOptions & RecipesRouteOptions & CookingRouteOptions & CorrectionsRouteOptions & DocumentRouteOptions,
   'findUser'
 >;
+
+export type PurchasesOptions = PurchasesReader & Omit<PurchasesRecordingOptions, 'findUser'>;
 
 export type App = Awaited<ReturnType<typeof buildApp>>;
 
@@ -104,7 +110,7 @@ export async function buildApp({ logger = false, readDatabaseTime, shifts, shift
   if (stock) {
     await app.register(usersRoute, { readUsers: stock.readUsers });
     await app.register(stockRoute, stock.reader);
-    const { findUser, recordDocument, kitchen } = stock;
+    const { findUser, recordDocument, kitchen, purchases } = stock;
     await app.register(documentsRoute, { findUser, recordDocument });
     if (kitchen) {
       await app.register(preparationsRoute, { readPreparations: kitchen.readPreparations });
@@ -112,6 +118,11 @@ export async function buildApp({ logger = false, readDatabaseTime, shifts, shift
       await app.register(cookingRoute, { findUser, recordCooking: kitchen.recordCooking });
       await app.register(correctionsRoute, { findUser, correctPrices: kitchen.correctPrices });
       await app.register(documentRoute, { readDocument: kitchen.readDocument });
+    }
+    if (purchases) {
+      await app.register(purchasesRoute, purchases);
+      const { recordAgreedPrice, recordOrder } = purchases;
+      await app.register(purchasesRecordingRoute, { findUser, recordAgreedPrice, recordOrder });
     }
   }
   return app;

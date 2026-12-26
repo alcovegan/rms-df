@@ -5,6 +5,7 @@ import { type DocumentAction, documents } from '../database/schema.ts';
 import { waitForDocument, waitForWarehouse } from '../database/turns.ts';
 import { describeStock, type NamedItem, type StockRow, toStoredBalances } from './balances.ts';
 import { type DocumentContent, isSameContent, type RecordedDocument } from './document-content.ts';
+import { findOrderedFrom } from '../purchases/order-link.ts';
 import { FIRST_VERSION, nameItems, readItems, readVersionNumber } from './document-versions.ts';
 import { readWarehouse, writeChange } from './document-writer.ts';
 import { type OnUselessState, readHistory } from './warehouse-states.ts';
@@ -24,7 +25,9 @@ export type DocumentRefusal =
   | 'happens_later'
   | 'not_found'
   /** A preparation in a receipt, or goods that somebody has cooked. */
-  | 'wrong_kind_of_item';
+  | 'wrong_kind_of_item'
+  /** The goods would come into another warehouse than they were ordered for. */
+  | 'order_of_another_warehouse';
 
 /** An ingredient of which there is not enough, with exact numbers as text. */
 export interface NamedShortage extends Pick<NamedItem, 'name' | 'unit'> {
@@ -74,7 +77,7 @@ export interface RecorderOptions extends Pick<Database, 'inShortTransaction'> {
 export function createDocumentRecorder({ inShortTransaction, onUselessState }: RecorderOptions): RecordDocument {
   return (document) =>
     inShortTransaction(async (transaction): Promise<RecordingOutcome> => {
-      const { id, kind, lines, warehouseId, authorId, happenedAt } = document;
+      const { id, kind, lines, warehouseId, authorId, happenedAt, purchase } = document;
       const itemIds = [...new Set(lines.map(({ stockItemId }) => stockItemId))];
 
       await waitForDocument(transaction, id);
@@ -86,10 +89,12 @@ export function createDocumentRecorder({ inShortTransaction, onUselessState }: R
 
       await waitForWarehouse(transaction, warehouseId);
       const { isTooLate, warehouseName } = await readWarehouse(transaction, warehouseId, happenedAt);
-      if (isTooLate) return refuse('happens_later');
       const items = await readItems(transaction, itemIds);
-      if (warehouseName === null || items.length < itemIds.length) return refuse('not_found');
+      const order = purchase?.orderId ? await findOrderedFrom(transaction, purchase.orderId) : undefined;
+      if (warehouseName === null || items.length < itemIds.length || (purchase?.orderId && !order)) return refuse('not_found');
+      if (order && order.warehouseId !== warehouseId) return refuse('order_of_another_warehouse');
       if (kind === 'goods_receipt' && items.some((item) => item.kind === 'preparation')) return refuse('wrong_kind_of_item');
+      if (isTooLate) return refuse('happens_later');
 
       const history = await readHistory(transaction, warehouseId, happenedAt, onUselessState);
       const result = recordMovements(history.entries, toMovements(document), { start: history.start });
@@ -99,11 +104,12 @@ export function createDocumentRecorder({ inShortTransaction, onUselessState }: R
       const itemOf = nameItems(items);
       await transaction.insert(documents).values({ id, kind });
       await writeChange(transaction, {
-        version: { documentId: id, version: FIRST_VERSION, warehouseId, happenedAt, authorId, answeredStock, lines },
+        version: { documentId: id, version: FIRST_VERSION, warehouseId, happenedAt, authorId, answeredStock, purchase, lines },
         warehouse: { ...result, balances: result.warehouse, history, stored: await readBalances(transaction, warehouseId) },
         action: ACTIONS[kind],
         audited: {
           warehouseName,
+          ...(purchase && { purchase: order ? { supplierName: order.supplierName } : null }),
           lines: lines.map(({ stockItemId, quantity, price }) => {
             const { name, unit } = itemOf(stockItemId);
             return { stockItemId, name, unit, quantity: quantity.toString(), price: price.toString() };

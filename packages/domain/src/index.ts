@@ -1,7 +1,9 @@
 export { type AccessDeclaration, findAccessProblem, type Section, SECTIONS } from './access.ts';
+export { type AgreedTerm, agreedPriceInForce, agreedPricesFrom } from './agreed-prices.ts';
 export { type Calculation, calculations } from './calculations.ts';
 export { type Decimal, decimal } from './decimal.ts';
-export { COUNTED_QUANTITY, findNumberProblem, type NumberProblem, type NumberRule, PRICE, RECEIVED_QUANTITY, RECIPE_QUANTITY } from './entered-numbers.ts';
+export { AGREED_PRICE, COUNTED_QUANTITY, findNumberProblem, type NumberProblem, type NumberRule, PRICE, RECEIVED_QUANTITY, RECIPE_QUANTITY } from './entered-numbers.ts';
+export { compareWithOrder, type ComparedPrice, type NotOrderedItem, type OrderComparison, type PricedQuantity } from './purchase-orders.ts';
 export {
   type DatedRecipe,
   isInCircle,

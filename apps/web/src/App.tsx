@@ -2,11 +2,14 @@ import { Activity } from 'lucide-react';
 import type { ComponentType, ReactNode } from 'react';
 
 import {
+  AGREED_PRICE_ADDRESS,
   COOKING_ADDRESS,
   CORRECTION_ADDRESS,
   JOURNAL_ADDRESS,
+  NEW_ORDER_ADDRESS,
   NEW_RECIPE_ADDRESS,
   OPENING_ADDRESS,
+  PURCHASES_ADDRESS,
   RECEIPT_ADDRESS,
   RECIPES_ADDRESS,
   SHIFTS_ADDRESS,
@@ -18,6 +21,9 @@ import { CookingPage } from '@/cooking/CookingPage.tsx';
 import { CorrectionPage } from '@/correction/CorrectionPage.tsx';
 import { JournalPage } from '@/journal/JournalPage.tsx';
 import { cn } from '@/lib/utils.ts';
+import { OrderPage } from '@/purchases/OrderPage.tsx';
+import { PricePage } from '@/purchases/PricePage.tsx';
+import { PurchasesPage } from '@/purchases/PurchasesPage.tsx';
 import { NewRecipePage } from '@/recipes/NewRecipePage.tsx';
 import { RecipesPage } from '@/recipes/RecipesPage.tsx';
 import { ShiftPage } from '@/shifts/ShiftPage.tsx';
@@ -49,6 +55,9 @@ const PAGES: readonly AppPage[] = [
   { address: RECEIPT_ADDRESS, name: appTexts.receipt, Page: ReceiptPage },
   { address: OPENING_ADDRESS, name: appTexts.opening, Page: OpeningPage },
   { address: COOKING_ADDRESS, name: appTexts.cooking, Page: CookingPage },
+  { address: PURCHASES_ADDRESS, name: appTexts.purchases, Page: PurchasesPage },
+  { address: NEW_ORDER_ADDRESS, name: appTexts.newOrder, Page: OrderPage },
+  { address: AGREED_PRICE_ADDRESS, name: appTexts.agreedPrice, Page: PricePage },
   { address: NEW_RECIPE_ADDRESS, name: appTexts.newRecipe, Page: NewRecipePage },
 ];
 /** Every document and every shift has an address of its own there: the id follows. */
@@ -110,8 +119,9 @@ interface PageLinkProps {
 
 function PageLink({ page, current, children }: PageLinkProps) {
   const { address } = page;
-  // The forms of documents belong to the stock, a new recipe to the recipes, a shift to the shifts.
-  const isInside = current.startsWith(`${address}/`);
+  // The forms of documents belong to the stock, a new recipe to the recipes, a shift to the shifts. The purchases have no
+  // place of their own here: at 360 px there is no room for one more name, and the way to them begins on the page of the stock.
+  const isInside = current.startsWith(`${address}/`) || (address === STOCK_ADDRESS && current.startsWith(PURCHASES_ADDRESS));
   const isCurrent = current === address;
   return (
     <AppLink

@@ -1,7 +1,7 @@
 import { PackageMinus, PackageOpen } from 'lucide-react';
 import { useCallback } from 'react';
 
-import { COOKING_ADDRESS, OPENING_ADDRESS, RECEIPT_ADDRESS } from '@/addresses.ts';
+import { COOKING_ADDRESS, OPENING_ADDRESS, PURCHASES_ADDRESS, RECEIPT_ADDRESS } from '@/addresses.ts';
 import { AppLink } from '@/components/AppLink.tsx';
 import { ConnectionNotice } from '@/components/ConnectionNotice.tsx';
 import { EmptyCard } from '@/components/EmptyCard.tsx';
@@ -25,6 +25,7 @@ import { useChosenWarehouse } from './use-chosen-warehouse.ts';
 const ACTIONS = [
   { address: RECEIPT_ADDRESS, name: stockTexts.receive, look: mainButton },
   { address: COOKING_ADDRESS, name: stockTexts.cook, look: secondButton },
+  { address: PURCHASES_ADDRESS, name: stockTexts.purchases, look: secondButton },
   { address: OPENING_ADDRESS, name: stockTexts.open, look: secondButton },
 ] as const;
 

@@ -1,6 +1,9 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 
+import { orderInAddress, RECEIPT_ADDRESS } from '@/addresses.ts';
 import { PageHeading } from '@/components/PageHeading.tsx';
+import { type Memory, type QuestionView, useQuestion } from '@/lib/use-question.ts';
+import { askOrdersWith, type OrdersReport, pauseOfOrders } from '@/purchases/ask-orders.ts';
 
 import { isComplete } from './ask-stock.ts';
 import { ChoicesTrouble } from './ChoicesTrouble.tsx';
@@ -8,10 +11,13 @@ import type { DocumentForm, FormState } from './document-form.ts';
 import { documentForms } from './document-forms.ts';
 import { DocumentFields } from './DocumentFields.tsx';
 import type { DocumentKind } from './entered-document.ts';
+import { rememberWarehouse } from './remembered-warehouse.ts';
 import { RecordedDocument } from './RecordedDocument.tsx';
 import { documentTexts } from './texts.ts';
 import { useChoices } from './use-choices.ts';
 import { useSuggestedWarehouse } from './use-suggested-warehouse.ts';
+
+const ordersMemory: Memory<OrdersReport> = { data: undefined };
 
 export function ReceiptPage() {
   return <DocumentPage kind="goods_receipt" />;
@@ -26,12 +32,19 @@ function DocumentPage({ kind }: { readonly kind: DocumentKind }) {
   const formState = useSyncExternalStore(form.subscribe, form.getState);
   useEffect(() => form.open(), [form]);
   const { heading, explanation } = documentTexts[kind];
+  const startNext = (): void => {
+    form.startNext();
+    // It was asked for while the last receipt was still on its way.
+    form.beginPostponedOrder();
+  };
 
   return (
     <>
       <PageHeading explanation={formState.phase.name === 'editing' && explanation}>{heading}</PageHeading>
       {formState.phase.name === 'recorded' ? (
-        <RecordedDocument kind={kind} {...formState.phase} onNext={form.startNext} />
+        <RecordedDocument kind={kind} {...formState.phase} onNext={startNext} />
+      ) : kind === 'goods_receipt' ? (
+        <OpenReceipt kind={kind} form={form} formState={formState} />
       ) : (
         <OpenDocument kind={kind} form={form} formState={formState} />
       )}
@@ -43,20 +56,52 @@ interface OpenDocumentProps {
   readonly kind: DocumentKind;
   readonly form: DocumentForm;
   readonly formState: FormState;
+  /** Only for a receipt. */
+  readonly orders?: QuestionView<OrdersReport>;
+  /** The address has named an order that nobody knows. */
+  readonly isOrderUnknown?: boolean;
+}
+
+/**
+ * Whoever receives goods first tells for which order they have come. The page keeps asking: somebody else may receive a part of
+ * the same order meanwhile.
+ */
+function OpenReceipt(props: Omit<OpenDocumentProps, 'orders' | 'isOrderUnknown'>) {
+  const { form, formState } = props;
+  const [wantedId, setWantedId] = useState(() => orderInAddress(window.location.search));
+  const [isOrderUnknown, setOrderUnknown] = useState(false);
+  const orderId = wantedId || (formState.entered.purchaseOrderId ?? '');
+  const ask = useCallback(async () => {
+    const answer = await askOrdersWith(fetch, orderId);
+    // The person may have gone to another page meanwhile, and then nothing begins behind their back.
+    const isStillWanted = wantedId !== '' && window.location.pathname === RECEIPT_ADDRESS && orderInAddress(window.location.search) === wantedId;
+    if (answer.state !== 'answered' || !isStillWanted) return answer;
+    const order = answer.data.orders.find(({ id }) => id === wantedId);
+    if (order && form.beginOrder(order)) rememberWarehouse(order.warehouse.id);
+    // The form has it now. Left in the address it would begin once more after a reload, also when it is recorded already.
+    window.history.replaceState(null, '', RECEIPT_ADDRESS);
+    setOrderUnknown(!order);
+    setWantedId('');
+    return answer;
+  }, [orderId, wantedId, form]);
+  const orders = useQuestion(ordersMemory, ask, pauseOfOrders);
+  // Until then the form is not about the right order yet.
+  return <OpenDocument {...props} orders={wantedId === '' ? orders : { ...orders, data: undefined }} isOrderUnknown={isOrderUnknown} />;
 }
 
 /** The form itself, as soon as there is something to choose from. */
-function OpenDocument({ kind, form, formState }: OpenDocumentProps) {
+function OpenDocument({ kind, form, formState, orders, isOrderUnknown = false }: OpenDocumentProps) {
   const { phase } = formState;
   const refusal = phase.name === 'editing' ? phase.refusal : undefined;
   const { state, choices } = useChoices(refusal === 'user_unknown' || refusal === 'not_found');
   useSuggestedWarehouse(form.suggestWarehouse, choices);
 
-  if (choices && isComplete(choices)) {
-    return <DocumentFields kind={kind} form={form} formState={formState} choices={choices} />;
+  if (choices && isComplete(choices) && (!orders || orders.data)) {
+    const receivable = orders?.data && { orders: orders.data.orders, now: orders.now };
+    return <DocumentFields kind={kind} form={form} formState={formState} choices={choices} receivable={receivable} isOrderUnknown={isOrderUnknown} />;
   }
   return (
-    <ChoicesTrouble state={state} isGroupMissing={choices !== undefined}>
+    <ChoicesTrouble state={state === 'answered' && orders ? orders.state : state} isGroupMissing={choices !== undefined && !isComplete(choices)}>
       {phase.name === 'unknown' && documentTexts[kind].unknownWithoutForm}
     </ChoicesTrouble>
   );

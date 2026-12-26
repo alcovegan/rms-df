@@ -1,6 +1,7 @@
 import { findNumberProblem, type NumberProblem, RECIPE_QUANTITY } from '@rms/domain';
 import { z } from 'zod';
 
+import { type DayMistake, findDayMistake } from '../forms/entered-day.ts';
 import { toEnteredText, toNumberText } from '../forms/entered-number.ts';
 import type { Choices } from '../stock/ask-stock.ts';
 import type { Dish } from './ask-dishes.ts';
@@ -8,8 +9,6 @@ import type { Preparation, PreparationsReport, Recipe } from './ask-preparations
 
 /** As the server takes it. */
 export const MOST_INGREDIENTS = 50;
-/** An earlier year is a mistake of the hand: there was no RMS yet. */
-const EARLIEST_DAY = '2000-01-01';
 
 const enteredIngredientSchema = z.object({
   /** Only for this page: tells the rows apart while some of them are added and removed. */
@@ -83,7 +82,7 @@ export interface RecipeMistakes {
   readonly isUserMissing: boolean;
   /** Neither a preparation nor a dish is chosen. */
   readonly isPreparationMissing: boolean;
-  readonly validFrom?: 'day' | 'oldDay';
+  readonly validFrom?: DayMistake;
   readonly output?: NumberProblem;
   /** In the order of the rows. */
   readonly ingredients: readonly IngredientMistakes[];
@@ -97,12 +96,6 @@ function findItemMistake({ preparationId, ingredients }: EnteredRecipe, index: n
   return ingredients.slice(0, index).some(({ stockItemId }) => stockItemId === chosen) ? 'repeated' : undefined;
 }
 
-function findDayMistake(day: string | null): 'day' | 'oldDay' | undefined {
-  if (day === null) return undefined;
-  if (!z.iso.date().safeParse(day).success) return 'day';
-  return day < EARLIEST_DAY ? 'oldDay' : undefined;
-}
-
 /** Everything that keeps the recipe from being sent. */
 export function findRecipeMistakes(
   entered: EnteredRecipe,
@@ -113,7 +106,7 @@ export function findRecipeMistakes(
   const isPreparationMissing = entered.dishId
     ? !dishes.some(({ id }) => id === entered.dishId)
     : !stockItems.some(({ id, kind }) => id === entered.preparationId && kind === 'preparation');
-  const validFrom = findDayMistake(entered.validFrom);
+  const validFrom = entered.validFrom === null ? undefined : findDayMistake(entered.validFrom);
   const output = findNumberProblem(toNumberText(entered.output), RECIPE_QUANTITY);
   const ingredients = entered.ingredients.map(({ quantity }, index): IngredientMistakes => {
     const itemMistake = findItemMistake(entered, index, stockItems);

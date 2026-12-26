@@ -1,5 +1,5 @@
 import { ChevronDown, CircleAlert } from 'lucide-react';
-import { type ComponentProps, type ReactNode, useId } from 'react';
+import { type ComponentProps, type ReactNode, type Ref, useId } from 'react';
 
 import { createPressWatch } from '@/lib/after-press.ts';
 import { cn } from '@/lib/utils.ts';
@@ -76,21 +76,33 @@ interface DayFieldProps extends FieldProps {
   /** `YYYY-MM-DD`, or empty while the day is not complete. */
   readonly value: string;
   readonly onValue: (day: string) => void;
+  /** What an empty field means, or another short advice. */
+  readonly hint?: string;
+  /** Tells whether only a part of the day is filled in: the value is empty then, as if nobody had touched the field. */
+  readonly onLeave?: (isIncomplete: boolean) => void;
+  /** For a form that has to know it before `onLeave` tells: a press on its button comes first. */
+  readonly ref?: Ref<HTMLInputElement>;
 }
 
 /** The calendar of the phone itself. */
-export function DayField({ label, mistake, value, onValue }: DayFieldProps) {
+export function DayField({ label, mistake, value, onValue, hint, onLeave, ref }: DayFieldProps) {
   const id = useId();
   return (
     <FieldFrame id={id} label={label} mistake={mistake}>
       <input
+        ref={ref}
         id={id}
         type="date"
         value={value}
         onChange={(event) => onValue(event.target.value)}
+        onBlur={({ target }) => {
+          const { badInput } = target.validity;
+          if (onLeave) afterPress(() => onLeave(badInput));
+        }}
         {...describeMistake(id, mistake)}
         className={cn(FIELD, 'num appearance-none', mistake !== undefined && 'border-bad')}
       />
+      {hint !== undefined && <p className="px-1 text-sm text-pretty text-muted-foreground">{hint}</p>}
     </FieldFrame>
   );
 }

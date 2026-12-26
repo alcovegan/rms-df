@@ -49,6 +49,8 @@ export interface SendingForm<Entered, Sent, Answer, Context> {
   readonly open: () => () => void;
   /** Only while it can be edited. */
   readonly change: (entered: Entered) => void;
+  /** The page itself writes something down. What it says about the last refusal stays. Only while it can be edited. */
+  readonly adjust: (entered: Entered) => void;
   /** A change that nobody has asked for. The form that a person has just emptied stays as they see it. */
   readonly suggest: (entered: Entered) => void;
   /**
@@ -146,6 +148,12 @@ export function createSendingForm<Entered, Sent, Answer extends object, Context>
       };
     },
     change,
+    adjust(entered) {
+      const { phase } = state;
+      if (phase.name !== 'editing') return;
+      keep({ ...draft, entered });
+      show(phase);
+    },
     suggest(entered) {
       if (!isJustEmptied) change(entered);
     },

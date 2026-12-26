@@ -2,11 +2,11 @@
  * Script: fill the running database with a training group, "pnpm group:create M".
  *
  * Created: 2026-12-24
- * Last updated: 2026-12-25
+ * Last updated: 2026-12-26
  * Status: active
  *
  * Purpose: gives scenarios and people the same data to work with: venues, brands, a legal entity, warehouses, people,
- *   goods, preparations, dishes with their prices and recipes, and the till that sells them.
+ *   goods, preparations, dishes with their prices and recipes, the till that sells them, and suppliers with agreed prices.
  * Why this exists: decisions are checked on three training groups, section 2 of the product description. M is ready.
  * When to use: on a clean system started by "pnpm dev", and once more when a newer version of RMS has added something to
  *   the group.
@@ -15,8 +15,8 @@
  * Outputs: one line; exit code 0 if the group is there, otherwise 1.
  * Side effects: writes rows to the schema `rms`, all of them or none.
  * Safety: changes nothing if the database has a venue, a brand or any other part of a group. Shifts of the till do not count.
- *   The only exception is this very group from an earlier version: people, stock items, dishes and recipes that it
- *   lacks are added, also if documents have been recorded already.
+ *   The only exception is this very group from an earlier version: people, stock items, dishes, recipes, suppliers and
+ *   agreed prices that it lacks are added, also if documents have been recorded already.
  * Idempotency: the content is always the same, ids and dates too. A second run of a whole group is refused, see Safety.
  *
  * Usage:
@@ -41,7 +41,7 @@ const PROBLEMS: Readonly<Record<Exclude<FillResult['state'], 'filled' | 'complet
   'not-empty': 'в базе уже есть группа, ничего не изменено. Учебную группу создают только там, где группы ещё нет.',
 };
 
-function describe({ users, stockItems, recipes = [], dishes = [], dishRecipes = [], pointsOfSale = [] }: MissingPart): string {
+function describe({ users, stockItems, recipes = [], dishes = [], dishRecipes = [], pointsOfSale = [], suppliers = [], agreedPrices = [] }: MissingPart): string {
   const preparations = stockItems.filter(({ kind }) => kind === 'preparation');
   return [
     `людей — ${users.length}`,
@@ -50,6 +50,8 @@ function describe({ users, stockItems, recipes = [], dishes = [], dishRecipes = 
     `блюд — ${dishes.length}`,
     `рецептур — ${recipes.length + dishRecipes.length}`,
     `точек продаж — ${pointsOfSale.length}`,
+    `поставщиков — ${suppliers.length}`,
+    `договорных цен — ${agreedPrices.length}`,
   ].join(', ');
 }
 

@@ -61,7 +61,7 @@ export function createPriceCorrector({ inShortTransaction, onUselessState }: Rec
       const changed = findNewPrices(last.lines, prices);
       if (!changed || changed.size === 0) return refuse('nothing_to_correct');
 
-      const { warehouseId, happenedAt, recordingOrder } = last;
+      const { warehouseId, happenedAt, recordingOrder, purchase } = last;
       const { warehouseName } = await readWarehouse(transaction, warehouseId, happenedAt);
       if (warehouseName === null) throw new Error(`The document ${documentId} has no warehouse`);
       const history = await readHistory(transaction, warehouseId, happenedAt, onUselessState);
@@ -81,6 +81,7 @@ export function createPriceCorrector({ inShortTransaction, onUselessState }: Rec
           happenedAt,
           authorId,
           answeredStock,
+          purchase,
           lines: last.lines.map((line) => ({ ...line, price: changed.get(line.lineNumber) ?? line.price })),
         },
         warehouse: { ...calculated, history, stored },

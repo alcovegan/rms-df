@@ -8,6 +8,7 @@ export const stockTexts = {
   warehouse: 'Склад',
   receive: 'Принять товар',
   cook: 'Приготовить',
+  purchases: 'Закупки',
   open: 'Ввести начальный остаток',
   preparation: 'заготовка',
   belowZero: 'ниже нуля',
@@ -52,6 +53,11 @@ export const formTexts = {
   average: 'Средняя',
   openStock: 'Открыть склад',
 } as const;
+
+/** The lines of an order may come on top of what has been typed. */
+export function describeTooLong(lines: number): string {
+  return `В одной приёмке не больше 200 строк, а здесь ${lines}. Удалите лишние и запишите их следующей приёмкой.`;
+}
 
 /** The draft was begun before another warehouse was chosen. */
 export function describeForeignDraft(warehouseName: string): string {
@@ -107,8 +113,12 @@ export const refusalTexts = {
       'Ничего не записано. Начальный остаток одного из товаров посчитали после того, как вы отправили приёмку. Скорее всего, привезённое в нём уже есть. Какой это товар, видно в журнале. Удалите его отсюда, а если других нет, нажмите «Очистить форму». Отправляйте ещё раз, только если товар привезли после подсчёта.',
   },
   not_found: {
-    heading: 'Склада или товара больше нет',
-    explanation: 'Ничего не записано. Выберите склад и товары заново.',
+    heading: 'Склада, товара или заказа больше нет',
+    explanation: 'Ничего не записано. Выберите склад, заказ и товары заново.',
+  },
+  order_of_another_warehouse: {
+    heading: 'Этот заказ — для другого склада',
+    explanation: 'Ничего не записано. Выберите склад, на который заказывали, или примите товар без заказа.',
   },
 } as const satisfies RefusalTexts;
 

@@ -12,6 +12,7 @@ import {
   documentVersions,
   warehouses,
 } from '../database/schema.ts';
+import type { Purchase } from './document-content.ts';
 import { lockShiftCosts, sumUpShifts } from './costed-sales.ts';
 import { type CalculatedWarehouse, writeWarehouse } from './warehouse-writer.ts';
 
@@ -37,6 +38,8 @@ export interface VersionToWrite {
   /** Only of a correction. The database makes the others. */
   readonly id?: string;
   readonly answeredStock: readonly AnsweredBalance[];
+  /** Only of a receipt whose author was asked about an order. */
+  readonly purchase?: Purchase | undefined;
   /** In the order of their numbers. A cooking has no prices. */
   readonly lines: readonly { readonly stockItemId: string; readonly quantity: Decimal; readonly price?: Decimal }[];
   readonly cooking?: {
@@ -47,8 +50,9 @@ export interface VersionToWrite {
   };
 }
 
-async function writeVersion(transaction: NodePgDatabase, { lines, cooking, ...content }: VersionToWrite): Promise<void> {
-  const [version] = await transaction.insert(documentVersions).values(content).returning({ id: documentVersions.id });
+async function writeVersion(transaction: NodePgDatabase, { lines, cooking, purchase, ...content }: VersionToWrite): Promise<void> {
+  const ofPurchase = purchase && { purchaseOrderId: purchase.orderId, isOffAgreement: purchase.orderId === null };
+  const [version] = await transaction.insert(documentVersions).values({ ...content, ...ofPurchase }).returning({ id: documentVersions.id });
   if (!version) throw new Error('The database has not returned the new version');
   const documentVersionId = version.id;
   await transaction.insert(documentLines).values(
