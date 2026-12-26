@@ -1,4 +1,4 @@
-import { decimal } from '@rms/domain';
+import { decimal, KOPECK_DECIMAL_PLACES } from '@rms/domain';
 
 import type { ExactNumber } from '../lib/exact-number.ts';
 import { formatCalculatedMoney, formatMoney } from '../lib/format.ts';
@@ -11,8 +11,6 @@ export type DifferenceKind = 'shortage' | 'surplus' | 'agrees';
 
 const ORDER: readonly DifferenceKind[] = ['shortage', 'surplus', 'agrees'];
 const NAMES: Readonly<Record<Exclude<DifferenceKind, 'agrees'>, string>> = { shortage: texts.shortages, surplus: texts.surpluses };
-const KOPECK_DECIMAL_PLACES = 2;
-const LESS_THAN_KOPECK = 'меньше\u00A0копейки';
 
 function kindOf({ quantityDifference }: Pick<Difference, 'quantityDifference'>): DifferenceKind {
   const difference = decimal(quantityDifference);
@@ -40,8 +38,8 @@ export interface DescribedDifference {
 export function describeDifference(difference: Pick<Difference, 'quantityDifference' | 'costDifference'>, unit: Unit): DescribedDifference {
   const kind = kindOf(difference);
   if (kind === 'agrees') return { kind, text: texts.agrees };
-  const money = showMoney(withoutSign(difference.costDifference)) ?? `сумму ${LESS_THAN_KOPECK}`;
-  return { kind, text: `${NAMES[kind]} ${formatQuantity(withoutSign(difference.quantityDifference), unit)} на ${money}` };
+  const money = showMoney(withoutSign(difference.costDifference)) ?? `${texts.sum} ${texts.lessThanKopeck}`;
+  return { kind, text: `${NAMES[kind]} ${formatQuantity(withoutSign(difference.quantityDifference), unit)} ${texts.worth} ${money}` };
 }
 
 /** What a person looks for comes first. Within a kind the order stays. */
@@ -65,5 +63,5 @@ export function explainBelowZero({ bookQuantity, kind }: Pick<CountLine, 'bookQu
 /** The money of everything that is missing or too much. */
 export function describeSum(lines: readonly CountLine[], kind: DifferenceKind, amount: ExactNumber): string {
   if (!lines.some((line) => kindOf(line) === kind)) return texts.none;
-  return showMoney(amount) ?? LESS_THAN_KOPECK;
+  return showMoney(amount) ?? texts.lessThanKopeck;
 }

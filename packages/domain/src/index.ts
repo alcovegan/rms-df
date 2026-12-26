@@ -26,7 +26,7 @@ export {
   type WarehouseEntry,
   withPrices,
 } from './ledger-entries.ts';
-export { roundToKopecks } from './rounding.ts';
+export { KOPECK_DECIMAL_PLACES, roundToKopecks } from './rounding.ts';
 export { averagePriceOf, type CountDifference, MOVEMENT_KINDS, type MovementKind, type StockBalance, type UndividedPrice } from './stock.ts';
 export { sumOf } from './sums.ts';
 export {

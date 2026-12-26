@@ -2,10 +2,8 @@ import { COUNTED_QUANTITY, findNumberProblem, type NumberProblem } from '@rms/do
 import { z } from 'zod';
 
 import { toNumberText } from '../forms/entered-number.ts';
+import { MOST_LINES } from '../stock/entered-document.ts';
 import type { SheetItem } from './ask-count.ts';
-
-/** As the server takes it. */
-export const MOST_LINES = 200;
 
 /**
  * What a person has chosen and typed, right or wrong. Every warehouse has quantities of its own: what was typed for one

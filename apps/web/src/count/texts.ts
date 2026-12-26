@@ -64,6 +64,10 @@ export const resultTexts = {
   counted: 'Посчитали',
   books: 'По учёту',
   agrees: 'Сходится',
+  /** «Недостача 0,8 кг на 282,48 ₽», «… на сумму меньше копейки» */
+  worth: 'на',
+  sum: 'сумму',
+  lessThanKopeck: 'меньше\u00A0копейки',
   /** A document of now comes after the count, so it adds goods that have been counted already. */
   goodsBelowZero:
     'По записям ушло больше, чем было. Скорее всего, не записана приёмка. Если запишете её теперь, посчитайте товар ещё раз: иначе она прибавится к уже посчитанному.',
