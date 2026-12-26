@@ -9,15 +9,20 @@ import {
   COUNT_ADDRESS,
   CountPages,
   GUESSED,
+  COOKING,
   MISTYPED,
   NOT_COUNTED,
   NOT_FOR_PEOPLE,
+  NOT_REAL,
+  RECEIPT,
+  RECORD_FIRST_OF_ALL,
   REST_WAITS,
   SHORTAGE,
   shownFound,
   shownProgress,
   shownShortage,
   shownSurplus,
+  SOLD_MORE,
   START_COUNT,
   SURPLUS,
 } from '../../support/count-pages.js';
@@ -29,10 +34,13 @@ import {
   EMPTY_SHEET,
   FULL,
   FULL_COUNT_ID,
+  LACKING_SAUCE,
+  LACKING_SAUCE_ID,
   LARGE_SHEET,
   LONG_ITEM,
   LONG_USER,
   RECORDED,
+  RECORDED_SAUCE,
   SHEET_ITEMS,
   WAREHOUSE_ID,
   WAREHOUSE_NAME,
@@ -210,7 +218,7 @@ test.describe('what the pages say', () => {
   // In one column: on a wide screen an item may stand beside another one.
   test.use({ viewport: { width: PHONE_WIDTH, height: 740 } });
 
-  test('the form explains the empty field, the hidden figure and the best time to count', async ({ page, pageLine, stock }) => {
+  test('the form explains the empty field, the hidden figure, what to record first and the best time to count', async ({ page, pageLine, stock }) => {
     pageLine.answerWith(FULL);
     const pages = pagesOf(stock, page);
     await pages.openCount();
@@ -220,6 +228,8 @@ test.describe('what the pages say', () => {
     await pages.expectText(/не (показыва|подсказыва|скаж|видн)|вслепую|скрыт/i);
     await pages.expectText(/прода[^.]{0,120}кухн|кухн[^.]{0,120}прода|прода[^.]*\.[^.]{0,120}кухн/i);
     await pages.expectText(shownProgress(0, SHEET_ITEMS.length));
+    const first = await pages.waitForBlock([RECORD_FIRST_OF_ALL]);
+    expect(first.top, 'receipts and cookings come first, so it stands above the list').toBeLessThan((await pages.fields.first().boundingBox())?.y ?? 0);
     await pages.expectNoText(NOT_FOR_PEOPLE);
     await pages.expectNoText(/₽/);
   });
@@ -252,7 +262,7 @@ test.describe('what the pages say', () => {
     await pages.expectText(new RegExp(LONG_USER));
     await pages.expectText(named({ name: WAREHOUSE_NAME }));
     await pages.expectText(/25 декабря/i);
-    await pages.expectNoText(CHANGED_SINCE);
+    for (const { text } of [meat, eggs, flour]) expect(text, 'nothing has changed since').not.toMatch(CHANGED_SINCE);
     await pages.expectNoText(GUESSED);
     await pages.expectNoText(NOT_FOR_PEOPLE);
     await pages.expectNoText(/\d\.\d|\bkg\b|piece/);
@@ -274,14 +284,43 @@ test.describe('what the pages say', () => {
     const pages = pagesOf(stock, page);
     await pages.openResult(FULL_COUNT_ID);
     await pages.waitForBlock([/Масло оливковое/, /[-−–] ?2 л(?![а-яё])/]);
-    await pages.expectText(BELOW_ZERO);
-    await pages.expectText(/при[её]мк/i);
+    // Whoever records the receipt only now would add it to goods that are counted already.
+    const lacking = await pages.waitForBlock([BELOW_ZERO, RECEIPT, MISTYPED]);
+    expect(lacking.text, 'a sentence of its own, and not the one about a typing mistake').not.toMatch(/журнал/i);
+    await pages.expectNoText(SOLD_MORE);
 
     await pages.openResult(AGREED_COUNT_ID);
     await pages.waitForBlock([/Мука/, AGREES]);
     await pages.expectNoText(BELOW_ZERO);
     await pages.expectNoText(/недостача \d|излишек \d/i);
   });
+
+  for (const [when, show] of [
+    ['by its address', (pages: CountPages) => pages.openResult(LACKING_SAUCE_ID)],
+    [
+      'right after the recording',
+      async (pages: CountPages) => {
+        await pages.openCount();
+        await pages.choose(WHO, USER);
+        await chooseWarehouse(pages);
+        await pages.field({ name: 'Соус «Цезарь»' }).fill('1');
+        await pages.field({ name: 'Мука' }).fill('25');
+        await pages.mainButton.click();
+      },
+    ],
+  ] as const) {
+    test(`a preparation below zero, ${when}: a cooking is missing, and nobody is sent to receive a sauce`, async ({ page, pageLine, stock }) => {
+      pageLine.answerWith({ ...FULL, 'POST /api/stock-counts': RECORDED_SAUCE, '/api/stock-counts/*': LACKING_SAUCE });
+      const pages = pagesOf(stock, page);
+      await show(pages);
+
+      await pages.waitForBlock([/Соус «Цезарь»/, /[-−–] ?0,5 кг(?![а-яё])/]);
+      const lacking = await pages.waitForBlock([BELOW_ZERO, COOKING, MISTYPED]);
+      expect(lacking.text, 'a sentence of its own, and not the one about a typing mistake').not.toMatch(/журнал/i);
+      await pages.expectNoText(RECEIPT);
+      await pages.expectNoText(SOLD_MORE);
+    });
+  }
 
   test('figures that are not those of the recording: what has happened, and what it was at first', async ({ page, pageLine, stock }) => {
     pageLine.answerWith(FULL);
@@ -300,7 +339,7 @@ test.describe('what the pages say', () => {
   test('every result tells in the same words what to do about a typing mistake, whatever its figures are', async ({ page, pageLine, stock }) => {
     pageLine.answerWith({ ...FULL, 'POST /api/stock-counts': RECORDED });
     const pages = pagesOf(stock, page);
-    const advice = async (): Promise<string> => (await pages.waitForBlock([MISTYPED, /журнал/i])).text;
+    const advice = async (): Promise<string> => (await pages.waitForBlock([MISTYPED, /журнал/i, NOT_REAL])).text;
 
     const told: string[] = [];
     for (const id of [FULL_COUNT_ID, CHANGED_COUNT_ID, AGREED_COUNT_ID]) {
@@ -317,12 +356,13 @@ test.describe('what the pages say', () => {
     told.push(await advice());
 
     expect(told[0]).toMatch(/ошиб|опечат|не (так|то|ту)|неверн|неправильн/i);
+    expect(told[0], 'the next difference is not a real one').toMatch(/недостач|излиш|разниц/i);
     expect(told[0], 'no figure of this count').not.toMatch(/\d/);
     expect(new Set(told).size, told.join(' | ')).toBe(1);
 
     await pages.openResult(AGREED_COUNT_ID);
     await pages.countAgain.click();
-    await expect(page).toHaveURL(`${pages.webUrl}${COUNT_ADDRESS}`);
+    await pages.expectForm();
     await chooseWarehouse(pages);
   });
 

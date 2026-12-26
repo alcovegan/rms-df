@@ -23,12 +23,19 @@ export const NOT_COUNTED = /не (считал|посчитал|посчитан
 export const SHORTAGE = /недостач/i;
 export const SURPLUS = /излиш/i;
 export const AGREES = /сходится/i;
-/** More was sold than recorded, so most likely a receipt is missing. */
-export const BELOW_ZERO = /прода(ли|но) больше/i;
+/** By the records more has gone than there was. It need not have been sold: a cooking takes too. */
+export const BELOW_ZERO = /(ушло|взяли|потратили|израсходова[а-яё]*)[^.]{0,20}больше|больше[^.]{0,30}чем (было|записан|приш)|не хватило/i;
+export const SOLD_MORE = /прода(ли|но) больше/i;
+export const RECEIPT = /при[её]мк/i;
+export const COOKING = /приготовлени/i;
+/** On the form: receipts and cookings are recorded before the count. */
+export const RECORD_FIRST_OF_ALL = /(сначала|прежде|перед|до (подсчёта|начала))[^.]{0,60}(при[её]м[^.]{0,40}приготов|приготов[^.]{0,40}при[её]м)|(при[её]м[^.]{0,40}приготов|приготов[^.]{0,40}при[её]м)[^.]{0,60}(сначала|прежде|перед|до подсчёта)/i;
 /** Something from before the count has come or was changed after it. */
 export const CHANGED_SINCE = /(запис|измен|исправ|приш|появ)[а-яё]*[^.]{0,60}(позже|после|потом)|(позже|после|потом)[^.]{0,60}(запис|измен|исправ|приш|появ)/i;
 /** For somebody who has typed 32 instead of 3.2: count this item again. Never a doubt about the figure itself. */
 export const MISTYPED = /посчита[а-яё]*[^.]{0,60}(ещё раз|заново|снова)|(ещё раз|заново|снова)[^.]{0,30}посчита/i;
+/** The difference of the next count is against the mistake, so nothing is really missing. */
+export const NOT_REAL = /не(настоящ|верн)|не настоящ|не на самом деле|ошибочн/i;
 /** More was typed than could be recorded at once. */
 export const REST_WAITS = /(остальн|остал)[^.]{0,80}(жд[уё]т|не записан|на месте|в форме)|(жд[уё]т|не записан)[^.]{0,80}остальн/i;
 /** Reasons that nobody knows, and a word that means something else in the glossary. */
@@ -71,7 +78,14 @@ export class CountPages extends PurchasePages {
 
   /** On a result: a link to the form, or a button that opens it if the result stands in its place. */
   get countAgain(): Locator {
-    return this.main.locator(`a[href$="/${COUNT_ADDRESS}"]`).or(this.main.getByRole('button', { name: COUNT_AGAIN })).first();
+    return this.main.locator(`a[href$="/${COUNT_ADDRESS}"], a[href*="/${COUNT_ADDRESS}?"]`).or(this.main.getByRole('button', { name: COUNT_AGAIN })).first();
+  }
+
+  /** The form is open, whatever its address says about the warehouse. */
+  async expectForm(): Promise<void> {
+    await expect(this.page).toHaveURL((url) => url.pathname === `/${COUNT_ADDRESS}`);
+    await expect(this.countHeading).toBeVisible();
+    await expect(this.choice(WAREHOUSE)).toBeVisible();
   }
 
   get countHeading(): Locator {

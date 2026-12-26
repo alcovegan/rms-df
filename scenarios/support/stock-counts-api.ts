@@ -33,6 +33,7 @@ export interface ShownCountLine extends ExactDifference {
 }
 export interface ShownCount {
   readonly id: string;
+  readonly warehouseId: string;
   readonly warehouseName: string;
   readonly happenedAt: string;
   readonly userName: string;
@@ -111,6 +112,7 @@ export class CountsApi {
     }));
     return {
       id: text(source, 'id'),
+      warehouseId: text(source, 'warehouseId'),
       warehouseName: text(source, 'warehouseName'),
       happenedAt: text(source, 'happenedAt'),
       userName: text(source, 'userName'),
