@@ -63,6 +63,7 @@ export const recordedCountSchema = z
 export const shownCountSchema = z
   .object({
     id: z.uuid(),
+    warehouseId: z.uuid(),
     warehouseName: z.string(),
     happenedAt: z.iso.datetime(),
     userName: z.string(),

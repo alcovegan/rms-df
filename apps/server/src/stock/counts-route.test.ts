@@ -121,6 +121,7 @@ describe('the sheet', () => {
 describe('a recorded count', () => {
   const SHOWN: ShownCount = {
     id: COUNT.id,
+    warehouseId: WAREHOUSE,
     warehouseName: 'Склад пиццы на Речной',
     happenedAt: COUNT.happenedAt,
     userName: ANNA.name,

@@ -1,5 +1,6 @@
 import { openStorage } from '../lib/storage.ts';
 import { askClock } from '../stock/ask-stock.ts';
+import { rememberWarehouse } from '../stock/remembered-warehouse.ts';
 import type { ShownCount } from './ask-count.ts';
 import { createCountForm, sendCount } from './count-form.ts';
 
@@ -13,6 +14,12 @@ export const countForm = createCountForm({
   askClock: () => askClock(fetch),
   createId: () => crypto.randomUUID(),
 });
+
+/** The form and «Склад» open with this warehouse. What was typed for any of them stays where it is. */
+export function beginWith(warehouseId: string): void {
+  rememberWarehouse(warehouseId);
+  countForm.chooseWarehouse(warehouseId);
+}
 
 let recorded: { readonly id: string; readonly count: ShownCount } | undefined;
 

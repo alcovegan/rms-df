@@ -99,6 +99,7 @@ export function toShownCount({ userName, warehouseName, body }: SentCount, { ite
   const counted = new Map(body.lines.map(({ stockItemId, quantity }) => [stockItemId, exactNumberSchema.parse(quantity)]));
   return {
     userName,
+    warehouseId: body.warehouseId,
     warehouseName,
     happenedAt: body.happenedAt,
     lines: items.map(({ stockItemId, name, unit, quantity, bookQuantity, quantityDifference, costDifference }) => {

@@ -15,11 +15,10 @@ import { requestUntil } from '@/lib/request-until.ts';
 import { type Memory, useQuestion } from '@/lib/use-question.ts';
 import { cn } from '@/lib/utils.ts';
 import { formatQuantity, isBelowZero } from '@/stock/format.ts';
-import { rememberWarehouse } from '@/stock/remembered-warehouse.ts';
 import { useAddress } from '@/use-address.ts';
 
 import { askCount, type CountLine, type ShownCount } from './ask-count.ts';
-import { countForm, findRecorded, USUAL_PAUSE_MS } from './count-memory.ts';
+import { beginWith, countForm, findRecorded, USUAL_PAUSE_MS } from './count-memory.ts';
 import { describeSum, findFirstDifference, inOrderOfResult } from './describe-difference.ts';
 import { DifferenceText } from './DifferenceText.tsx';
 import { type CountRest, findRest } from './entered-count.ts';
@@ -62,7 +61,7 @@ function CountResult({ id }: { readonly id: string }) {
               ))}
             </ul>
           </Card>
-          <Mistyped />
+          <Mistyped warehouseId={count.warehouseId} />
         </>
       )}
     </>
@@ -132,13 +131,9 @@ function Sum({ Icon, name, value }: { readonly Icon: LucideIcon; readonly name: 
 }
 
 function Rest({ rest: { warehouseId, size } }: { readonly rest: CountRest }) {
-  const goBack = (): void => {
-    rememberWarehouse(warehouseId);
-    countForm.chooseWarehouse(warehouseId);
-  };
   return (
     <WayOn Icon={Hourglass} text={describeRest(size)}>
-      <AppLink href={COUNT_ADDRESS} onClickCapture={goBack} className={cn(mainButton, 'shrink-0')}>
+      <AppLink href={COUNT_ADDRESS} onClickCapture={() => beginWith(warehouseId)} className={cn(mainButton, 'shrink-0')}>
         {texts.countRest}
       </AppLink>
     </WayOn>
@@ -146,15 +141,19 @@ function Rest({ rest: { warehouseId, size } }: { readonly rest: CountRest }) {
 }
 
 /** The same for every count: the page does not guess which number is wrong. */
-function Mistyped() {
+function Mistyped({ warehouseId }: Pick<ShownCount, 'warehouseId'>) {
+  /** Of this count, whatever was looked at last: the same item may lie in another warehouse too. */
+  const goThere = (): void => {
+    if (warehouseId !== undefined) beginWith(warehouseId);
+  };
   return (
     <>
       <WayOn Icon={PencilLine} text={texts.mistyped}>
-        <AppLink href={COUNT_ADDRESS} className={cn(secondButton, 'shrink-0')}>
+        <AppLink href={COUNT_ADDRESS} onClickCapture={goThere} className={cn(secondButton, 'shrink-0')}>
           {texts.countAgain}
         </AppLink>
       </WayOn>
-      <AppLink href={STOCK_ADDRESS} className={cn(secondButton, 'sm:self-start')}>
+      <AppLink href={STOCK_ADDRESS} onClickCapture={goThere} className={cn(secondButton, 'sm:self-start')}>
         {texts.openStock}
       </AppLink>
     </>

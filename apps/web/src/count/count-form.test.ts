@@ -165,6 +165,7 @@ test('right after the recording the result has the same figures as its own addre
 
   expect(toShownCount(sent, { items: [ROW, salt] })).toMatchObject({
     userName: 'Анна',
+    warehouseId: 'pizza',
     warehouseName: 'Склад',
     happenedAt: NOW,
     lines: [{ name: 'Масло', counted: '3.2', ...difference, atRecording: difference }, { counted: '2' }],

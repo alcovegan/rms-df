@@ -20,6 +20,7 @@ export interface ShownCountLine extends SheetItem, FoundDifference {
 
 export interface ShownCount {
   readonly id: string;
+  readonly warehouseId: string;
   readonly warehouseName: string;
   /** ISO 8601 in UTC. */
   readonly happenedAt: string;
@@ -83,6 +84,7 @@ export function createCountReader({ api, inSnapshot }: Pick<Database, 'api' | 'i
         const costs = lines.map(({ costDifference }) => decimal(costDifference));
         return {
           id,
+          warehouseId: count.warehouseId,
           warehouseName: warehouse.name,
           happenedAt: count.happenedAt.toISOString(),
           userName: author.name,
