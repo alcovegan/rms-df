@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 
+import { orderInAddress, RECEIPT_ADDRESS } from '@/addresses.ts';
 import { PageHeading } from '@/components/PageHeading.tsx';
 import { type Memory, type QuestionView, useQuestion } from '@/lib/use-question.ts';
 import { askOrdersWith, type OrdersReport, pauseOfOrders } from '@/purchases/ask-orders.ts';
@@ -10,6 +11,7 @@ import type { DocumentForm, FormState } from './document-form.ts';
 import { documentForms } from './document-forms.ts';
 import { DocumentFields } from './DocumentFields.tsx';
 import type { DocumentKind } from './entered-document.ts';
+import { rememberWarehouse } from './remembered-warehouse.ts';
 import { RecordedDocument } from './RecordedDocument.tsx';
 import { documentTexts } from './texts.ts';
 import { useChoices } from './use-choices.ts';
@@ -56,21 +58,39 @@ interface OpenDocumentProps {
   readonly formState: FormState;
   /** Only for a receipt. */
   readonly orders?: QuestionView<OrdersReport>;
+  /** The address has named an order that nobody knows. */
+  readonly isOrderUnknown?: boolean;
 }
 
 /**
  * Whoever receives goods first tells for which order they have come. The page keeps asking: somebody else may receive a part of
  * the same order meanwhile.
  */
-function OpenReceipt(props: Omit<OpenDocumentProps, 'orders'>) {
-  const orderId = props.formState.entered.purchaseOrderId ?? '';
-  const ask = useCallback(() => askOrdersWith(fetch, orderId), [orderId]);
+function OpenReceipt(props: Omit<OpenDocumentProps, 'orders' | 'isOrderUnknown'>) {
+  const { form, formState } = props;
+  const [wantedId, setWantedId] = useState(() => orderInAddress(window.location.search));
+  const [isOrderUnknown, setOrderUnknown] = useState(false);
+  const orderId = wantedId || (formState.entered.purchaseOrderId ?? '');
+  const ask = useCallback(async () => {
+    const answer = await askOrdersWith(fetch, orderId);
+    // The person may have gone to another page meanwhile, and then nothing begins behind their back.
+    const isStillWanted = wantedId !== '' && window.location.pathname === RECEIPT_ADDRESS && orderInAddress(window.location.search) === wantedId;
+    if (answer.state !== 'answered' || !isStillWanted) return answer;
+    const order = answer.data.orders.find(({ id }) => id === wantedId);
+    if (order && form.beginOrder(order)) rememberWarehouse(order.warehouse.id);
+    // The form has it now. Left in the address it would begin once more after a reload, also when it is recorded already.
+    window.history.replaceState(null, '', RECEIPT_ADDRESS);
+    setOrderUnknown(!order);
+    setWantedId('');
+    return answer;
+  }, [orderId, wantedId, form]);
   const orders = useQuestion(ordersMemory, ask, pauseOfOrders);
-  return <OpenDocument {...props} orders={orders} />;
+  // Until then the form is not about the right order yet.
+  return <OpenDocument {...props} orders={wantedId === '' ? orders : { ...orders, data: undefined }} isOrderUnknown={isOrderUnknown} />;
 }
 
 /** The form itself, as soon as there is something to choose from. */
-function OpenDocument({ kind, form, formState, orders }: OpenDocumentProps) {
+function OpenDocument({ kind, form, formState, orders, isOrderUnknown = false }: OpenDocumentProps) {
   const { phase } = formState;
   const refusal = phase.name === 'editing' ? phase.refusal : undefined;
   const { state, choices } = useChoices(refusal === 'user_unknown' || refusal === 'not_found');
@@ -78,7 +98,7 @@ function OpenDocument({ kind, form, formState, orders }: OpenDocumentProps) {
 
   if (choices && isComplete(choices) && (!orders || orders.data)) {
     const receivable = orders?.data && { orders: orders.data.orders, now: orders.now };
-    return <DocumentFields kind={kind} form={form} formState={formState} choices={choices} receivable={receivable} />;
+    return <DocumentFields kind={kind} form={form} formState={formState} choices={choices} receivable={receivable} isOrderUnknown={isOrderUnknown} />;
   }
   return (
     <ChoicesTrouble state={state === 'answered' && orders ? orders.state : state} isGroupMissing={choices !== undefined && !isComplete(choices)}>

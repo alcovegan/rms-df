@@ -1,12 +1,14 @@
-import { FilePen, PackageX, Undo2 } from 'lucide-react';
+import { CircleHelp, FilePen, PackageCheck, PackageX, Undo2 } from 'lucide-react';
 
 import { InfoCard } from '@/components/InfoCard.tsx';
+import { Notice } from '@/components/Notice.tsx';
 import { Card } from '@/components/ui/card.tsx';
 import { secondButton } from '@/lib/button-look.ts';
 import { formatMoment } from '@/lib/format.ts';
 import { cn } from '@/lib/utils.ts';
 import type { Order, OrderLine } from '@/purchases/ask-orders.ts';
 import { hasCome } from '@/purchases/differences.ts';
+import { describeMoment } from '@/purchases/order-choices.ts';
 import { describePostponedOrder, orderChoiceTexts as texts } from '@/purchases/texts.ts';
 
 import { formatPrice, formatQuantity } from './format.ts';
@@ -90,5 +92,31 @@ export function PostponedOrder({ order, onBegin }: { readonly order: Order; read
         </button>
       </div>
     </InfoCard>
+  );
+}
+
+/** The link was right once, or somebody has mistyped it. */
+export function UnknownOrder() {
+  return <InfoCard Icon={CircleHelp}>{texts.unknownOrder}</InfoCard>;
+}
+
+interface AlreadyReceivedProps {
+  readonly receipts: Order['receipts'];
+  readonly now: Date;
+}
+
+/** Somebody has recorded a receipt of the chosen order while this one was being written. */
+export function AlreadyReceived({ receipts, now }: AlreadyReceivedProps) {
+  return (
+    <Notice Icon={PackageCheck} heading={texts.alreadyReceived}>
+      <ul>
+        {receipts.map(({ documentId, happenedAt, userName }) => (
+          <li key={documentId} className="font-medium wrap-anywhere">
+            {userName}, {describeMoment(happenedAt, now)}
+          </li>
+        ))}
+      </ul>
+      <p>{texts.maybeTheSame}</p>
+    </Notice>
   );
 }

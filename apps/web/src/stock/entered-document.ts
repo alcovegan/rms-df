@@ -26,6 +26,8 @@ export const enteredDocumentSchema = z.object({
   warehouseId: z.string(),
   /** Only of a receipt. Left out or empty if there is no order, as in every draft from before the orders. */
   purchaseOrderId: z.string().optional(),
+  /** The receipts of the order that were there when it was chosen. Only for this page. */
+  knownReceiptIds: z.array(z.string()).optional(),
   lines: z.array(enteredLineSchema).min(1),
 });
 

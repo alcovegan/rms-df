@@ -2,7 +2,7 @@ import { describe, expect, test, vi } from 'vitest';
 
 import { type Order, orderSchema } from '../purchases/ask-orders.ts';
 import { createDocumentForm, type DocumentFormOptions } from './document-form.ts';
-import { findNotCome } from './order-lines.ts';
+import { findNewReceipts, findNotCome } from './order-lines.ts';
 
 interface LineOfOrder {
   readonly item: string;
@@ -126,6 +126,37 @@ test('a line that is removed has not come, and it can be brought back', () => {
 
   expect(lines().map(([item]) => item)).toEqual(['chicken', 'oil', 'egg']);
   expect(findNotCome(FARM, entered().lines)).toEqual([]);
+});
+
+describe('somebody else receives the chosen order while the form is open', () => {
+  const receiptOf = (documentId: string) => ({ documentId, happenedAt: '2026-12-24T07:42:00.000Z', userName: 'Пётр Лебедев' });
+  const withReceipts = (...ids: string[]): Order => ({ ...FARM, receipts: ids.map(receiptOf) });
+  const newOnes = (order: Order, entered: Parameters<typeof findNewReceipts>[1]) => findNewReceipts(order, entered).map(({ documentId }) => documentId);
+
+  test('what was known when it was chosen does not count, everything after that does', () => {
+    const { form, entered } = openForm();
+    form.chooseOrder(withReceipts('first'));
+
+    expect(newOnes(withReceipts('first'), entered())).toEqual([]);
+    expect(newOnes(withReceipts('first', 'second'), entered())).toEqual(['second']);
+  });
+
+  test('a draft of the same order that is opened again still knows what was known then', () => {
+    const { form, entered } = openForm();
+    form.beginOrder(FARM);
+    form.beginOrder(withReceipts('meanwhile'));
+
+    expect(newOnes(withReceipts('meanwhile'), entered())).toEqual(['meanwhile']);
+  });
+
+  test('another order begins anew', () => {
+    const { form, entered } = openForm();
+    form.chooseOrder(FARM);
+    form.chooseOrder(withReceipts('first'));
+    expect(newOnes(withReceipts('first'), entered())).toEqual([]);
+    form.chooseOrder(undefined);
+    expect(entered().knownReceiptIds).toBeUndefined();
+  });
 });
 
 describe('what is sent', () => {

@@ -27,3 +27,15 @@ export function redirectFrom(path: string): string | undefined {
 export function correctionAddress(documentId: string): string {
   return `${CORRECTION_ADDRESS}/${documentId}`;
 }
+
+const ORDER = 'order';
+
+/** The receipt of this order. It works in a new tab as well. */
+export function receiptAddress(orderId: string): string {
+  return `${RECEIPT_ADDRESS}?${new URLSearchParams({ [ORDER]: orderId }).toString()}`;
+}
+
+/** The order that the part of the address after the question mark names. Empty if it names none. */
+export function orderInAddress(search: string): string {
+  return new URLSearchParams(search).get(ORDER) ?? '';
+}

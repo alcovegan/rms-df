@@ -54,6 +54,11 @@ export const formTexts = {
   openStock: 'Открыть склад',
 } as const;
 
+/** The lines of an order may come on top of what has been typed. */
+export function describeTooLong(lines: number): string {
+  return `В одной приёмке не больше 200 строк, а здесь ${lines}. Удалите лишние и запишите их следующей приёмкой.`;
+}
+
 /** The draft was begun before another warehouse was chosen. */
 export function describeForeignDraft(warehouseName: string): string {
   return `Это черновик для склада «${warehouseName}». На странице «Склад» сейчас выбран другой. Проверьте склад, прежде чем отправлять.`;

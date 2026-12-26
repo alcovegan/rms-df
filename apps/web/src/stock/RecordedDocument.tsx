@@ -1,4 +1,4 @@
-import { STOCK_ADDRESS } from '@/addresses.ts';
+import { PURCHASES_ADDRESS, STOCK_ADDRESS } from '@/addresses.ts';
 import { AppLink } from '@/components/AppLink.tsx';
 import { RecordedCard, RecordedItem, RecordedItems, RecordedValue } from '@/forms/RecordedCard.tsx';
 import { mainButton, secondButton } from '@/lib/button-look.ts';
@@ -34,6 +34,11 @@ export function RecordedDocument({ kind, sent, items, onNext }: RecordedDocument
           <AppLink href={STOCK_ADDRESS} className={secondButton}>
             {formTexts.openStock}
           </AppLink>
+          {purchaseOrderId && (
+            <AppLink href={PURCHASES_ADDRESS} className={secondButton}>
+              {orderChoiceTexts.openPurchases}
+            </AppLink>
+          )}
         </>
       }
     >

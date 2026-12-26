@@ -64,9 +64,10 @@ export function createDocumentForm({ askClock, ...options }: DocumentFormOptions
   const changeLines = (lines: EnteredLine[]): void => change({ ...entered(), lines });
   /** A form always has a line. */
   const orEmptyLine = (lines: EnteredLine[]): EnteredLine[] => (lines.length > 0 ? lines : [emptyLine()]);
-  const withOrder = ({ lines, ...rest }: EnteredDocument, order: Order | undefined): EnteredDocument => ({
+  const withOrder = ({ lines, knownReceiptIds: _known, ...rest }: EnteredDocument, order: Order | undefined): EnteredDocument => ({
     ...rest,
     purchaseOrderId: order?.id ?? '',
+    ...(order && { knownReceiptIds: order.receipts.map(({ documentId }) => documentId) }),
     lines: orEmptyLine(order ? linesOfOrder(lines, order, emptyLine) : withoutOrder(lines)),
   });
   const fillWith = (order: Order): void => {

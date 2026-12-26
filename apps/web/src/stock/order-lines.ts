@@ -1,6 +1,6 @@
 import type { Order, OrderLine } from '../purchases/ask-orders.ts';
 import { findLacking } from '../purchases/differences.ts';
-import { type EnteredLine, hasNumbers } from './entered-document.ts';
+import { type EnteredDocument, type EnteredLine, hasNumbers } from './entered-document.ts';
 
 /**
  * The lines of a receipt after an order was chosen: one for every ordered item that has not come completely, and everything
@@ -23,6 +23,11 @@ export function withoutOrder(lines: readonly EnteredLine[]): EnteredLine[] {
 
 export function findOrderLine(order: Order | undefined, stockItemId: string): OrderLine | undefined {
   return order?.lines.find((line) => line.stockItemId === stockItemId);
+}
+
+/** What has been recorded for the chosen order since it was chosen: maybe the same goods. */
+export function findNewReceipts({ receipts }: Order, { knownReceiptIds = [] }: Pick<EnteredDocument, 'knownReceiptIds'>): Order['receipts'] {
+  return receipts.filter(({ documentId }) => !knownReceiptIds.includes(documentId));
 }
 
 /** What is still lacking and has no line in the receipt: it has not come this time either. */
