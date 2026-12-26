@@ -209,7 +209,7 @@ test('a refusal is told without a figure and without the name of an item', async
 
 test.describe('the watcher itself', () => {
   test('finds a figure however it is written, and nothing else', () => {
-    const told = ['{"quantity":"4.137"}', 'По учёту 4,137 кг', 'около 4,1 кг', '4.14', '3 151,69 ₽', '3 151,7', '"3151.69071"', '3152 ₽', '762 ₽/кг', '761.83', '-4.137', '−4,137'];
+    const told = ['{"quantity":"4.137"}', 'По учёту 4,137 кг', 'около 4,1 кг', '4.14', '3 151,69 ₽', '3 151,7', '"3151.69071"', '3152 ₽', '762 ₽/кг', '762₽', '{"hint":762}', '761.83', '-4.137', '−4,137'];
     for (const text of told) expect.soft(findFigures(text, ['4.137', '3151.69071', '761.83']), text).not.toEqual([]);
     const innocent = [
       '2026-12-26T10:00:04.137Z',
@@ -218,6 +218,10 @@ test.describe('the watcher itself', () => {
       '14,137 кг',
       '0,4137',
       'Проба 4137af12, товар',
+      // Warehouses and goods of the scenarios have random names, and some look like a rounded price.
+      'Кладовая 762df7cd',
+      'Кладовая e19b762f',
+      'Проба a762c3d4, товар',
       '3,2 кг',
       '4 кг',
       '360 ₽',
