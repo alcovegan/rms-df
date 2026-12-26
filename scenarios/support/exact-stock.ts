@@ -202,12 +202,20 @@ function averageNow({ quantity, cost, lastPrice }: Balance): string | null {
   return price === undefined ? '0.00' : toText(divideRounded(100n * price.cost, price.quantity), PRICE_PLACES);
 }
 
+export interface ReplayOptions {
+  /**
+   * The server has recorded all of them. Then no cooking is refused any more: there was enough when it was recorded, and
+   * whatever has come late since only makes it take at the last average.
+   */
+  readonly isAccepted?: boolean;
+}
+
 /**
  * A warehouse after its documents in the order of happening. Every number is a whole number of ten thousand millionths,
  * so nothing gets lost on the way. Throws if a cooking has not enough and neither a sale nor a count has taken it away,
  * and if something is counted that no document has touched.
  */
-export function exactWarehouse(documents: readonly (ExactDocument | ExactCountDocument)[]): ExactWarehouse {
+export function exactWarehouse(documents: readonly (ExactDocument | ExactCountDocument)[], { isAccepted = false }: ReplayOptions = {}): ExactWarehouse {
   const balances = new Map<string, Balance>();
   const cookings: ExactCooking[] = [];
   const sales: ExactSale[] = [];
@@ -257,7 +265,7 @@ export function exactWarehouse(documents: readonly (ExactDocument | ExactCountDo
     let cost = 0n;
     for (const { item, units } of wanted) {
       const balance = balanceOf(item);
-      if (units > balance.quantity && units > balance.withoutSales) throw new Error(`There is not enough of ${item}`);
+      if (!isAccepted && units > balance.quantity && units > balance.withoutSales) throw new Error(`There is not enough of ${item}`);
       balance.withoutSales -= units;
       cost += takeOut(balance, units);
     }

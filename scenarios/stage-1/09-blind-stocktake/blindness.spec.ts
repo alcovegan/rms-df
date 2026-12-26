@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test';
 
 import { SERVER_SILENT } from '../../support/app-page.js';
 import { BookWatch, findFigures } from '../../support/book-watch.js';
-import { COUNT_HEADING, CountPages, SHORTAGE } from '../../support/count-pages.js';
+import { COUNT_HEADING, CountPages, MISTYPED, SHORTAGE } from '../../support/count-pages.js';
 import { take } from '../../support/kitchen-api.js';
 import { named } from '../../support/kitchen-pages.js';
 import { openPage } from '../../support/open-page.js';
@@ -77,6 +77,7 @@ test('from a click on «Склад» until the count is recorded no answer and n
     await sleep(LONGER_THAN_A_PAUSE_MS);
     expect(pageLine.sent).toHaveLength(1);
   });
+  await pages.expectNoText(MISTYPED);
   expect(await watch.answered(), 'the page has really asked what there is to be counted').toContain(sheetAddress(shop.warehouse));
   expect(await watch.leaks()).toEqual([]);
 

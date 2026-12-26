@@ -332,6 +332,8 @@ test('an id that is already taken by another content is told in words, and the v
   pageLine.breakFor('documents', 'server silent');
   await pages.mainButton.tap();
   await expectEditable(pages, false);
+  // The form is closed already while it asks for the time, and only then the receipt leaves.
+  await expect.poll(() => pageLine.sent.length).toBe(1);
   // The same form in another tab has recorded something else under this id.
   const id = String(pageLine.sent[0]?.body['id']);
   await stock.record('goods_receipt', documentOf(warehouse, [documentLine(chicken, '1', '360')], { id }), user);

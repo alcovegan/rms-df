@@ -11,7 +11,11 @@ export const COUNT_HEADING = /инвентаризац/i;
 /** On «Склад»: the way to the count. */
 export const START_COUNT = /посчитать товар/i;
 /** The button of the bar: «Записать», and «Повторить отправку» while nobody knows what has become of the count. */
-const RECORD = /^(запис|повтор|отправ|сохран)/i;
+const RECORD = /^(?!.*первые)(запис|повтор|отправ|сохран)/i;
+/** Beside it, if more is typed than goes at once. */
+const RECORD_FIRST = /^записать первые 200$/i;
+/** The way from a result to the form. */
+const COUNT_AGAIN = /посчита|пересчита|подсч[её]т|считать/i;
 export const CLEAR = /очистить/i;
 
 /** An empty field is not a zero. */
@@ -23,6 +27,10 @@ export const AGREES = /сходится/i;
 export const BELOW_ZERO = /прода(ли|но) больше/i;
 /** Something from before the count has come or was changed after it. */
 export const CHANGED_SINCE = /(запис|измен|исправ|приш|появ)[а-яё]*[^.]{0,60}(позже|после|потом)|(позже|после|потом)[^.]{0,60}(запис|измен|исправ|приш|появ)/i;
+/** For somebody who has typed 32 instead of 3.2: count this item again. Never a doubt about the figure itself. */
+export const MISTYPED = /посчита[а-яё]*[^.]{0,60}(ещё раз|заново|снова)|(ещё раз|заново|снова)[^.]{0,30}посчита/i;
+/** More was typed than could be recorded at once. */
+export const REST_WAITS = /(остальн|остал)[^.]{0,80}(жд[уё]т|не записан|на месте|в форме)|(жд[уё]т|не записан)[^.]{0,80}остальн/i;
 /** Reasons that nobody knows, and a word that means something else in the glossary. */
 export const GUESSED = /переплат|украл|краж|воров|порч|испорти|списан/i;
 export const NOT_FOR_PEOPLE = /[a-z]+_[a-z]+|undefined|null|NaN|Invalid/;
@@ -55,6 +63,15 @@ export function shownSurplus(quantity: string, kopecks: string, unit = 'kg'): Re
 export class CountPages extends PurchasePages {
   override get mainButton(): Locator {
     return this.main.getByRole('button', { name: RECORD });
+  }
+
+  get firstPartButton(): Locator {
+    return this.main.getByRole('button', { name: RECORD_FIRST });
+  }
+
+  /** On a result: a link to the form, or a button that opens it if the result stands in its place. */
+  get countAgain(): Locator {
+    return this.main.locator(`a[href$="/${COUNT_ADDRESS}"]`).or(this.main.getByRole('button', { name: COUNT_AGAIN })).first();
   }
 
   get countHeading(): Locator {
