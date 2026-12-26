@@ -71,6 +71,13 @@
       "when": 1798286778661,
       "tag": "0009_stock_counts",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798320290329,
+      "tag": "0010_food_cost_targets",
+      "breakpoints": true
     }
   ]
 }

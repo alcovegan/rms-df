@@ -1,4 +1,5 @@
 import type { ApiError } from './api-errors.ts';
+import type { TargetRefusal } from './morning/target-store.ts';
 import type { OrderRefusal } from './purchases/order-store.ts';
 import type { PriceRefusal } from './purchases/price-store.ts';
 import type { RecipeRefusal } from './recipes/recipe-store.ts';
@@ -9,7 +10,7 @@ import type { DocumentRefusal } from './stock/document-store.ts';
 export const CREATED = 201;
 export const REPEATED = 200;
 
-export type Refusal = DocumentRefusal | CookingRefusal | CorrectionRefusal | RecipeRefusal | PriceRefusal | OrderRefusal;
+export type Refusal = DocumentRefusal | CookingRefusal | CorrectionRefusal | RecipeRefusal | PriceRefusal | OrderRefusal | TargetRefusal;
 
 interface RefusalAnswer {
   readonly status: 400 | 404 | 409;

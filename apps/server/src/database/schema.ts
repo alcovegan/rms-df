@@ -93,6 +93,34 @@ export const warehouses = rms.table('warehouses', {
     .references(() => legalEntities.id),
 });
 
+/**
+ * How many percent of its revenue a venue may spend on products. Only added: the one in force on a day is found like a
+ * recipe, and the first one of a venue counts for the days before it too: `foodCostTargetOn` of the calculation.
+ */
+export const foodCostTargets = rms.table(
+  'food_cost_targets',
+  {
+    /** Made by the phone, so that a repeated sending is recognised. */
+    id: uuid().primaryKey(),
+    venueId: uuid()
+      .notNull()
+      .references(() => venues.id),
+    percent: numeric().notNull(),
+    /** A day in the time zone of the venue. The server writes it: the day before the recording. */
+    validFrom: date().notNull(),
+    authorId: uuid()
+      .notNull()
+      .references((): AnyPgColumn => users.id),
+    recordedAt: moment().notNull().default(sql`clock_timestamp()`),
+    recordingOrder: bigint({ mode: 'number' }).notNull().generatedAlwaysAsIdentity(),
+  },
+  (table) => [
+    unique('food_cost_targets_recording_order').on(table.recordingOrder),
+    index().on(table.venueId),
+    check('food_cost_targets_percent', sql`${table.percent} > 0 and ${table.percent} <= 100 and ${table.percent} = round(${table.percent}, 1)`),
+  ],
+);
+
 /*
  * Exchange with the till. A shift is a document: when the till corrects a closed one, it gets a new version, and the earlier
  * ones stay as they were (docs/adr/0005). While a shift is going on for the first time, its only version grows. The last
@@ -139,6 +167,8 @@ export const shiftVersions = rms.table(
   },
   (table) => [
     unique('shift_versions_shift_id_version').on(table.shiftId, table.version),
+    // The morning screen asks for the shifts of 28 days.
+    index().on(table.accountingDay),
     check('shift_versions_receipt_count', sql`${table.receiptCount} >= 0`),
   ],
 );
@@ -686,7 +716,7 @@ export const shiftCosts = rms.table('shift_costs', {
 
 export const DOCUMENT_ACTIONS = ['goods_receipt_recorded', 'stocktake_recorded', 'cooking_recorded', 'stock_count_recorded', 'price_corrected'] as const;
 export type DocumentAction = (typeof DOCUMENT_ACTIONS)[number];
-export const AUDIT_ACTIONS = [...DOCUMENT_ACTIONS, 'recipe_recorded', 'shift_corrected', 'agreed_price_recorded', 'purchase_order_recorded'] as const;
+export const AUDIT_ACTIONS = [...DOCUMENT_ACTIONS, 'recipe_recorded', 'shift_corrected', 'agreed_price_recorded', 'purchase_order_recorded', 'food_cost_target_recorded'] as const;
 
 interface AuditedItem {
   readonly name: string;
@@ -757,6 +787,16 @@ export interface AuditedOrder {
   readonly lines: (AuditedItem & { readonly stockItemId: string; readonly price: string })[];
 }
 
+export interface AuditedFoodCostTarget {
+  readonly foodCostTargetId: string;
+  readonly venue: { readonly id: string; readonly name: string };
+  readonly percent: string;
+  /** What was in force until then. Null for the first one of the venue. */
+  readonly previousPercent: string | null;
+  readonly validFrom: string;
+  readonly lines: readonly never[];
+}
+
 /** Who did what and when. The database lets the server only add and read. */
 export const auditLog = rms.table(
   'audit_log',
@@ -768,15 +808,15 @@ export const auditLog = rms.table(
     /** Empty if the till has done it. */
     userId: uuid().references(() => users.id),
     action: text({ enum: AUDIT_ACTIONS }).notNull(),
-    /** Empty for everything that is no document of the stock: a recipe, a shift, an agreed price and an order. */
+    /** Empty for everything that is no document of the stock: a recipe, a shift, an agreed price, an order and a food cost target. */
     documentId: uuid().references(() => documents.id),
-    content: jsonb().$type<AuditedDocument | AuditedRecipe | AuditedShift | AuditedAgreedPrice | AuditedOrder>().notNull(),
+    content: jsonb().$type<AuditedDocument | AuditedRecipe | AuditedShift | AuditedAgreedPrice | AuditedOrder | AuditedFoodCostTarget>().notNull(),
   },
   (table) => [
     unique('audit_log_entry_order').on(table.entryOrder),
     check(
       'audit_log_document',
-      sql`(${table.action} in ('recipe_recorded', 'shift_corrected', 'agreed_price_recorded', 'purchase_order_recorded')) = (${table.documentId} is null)`,
+      sql`(${table.action} in ('recipe_recorded', 'shift_corrected', 'agreed_price_recorded', 'purchase_order_recorded', 'food_cost_target_recorded')) = (${table.documentId} is null)`,
     ),
     check('audit_log_user', sql`${table.userId} is not null or ${table.action} = 'shift_corrected'`),
   ],

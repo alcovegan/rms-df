@@ -6,6 +6,7 @@ const DOCUMENT_TURN = 1;
 const WAREHOUSE_TURN = 2;
 const RECIPE_TURN = 3;
 const SUPPLIER_TURN = 4;
+const TARGET_TURN = 5;
 
 /*
  * Turns are taken with advisory locks and not with locks of rows: those need the right to update the table. PostgreSQL
@@ -49,4 +50,9 @@ export async function waitForPricesOf(transaction: NodePgDatabase, supplierId: s
 /** From here on the prices of this supplier stay as they are. Others may order at them at the same time. */
 export async function holdPricesOf(transaction: NodePgDatabase, supplierId: string): Promise<void> {
   await transaction.execute(sql`select pg_advisory_xact_lock_shared(${SUPPLIER_TURN}, hashtext(${supplierId}))`);
+}
+
+/** From here on nobody else sets the food cost target of this venue: every one is recorded with the one before it. */
+export async function waitForTargetsOf(transaction: NodePgDatabase, venueId: string): Promise<void> {
+  await waitForTurn(transaction, TARGET_TURN, venueId);
 }

@@ -192,10 +192,19 @@ const orderEntrySchema = entrySchema.extend({
   lines: z.array(amountSchema.extend({ price: exactNumberSchema.describe('The agreed one, roubles for a unit') })),
 });
 
+const targetEntrySchema = entrySchema.extend({
+  action: z.literal('food_cost_target_recorded'),
+  venue: z.object({ id: z.uuid(), name: z.string() }),
+  percent: exactNumberSchema,
+  previousPercent: exactNumberSchema.nullable().describe('In force until then. Null for the first one of the venue'),
+  validFrom: z.iso.date(),
+  lines: z.array(z.never()),
+});
+
 export const auditLogSchema = z
   .object({
     entries: z
-      .array(z.discriminatedUnion('action', [documentEntrySchema, recipeEntrySchema, shiftEntrySchema, agreedPriceEntrySchema, orderEntrySchema]))
+      .array(z.discriminatedUnion('action', [documentEntrySchema, recipeEntrySchema, shiftEntrySchema, agreedPriceEntrySchema, orderEntrySchema, targetEntrySchema]))
       .describe('The last recorded first'),
     hasOlder: z.boolean().describe('Whether there are entries before the last one here'),
   })
