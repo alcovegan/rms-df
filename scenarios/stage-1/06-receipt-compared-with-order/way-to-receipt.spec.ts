@@ -95,7 +95,7 @@ test.describe('the receipt of an order by its address', () => {
     const pages = pagesOf(purchases, page);
     await pages.openReceiptOf(randomUUID());
 
-    await pages.waitForBlock([/заказ/i, /не найден|нет так|такого нет|не знает|больше нет/i]);
+    await pages.waitForBlock([/заказ/i, /не найден|нет такого|заказа нет|не знает|больше нет/i]);
     expect(await pages.chosenOrder()).toContain(WITHOUT_ORDER);
     await pages.choose(WHO, PETR);
     await pages.choose(WAREHOUSE, warehouse.name);
