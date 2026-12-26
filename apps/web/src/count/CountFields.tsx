@@ -17,10 +17,9 @@ import type { Choices } from '@/stock/ask-stock.ts';
 import { describePeople } from '@/stock/people.ts';
 import { rememberWarehouse } from '@/stock/remembered-warehouse.ts';
 
-import type { SheetItem } from './ask-count.ts';
 import type { CountForm, CountFormState } from './count-form.ts';
 import { CountRow } from './CountRow.tsx';
-import { findCounted, findQuantityMistake, firstPart, MOST_LINES, quantitiesOf } from './entered-count.ts';
+import { findCounted, findQuantityMistake, firstPart, hasMistakes, quantitiesOf } from './entered-count.ts';
 import { countFate, countMistakes, countRefusals, countTexts as texts, emptySheetText, goneWarehouseText } from './texts.ts';
 import { type SheetView, useSheet } from './use-sheet.ts';
 
@@ -43,22 +42,29 @@ export function CountFields({ form, formState: { entered, phase }, choices }: Co
   const quantities = quantitiesOf(entered);
   const sheet = items ?? [];
   const counted = findCounted(entered, sheet);
-  const isTooMany = counted.length > MOST_LINES;
-  const isWrong = !user || !warehouse || counted.some(({ stockItemId }) => findQuantityMistake(quantities[stockItemId]) !== undefined);
+  /** What goes at once. */
+  const part = firstPart(counted);
+  const isTooMany = part.length < counted.length;
+  const isWrong = !user || !warehouse || hasMistakes(entered, part);
 
   const isEditing = phase.name === 'editing';
-  const send = (some: readonly SheetItem[]): void => {
-    if (isEditing && (isWrong || counted.length === 0)) {
+  const sendPart = (): void => {
+    if (isEditing && (isWrong || part.length === 0)) {
       showMistakes();
-      return;
-    }
-    if (isEditing && some.length > MOST_LINES) {
-      setToldTooMany(true);
       return;
     }
     forget();
     setToldTooMany(false);
-    void form.send({ userName: user?.name ?? '', warehouseName: warehouse?.name ?? '', counted: some, isPart: some.length < counted.length });
+    void form.send({ userName: user?.name ?? '', warehouseName: warehouse?.name ?? '', counted: part, isPart: isTooMany });
+  };
+  const send = (): void => {
+    if (!isEditing || !isTooMany) {
+      sendPart();
+      return;
+    }
+    // Nothing but a press on the button that says how many goes on from here.
+    forget();
+    setToldTooMany(true);
   };
   const clear = (): void => {
     forget();
@@ -133,11 +139,11 @@ export function CountFields({ form, formState: { entered, phase }, choices }: Co
       {sheet.length > 0 && (
         <ActionBar
           summary={<Progress counted={counted.length} all={sheet.length} />}
-          warning={isTold ? texts.tooMany : isChecked && isWrong ? texts.mistakes : isChecked && counted.length === 0 ? texts.nothingCounted : undefined}
+          warning={isChecked && isWrong ? texts.mistakes : isTold ? texts.tooMany : isChecked && part.length === 0 ? texts.nothingCounted : undefined}
         >
-          <MainButton phase={phase} name={texts.send} onSend={() => send(counted)} onAnother={form.startAnother} />
+          <MainButton phase={phase} name={texts.send} onSend={send} onAnother={form.startAnother} />
           {isTold && (
-            <button type="button" onClick={() => send(firstPart(counted))} className={cn(secondButton, 'min-h-14 max-md:grow')}>
+            <button type="button" onClick={sendPart} className={cn(secondButton, 'min-h-14 max-md:grow')}>
               {texts.sendPart}
             </button>
           )}

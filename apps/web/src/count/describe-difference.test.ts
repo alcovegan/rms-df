@@ -53,9 +53,10 @@ test('a sum says that there is nothing instead of 0, but only if there is nothin
 });
 
 test.each([
-  [1, 'ещё 1 товар введён, но не записан.'],
-  [3, 'ещё 3 товара введены, но не записаны.'],
-  [15, 'ещё 15 товаров введены, но не записаны.'],
+  [1, 'остался 1 товар, он ждёт в форме.'],
+  [3, 'остальные 3 товара ждут в форме.'],
+  [15, 'остальные 15 товаров ждут в форме.'],
+  [21, 'остался 21 товар, он ждёт в форме.'],
 ])('what still waits after a part: %d', (count, words) => {
   expect(describeRest(count)).toContain(words);
 });

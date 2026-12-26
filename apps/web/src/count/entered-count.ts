@@ -64,6 +64,12 @@ export function findQuantityMistake(text: string | undefined): NumberProblem | u
   return isTyped(text) ? findNumberProblem(toNumberText(text), COUNTED_QUANTITY) : undefined;
 }
 
+/** Only among these items: a mistake in what is not sent yet stays in its field and stops nothing. */
+export function hasMistakes(entered: EnteredCount, items: readonly SheetItem[]): boolean {
+  const quantities = quantitiesOf(entered);
+  return items.some(({ stockItemId }) => findQuantityMistake(quantities[stockItemId]) !== undefined);
+}
+
 export function withQuantity(entered: EnteredCount, stockItemId: string, text: string): EnteredCount {
   const others = without(quantitiesOf(entered), stockItemId);
   return withQuantities(entered, text === '' ? others : { ...others, [stockItemId]: text });

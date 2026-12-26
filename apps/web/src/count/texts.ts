@@ -82,10 +82,11 @@ export const unknownCount: NoticeText = {
   explanation: 'Возможно, адрес скопирован не целиком. Откройте журнал и нажмите «Открыть итог» у нужной инвентаризации.',
 };
 
-const words = new Intl.PluralRules('ru-RU');
+const plurals = new Intl.PluralRules('ru-RU');
 
 /** More was typed than goes at once. */
 export function describeRest(count: number): string {
-  const [verb, items] = words.select(count) === 'one' ? ['введён, но не записан', 'товар'] : ['введены, но не записаны', words.select(count) === 'few' ? 'товара' : 'товаров'];
-  return `Записано не всё: ещё ${count} ${items} ${verb}. Введённое ждёт в форме.`;
+  const form = plurals.select(count);
+  if (form === 'one') return `Записано не всё: остался ${count} товар, он ждёт в форме.`;
+  return `Записано не всё: остальные ${count} ${form === 'few' ? 'товара' : 'товаров'} ждут в форме.`;
 }
