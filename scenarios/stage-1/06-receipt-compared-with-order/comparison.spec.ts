@@ -227,3 +227,23 @@ test('an order that waits never leaves the list, of the received ones and of the
   const offAgreement = (await purchases.api.offAgreement()).map(({ documentId }) => documentId);
   expect(offAgreement, 'the last recorded one first').toEqual(idsOf(receipts).slice(1).toReversed());
 });
+
+test('a corrected price is no delivery: an old order does not come back into the list with it', async ({ kitchen, purchases, stock }) => {
+  test.setTimeout(120_000);
+  const { meat } = await purchases.goods();
+  const [olga, deal] = [await stock.user(OLGA), await purchases.deal([[meat, '1', '350']])];
+  const receipt = await deal.receive([[meat, '1', '350']]);
+  const isShown = async () => (await purchases.api.orders()).some(({ id }) => id === deal.body.id);
+  expect(await isShown()).toBe(true);
+  // A hundred other orders get something after it.
+  for (let index = 0; index < SHOWN; index += 1) {
+    const order = await purchases.order(orderOf(deal.supplier, deal.warehouse, deal.body.lines), olga);
+    await purchases.receive(receiptFor(order, [documentLine(meat, '1', '350')]), olga);
+  }
+  expect(await isShown(), 'the last hundred are others').toBe(false);
+
+  const corrected = await kitchen.api.sendCorrection('goods_receipt', receipt.id, { id: randomUUID(), version: 1, prices: [{ lineNumber: 1, price: '360' }] }, olga);
+  expect(corrected.status).toBe(201);
+  expect(await isShown(), 'nothing has been brought today').toBe(false);
+  expect(await purchases.api.order(deal.body), 'by its id it is right').toMatchObject({ overpaid: '10' });
+});

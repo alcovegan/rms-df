@@ -1,11 +1,14 @@
 import { randomUUID } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
 
+import { query, queryInBackground } from '../../support/database.js';
 import { dayAfter } from '../../support/kitchen-api.js';
 import { type AgreedPriceBody, type OrderBody, orderLine, orderOf, priceOf, type ReceiptBody, receiptFor } from '../../support/purchases-api.js';
 import { expect, type Purchases, test } from '../../support/purchases-system.js';
 import type { StatusAnswer } from '../../support/status-api.js';
 import { documentLine, itemsOf, type Named } from '../../support/stock-api.js';
 import { PETR } from '../../support/stock-system.js';
+import { waitFor } from '../../support/waiting.js';
 
 /** A phone that is not sure sends the same thing again, and two people do something at the same moment. */
 test.describe.configure({ mode: 'default', timeout: 60_000 });
@@ -145,5 +148,78 @@ test('an order at the very moment when the price changes: at the price that was 
     const [answer] = await Promise.all([purchases.api.sendOrder(order, user), purchases.agree(supplier, meat, '365')]);
     if (answer.status === CREATED) expect(await purchases.api.order(order)).toMatchObject({ lines: [{ agreedPrice: '350' }] });
     else expect(said(answer)).toEqual({ status: 409, body: { error: 'agreed_price_changed' } });
+  }
+});
+
+test.describe('whoever comes second waits for the prices of the supplier', () => {
+  const LOCK = 'scenario-table-lock';
+  const LOCK_TIMEOUT_MS = 10_000;
+  /** Longer than an answer takes, and shorter than the server waits for its turn. */
+  const ANSWER_MS = 300;
+  /** On a slow machine the server may give up waiting: it records nothing then and says so. */
+  const ATTEMPTS = 5;
+  const BUSY = 503;
+
+  function countLocks(container: string, table: string, isGranted: boolean): number {
+    const own = isGranted ? '=' : '<>';
+    return Number(
+      query(
+        container,
+        `select count(*) from pg_locks l join pg_stat_activity a using (pid)
+         where l.relation = '${table}'::regclass and l.granted = ${isGranted} and a.application_name ${own} '${LOCK}'`,
+      ),
+    );
+  }
+
+  /** Nothing can be written into the table until the returned function is called. Reading goes on. */
+  async function closeTable(container: string, table: string): Promise<() => Promise<void>> {
+    const held = queryInBackground(container, `set application_name = '${LOCK}'; begin; lock table ${table} in share mode; select pg_sleep(30)`).catch(() => undefined);
+    await waitFor(`${table} is closed`, LOCK_TIMEOUT_MS, () => (countLocks(container, table, true) > 0 ? true : undefined));
+    return async () => {
+      query(container, `select pg_terminate_backend(pid) from pg_stat_activity where application_name = '${LOCK}'`);
+      await held;
+    };
+  }
+
+  /** Sends the first one, waits until it is stuck at the table, and sends the second one. */
+  async function sendInTurn(container: string, table: string, first: () => Promise<StatusAnswer>, second: () => Promise<StatusAnswer>) {
+    const open = await closeTable(container, table);
+    const answered: string[] = [];
+    const note = (name: string, answer: Promise<StatusAnswer>) => answer.finally(() => answered.push(name));
+    let answers: Promise<StatusAnswer[]> | undefined;
+    try {
+      const one = note('first', first());
+      await waitFor('the first one is stuck', LOCK_TIMEOUT_MS, () => (answered.length > 0 || countLocks(container, table, false) > 0 ? true : undefined));
+      answers = Promise.all([one, note('second', second())]);
+      await sleep(ANSWER_MS);
+      return { hasOvertaken: answered[0] === 'second', answers };
+    } finally {
+      await open();
+      await answers;
+    }
+  }
+
+  for (const [what, table] of [['a new price waits for an order at the old one', 'rms.purchase_orders'], ['an order waits for a new price, and is told about it', 'rms.agreed_prices']] as const) {
+    test(what, async ({ purchases, stock }) => {
+      const [{ meat }, warehouse, user] = [await purchases.goods(), stock.newWarehouse(), await stock.user()];
+      const isOrderFirst = table === 'rms.purchase_orders';
+      for (let attempt = 1; attempt <= ATTEMPTS; attempt += 1) {
+        const supplier = purchases.supplier();
+        const order = orderOf(supplier, warehouse, [orderLine('10', await purchases.agree(supplier, meat, '350'))]);
+        const sendOrder = () => purchases.api.sendOrder(order, user);
+        const sendPrice = () => purchases.api.sendPrice(priceOf(supplier, meat, '365'), user);
+
+        const { hasOvertaken, answers } = await sendInTurn(stock.container, table, ...(isOrderFirst ? ([sendOrder, sendPrice] as const) : ([sendPrice, sendOrder] as const)));
+
+        expect(hasOvertaken, 'the second one is answered while the first one is not recorded').toBe(false);
+        const [first, second] = await answers;
+        if (first?.status === BUSY || second?.status === BUSY) continue;
+        expect(first?.status, 'the first one').toBe(CREATED);
+        if (isOrderFirst) expect(second?.status, 'the new price').toBe(CREATED);
+        else expect(second && said(second), 'the order at the old price').toEqual({ status: 409, body: { error: 'agreed_price_changed' } });
+        return;
+      }
+      throw new Error(`The server was busy ${ATTEMPTS} times in a row`);
+    });
   }
 });
