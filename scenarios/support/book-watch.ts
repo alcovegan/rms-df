@@ -21,7 +21,10 @@ export function findFigures(text: string, figures: readonly string[]): string[] 
   // Digits of a sum stand in groups.
   const joined = plain.replaceAll(/(?<=\d) (?=\d{3}(?!\d))/g, '');
   return figures.flatMap(spellings).flatMap(({ text: figure, isRounded }) => {
-    const pattern = `(?<![\\d.,])${figure.replace('.', '[.,]')}${isRounded ? String.raw`(?![.,]?\d)` : ''}`;
+    // A rounded figure may have no comma, and random names like «Кладовая 547df7cd» have such digits too.
+    const pattern = isRounded
+      ? `(?<![\\d.,a-f])${figure.replace('.', '[.,]')}(?![.,]?\\d|[a-f])`
+      : `(?<![\\d.,])${figure.replace('.', '[.,]')}`;
     return new RegExp(pattern).test(joined) ? [figure] : [];
   });
 }
