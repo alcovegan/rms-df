@@ -18,7 +18,7 @@ export interface ComparedView {
   readonly sign: Sign;
   /** The venue that has overspent most. Undefined if none has. */
   readonly worst: MorningVenue | undefined;
-  /** Whether other venues have worked too: one alone is not «the most» of anything. */
+  /** Whether other venues can be compared with their target too: one alone is not «the most» of anything. */
   readonly isAmongOthers: boolean;
   /** The group has other venues, so it has to be said which one it is about. */
   readonly isOneOfGroup: boolean;
@@ -45,8 +45,9 @@ export function describeOverspend({ group, venues }: Pick<Morning, 'group' | 've
     return withoutTarget.length > 0 ? { kind: 'no_target', venues: withoutTarget } : { kind: 'unknown_cost', unknownCosts: worked.flatMap(({ unknownCosts }) => unknownCosts) };
   }
   // The server puts the largest overspend first.
-  const worst = worked.find(hasOverspent);
-  const isAmongOthers = worked.length > 1;
+  const compared = worked.filter(({ overspend }) => overspend !== null);
+  const worst = compared.find(hasOverspent);
+  const isAmongOthers = compared.length > 1;
   return {
     kind: 'compared',
     overspend: group.overspend,
@@ -54,8 +55,8 @@ export function describeOverspend({ group, venues }: Pick<Morning, 'group' | 've
     worst,
     isAmongOthers,
     isOneOfGroup: venues.length > 1,
-    look: worst ?? (isAmongOthers ? undefined : worked[0]),
-    isIncomplete: worked.some(({ overspend, revenueWithoutCost }) => overspend !== null && findMissingPart(revenueWithoutCost) !== undefined),
+    look: worst ?? (isAmongOthers ? undefined : compared[0]),
+    isIncomplete: compared.some(({ revenueWithoutCost }) => findMissingPart(revenueWithoutCost) !== undefined),
     leftOut: worked.filter(({ overspend }) => overspend === null).map(({ name }) => name),
   };
 }

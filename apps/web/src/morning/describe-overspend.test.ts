@@ -25,7 +25,7 @@ describe('yesterday against the target', () => {
 
   test('it is said if dishes or whole venues are not in the sum', () => {
     const venues = [venue('Неполное', { ...S5, revenueWithoutCost: '520' }), venue('Без плана', { ...S5, overspend: null }, { target: null }), venue('Выходной', NO_SHIFT)];
-    expect(describeOverspend(morning(venues))).toMatchObject({ isIncomplete: true, leftOut: ['Без плана'] });
+    expect(describeOverspend(morning(venues))).toMatchObject({ isIncomplete: true, leftOut: ['Без плана'], isAmongOthers: false, isOneOfGroup: true });
   });
 });
 

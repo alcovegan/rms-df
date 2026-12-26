@@ -36,25 +36,27 @@ export function RevenueCard({ morning: { group, comparedDay, days }, now }: { re
       isWord={revenue === null}
       chart={hasValues('revenue', days) && <DailyChart kind="revenue" days={days} height={CHART_HEIGHT} now={now} />}
     >
-      <p className="text-muted-foreground">
-        {comparedRevenue === null ? (
-          texts.noShiftWeekBefore[weekday]
-        ) : (
-          <>
-            {texts.weekBefore[weekday]} <span className="num">{formatMoney(comparedRevenue)}</span>
-          </>
-        )}
+      <div className="text-muted-foreground">
         {revenue !== null && (
-          <>
-            , <span className="num">{countReceipts(receiptCount)}</span>
+          <p>
+            <span className="num">{countReceipts(receiptCount)}</span>
             {average !== undefined && (
               <>
                 , {texts.averageReceipt} <span className="num">{formatMoney(average)}</span>
               </>
             )}
-          </>
+          </p>
         )}
-      </p>
+        <p>
+          {comparedRevenue === null ? (
+            texts.noShiftWeekBefore[weekday]
+          ) : (
+            <>
+              {texts.weekBefore[weekday]} <span className="num">{formatMoney(comparedRevenue)}</span>
+            </>
+          )}
+        </p>
+      </div>
       {openShiftCount > 0 && <p className="font-medium">{openShiftCount === 1 ? texts.oneOpen : `${texts.manyOpen} ${openShiftCount}. ${texts.mayGrow}`}</p>}
     </StatCard>
   );
