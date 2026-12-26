@@ -144,7 +144,7 @@ function Rest({ rest: { warehouseId, size } }: { readonly rest: CountRest }) {
 function Mistyped({ warehouseId }: Pick<ShownCount, 'warehouseId'>) {
   /** Of this count, whatever was looked at last: the same item may lie in another warehouse too. */
   const goThere = (): void => {
-    if (warehouseId !== undefined) beginWith(warehouseId);
+    beginWith(warehouseId);
   };
   return (
     <>

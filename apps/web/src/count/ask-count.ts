@@ -41,8 +41,7 @@ const lineSchema = sheetItemSchema.extend({
   atRecording: differenceSchema,
 });
 const countSchema = z.object({
-  /** The server always tells it. */
-  warehouseId: z.string().optional(),
+  warehouseId: z.string(),
   warehouseName: z.string(),
   happenedAt: z.iso.datetime(),
   userName: z.string(),
