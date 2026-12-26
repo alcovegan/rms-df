@@ -211,6 +211,8 @@ test.describe('versions', () => {
     const change = async (sum: string, time: string | null) => {
       theIiko().put(withSum(shift, sum, time));
       await api.waitForShift(shift.number, `has the sum ${sum}`, ({ total }) => plainAmount(total) === sum);
+      // The page shows the new sum before the sales are written off again: until then the earlier one stands there.
+      await api.waitUntilCalculated();
       const dump = dumpDatabase(system.databaseContainer);
       return (sums: readonly string[]) => sums.filter((one) => dump.includes(one));
     };
