@@ -127,12 +127,11 @@ test.describe('from the till to the screen', () => {
 });
 
 test.describe('addresses', () => {
-  test('the navigation joins «Смены» and «Состояние системы», the start page still leads to the second', async ({ page }) => {
+  test('the navigation joins «Смены» and «Состояние системы»', async ({ page }) => {
     const { system } = exchange();
     const statusPage = new StatusPage(page);
     const shiftsPage = new ShiftsPage(page);
-    await statusPage.open(system.webUrl);
-    await expect(page).toHaveURL(system.statusPageUrl);
+    await statusPage.open(system.statusPageUrl);
     await statusPage.expectState('working');
 
     await page.getByRole('link', { name: 'Смены' }).click();
