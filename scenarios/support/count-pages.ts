@@ -73,7 +73,9 @@ export class CountPages extends PurchasePages {
 
   /** From «Склад» like a person, without loading the page again. */
   async startCount(): Promise<void> {
-    await this.action(START_COUNT).first().click();
+    const way = this.action(START_COUNT).first();
+    await expect(way).toBeVisible();
+    await way.click();
     await expect(this.countHeading).toBeVisible();
     await expect(this.page).toHaveURL(`${this.webUrl}${COUNT_ADDRESS}`);
   }

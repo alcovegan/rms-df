@@ -125,6 +125,8 @@ test('an id that is taken by another content: told in words, and the quantities 
   const { pages, oil } = form;
   pageLine.breakFor('documents', 'server silent');
   await pages.mainButton.tap();
+  // The form is closed already while it asks for the time.
+  await expect.poll(() => pageLine.sent.length).toBe(1);
   await expectEditable(form, false);
   const id = String(pageLine.sent[0]?.body['id']);
   await stock.record('goods_receipt', documentOf(stock.newWarehouse(), [documentLine(oil, '1', '1')], { id }));
