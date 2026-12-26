@@ -28,6 +28,13 @@ test('orders of one supplier are told apart by the day, the time and what is in 
   expect(shown('2026-12-24T09:20:00.000Z')).toMatch(/^Ферма, сегодня, /);
 });
 
+test('the name of an order that has come completely has an end too', () => {
+  const [line] = orderOf('one').lines;
+  const shown = describeOrder(orderOf('one', { state: 'received', lines: [{ ...line, received: '11', quantityDifference: '1', overpaid: '0' }] }), new Date('2026-12-30T12:00:00.000Z'));
+
+  expect(shown).toMatch(/: всё уже привезли$/);
+});
+
 test('offered is what waits for the warehouse and the one that is chosen already', () => {
   const orders = [orderOf('here'), orderOf('elsewhere', { warehouse: { id: 'sushi', name: 'Другой' } }), orderOf('done', { state: 'received' }), orderOf('part', { state: 'received' })];
 

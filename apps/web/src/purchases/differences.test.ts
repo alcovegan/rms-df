@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 
-import { type Order, orderSchema } from './ask-orders.ts';
-import { describeLine, describeNotOrdered, describeOrderSum, findLacking, hasCome, isAsAgreed, type OrderLineFacts } from './differences.ts';
+import { type Order, type OrderLine, orderSchema } from './ask-orders.ts';
+import { describeLine, describeNotOrdered, describeOrderSum, findLacking, hasCome, isAsAgreed } from './differences.ts';
 
 type Price = readonly [price: string, quantity: string, priceDifference: string];
 
@@ -33,7 +33,7 @@ function orderOf(changes: object): Order {
     ...changes,
   });
 }
-function parsed(one: ReturnType<typeof line>): OrderLineFacts {
+function parsed(one: ReturnType<typeof line>): OrderLine {
   const [found] = orderOf({ lines: [one] }).lines;
   if (!found) throw new Error('The order has a line');
   return found;
@@ -78,6 +78,10 @@ describe('an ordered item', () => {
 
   test('dearer and cheaper by the same sum', () => {
     expect(said('0', [['340', '5', '-10'], ['360', '5', '10']], '0').at(-1)).toBe('Вместе вышла та же сумма, что по договорным ценам');
+  });
+
+  test('two other prices that make less than a kopeck together: the sentences of the prices are enough', () => {
+    expect(said('0', [['349.99', '0.1', '-0.01'], ['350.02', '0.1', '0.02']], '0.001')).toHaveLength(2);
   });
 
   test.each([['0.001', 'Дороже на 0,01 ₽ за кг, всего меньше чем на копейку'], ['0.005', 'Дороже на 0,01 ₽ за кг, всего на 0,01 ₽']])('%s roubles are not nothing', (overpaid, expected) => {
@@ -129,8 +133,9 @@ describe('the whole order', () => {
     const sumOf = (changes: object) => describeOrderSum(orderOf(changes))?.replaceAll(/\s/g, ' ');
 
     expect(sumOf({ lines: [agreed, dearer], overpaid: '100' })).toBeUndefined();
-    expect(sumOf({ lines: [cheaper, dearer], overpaid: '-50' })).toBe('За весь заказ вышло на 50 ₽ меньше, чем по договорным ценам');
-    expect(sumOf({ lines: [dearer, dearer], overpaid: '200' })).toBe('За весь заказ вышло на 200 ₽ больше, чем по договорным ценам');
-    expect(sumOf({ lines: [cheaper, dearer], overpaid: '0' })).toBe('За весь заказ вышла та же сумма, что по договорным ценам');
+    expect(sumOf({ lines: [cheaper, dearer], overpaid: '-50' })).toBe('За привезённое по заказу вышло на 50 ₽ меньше, чем по договорным ценам');
+    expect(sumOf({ lines: [dearer, dearer], overpaid: '200' })).toBe('За привезённое по заказу вышло на 200 ₽ больше, чем по договорным ценам');
+    expect(sumOf({ lines: [cheaper, dearer], overpaid: '0' })).toBe('За привезённое по заказу вышла та же сумма, что по договорным ценам');
+    expect(sumOf({ lines: [dearer, dearer], overpaid: '0.002' }), 'less than a kopeck').toBeUndefined();
   });
 });

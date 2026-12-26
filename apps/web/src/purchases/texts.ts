@@ -7,6 +7,9 @@ const perUnit: Readonly<Record<Unit, string>> = { kg: 'кг', l: 'л', piece: '�
 /** Parts of sentences like «Дороже на 10 ₽ за кг, всего на 95 ₽». */
 export const differenceTexts = {
   perUnit,
+  by: 'на',
+  at: 'по',
+  per: 'за',
   cameBy: 'Привезли на',
   less: 'меньше',
   more: 'больше',
@@ -19,8 +22,8 @@ export const differenceTexts = {
   togetherDearer: 'Вместе дороже',
   togetherCheaper: 'Вместе дешевле',
   togetherSame: 'Вместе вышла та же сумма, что по договорным ценам',
-  orderSum: 'За весь заказ вышло',
-  orderSame: 'За весь заказ вышла та же сумма, что по договорным ценам',
+  orderSum: 'За привезённое по заказу вышло',
+  orderSame: 'За привезённое по заказу вышла та же сумма, что по договорным ценам',
   thanAgreed: 'чем по договорным ценам',
 } as const;
 
@@ -223,6 +226,9 @@ export function describeNothingToday(item: string): string {
 /** In a receipt. */
 export const orderChoiceTexts = {
   order: 'По заказу',
+  today: 'сегодня',
+  more: 'и ещё',
+  allCame: 'всё уже привезли',
   withoutOrder: 'Без заказа',
   goneOrder: 'Заказ не найден',
   offAgreement: 'Без заказа приёмка будет помечена «вне договорённостей»: сравнить её не с чем. Принять товар это не мешает.',

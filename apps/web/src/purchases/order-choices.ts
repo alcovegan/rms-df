@@ -2,12 +2,14 @@ import { formatMoment, formatTime, localDayOf } from '../lib/format.ts';
 import { formatQuantity } from '../stock/format.ts';
 import type { Order } from './ask-orders.ts';
 import { findLacking } from './differences.ts';
+import { orderChoiceTexts as texts } from './texts.ts';
 
 /** More would not fit into a line of a list. */
 const NAMED_ITEMS = 2;
 
-function describeMoment(iso: string, now: Date): string {
-  return localDayOf(iso) === localDayOf(now.toISOString()) ? `сегодня, ${formatTime(iso)}` : formatMoment(iso, now);
+/** «сегодня, 10:42» or «24 декабря, 10:42» */
+export function describeMoment(iso: string, now: Date): string {
+  return localDayOf(iso) === localDayOf(now.toISOString()) ? `${texts.today}, ${formatTime(iso)}` : formatMoment(iso, now);
 }
 
 /**
@@ -18,7 +20,9 @@ export function describeOrder({ supplier, at, lines }: Order, now: Date): string
   const lacking = findLacking(lines);
   const named = lacking.slice(0, NAMED_ITEMS).map(({ name, quantity, unit }) => `${name} ${formatQuantity(quantity, unit)}`);
   const others = lacking.length - named.length;
-  return `${supplier.name}, ${describeMoment(at, now)}: ${named.join(', ')}${others > 0 ? ` и ещё ${others}` : ''}`;
+  // An order that somebody else has received meanwhile stays chosen.
+  const content = lacking.length === 0 ? texts.allCame : `${named.join(', ')}${others > 0 ? ` ${texts.more} ${others}` : ''}`;
+  return `${supplier.name}, ${describeMoment(at, now)}: ${content}`;
 }
 
 /** What can be received into the warehouse: every order that waits for it, and the chosen one also if a part has come. */
