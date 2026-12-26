@@ -5,7 +5,7 @@ import { waitForDocument, waitForWarehouse } from '../database/turns.ts';
 import { type CorrectedRow, describeCorrection, findCorrected } from './balances.ts';
 import { findNewPrices, leadsTo, type PriceCorrection } from './document-content.ts';
 import { type RecorderOptions, refuse, type Refused } from './document-store.ts';
-import { FIRST_VERSION, nameItems, readItems, readLastVersion, readVersionById, readVersionNumber } from './document-versions.ts';
+import { FIRST_VERSION, isPriced, nameItems, readItems, readLastVersion, readVersionById, readVersionNumber } from './document-versions.ts';
 import { readWarehouse, writeChange } from './document-writer.ts';
 import { readHistory } from './warehouse-states.ts';
 import { readBalances } from './warehouse-writer.ts';
@@ -34,7 +34,7 @@ async function findRepeated(transaction: NodePgDatabase, correction: PriceCorrec
   const isAboutTheSame =
     earlier.kind === kind && earlier.documentId === documentId && earlier.authorId === authorId && earlier.version === version + 1;
   const corrected = isAboutTheSame ? await readVersionNumber(transaction, documentId, version) : undefined;
-  if (!corrected || corrected.kind === 'cooking' || earlier.kind === 'cooking' || !leadsTo(corrected.lines, prices, earlier.lines)) {
+  if (!corrected || !isPriced(corrected) || !isPriced(earlier) || !leadsTo(corrected.lines, prices, earlier.lines)) {
     return refuse('recorded_differently');
   }
   const items = await readItems(transaction, earlier.answeredStock.map(({ stockItemId }) => stockItemId));
@@ -56,7 +56,7 @@ export function createPriceCorrector({ inShortTransaction, onUselessState }: Rec
       if (first?.kind !== kind) return refuse('not_found');
       await waitForWarehouse(transaction, first.warehouseId);
       const last = await readLastVersion(transaction, documentId);
-      if (!last || last.kind === 'cooking') throw new Error(`The document ${documentId} has lost its versions`);
+      if (!last || !isPriced(last)) throw new Error(`The document ${documentId} has lost its versions`);
       if (last.version !== version) return refuse('changed_meanwhile');
       const changed = findNewPrices(last.lines, prices);
       if (!changed || changed.size === 0) return refuse('nothing_to_correct');

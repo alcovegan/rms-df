@@ -108,6 +108,11 @@ function expectNoMoneyLost(entries: readonly HistoryEntry[], { balances, sales, 
   expect(unitsOf(sumOf([...[...balances.values()].map(({ cost }) => cost), ...sold, difference]))).toBe(unitsOf(sumOf([...brought, ...found])));
 }
 
+/** What a person is told does not depend on where the calculation began. */
+function expectSameRefusal(result: ReturnType<typeof recordMovements>, anew: ReturnType<typeof recordMovements>): void {
+  expect([result.refusal, JSON.stringify(result.shortages)]).toEqual([anew.refusal, JSON.stringify(anew.shortages)]);
+}
+
 test('random counts among documents, sales and corrections: from kept states exactly the same as from the first document', { timeout: RANDOM_TIMEOUT_MS }, async () => {
   const seen = { counted: 0, no_opening_balance: 0, shortage: 0, surplus: 0, 'from below zero': 0, 'began at a state': 0, 'cooking after a count': 0 };
   await fc.assert(
@@ -124,7 +129,7 @@ test('random counts among documents, sales and corrections: from kept states exa
           const start = states.findLast(({ before }) => before <= from);
           const since = entries.filter(({ happenedAt }) => !start || happenedAt >= start.before);
           const result = recordMovements(since, change.create(LAST), { start, distance });
-          expect(result.refusal).toBe(recordMovements(entries, change.create(LAST)).refusal);
+          expectSameRefusal(result, recordMovements(entries, change.create(LAST)));
           if (result.refusal !== undefined) {
             seen.no_opening_balance += Number(result.refusal === 'no_opening_balance');
             continue;

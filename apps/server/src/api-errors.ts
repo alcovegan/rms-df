@@ -14,6 +14,8 @@ const ERROR_CODES = [
   'recorded_differently',
   'not_first_stocktake',
   'before_first_stocktake',
+  /** Something was counted that no document has touched yet. */
+  'no_opening_balance',
   /** An ingredient would be below zero, now or at a later moment. The answer names them. */
   'not_enough',
   'no_recipe',

@@ -20,6 +20,8 @@ import type { ShiftReader } from './sales/shift-reader.ts';
 import { shiftRoute } from './sales/shift-route.ts';
 import { cookingRoute, type CookingRouteOptions } from './stock/cooking-route.ts';
 import { correctionsRoute, type CorrectionsRouteOptions } from './stock/corrections-route.ts';
+import type { CountReader } from './stock/count-reader.ts';
+import { countRecordingRoute, type CountRecordingOptions, countsRoute } from './stock/counts-route.ts';
 import { documentRoute, type DocumentRouteOptions } from './stock/document-route.ts';
 import { documentsRoute, type DocumentsRouteOptions } from './stock/documents-route.ts';
 import { stockRoute } from './stock/stock-route.ts';
@@ -47,7 +49,11 @@ export interface StockOptions extends DocumentsRouteOptions, UsersRouteOptions {
   readonly kitchen?: KitchenOptions;
   /** Without them there are no addresses of suppliers and orders. */
   readonly purchases?: PurchasesOptions;
+  /** Without them there are no addresses of the stock counts. */
+  readonly counts?: CountsOptions;
 }
+
+export type CountsOptions = CountReader & Omit<CountRecordingOptions, 'findUser'>;
 
 export type KitchenOptions = Omit<
   PreparationsRouteOptions & RecipesRouteOptions & CookingRouteOptions & CorrectionsRouteOptions & DocumentRouteOptions,
@@ -110,7 +116,7 @@ export async function buildApp({ logger = false, readDatabaseTime, shifts, shift
   if (stock) {
     await app.register(usersRoute, { readUsers: stock.readUsers });
     await app.register(stockRoute, stock.reader);
-    const { findUser, recordDocument, kitchen, purchases } = stock;
+    const { findUser, recordDocument, kitchen, purchases, counts } = stock;
     await app.register(documentsRoute, { findUser, recordDocument });
     if (kitchen) {
       await app.register(preparationsRoute, { readPreparations: kitchen.readPreparations });
@@ -123,6 +129,10 @@ export async function buildApp({ logger = false, readDatabaseTime, shifts, shift
       await app.register(purchasesRoute, purchases);
       const { recordAgreedPrice, recordOrder } = purchases;
       await app.register(purchasesRecordingRoute, { findUser, recordAgreedPrice, recordOrder });
+    }
+    if (counts) {
+      await app.register(countsRoute, counts);
+      await app.register(countRecordingRoute, { findUser, recordCount: counts.recordCount });
     }
   }
   return app;

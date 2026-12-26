@@ -3,7 +3,7 @@ import { and, eq } from 'drizzle-orm';
 
 import type { Database } from '../database/database.ts';
 import { documentVersions, type Unit, users, warehouses } from '../database/schema.ts';
-import { FIRST_VERSION, nameItems, readItems, readLastVersion } from './document-versions.ts';
+import { FIRST_VERSION, isPriced, nameItems, readItems, readLastVersion } from './document-versions.ts';
 
 interface ShownAmount {
   readonly name: string;
@@ -23,7 +23,7 @@ export interface ShownDocument {
   readonly userName: string;
   /** Only of a cooking. */
   readonly preparation?: ShownAmount;
-  /** Without prices for a cooking. */
+  /** Without prices for a cooking and for a count. */
   readonly lines: (ShownAmount & { readonly lineNumber: number; readonly price?: string })[];
 }
 
@@ -53,7 +53,7 @@ export function createDocumentReader({ api }: Pick<Database, 'api'>): ReadDocume
       return { name, unit, quantity: quantity.toString() };
     };
     const facts = { id, kind: version.kind, version: version.version, happenedAt: version.happenedAt.toISOString(), ...recorded };
-    if (version.kind !== 'cooking') {
+    if (isPriced(version)) {
       const lines = version.lines.map(({ lineNumber, stockItemId, quantity, price }) => ({
         lineNumber,
         ...show(stockItemId, quantity),
@@ -63,7 +63,7 @@ export function createDocumentReader({ api }: Pick<Database, 'api'>): ReadDocume
     }
     return {
       ...facts,
-      preparation: show(version.preparationId, version.quantity),
+      ...(made && { preparation: show(made.preparationId, made.quantity) }),
       lines: version.lines.map(({ lineNumber, stockItemId, quantity }) => ({ lineNumber, ...show(stockItemId, quantity) })),
     };
   };

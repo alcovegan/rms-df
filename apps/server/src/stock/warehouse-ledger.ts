@@ -1,4 +1,4 @@
-import { decimal, type LedgerEntry, type RecordedMovement, type RecordedSale, type WarehouseEntry } from '@rms/domain';
+import { decimal, type HistoryEntry, type RecordedCount, type RecordedMovement, type RecordedSale, type WarehouseEntry } from '@rms/domain';
 import { and, eq, gte, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
@@ -16,6 +16,7 @@ type LedgerRow = Awaited<ReturnType<typeof readRows>>[number];
 function readRows(transaction: NodePgDatabase, warehouseId: string, since: Date | undefined) {
   return transaction
     .select({
+      documentId: documents.id,
       kind: documents.kind,
       recordingOrder: documents.recordingOrder,
       version: documentVersions.version,
@@ -34,9 +35,14 @@ function readRows(transaction: NodePgDatabase, warehouseId: string, since: Date 
     .where(and(eq(documentVersions.warehouseId, warehouseId), since && gte(documentVersions.happenedAt, since), IS_IN_FORCE));
 }
 
+function toCountEntry({ kind, happenedAt, recordingOrder, lineNumber, stockItemId, quantity }: LedgerRow): RecordedCount[] {
+  return kind === 'stock_count' ? [{ kind, happenedAt, recordingOrder, lineNumber, stockItemId, quantity: decimal(quantity) }] : [];
+}
+
+/** Of a document that brings something in or makes something. */
 function toEntries(rows: readonly LedgerRow[]): WarehouseEntry[] {
   const [first] = rows;
-  if (!first) return [];
+  if (!first || first.kind === 'stock_count') return [];
   const { kind, happenedAt, recordingOrder, preparationId, made } = first;
   const lines = rows.toSorted((one, other) => one.lineNumber - other.lineNumber);
   if (kind !== 'cooking') {
@@ -61,7 +67,9 @@ export interface CountedRow {
 
 export interface Ledger {
   /** Documents and sales, in no order. */
-  readonly entries: readonly LedgerEntry[];
+  readonly entries: readonly HistoryEntry[];
+  /** Every line of a count among them, with the id of the count. */
+  readonly counts: ReadonlyMap<RecordedCount, string>;
   /** The row of every sale among them. */
   readonly sales: ReadonlyMap<RecordedSale, CostedSale>;
   /** Everything that was read, also sales that take nothing. */
@@ -76,8 +84,10 @@ export async function readLedger(transaction: NodePgDatabase, warehouseId: strin
     const entry = toSaleEntry(row);
     return entry ? [[entry, row] as const] : [];
   }));
+  const counts = new Map(rows.flatMap((row) => toCountEntry(row).map((entry) => [entry, row.documentId] as const)));
   return {
-    entries: [...documentRows.flatMap(toEntries), ...sales.keys()],
+    entries: [...documentRows.flatMap(toEntries), ...counts.keys(), ...sales.keys()],
+    counts,
     sales,
     counted: [
       ...documentRows.flatMap(([first]) => (first ? [{ happenedAt: first.happenedAt, versions: first.version }] : [])),

@@ -40,7 +40,7 @@ export interface VersionToWrite {
   readonly answeredStock: readonly AnsweredBalance[];
   /** Only of a receipt whose author was asked about an order. */
   readonly purchase?: Purchase | undefined;
-  /** In the order of their numbers. A cooking has no prices. */
+  /** In the order of their numbers. A cooking and a count have no prices. */
   readonly lines: readonly { readonly stockItemId: string; readonly quantity: Decimal; readonly price?: Decimal }[];
   readonly cooking?: {
     readonly preparationId: string;

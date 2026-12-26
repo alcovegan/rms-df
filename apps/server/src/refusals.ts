@@ -31,6 +31,7 @@ export const REFUSALS: Readonly<Record<Refusal, RefusalAnswer>> = {
   recorded_differently: conflict('recorded_differently'),
   not_first_stocktake: conflict('not_first_stocktake'),
   before_first_stocktake: conflict('before_first_stocktake'),
+  no_opening_balance: conflict('no_opening_balance'),
   not_enough: conflict('not_enough'),
   no_recipe: conflict('no_recipe'),
   recipe_changed: conflict('recipe_changed'),

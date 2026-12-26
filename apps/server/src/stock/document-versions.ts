@@ -4,6 +4,7 @@ import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { type AnsweredBalance, cookings, documentLines, documents, documentVersions, stockItems } from '../database/schema.ts';
 import type { NamedItem } from './balances.ts';
+import type { CountedLine } from './count-content.ts';
 import type { DocumentLine, Purchase } from './document-content.ts';
 
 export const FIRST_VERSION = 1;
@@ -24,7 +25,7 @@ export interface PricedLine extends DocumentLine {
   readonly lineNumber: number;
 }
 
-/** A receipt or a stocktake. */
+/** A receipt or an opening balance. */
 export interface PricedVersion extends VersionFacts {
   readonly kind: MovementKind;
   readonly purchase?: Purchase | undefined;
@@ -41,7 +42,17 @@ export interface CookingVersion extends VersionFacts {
   readonly lines: readonly Omit<PricedLine, 'price'>[];
 }
 
-export type DocumentVersion = PricedVersion | CookingVersion;
+export interface CountVersion extends VersionFacts {
+  readonly kind: 'stock_count';
+  readonly lines: readonly (CountedLine & { readonly lineNumber: number })[];
+}
+
+export type DocumentVersion = PricedVersion | CookingVersion | CountVersion;
+
+/** Whether somebody has written prices into it: only those can be corrected. */
+export function isPriced(version: DocumentVersion): version is PricedVersion {
+  return version.kind !== 'cooking' && version.kind !== 'stock_count';
+}
 
 function readPrice({ price, documentVersionId }: typeof documentLines.$inferSelect): Decimal {
   if (price === null) throw new Error(`A line of the version ${documentVersionId} has no price`);
@@ -71,6 +82,7 @@ async function readVersion(database: NodePgDatabase, condition: SQL | undefined)
   const facts: VersionFacts = { ...version, recordingOrder: document.recordingOrder };
   const toLine = ({ lineNumber, stockItemId, quantity }: (typeof lines)[number]) => ({ lineNumber, stockItemId, quantity: decimal(quantity) });
   const { kind } = document;
+  if (kind === 'stock_count') return { ...facts, kind, lines: lines.map(toLine) };
   if (kind !== 'cooking') {
     return { ...facts, kind, purchase: readPurchase(version), lines: lines.map((line) => ({ ...toLine(line), price: readPrice(line) })) };
   }

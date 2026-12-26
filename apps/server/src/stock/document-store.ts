@@ -6,7 +6,7 @@ import { waitForDocument, waitForWarehouse } from '../database/turns.ts';
 import { describeStock, type NamedItem, type StockRow, toStoredBalances } from './balances.ts';
 import { type DocumentContent, isSameContent, type RecordedDocument } from './document-content.ts';
 import { findOrderedFrom } from '../purchases/order-link.ts';
-import { FIRST_VERSION, nameItems, readItems, readVersionNumber } from './document-versions.ts';
+import { FIRST_VERSION, isPriced, nameItems, readItems, readVersionNumber } from './document-versions.ts';
 import { readWarehouse, writeChange } from './document-writer.ts';
 import { type OnUselessState, readHistory } from './warehouse-states.ts';
 import { readBalances } from './warehouse-writer.ts';
@@ -83,7 +83,7 @@ export function createDocumentRecorder({ inShortTransaction, onUselessState }: R
       await waitForDocument(transaction, id);
       const earlier = await readVersionNumber(transaction, id, FIRST_VERSION);
       if (earlier) {
-        if (earlier.kind === 'cooking' || !isSameContent(earlier, document)) return refuse('recorded_differently');
+        if (!isPriced(earlier) || !isSameContent(earlier, document)) return refuse('recorded_differently');
         return { state: 'repeated', items: describeStock(await readItems(transaction, itemIds), earlier.answeredStock) };
       }
 

@@ -1,0 +1,2615 @@
+{
+  "id": "0e085fd8-96df-48a1-806e-46614ca03b40",
+  "prevId": "989ad4dd-9019-46de-b47f-3f8e4fd51087",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "rms.agreed_prices": {
+      "name": "agreed_prices",
+      "schema": "rms",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "supplier_id": {
+          "name": "supplier_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "stock_item_id": {
+          "name": "stock_item_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "price": {
+          "name": "price",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "valid_from": {
+          "name": "valid_from",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "valid_to": {
+          "name": "valid_to",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "author_id": {
+          "name": "author_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "recorded_at": {
+          "name": "recorded_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "clock_timestamp()"
+        },
+        "recording_order": {
+          "name": "recording_order",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "agreed_prices_recording_order_seq",
+            "schema": "rms",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        }
+      },
+      "indexes": {
+        "agreed_prices_supplier_id_stock_item_id_index": {
+          "name": "agreed_prices_supplier_id_stock_item_id_index",
+          "columns": [
+            {
+              "expression": "supplier_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "stock_item_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "agreed_prices_supplier_id_suppliers_id_fk": {
+          "name": "agreed_prices_supplier_id_suppliers_id_fk",
+          "tableFrom": "agreed_prices",
+          "tableTo": "suppliers",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "supplier_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "agreed_prices_stock_item_id_stock_items_id_fk": {
+          "name": "agreed_prices_stock_item_id_stock_items_id_fk",
+          "tableFrom": "agreed_prices",
+          "tableTo": "stock_items",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "stock_item_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "agreed_prices_author_id_users_id_fk": {
+          "name": "agreed_prices_author_id_users_id_fk",
+          "tableFrom": "agreed_prices",
+          "tableTo": "users",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "author_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "agreed_prices_recording_order": {
+          "name": "agreed_prices_recording_order",
+          "nullsNotDistinct": false,
+          "columns": [
+            "recording_order"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "agreed_prices_price": {
+          "name": "agreed_prices_price",
+          "value": "\"rms\".\"agreed_prices\".\"price\" > 0"
+        },
+        "agreed_prices_term": {
+          "name": "agreed_prices_term",
+          "value": "\"rms\".\"agreed_prices\".\"valid_to\" >= \"rms\".\"agreed_prices\".\"valid_from\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "rms.audit_log": {
+      "name": "audit_log",
+      "schema": "rms",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "entry_order": {
+          "name": "entry_order",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "audit_log_entry_order_seq",
+            "schema": "rms",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "at": {
+          "name": "at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "clock_timestamp()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "action": {
+          "name": "action",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "document_id": {
+          "name": "document_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "content": {
+          "name": "content",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "audit_log_user_id_users_id_fk": {
+          "name": "audit_log_user_id_users_id_fk",
+          "tableFrom": "audit_log",
+          "tableTo": "users",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "audit_log_document_id_documents_id_fk": {
+          "name": "audit_log_document_id_documents_id_fk",
+          "tableFrom": "audit_log",
+          "tableTo": "documents",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "document_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "audit_log_entry_order": {
+          "name": "audit_log_entry_order",
+          "nullsNotDistinct": false,
+          "columns": [
+            "entry_order"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "audit_log_document": {
+          "name": "audit_log_document",
+          "value": "(\"rms\".\"audit_log\".\"action\" in ('recipe_recorded', 'shift_corrected', 'agreed_price_recorded', 'purchase_order_recorded')) = (\"rms\".\"audit_log\".\"document_id\" is null)"
+        },
+        "audit_log_user": {
+          "name": "audit_log_user",
+          "value": "\"rms\".\"audit_log\".\"user_id\" is not null or \"rms\".\"audit_log\".\"action\" = 'shift_corrected'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "rms.brands": {
+      "name": "brands",
+      "schema": "rms",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "umbrella_brand_id": {
+          "name": "umbrella_brand_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "brands_umbrella_brand_id_brands_id_fk": {
+          "name": "brands_umbrella_brand_id_brands_id_fk",
+          "tableFrom": "brands",
+          "tableTo": "brands",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "umbrella_brand_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "brands_not_own_umbrella": {
+          "name": "brands_not_own_umbrella",
+          "value": "\"rms\".\"brands\".\"umbrella_brand_id\" <> \"rms\".\"brands\".\"id\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "rms.cookings": {
+      "name": "cookings",
+      "schema": "rms",
+      "columns": {
+        "document_version_id": {
+          "name": "document_version_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "preparation_id": {
+          "name": "preparation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "quantity": {
+          "name": "quantity",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "recipe_id": {
+          "name": "recipe_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "answered_cost": {
+          "name": "answered_cost",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "cookings_document_version_id_document_versions_id_fk": {
+          "name": "cookings_document_version_id_document_versions_id_fk",
+          "tableFrom": "cookings",
+          "tableTo": "document_versions",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "document_version_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "cookings_preparation_id_stock_items_id_fk": {
+          "name": "cookings_preparation_id_stock_items_id_fk",
+          "tableFrom": "cookings",
+          "tableTo": "stock_items",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "preparation_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "cookings_recipe_id_recipes_id_fk": {
+          "name": "cookings_recipe_id_recipes_id_fk",
+          "tableFrom": "cookings",
+          "tableTo": "recipes",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "recipe_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "cookings_quantity": {
+          "name": "cookings_quantity",
+          "value": "\"rms\".\"cookings\".\"quantity\" > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "rms.costed_sales": {
+      "name": "costed_sales",
+      "schema": "rms",
+      "columns": {
+        "row_order": {
+          "name": "row_order",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "costed_sales_row_order_seq",
+            "schema": "rms",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "warehouse_id": {
+          "name": "warehouse_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "shift_id": {
+          "name": "shift_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sold_at": {
+          "name": "sold_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "dish_code": {
+          "name": "dish_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "dish_id": {
+          "name": "dish_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "recipe_id": {
+          "name": "recipe_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "problem": {
+          "name": "problem",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "quantity": {
+          "name": "quantity",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sum": {
+          "name": "sum",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "taken": {
+          "name": "taken",
+          "type": "json",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "costs": {
+          "name": "costs",
+          "type": "json",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cost": {
+          "name": "cost",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "costed_sales_warehouse_id_sold_at_row_order_index": {
+          "name": "costed_sales_warehouse_id_sold_at_row_order_index",
+          "columns": [
+            {
+              "expression": "warehouse_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "sold_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "row_order",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "costed_sales_dish_id_index": {
+          "name": "costed_sales_dish_id_index",
+          "columns": [
+            {
+              "expression": "dish_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "costed_sales_warehouse_id_warehouses_id_fk": {
+          "name": "costed_sales_warehouse_id_warehouses_id_fk",
+          "tableFrom": "costed_sales",
+          "tableTo": "warehouses",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "warehouse_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "costed_sales_shift_id_shifts_id_fk": {
+          "name": "costed_sales_shift_id_shifts_id_fk",
+          "tableFrom": "costed_sales",
+          "tableTo": "shifts",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "shift_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "costed_sales_dish_id_dishes_id_fk": {
+          "name": "costed_sales_dish_id_dishes_id_fk",
+          "tableFrom": "costed_sales",
+          "tableTo": "dishes",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "dish_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "costed_sales_recipe_id_recipes_id_fk": {
+          "name": "costed_sales_recipe_id_recipes_id_fk",
+          "tableFrom": "costed_sales",
+          "tableTo": "recipes",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "recipe_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "costed_sales_once": {
+          "name": "costed_sales_once",
+          "nullsNotDistinct": true,
+          "columns": [
+            "shift_id",
+            "sold_at",
+            "dish_code"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "rms.dish_matches": {
+      "name": "dish_matches",
+      "schema": "rms",
+      "columns": {
+        "till_dish_code": {
+          "name": "till_dish_code",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "dish_id": {
+          "name": "dish_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "dish_matches_dish_id_dishes_id_fk": {
+          "name": "dish_matches_dish_id_dishes_id_fk",
+          "tableFrom": "dish_matches",
+          "tableTo": "dishes",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "dish_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "rms.dish_prices": {
+      "name": "dish_prices",
+      "schema": "rms",
+      "columns": {
+        "dish_id": {
+          "name": "dish_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "valid_from": {
+          "name": "valid_from",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "price": {
+          "name": "price",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "dish_prices_dish_id_dishes_id_fk": {
+          "name": "dish_prices_dish_id_dishes_id_fk",
+          "tableFrom": "dish_prices",
+          "tableTo": "dishes",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "dish_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "dish_prices_dish_id_valid_from_pk": {
+          "name": "dish_prices_dish_id_valid_from_pk",
+          "columns": [
+            "dish_id",
+            "valid_from"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "dish_prices_price": {
+          "name": "dish_prices_price",
+          "value": "\"rms\".\"dish_prices\".\"price\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "rms.dishes": {
+      "name": "dishes",
+      "schema": "rms",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "brand_id": {
+          "name": "brand_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "dishes_brand_id_brands_id_fk": {
+          "name": "dishes_brand_id_brands_id_fk",
+          "tableFrom": "dishes",
+          "tableTo": "brands",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "brand_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "rms.document_lines": {
+      "name": "document_lines",
+      "schema": "rms",
+      "columns": {
+        "document_version_id": {
+          "name": "document_version_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "line_number": {
+          "name": "line_number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "stock_item_id": {
+          "name": "stock_item_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "quantity": {
+          "name": "quantity",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "price": {
+          "name": "price",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "document_lines_stock_item_id_index": {
+          "name": "document_lines_stock_item_id_index",
+          "columns": [
+            {
+              "expression": "stock_item_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "document_lines_document_version_id_document_versions_id_fk": {
+          "name": "document_lines_document_version_id_document_versions_id_fk",
+          "tableFrom": "document_lines",
+          "tableTo": "document_versions",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "document_version_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "document_lines_stock_item_id_stock_items_id_fk": {
+          "name": "document_lines_stock_item_id_stock_items_id_fk",
+          "tableFrom": "document_lines",
+          "tableTo": "stock_items",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "stock_item_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "document_lines_document_version_id_line_number_pk": {
+          "name": "document_lines_document_version_id_line_number_pk",
+          "columns": [
+            "document_version_id",
+            "line_number"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "document_lines_not_negative": {
+          "name": "document_lines_not_negative",
+          "value": "\"rms\".\"document_lines\".\"quantity\" >= 0 and \"rms\".\"document_lines\".\"price\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "rms.document_versions": {
+      "name": "document_versions",
+      "schema": "rms",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "document_id": {
+          "name": "document_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "warehouse_id": {
+          "name": "warehouse_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "happened_at": {
+          "name": "happened_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "recorded_at": {
+          "name": "recorded_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "clock_timestamp()"
+        },
+        "author_id": {
+          "name": "author_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "answered_stock": {
+          "name": "answered_stock",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "purchase_order_id": {
+          "name": "purchase_order_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "is_off_agreement": {
+          "name": "is_off_agreement",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        }
+      },
+      "indexes": {
+        "document_versions_warehouse_id_happened_at_index": {
+          "name": "document_versions_warehouse_id_happened_at_index",
+          "columns": [
+            {
+              "expression": "warehouse_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "happened_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "document_versions_of_order": {
+          "name": "document_versions_of_order",
+          "columns": [
+            {
+              "expression": "purchase_order_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "recorded_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"rms\".\"document_versions\".\"purchase_order_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "document_versions_last_of_orders": {
+          "name": "document_versions_last_of_orders",
+          "columns": [
+            {
+              "expression": "recorded_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"rms\".\"document_versions\".\"purchase_order_id\" is not null and \"rms\".\"document_versions\".\"version\" = 1",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "document_versions_last_off_agreement": {
+          "name": "document_versions_last_off_agreement",
+          "columns": [
+            {
+              "expression": "recorded_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"rms\".\"document_versions\".\"is_off_agreement\" and \"rms\".\"document_versions\".\"version\" = 1",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "document_versions_document_id_documents_id_fk": {
+          "name": "document_versions_document_id_documents_id_fk",
+          "tableFrom": "document_versions",
+          "tableTo": "documents",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "document_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "document_versions_warehouse_id_warehouses_id_fk": {
+          "name": "document_versions_warehouse_id_warehouses_id_fk",
+          "tableFrom": "document_versions",
+          "tableTo": "warehouses",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "warehouse_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "document_versions_author_id_users_id_fk": {
+          "name": "document_versions_author_id_users_id_fk",
+          "tableFrom": "document_versions",
+          "tableTo": "users",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "author_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "document_versions_purchase_order_id_purchase_orders_id_fk": {
+          "name": "document_versions_purchase_order_id_purchase_orders_id_fk",
+          "tableFrom": "document_versions",
+          "tableTo": "purchase_orders",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "purchase_order_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "document_versions_document_id_version": {
+          "name": "document_versions_document_id_version",
+          "nullsNotDistinct": false,
+          "columns": [
+            "document_id",
+            "version"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "document_versions_purchase": {
+          "name": "document_versions_purchase",
+          "value": "not (\"rms\".\"document_versions\".\"is_off_agreement\" and \"rms\".\"document_versions\".\"purchase_order_id\" is not null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "rms.documents": {
+      "name": "documents",
+      "schema": "rms",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "recording_order": {
+          "name": "recording_order",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "documents_recording_order_seq",
+            "schema": "rms",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "documents_recording_order": {
+          "name": "documents_recording_order",
+          "nullsNotDistinct": false,
+          "columns": [
+            "recording_order"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "documents_kind": {
+          "name": "documents_kind",
+          "value": "\"rms\".\"documents\".\"kind\" in ('goods_receipt', 'stocktake', 'cooking', 'stock_count')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "rms.legal_entities": {
+      "name": "legal_entities",
+      "schema": "rms",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "rms.points_of_sale": {
+      "name": "points_of_sale",
+      "schema": "rms",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "warehouse_id": {
+          "name": "warehouse_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "points_of_sale_warehouse_id_warehouses_id_fk": {
+          "name": "points_of_sale_warehouse_id_warehouses_id_fk",
+          "tableFrom": "points_of_sale",
+          "tableTo": "warehouses",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "warehouse_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "rms.purchase_order_lines": {
+      "name": "purchase_order_lines",
+      "schema": "rms",
+      "columns": {
+        "purchase_order_id": {
+          "name": "purchase_order_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "line_number": {
+          "name": "line_number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "stock_item_id": {
+          "name": "stock_item_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "quantity": {
+          "name": "quantity",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "agreed_price_id": {
+          "name": "agreed_price_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "agreed_price": {
+          "name": "agreed_price",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "purchase_order_lines_purchase_order_id_purchase_orders_id_fk": {
+          "name": "purchase_order_lines_purchase_order_id_purchase_orders_id_fk",
+          "tableFrom": "purchase_order_lines",
+          "tableTo": "purchase_orders",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "purchase_order_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "purchase_order_lines_stock_item_id_stock_items_id_fk": {
+          "name": "purchase_order_lines_stock_item_id_stock_items_id_fk",
+          "tableFrom": "purchase_order_lines",
+          "tableTo": "stock_items",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "stock_item_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "purchase_order_lines_agreed_price_id_agreed_prices_id_fk": {
+          "name": "purchase_order_lines_agreed_price_id_agreed_prices_id_fk",
+          "tableFrom": "purchase_order_lines",
+          "tableTo": "agreed_prices",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "agreed_price_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "purchase_order_lines_purchase_order_id_line_number_pk": {
+          "name": "purchase_order_lines_purchase_order_id_line_number_pk",
+          "columns": [
+            "purchase_order_id",
+            "line_number"
+          ]
+        }
+      },
+      "uniqueConstraints": {
+        "purchase_order_lines_once": {
+          "name": "purchase_order_lines_once",
+          "nullsNotDistinct": false,
+          "columns": [
+            "purchase_order_id",
+            "stock_item_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "purchase_order_lines_positive": {
+          "name": "purchase_order_lines_positive",
+          "value": "\"rms\".\"purchase_order_lines\".\"quantity\" > 0 and \"rms\".\"purchase_order_lines\".\"agreed_price\" > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "rms.purchase_orders": {
+      "name": "purchase_orders",
+      "schema": "rms",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "supplier_id": {
+          "name": "supplier_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "warehouse_id": {
+          "name": "warehouse_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "author_id": {
+          "name": "author_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "recorded_at": {
+          "name": "recorded_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "clock_timestamp()"
+        },
+        "recording_order": {
+          "name": "recording_order",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "purchase_orders_recording_order_seq",
+            "schema": "rms",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "purchase_orders_supplier_id_suppliers_id_fk": {
+          "name": "purchase_orders_supplier_id_suppliers_id_fk",
+          "tableFrom": "purchase_orders",
+          "tableTo": "suppliers",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "supplier_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "purchase_orders_warehouse_id_warehouses_id_fk": {
+          "name": "purchase_orders_warehouse_id_warehouses_id_fk",
+          "tableFrom": "purchase_orders",
+          "tableTo": "warehouses",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "warehouse_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "purchase_orders_author_id_users_id_fk": {
+          "name": "purchase_orders_author_id_users_id_fk",
+          "tableFrom": "purchase_orders",
+          "tableTo": "users",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "author_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "purchase_orders_recording_order": {
+          "name": "purchase_orders_recording_order",
+          "nullsNotDistinct": false,
+          "columns": [
+            "recording_order"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "rms.recipe_ingredients": {
+      "name": "recipe_ingredients",
+      "schema": "rms",
+      "columns": {
+        "recipe_id": {
+          "name": "recipe_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "line_number": {
+          "name": "line_number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "stock_item_id": {
+          "name": "stock_item_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "quantity": {
+          "name": "quantity",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "recipe_ingredients_recipe_id_recipes_id_fk": {
+          "name": "recipe_ingredients_recipe_id_recipes_id_fk",
+          "tableFrom": "recipe_ingredients",
+          "tableTo": "recipes",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "recipe_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "recipe_ingredients_stock_item_id_stock_items_id_fk": {
+          "name": "recipe_ingredients_stock_item_id_stock_items_id_fk",
+          "tableFrom": "recipe_ingredients",
+          "tableTo": "stock_items",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "stock_item_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "recipe_ingredients_recipe_id_line_number_pk": {
+          "name": "recipe_ingredients_recipe_id_line_number_pk",
+          "columns": [
+            "recipe_id",
+            "line_number"
+          ]
+        }
+      },
+      "uniqueConstraints": {
+        "recipe_ingredients_once": {
+          "name": "recipe_ingredients_once",
+          "nullsNotDistinct": false,
+          "columns": [
+            "recipe_id",
+            "stock_item_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "recipe_ingredients_quantity": {
+          "name": "recipe_ingredients_quantity",
+          "value": "\"rms\".\"recipe_ingredients\".\"quantity\" > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "rms.recipes": {
+      "name": "recipes",
+      "schema": "rms",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "preparation_id": {
+          "name": "preparation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "dish_id": {
+          "name": "dish_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "valid_from": {
+          "name": "valid_from",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "output": {
+          "name": "output",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "author_id": {
+          "name": "author_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "recorded_at": {
+          "name": "recorded_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "clock_timestamp()"
+        },
+        "recording_order": {
+          "name": "recording_order",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "recipes_recording_order_seq",
+            "schema": "rms",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        }
+      },
+      "indexes": {
+        "recipes_preparation_id_index": {
+          "name": "recipes_preparation_id_index",
+          "columns": [
+            {
+              "expression": "preparation_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "recipes_dish_id_index": {
+          "name": "recipes_dish_id_index",
+          "columns": [
+            {
+              "expression": "dish_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "recipes_preparation_id_stock_items_id_fk": {
+          "name": "recipes_preparation_id_stock_items_id_fk",
+          "tableFrom": "recipes",
+          "tableTo": "stock_items",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "preparation_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "recipes_dish_id_dishes_id_fk": {
+          "name": "recipes_dish_id_dishes_id_fk",
+          "tableFrom": "recipes",
+          "tableTo": "dishes",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "dish_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "recipes_author_id_users_id_fk": {
+          "name": "recipes_author_id_users_id_fk",
+          "tableFrom": "recipes",
+          "tableTo": "users",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "author_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "recipes_recording_order": {
+          "name": "recipes_recording_order",
+          "nullsNotDistinct": false,
+          "columns": [
+            "recording_order"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "recipes_of_one": {
+          "name": "recipes_of_one",
+          "value": "num_nonnulls(\"rms\".\"recipes\".\"preparation_id\", \"rms\".\"recipes\".\"dish_id\") = 1"
+        },
+        "recipes_output": {
+          "name": "recipes_output",
+          "value": "\"rms\".\"recipes\".\"output\" > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "rms.sale_lines": {
+      "name": "sale_lines",
+      "schema": "rms",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "shift_version_id": {
+          "name": "shift_version_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "receipt_number": {
+          "name": "receipt_number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "dish_code": {
+          "name": "dish_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "dish_name": {
+          "name": "dish_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "quantity": {
+          "name": "quantity",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sum": {
+          "name": "sum",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sold_at": {
+          "name": "sold_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "sale_lines_shift_version_id_index": {
+          "name": "sale_lines_shift_version_id_index",
+          "columns": [
+            {
+              "expression": "shift_version_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "sale_lines_shift_version_id_shift_versions_id_fk": {
+          "name": "sale_lines_shift_version_id_shift_versions_id_fk",
+          "tableFrom": "sale_lines",
+          "tableTo": "shift_versions",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "shift_version_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "rms.shift_costs": {
+      "name": "shift_costs",
+      "schema": "rms",
+      "columns": {
+        "shift_id": {
+          "name": "shift_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "shift_version_id": {
+          "name": "shift_version_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "is_outdated": {
+          "name": "is_outdated",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "cost": {
+          "name": "cost",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "revenue_without_cost": {
+          "name": "revenue_without_cost",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "shift_costs_shift_id_shifts_id_fk": {
+          "name": "shift_costs_shift_id_shifts_id_fk",
+          "tableFrom": "shift_costs",
+          "tableTo": "shifts",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "shift_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "shift_costs_shift_version_id_shift_versions_id_fk": {
+          "name": "shift_costs_shift_version_id_shift_versions_id_fk",
+          "tableFrom": "shift_costs",
+          "tableTo": "shift_versions",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "shift_version_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "rms.shift_versions": {
+      "name": "shift_versions",
+      "schema": "rms",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "shift_id": {
+          "name": "shift_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "loaded_at": {
+          "name": "loaded_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "number": {
+          "name": "number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "accounting_day": {
+          "name": "accounting_day",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "opened_at": {
+          "name": "opened_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "closed_at": {
+          "name": "closed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "point_of_sale_id": {
+          "name": "point_of_sale_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "receipt_count": {
+          "name": "receipt_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "total": {
+          "name": "total",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "shift_versions_shift_id_shifts_id_fk": {
+          "name": "shift_versions_shift_id_shifts_id_fk",
+          "tableFrom": "shift_versions",
+          "tableTo": "shifts",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "shift_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "shift_versions_shift_id_version": {
+          "name": "shift_versions_shift_id_version",
+          "nullsNotDistinct": false,
+          "columns": [
+            "shift_id",
+            "version"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "shift_versions_receipt_count": {
+          "name": "shift_versions_receipt_count",
+          "value": "\"rms\".\"shift_versions\".\"receipt_count\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "rms.shifts": {
+      "name": "shifts",
+      "schema": "rms",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "till_shift_id": {
+          "name": "till_shift_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "shifts_till_shift_id": {
+          "name": "shifts_till_shift_id",
+          "nullsNotDistinct": false,
+          "columns": [
+            "till_shift_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "rms.stock_balances": {
+      "name": "stock_balances",
+      "schema": "rms",
+      "columns": {
+        "warehouse_id": {
+          "name": "warehouse_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "stock_item_id": {
+          "name": "stock_item_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "quantity": {
+          "name": "quantity",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cost": {
+          "name": "cost",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "last_quantity": {
+          "name": "last_quantity",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "last_cost": {
+          "name": "last_cost",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "price_of_nothing": {
+          "name": "price_of_nothing",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "stock_balances_warehouse_id_warehouses_id_fk": {
+          "name": "stock_balances_warehouse_id_warehouses_id_fk",
+          "tableFrom": "stock_balances",
+          "tableTo": "warehouses",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "warehouse_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "stock_balances_stock_item_id_stock_items_id_fk": {
+          "name": "stock_balances_stock_item_id_stock_items_id_fk",
+          "tableFrom": "stock_balances",
+          "tableTo": "stock_items",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "stock_item_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "stock_balances_warehouse_id_stock_item_id_pk": {
+          "name": "stock_balances_warehouse_id_stock_item_id_pk",
+          "columns": [
+            "warehouse_id",
+            "stock_item_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "rms.stock_count_differences": {
+      "name": "stock_count_differences",
+      "schema": "rms",
+      "columns": {
+        "document_id": {
+          "name": "document_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "line_number": {
+          "name": "line_number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "book_quantity": {
+          "name": "book_quantity",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "quantity_difference": {
+          "name": "quantity_difference",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cost_difference": {
+          "name": "cost_difference",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "stock_count_differences_document_id_documents_id_fk": {
+          "name": "stock_count_differences_document_id_documents_id_fk",
+          "tableFrom": "stock_count_differences",
+          "tableTo": "documents",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "document_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "stock_count_differences_document_id_line_number_pk": {
+          "name": "stock_count_differences_document_id_line_number_pk",
+          "columns": [
+            "document_id",
+            "line_number"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "rms.stock_items": {
+      "name": "stock_items",
+      "schema": "rms",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "unit": {
+          "name": "unit",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'goods'"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "stock_items_unit": {
+          "name": "stock_items_unit",
+          "value": "\"rms\".\"stock_items\".\"unit\" in ('kg', 'l', 'piece')"
+        },
+        "stock_items_kind": {
+          "name": "stock_items_kind",
+          "value": "\"rms\".\"stock_items\".\"kind\" in ('goods', 'preparation')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "rms.stock_states": {
+      "name": "stock_states",
+      "schema": "rms",
+      "columns": {
+        "warehouse_id": {
+          "name": "warehouse_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "before": {
+          "name": "before",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "earlier_versions": {
+          "name": "earlier_versions",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "earlier_sales": {
+          "name": "earlier_sales",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'0 0'"
+        },
+        "balances": {
+          "name": "balances",
+          "type": "json",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "checksum": {
+          "name": "checksum",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "stock_states_warehouse_id_warehouses_id_fk": {
+          "name": "stock_states_warehouse_id_warehouses_id_fk",
+          "tableFrom": "stock_states",
+          "tableTo": "warehouses",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "warehouse_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "stock_states_warehouse_id_before_pk": {
+          "name": "stock_states_warehouse_id_before_pk",
+          "columns": [
+            "warehouse_id",
+            "before"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "rms.suppliers": {
+      "name": "suppliers",
+      "schema": "rms",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "rms.till_exchange": {
+      "name": "till_exchange",
+      "schema": "rms",
+      "columns": {
+        "is_only_row": {
+          "name": "is_only_row",
+          "type": "boolean",
+          "primaryKey": true,
+          "notNull": true,
+          "default": true
+        },
+        "visitor_id": {
+          "name": "visitor_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "uuidv4()"
+        },
+        "last_success_at": {
+          "name": "last_success_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "asks_again_since": {
+          "name": "asks_again_since",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "till_exchange_is_only_row": {
+          "name": "till_exchange_is_only_row",
+          "value": "\"rms\".\"till_exchange\".\"is_only_row\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "rms.users": {
+      "name": "users",
+      "schema": "rms",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "position": {
+          "name": "position",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "rms.venue_brands": {
+      "name": "venue_brands",
+      "schema": "rms",
+      "columns": {
+        "venue_id": {
+          "name": "venue_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "brand_id": {
+          "name": "brand_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "starts_on": {
+          "name": "starts_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ends_on": {
+          "name": "ends_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "venue_brands_venue_id_venues_id_fk": {
+          "name": "venue_brands_venue_id_venues_id_fk",
+          "tableFrom": "venue_brands",
+          "tableTo": "venues",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "venue_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "venue_brands_brand_id_brands_id_fk": {
+          "name": "venue_brands_brand_id_brands_id_fk",
+          "tableFrom": "venue_brands",
+          "tableTo": "brands",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "brand_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "venue_brands_venue_id_brand_id_starts_on_pk": {
+          "name": "venue_brands_venue_id_brand_id_starts_on_pk",
+          "columns": [
+            "venue_id",
+            "brand_id",
+            "starts_on"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "venue_brands_ends_after_start": {
+          "name": "venue_brands_ends_after_start",
+          "value": "\"rms\".\"venue_brands\".\"ends_on\" > \"rms\".\"venue_brands\".\"starts_on\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "rms.venues": {
+      "name": "venues",
+      "schema": "rms",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "city": {
+          "name": "city",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "address": {
+          "name": "address",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "rms.warehouses": {
+      "name": "warehouses",
+      "schema": "rms",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "venue_id": {
+          "name": "venue_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "legal_entity_id": {
+          "name": "legal_entity_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "warehouses_venue_id_venues_id_fk": {
+          "name": "warehouses_venue_id_venues_id_fk",
+          "tableFrom": "warehouses",
+          "tableTo": "venues",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "venue_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "warehouses_legal_entity_id_legal_entities_id_fk": {
+          "name": "warehouses_legal_entity_id_legal_entities_id_fk",
+          "tableFrom": "warehouses",
+          "tableTo": "legal_entities",
+          "schemaTo": "rms",
+          "columnsFrom": [
+            "legal_entity_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {
+    "rms": "rms"
+  },
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

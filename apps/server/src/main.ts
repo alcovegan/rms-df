@@ -17,6 +17,8 @@ import { startWriteOff, type WriteOff } from './sales/write-off.ts';
 import { readServerSettings, readTillSettings } from './settings.ts';
 import { createCookingRecorder } from './stock/cooking-store.ts';
 import { createPriceCorrector } from './stock/correction-store.ts';
+import { createCountReader } from './stock/count-reader.ts';
+import { createCountRecorder } from './stock/count-store.ts';
 import { createDocumentReader } from './stock/document-reader.ts';
 import { createDocumentRecorder, type RecorderOptions } from './stock/document-store.ts';
 import { createStockReader } from './stock/stock-store.ts';
@@ -80,6 +82,7 @@ const app = await buildApp({
       recordAgreedPrice: createPriceRecorder(database),
       recordOrder: createOrderRecorder({ ...database, dayOf }),
     },
+    counts: { ...createCountReader(database), recordCount: createCountRecorder(recording) },
   },
 });
 const queue = await startQueue({
