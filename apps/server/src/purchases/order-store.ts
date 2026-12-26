@@ -1,5 +1,5 @@
 import { agreedPriceInForce, decimal } from '@rms/domain';
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import type { VenueDay } from '../calendar-day.ts';
@@ -10,6 +10,7 @@ import { refuse, type Refused } from '../stock/document-store.ts';
 import { nameItems, readItems } from '../stock/document-versions.ts';
 import { isSameOrder, type OrderContent, type OrderToRecord } from './order-body.ts';
 import { findSupplier, type PriceRefusal } from './price-store.ts';
+import { readToday } from './read-today.ts';
 
 export type OrderRefusal =
   | PriceRefusal
@@ -30,16 +31,6 @@ async function findOrder(database: NodePgDatabase, id: string): Promise<OrderCon
   if (!order) return undefined;
   const lines = await database.select().from(purchaseOrderLines).where(eq(purchaseOrderLines.purchaseOrderId, id)).orderBy(asc(purchaseOrderLines.lineNumber));
   return { ...order, lines: lines.map((line) => ({ ...line, quantity: decimal(line.quantity) })) };
-}
-
-/** By the clock of the database, at this very moment of the transaction. */
-async function readToday(transaction: NodePgDatabase, dayOf: VenueDay): Promise<string> {
-  const { rows } = await transaction.execute<{ now: string }>(
-    sql`select to_char(clock_timestamp() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "now"`,
-  );
-  const [row] = rows;
-  if (!row) throw new Error('The database has not told its time');
-  return dayOf(new Date(row.now));
 }
 
 /** The prices in force by the item. */

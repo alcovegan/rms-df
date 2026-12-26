@@ -4,6 +4,7 @@ import { asc, eq } from 'drizzle-orm';
 import type { VenueDay } from '../calendar-day.ts';
 import type { Database } from '../database/database.ts';
 import { agreedPrices, stockItems, suppliers, type Unit } from '../database/schema.ts';
+import { readToday } from './read-today.ts';
 
 export interface ShownAgreedPrice {
   readonly id: string;
@@ -29,22 +30,19 @@ export interface SuppliersReport {
 
 export type ReadSuppliers = () => Promise<SuppliersReport>;
 
-export interface SupplierReaderOptions extends Pick<Database, 'api' | 'readTime'> {
+export interface SupplierReaderOptions extends Pick<Database, 'inSnapshot'> {
   readonly dayOf: VenueDay;
 }
 
-export function createSupplierReader({ api, readTime, dayOf }: SupplierReaderOptions): ReadSuppliers {
-  return async () => {
-    const [now, all, rows] = await Promise.all([
-      readTime(),
-      api.select().from(suppliers).orderBy(asc(suppliers.name), asc(suppliers.id)),
-      api
-        .select({ agreed: agreedPrices, item: stockItems })
-        .from(agreedPrices)
-        .innerJoin(stockItems, eq(stockItems.id, agreedPrices.stockItemId))
-        .orderBy(asc(stockItems.name), asc(stockItems.id)),
-    ]);
-    const today = dayOf(new Date(now));
+export function createSupplierReader({ inSnapshot, dayOf }: SupplierReaderOptions): ReadSuppliers {
+  return () => inSnapshot(async (database) => {
+    const today = await readToday(database, dayOf);
+    const all = await database.select().from(suppliers).orderBy(asc(suppliers.name), asc(suppliers.id));
+    const rows = await database
+      .select({ agreed: agreedPrices, item: stockItems })
+      .from(agreedPrices)
+      .innerJoin(stockItems, eq(stockItems.id, agreedPrices.stockItemId))
+      .orderBy(asc(stockItems.name), asc(stockItems.id));
     const bySupplier = Map.groupBy(rows, ({ agreed }) => agreed.supplierId);
     return {
       today,
@@ -67,5 +65,5 @@ export function createSupplierReader({ api, readTime, dayOf }: SupplierReaderOpt
         return { id, name, prices };
       }),
     };
-  };
+  });
 }

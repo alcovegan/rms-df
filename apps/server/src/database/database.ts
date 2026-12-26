@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Pool, type PoolConfig } from 'pg';
 
@@ -23,6 +24,14 @@ const NAMING = { casing: 'snake_case' } as const;
 
 // Text, not a Date: the value then never touches the clock or the time zone of the server.
 const CURRENT_TIME = `select to_char(clock_timestamp() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "databaseTime"`;
+
+/** The clock of the database, ISO 8601 in UTC. In a transaction it goes on as well. */
+export async function readClock(database: Pick<NodePgDatabase, 'execute'>): Promise<string> {
+  const { rows } = await database.execute<{ databaseTime: string }>(sql.raw(CURRENT_TIME));
+  const [row] = rows;
+  if (!row) throw new Error('The database returned no time');
+  return row.databaseTime;
+}
 
 export interface Database {
   readTime(): Promise<string>;
@@ -91,14 +100,10 @@ export function openDatabase({ url, onConnectionLost }: DatabaseOptions): Databa
   const backgroundPool = openPool({ max: 1, query_timeout: BACKGROUND_QUERY_TIMEOUT_MS });
   const costingPool = openPool({ max: COSTING_CONNECTIONS, query_timeout: BACKGROUND_QUERY_TIMEOUT_MS, lock_timeout: COSTING_LOCK_TIMEOUT_MS });
 
+  const api = drizzle(apiPool, NAMING);
   return {
-    async readTime() {
-      const { rows } = await apiPool.query<{ databaseTime: string }>(CURRENT_TIME);
-      const [row] = rows;
-      if (!row) throw new Error('The database returned no time');
-      return row.databaseTime;
-    },
-    api: drizzle(apiPool, NAMING),
+    readTime: () => readClock(api),
+    api,
     inTransaction: (work) => runTransaction(backgroundPool, onConnectionLost, work),
     inShortTransaction: (work) => runTransaction(recordingPool, onConnectionLost, work),
     inCostingTransaction: (work) => runTransaction(costingPool, onConnectionLost, work),
