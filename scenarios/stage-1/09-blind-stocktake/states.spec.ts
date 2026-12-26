@@ -285,7 +285,8 @@ test.describe('what the pages say', () => {
     await pages.openResult(FULL_COUNT_ID);
     await pages.waitForBlock([/Масло оливковое/, /[-−–] ?2 л(?![а-яё])/]);
     // Whoever records the receipt only now would add it to goods that are counted already.
-    await pages.waitForBlock([BELOW_ZERO, RECEIPT, MISTYPED]);
+    const lacking = await pages.waitForBlock([BELOW_ZERO, RECEIPT, MISTYPED]);
+    expect(lacking.text, 'a sentence of its own, and not the one about a typing mistake').not.toMatch(/журнал/i);
     await pages.expectNoText(SOLD_MORE);
 
     await pages.openResult(AGREED_COUNT_ID);
@@ -314,7 +315,8 @@ test.describe('what the pages say', () => {
       await show(pages);
 
       await pages.waitForBlock([/Соус «Цезарь»/, /[-−–] ?0,5 кг(?![а-яё])/]);
-      await pages.waitForBlock([BELOW_ZERO, COOKING, MISTYPED]);
+      const lacking = await pages.waitForBlock([BELOW_ZERO, COOKING, MISTYPED]);
+      expect(lacking.text, 'a sentence of its own, and not the one about a typing mistake').not.toMatch(/журнал/i);
       await pages.expectNoText(RECEIPT);
       await pages.expectNoText(SOLD_MORE);
     });
