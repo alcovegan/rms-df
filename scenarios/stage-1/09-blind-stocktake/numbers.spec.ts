@@ -28,6 +28,7 @@ test('S4: by the books 4 kg, counted 3.2: 0.8 kg are missing for 282.48, and the
   const difference = { bookQuantity: '4', quantityDifference: '-0.8', costDifference: '-282.4827586207' };
   expect(await counts.show(body.id)).toEqual({
     id: body.id,
+    warehouseId: shop.warehouse.id,
     warehouseName: shop.warehouse.name,
     happenedAt: body.happenedAt,
     userName: PETR,

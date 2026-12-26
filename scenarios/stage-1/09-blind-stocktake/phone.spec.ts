@@ -1,6 +1,8 @@
 import type { Locator, Page } from '@playwright/test';
 
+import { SERVER_SILENT } from '../../support/app-page.js';
 import { AGREES, CHANGED_SINCE, CLEAR, COUNT_ADDRESS, CountPages, GUESSED, MISTYPED, NOT_COUNTED, NOT_FOR_PEOPLE, shownFound, shownProgress, shownShortage, shownSurplus } from '../../support/count-pages.js';
+import { databaseClock } from '../../support/database.js';
 import { named } from '../../support/kitchen-pages.js';
 import { expectNotReloaded, markAsLoadedOnce } from '../../support/open-page.js';
 import { LONG_ITEM } from '../../support/prepared-counts.js';
@@ -20,6 +22,8 @@ test.use({ viewport: { width: PHONE_WIDTH, height: 740 }, isMobile: true, hasTou
 const OPENING_BALANCE = /начальн[а-яё]+ остат/i;
 /** A result asks as often as other pages that change rarely. */
 const RESULT_UPDATE_TIMEOUT_MS = 40_000;
+/** More than a page may wait for a silent server, see ticket 01. */
+const SILENT_SERVER_TIMEOUT_MS = 20_000;
 
 /** Runs in the page: the middle of the element is on the screen and nothing lies on it. */
 function isOnTop(element: Element): boolean {
@@ -379,7 +383,7 @@ test('32 typed for 3.2: the result says how to put it right, and counting again 
   await pages.expectText(MISTYPED);
   await expect(pages.countAgain).toBeVisible();
   await pages.countAgain.tap();
-  await expect(pages.page).toHaveURL(`${pages.webUrl}${COUNT_ADDRESS}`);
+  await pages.expectForm();
   await pages.begin(ANNA, shop.warehouse, chicken);
   await expect(pages.field(chicken)).toHaveValue('');
   await pages.expectNoText(MISTYPED);
@@ -392,6 +396,87 @@ test('32 typed for 3.2: the result says how to put it right, and counting again 
   expect(await stock.onlyRow(shop.warehouse), 'as if nobody had been wrong').toMatchObject({ quantity: '3.2', averagePrice: '353.1' });
   const counted32 = (await stock.api.auditLog()).filter(({ warehouseName }) => warehouseName === shop.warehouse.name).slice(0, 2);
   expect(counted32.map(({ lines }) => lines[0]?.quantity), 'both stay in the journal').toEqual(['3.2', '32']);
+});
+
+for (const [way, open] of [
+  [
+    'from the journal',
+    async (pages: CountPages, id: string) => {
+      await pages.goTo('journal');
+      await pages.main.locator(`a[href$="/${COUNT_ADDRESS}/${id}"]`).tap();
+      await expect(pages.countHeading).toBeVisible();
+    },
+  ],
+  ['by its address', (pages: CountPages, id: string) => pages.openResult(id)],
+] as const) {
+  test(`a result opened ${way}: counting again and the stock are about its own warehouse, whatever was looked at last`, async ({ counts, page, shop, stock }) => {
+    // The same two items stand in both warehouses, so nobody would notice the wrong one.
+    const [oil, salt] = [await shop.goods('l'), await shop.goods()];
+    const other = stock.newWarehouse();
+    await shop.receive([[oil, '4', '100'], [salt, '10', '20']], 100);
+    await stock.record('goods_receipt', documentOf(other, [documentLine(oil, '70', '100'), documentLine(salt, '50', '20')], { happenedAt: minutesAgo(100) }));
+    const body = countOf(shop.warehouse, [counted(oil, '32')]);
+    expect((await counts.send(body, await stock.user())).status).toBe(201);
+    const pages = pagesOf(stock, page);
+    await pages.openCount();
+    await pages.begin(ANNA, shop.warehouse, oil, salt);
+    await pages.field(salt).fill('9');
+    await pages.choose(WAREHOUSE, other.name);
+    await pages.field(oil).fill('69');
+    const lookAtOther = async () => {
+      await pages.goTo('stock');
+      await pages.choose(WAREHOUSE, other.name);
+      await pages.waitForBlock([named(oil), shownQuantity('70', 'l')]);
+    };
+
+    await lookAtOther();
+    await open(pages, body.id);
+    await pages.waitForBlock([named(oil), shownSurplus('28', '2800.00', 'l')]);
+    await pages.countAgain.tap();
+    await pages.expectForm();
+    await expect.poll(() => pages.chosen(WAREHOUSE), 'the warehouse of the count').toContain(shop.warehouse.name);
+    await expect(pages.field(oil)).toHaveValue('');
+    await expect(pages.field(salt), 'what was typed for it stays').toHaveValue('9');
+    await pages.choose(WAREHOUSE, other.name);
+    await expect(pages.field(oil), 'and what was typed for the other one').toHaveValue('69');
+
+    await lookAtOther();
+    await open(pages, body.id);
+    await pages.waitForBlock([named(oil), shownSurplus('28', '2800.00', 'l')]);
+    await pages.action(/открыть склад/i).first().tap();
+    await expect(pages.heading('stock')).toBeVisible();
+    await expect.poll(() => pages.chosen(WAREHOUSE)).toContain(shop.warehouse.name);
+    await pages.waitForBlock([named(oil), shownQuantity('32', 'l')]);
+  });
+}
+
+test('a count that got through only the second time shows what was typed, although more has come since', async ({ page, pageLine, shop, stock }) => {
+  const oil = await shop.goods('l');
+  await shop.receive([[oil, '10', '100']], 100);
+  const pages = pagesOf(stock, page);
+  await pages.openCount();
+  await pages.begin(ANNA, shop.warehouse, oil);
+  await pages.field(oil).fill('9');
+  pageLine.breakFor('documents', 'server silent');
+  await pages.mainButton.tap();
+  await pages.expectText(SERVER_SILENT, SILENT_SERVER_TIMEOUT_MS);
+  const id = String(pageLine.sent[0]?.body['id']);
+  // It happens after the count, so the stock in the answer is 14 l and not what was counted.
+  await stock.record('goods_receipt', documentOf(shop.warehouse, [documentLine(oil, '5', '100')], { happenedAt: new Date(databaseClock(stock.container)).toISOString() }));
+  pageLine.repair();
+  const release = pageLine.holdQuestions(`/api/stock-counts/${id}`);
+
+  await pages.mainButton.tap();
+
+  // No later answer can put anything right here.
+  const told = await pages.waitForBlock([named(oil), shownShortage('1', '100.00', 'l')]);
+  expect(told.text, 'what somebody has counted').toMatch(shownQuantity('9', 'l'));
+  await pages.expectNoText(shownQuantity('14', 'l'));
+  expect((await stock.onlyRow(shop.warehouse))?.quantity).toBe('14');
+  release();
+  await pages.openResult(id);
+  await pages.waitForBlock([named(oil), shownQuantity('9', 'l'), shownShortage('1', '100.00', 'l')]);
+  await pages.expectNoText(shownQuantity('14', 'l'));
 });
 
 test('goods that are not on the sheet need an opening balance, and there is a way to it', async ({ page, shop, stock }) => {
@@ -457,8 +542,8 @@ test('the result updates itself when something from before the count comes later
   expect((await counts.send(body, await stock.user())).status).toBe(201);
   const pages = pagesOf(stock, page);
   await pages.openResult(body.id);
-  await pages.waitForBlock([named(oil), shownShortage('1', '100.00', 'l')]);
-  await pages.expectNoText(CHANGED_SINCE);
+  const before = await pages.waitForBlock([named(oil), shownShortage('1', '100.00', 'l')]);
+  expect(before.text).not.toMatch(CHANGED_SINCE);
   await markAsLoadedOnce(page);
 
   await shop.receive([[oil, '10', '200']], S4.sales);
