@@ -3,12 +3,22 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { expect } from '@playwright/test';
 
 import { query } from './database.js';
-import { type ExactDocument, exactFoodCost, type ExactSaleDocument, exactSum, exactWarehouse, multiplyExact } from './exact-stock.js';
+import {
+  type ExactCountDocument,
+  type ExactDifference,
+  type ExactDocument,
+  exactFoodCost,
+  type ExactSaleDocument,
+  exactSum,
+  exactWarehouse,
+  multiplyExact,
+} from './exact-stock.js';
 import { cookingOf, correctionOf, type Ingredient, LONG_AGO, type RecipeBody } from './kitchen-api.js';
 import { answerText, type Kitchen, test as base } from './kitchen-system.js';
 import { addRows } from './old-database.js';
 import { type CostedShift, type Costing, type DishProblem, type DishRecipeBody, SalesApi, type ShiftDetails, type SoldDish, type TakenItem } from './sales-api.js';
-import { type DocumentBody, type DocumentKind, documentLine, documentOf, type Named, type StockItem } from './stock-api.js';
+import { type DocumentBody, type DocumentKind, documentLine, documentOf, type Named, type StockItem, type User } from './stock-api.js';
+import { type CountBody, counted, type CountedRow, countedRowsOf, countOf, CountsApi } from './stock-counts-api.js';
 import type { StockSystem } from './stock-system.js';
 import type { TrainingLine, TrainingReceipt, TrainingShift } from './training-till.js';
 import { momentOf, newShiftNumber, plainAmount, rowsOfList } from './training-shifts.js';
@@ -121,8 +131,14 @@ export function dishRecipeOf(dish: Named, ingredients: readonly Ingredient[], ch
 interface Recorded {
   readonly id: string;
   readonly at: number;
-  document: Exclude<ExactDocument, ExactSaleDocument>;
+  document: Exclude<ExactDocument, ExactSaleDocument> | ExactCountDocument;
   version: number;
+}
+
+/** What somebody has counted, and what they were told about it then. */
+interface RecordedCount {
+  readonly body: CountBody;
+  readonly told: ReadonlyMap<string, ExactDifference>;
 }
 
 /** All lines of one shift with the same moment and the same code. */
@@ -158,6 +174,7 @@ export class Shop {
   readonly #now = Math.floor(Date.now() / 1000) * 1000;
   /** In the order of recording. */
   readonly #recorded: Recorded[] = [];
+  readonly #counts: RecordedCount[] = [];
   readonly #recipes: DishRecipeBody[] = [];
   readonly #dishes = new Map<string, TradeDish>();
   readonly #items = new Map<string, StockItem & { readonly kind: string }>();
@@ -253,12 +270,36 @@ export class Shop {
 
   async correct(kind: DocumentKind, id: string, prices: Readonly<Record<number, string>>): Promise<void> {
     const found = this.#recorded.find((one) => one.id === id);
-    if (!found || found.document.kind === 'cooking') throw new Error(`There is no ${kind} ${id}`);
+    if (!found || found.document.kind === 'cooking' || found.document.kind === 'stock_count') throw new Error(`There is no ${kind} ${id}`);
     const answer = await this.trade.kitchen.api.sendCorrection(kind, id, correctionOf(found.version, prices), await this.trade.stock.user());
     if (answer.status !== 201) throw new Error(`The correction was not recorded, ${answerText(answer)}`);
     const lines = found.document.lines.map((line, index) => ({ ...line, price: prices[index + 1] ?? line.price }));
     found.document = { ...found.document, lines };
     found.version += 1;
+  }
+
+  /**
+   * Counts some items and compares every digit of the answer. Everything that was sold before has to be written off. The
+   * answer tells the stock of now, like the one to any other document.
+   */
+  async count(lines: readonly (readonly [Named, string])[], minutes: number, user?: User): Promise<readonly CountedRow[]> {
+    const body = countOf(this.warehouse, lines.map(([item, quantity]) => counted(item, quantity)), { happenedAt: this.iso(minutes) });
+    const answer = await new CountsApi(this.trade.stock.api).send(body, user ?? (await this.trade.stock.user()));
+    if (answer.status !== 201) throw new Error(`The count was not recorded, ${answerText(answer)}`);
+    this.rememberCount(body);
+    const rows = countedRowsOf(answer);
+    const { stock, counts } = this.exact();
+    const expected = body.lines.map(({ stockItemId }) => [stockItemId, { ...stock[stockItemId], ...counts.get(body.id)?.get(stockItemId) }] as const);
+    const shown = rows.map(({ stockItemId, name: _name, unit: _unit, ...numbers }) => [stockItemId, numbers] as const);
+    expect(Object.fromEntries(shown), 'the answer to the count').toEqual(Object.fromEntries(expected));
+    return rows;
+  }
+
+  /** The scenario has recorded a count itself. What the books say now is what its author was told. */
+  rememberCount(body: CountBody): void {
+    const lines = body.lines.map(({ stockItemId, quantity }) => ({ item: stockItemId, quantity }));
+    this.#recorded.push({ id: body.id, at: Date.parse(body.happenedAt), document: { kind: 'stock_count', lines }, version: 1 });
+    this.#counts.push({ body, told: this.exact().counts.get(body.id) ?? new Map() });
   }
 
   /** So many portions at the price of the dish, unless another sum is given. */
@@ -329,15 +370,22 @@ export class Shop {
   }
 
   /** The stock and the shifts as they have to be. */
-  exact(): { readonly stock: Record<string, object>; readonly difference: string; readonly shifts: ReadonlyMap<number, ExpectedShift> } {
+  exact(): { readonly stock: Record<string, object>; readonly difference: string; readonly shifts: ReadonlyMap<number, ExpectedShift>; readonly counts: ReadonlyMap<string, ReadonlyMap<string, ExactDifference>> } {
     interface Entry {
       readonly at: number;
       readonly isSale: boolean;
       readonly key: string;
-      readonly document: ExactDocument;
+      readonly document: ExactDocument | ExactCountDocument;
       readonly sold?: ExactSold;
+      readonly countId?: string;
     }
-    const entries: Entry[] = this.#recorded.map(({ at, document }, index) => ({ at, isSale: false, key: String(index).padStart(9, '0'), document }));
+    const entries: Entry[] = this.#recorded.map(({ id, at, document }, index) => ({
+      at,
+      isSale: false,
+      key: String(index).padStart(9, '0'),
+      document,
+      ...(document.kind === 'stock_count' ? { countId: id } : {}),
+    }));
     const soldIn = new Map([...this.#shifts.values()].map((shift) => [shift.number, soldOf(shift)] as const));
     for (const [number, sold] of soldIn) {
       const { accountingDay } = this.#shiftNumbered(number);
@@ -354,7 +402,8 @@ export class Shop {
     const inOrder = entries.toSorted(
       (one, other) => one.at - other.at || Number(one.isSale) - Number(other.isSale) || (one.key < other.key ? -1 : Number(one.key > other.key)),
     );
-    const { items, sales, difference } = exactWarehouse(inOrder.map(({ document }) => document));
+    const { items, sales, difference, counts } = exactWarehouse(inOrder.map(({ document }) => document));
+    const differences = new Map(inOrder.flatMap(({ countId }) => countId ?? []).map((id, index) => [id, counts[index] ?? new Map<string, ExactDifference>()] as const));
     const costs = new Map(inOrder.flatMap(({ sold }) => sold ?? []).map((sold, index) => [sold, sales[index]] as const));
 
     const shifts = [...soldIn].map(([number, sold]) => {
@@ -407,12 +456,12 @@ export class Shop {
       const averagePrice = plainOrNull(row.averagePrice);
       return [id, { quantity: row.quantity, cost: row.cost, averagePrice }] as const;
     });
-    return { stock: Object.fromEntries(stock), difference, shifts: new Map(shifts) };
+    return { stock: Object.fromEntries(stock), difference, shifts: new Map(shifts), counts: differences };
   }
 
   /** The cost of everything that has been brought into the warehouse. */
   brought(): string {
-    const priced = this.#recorded.flatMap(({ document }) => ('lines' in document ? document.lines : []));
+    const priced = this.#recorded.flatMap(({ document }) => (document.kind === 'goods_receipt' || document.kind === 'stocktake' ? document.lines : []));
     return exactSum(priced.map(({ quantity, price }) => multiplyExact(quantity, price)));
   }
 
@@ -421,7 +470,33 @@ export class Shop {
     return Object.fromEntries(rows.map(({ stockItemId, quantity, cost, averagePrice }) => [stockItemId, { quantity, cost, averagePrice }]));
   }
 
-  /** Every digit of the stock and of all shifts, and no money is lost or created. */
+  /** Every count as RMS shows it now: the figures of now, those of the first answer, and the two sums. */
+  async #checkCounts(message: string, counts: ReadonlyMap<string, ReadonlyMap<string, ExactDifference>>): Promise<void> {
+    const api = new CountsApi(this.trade.stock.api);
+    for (const { body, told } of this.#counts) {
+      const { lines, shortageCost, surplusCost } = await api.show(body.id);
+      const now = counts.get(body.id);
+      const shown = lines.map(({ stockItemId, counted: quantity, bookQuantity, quantityDifference, costDifference, atRecording }) => ({
+        stockItemId,
+        quantity,
+        now: { bookQuantity, quantityDifference, costDifference },
+        atRecording,
+      }));
+      const expected = body.lines.map(({ stockItemId, quantity }) => ({
+        stockItemId,
+        quantity: plainAmount(quantity),
+        now: now?.get(stockItemId),
+        atRecording: told.get(stockItemId),
+      }));
+      expect(shown, `${message}: a count`).toEqual(expected);
+      const costs = [...(now?.values() ?? [])].map(({ costDifference }) => costDifference);
+      const missing = costs.filter((cost) => cost.startsWith('-')).map((cost) => cost.slice(1));
+      expect(shortageCost, `${message}: everything that is missing`).toBe(exactSum(missing));
+      expect(surplusCost, `${message}: everything that is too much`).toBe(exactSum(costs.filter((cost) => !cost.startsWith('-'))));
+    }
+  }
+
+  /** Every digit of the stock, of all shifts and of all counts, and no money is lost or created. */
   async check(message: string): Promise<void> {
     const exact = this.exact();
     const shown = await Promise.all([...this.#shifts.keys()].map(async (number) => [number, await this.costsOf(number)] as const));
@@ -429,7 +504,10 @@ export class Shop {
     for (const [number, details] of shown) expectShift(details, exact.shifts.get(number), `${message}, shift ${number}`);
     const inStock = (await this.trade.stock.api.stock(this.warehouse)).map(({ cost }) => cost);
     const sold = shown.flatMap(([, { taken }]) => taken.map(({ cost }) => cost));
-    expect(exactSum([...inStock, ...sold, exact.difference]), `${message}: no money is lost or created`).toBe(this.brought());
+    await this.#checkCounts(message, exact.counts);
+    const surpluses = [...exact.counts.values()].flatMap((found) => [...found.values()].map(({ costDifference }) => costDifference));
+    // A shortage is a surplus below zero here.
+    expect(exactSum([...inStock, ...sold, exact.difference]), `${message}: no money is lost or created`).toBe(exactSum([this.brought(), ...surpluses]));
   }
 }
 
@@ -476,7 +554,7 @@ function soldOf({ receipts }: TrainingShift): ExactSold[] {
   return [...sold.values()];
 }
 
-interface TradeFixtures {
+export interface TradeFixtures {
   readonly trade: Trade;
   /** A shop of its own for the scenario. */
   readonly shop: Shop;
