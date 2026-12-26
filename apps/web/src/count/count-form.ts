@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 import { type SendingOutcome, sendToServer } from '../forms/send.ts';
 import { createSendingForm, type FormState, type SendingForm } from '../forms/sending-form.ts';
-import type { ExactNumber } from '../lib/exact-number.ts';
+import { type ExactNumber, exactNumberSchema } from '../lib/exact-number.ts';
 import type { TextStorage } from '../lib/storage.ts';
 import type { ClockAnswer } from '../stock/ask-stock.ts';
 import { stockRowSchema } from '../stock/ask-stock.ts';
@@ -95,13 +95,15 @@ function sumAbove(costs: readonly ExactNumber[], sign: '1' | '-1'): ExactNumber 
 /** The result as its own address would show it right now, so that nobody has to wait for one more answer. */
 export function toShownCount({ userName, warehouseName, body }: SentCount, { items }: RecordedCount): ShownCount {
   const costs = items.map(({ costDifference }) => costDifference);
+  // The quantity in the answer is the stock of now: something from after the count may be in it already.
+  const counted = new Map(body.lines.map(({ stockItemId, quantity }) => [stockItemId, exactNumberSchema.parse(quantity)]));
   return {
     userName,
     warehouseName,
     happenedAt: body.happenedAt,
     lines: items.map(({ stockItemId, name, unit, quantity, bookQuantity, quantityDifference, costDifference }) => {
       const difference = { bookQuantity, quantityDifference, costDifference };
-      return { stockItemId, name, unit, counted: quantity, ...difference, atRecording: difference };
+      return { stockItemId, name, unit, counted: counted.get(stockItemId) ?? quantity, ...difference, atRecording: difference };
     }),
     shortageCost: sumAbove(costs, '-1'),
     surplusCost: sumAbove(costs, '1'),

@@ -149,8 +149,17 @@ test('a missing opening balance is a clear answer: the count is not recorded', a
   expect(await sendCount(async () => Response.json({ error: 'no_opening_balance' }, { status: 409 }), sent)).toMatchObject({ state: 'refused', refusal: 'no_opening_balance' });
 });
 
+const LINES = [{ stockItemId: 'oil', quantity: '3.2' }, { stockItemId: 'salt', quantity: '2' }];
+
+test('what was counted is what was sent, also if the stock has changed before the answer came', () => {
+  const sent: SentCount = { userId: 'anna', userName: 'Анна', warehouseName: 'Склад', isPart: false, body: { id: '1', warehouseId: 'pizza', happenedAt: NOW, lines: LINES } };
+
+  // Five litres have come after the moment of the count, and only then it got through.
+  expect(toShownCount(sent, { items: [{ ...ROW, quantity: '8.2' }] }).lines).toMatchObject([{ counted: '3.2', bookQuantity: '4' }]);
+});
+
 test('right after the recording the result has the same figures as its own address', () => {
-  const sent: SentCount = { userId: 'anna', userName: 'Анна', warehouseName: 'Склад', isPart: false, body: { id: '1', warehouseId: 'pizza', happenedAt: NOW, lines: [] } };
+  const sent: SentCount = { userId: 'anna', userName: 'Анна', warehouseName: 'Склад', isPart: false, body: { id: '1', warehouseId: 'pizza', happenedAt: NOW, lines: LINES } };
   const difference = { bookQuantity: '4', quantityDifference: '-0.8', costDifference: '-282.48' };
   const salt = { ...ROW, stockItemId: 'salt', name: 'Соль', unit: 'kg', quantity: '2', bookQuantity: '1', quantityDifference: '1', costDifference: '20.5' } as const;
 
