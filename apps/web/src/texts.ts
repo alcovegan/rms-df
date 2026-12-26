@@ -5,6 +5,8 @@ export const appTexts = {
   receipt: 'Приёмка',
   opening: 'Начальный остаток',
   cooking: 'Приготовление',
+  count: 'Инвентаризация',
+  countResult: 'Итог инвентаризации',
   correction: 'Исправление цены',
   purchases: 'Закупки',
   newOrder: 'Новый заказ',

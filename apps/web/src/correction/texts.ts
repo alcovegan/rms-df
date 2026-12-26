@@ -29,10 +29,14 @@ export const kindNames: Readonly<Record<SentCorrection['kind'], string>> = {
   stocktake: 'Начальный остаток',
 };
 
-export const nothingToCorrect: Readonly<Record<'cooking' | 'unknown', NoticeText>> = {
+export const nothingToCorrect: Readonly<Record<'cooking' | 'stock_count' | 'unknown', NoticeText>> = {
   cooking: {
     heading: 'Здесь нет цены, которую можно исправить',
     explanation: 'Это приготовление: его цена складывается из цен ингредиентов. Исправьте цену в приёмке, и заготовка пересчитается сама.',
+  },
+  stock_count: {
+    heading: 'Здесь нет цены, которую можно исправить',
+    explanation: 'Это инвентаризация: в ней только количество. Если его ввели неверно, посчитайте товар ещё раз. Если неверна цена, исправьте её в приёмке.',
   },
   unknown: {
     heading: 'Документ не найден',

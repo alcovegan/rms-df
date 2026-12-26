@@ -17,8 +17,9 @@ const lineSchema = z.object({ lineNumber: z.int(), name: z.string(), unit: unitS
 
 const documentSchema = z.discriminatedUnion('kind', [
   aboutSchema.extend({ kind: z.enum(['goods_receipt', 'stocktake']), lines: z.array(lineSchema.extend({ price: exactNumberSchema })) }),
-  /** Nobody has written a price into it. */
+  /** Nobody has written a price into them. */
   aboutSchema.extend({ kind: z.literal('cooking') }),
+  aboutSchema.extend({ kind: z.literal('stock_count') }),
 ]);
 
 export type AnyDocument = z.infer<typeof documentSchema>;

@@ -1,0 +1,52 @@
+import { useEffect, useSyncExternalStore } from 'react';
+
+import { countAddress } from '@/addresses.ts';
+import { PageHeading } from '@/components/PageHeading.tsx';
+import { isComplete } from '@/stock/ask-stock.ts';
+import { ChoicesTrouble } from '@/stock/ChoicesTrouble.tsx';
+import { useChoices } from '@/stock/use-choices.ts';
+import { useSuggestedWarehouse } from '@/stock/use-suggested-warehouse.ts';
+import { openAddress } from '@/use-address.ts';
+
+import { type CountFormState, toShownCount } from './count-form.ts';
+import { countForm, rememberRecorded } from './count-memory.ts';
+import { CountFields } from './CountFields.tsx';
+import { countFate, countTexts } from './texts.ts';
+
+/**
+ * Blind: until the count is recorded, nothing on this page and nothing that it asks for tells what the books say. What it
+ * shows afterwards has an address of its own.
+ */
+export function CountPage() {
+  const formState = useSyncExternalStore(countForm.subscribe, countForm.getState);
+  useEffect(() => countForm.open(), []);
+  const { phase } = formState;
+  useEffect(() => {
+    if (phase.name !== 'recorded') return;
+    const { id } = phase.sent.body;
+    rememberRecorded(id, toShownCount(phase.sent, phase));
+    openAddress(countAddress(id));
+  }, [phase]);
+
+  return (
+    <>
+      <PageHeading explanation={phase.name === 'editing' && countTexts.explanation}>{countTexts.heading}</PageHeading>
+      {phase.name !== 'recorded' && <OpenCount formState={formState} />}
+    </>
+  );
+}
+
+/** The form itself, as soon as there is something to choose from. */
+function OpenCount({ formState }: { readonly formState: CountFormState }) {
+  const { phase } = formState;
+  const refusal = phase.name === 'editing' ? phase.refusal : undefined;
+  const { state, choices } = useChoices(refusal === 'user_unknown' || refusal === 'not_found');
+  useSuggestedWarehouse(countForm.suggestWarehouse, choices);
+
+  if (choices && isComplete(choices)) return <CountFields form={countForm} formState={formState} choices={choices} />;
+  return (
+    <ChoicesTrouble state={state} isGroupMissing={choices !== undefined}>
+      {phase.name === 'unknown' && countFate.unknownWithoutForm}
+    </ChoicesTrouble>
+  );
+}

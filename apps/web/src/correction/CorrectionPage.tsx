@@ -58,7 +58,7 @@ function OpenCorrection({ documentId, form, formState }: OpenCorrectionProps) {
   const lists = useChoices(refusal === 'user_unknown');
 
   if (document === null) return <NothingToCorrect reason="unknown" />;
-  if (document?.kind === 'cooking') return <NothingToCorrect reason="cooking" />;
+  if (document?.kind === 'cooking' || document?.kind === 'stock_count') return <NothingToCorrect reason={document.kind} />;
   if (!document) {
     if (state === 'server-down' || state === 'database-down') {
       return (

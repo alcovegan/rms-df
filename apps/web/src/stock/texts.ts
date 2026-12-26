@@ -8,6 +8,7 @@ export const stockTexts = {
   warehouse: 'Склад',
   receive: 'Принять товар',
   cook: 'Приготовить',
+  count: 'Посчитать товар',
   purchases: 'Закупки',
   open: 'Ввести начальный остаток',
   preparation: 'заготовка',
