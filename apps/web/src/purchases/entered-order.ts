@@ -1,6 +1,7 @@
 import { type Decimal, decimal, findNumberProblem, type NumberProblem, RECEIVED_QUANTITY, sumOf } from '@rms/domain';
 import { z } from 'zod';
 
+import { exactNumberSchema } from '../lib/exact-number.ts';
 import { readEntered, toNumberText } from '../forms/entered-number.ts';
 import type { Choices } from '../stock/ask-stock.ts';
 import type { AgreedPrice, Supplier } from './ask-suppliers.ts';
@@ -10,6 +11,10 @@ const enteredOrderLineSchema = z.object({
   key: z.string(),
   stockItemId: z.string(),
   quantity: z.string(),
+  /** The agreed price that the person has seen when they chose the item. A newer one on the page does not replace it by itself. */
+  seenPrice: z.object({ id: z.string(), price: exactNumberSchema }).optional(),
+  /** What it was before the server has refused it. */
+  earlierPrice: exactNumberSchema.optional(),
 });
 
 /** What a person has chosen and typed, right or wrong. Nothing chosen is an empty text. */
@@ -31,7 +36,8 @@ export const orderBodySchema = z.object({
 export type OrderBody = z.infer<typeof orderBodySchema>;
 
 export interface OrderLineMistakes {
-  readonly stockItemId?: 'missing' | 'repeated';
+  /** `noPrice`: an item is chosen, but today nothing is agreed about it with this supplier. */
+  readonly stockItemId?: 'missing' | 'noPrice' | 'repeated';
   readonly quantity?: NumberProblem;
 }
 
@@ -48,6 +54,13 @@ export function findPriceOf(prices: readonly AgreedPrice[], stockItemId: string)
   return prices.find((price) => price.stockItemId === stockItemId);
 }
 
+function findItemMistake(lines: readonly EnteredOrderLine[], index: number, prices: readonly AgreedPrice[]): OrderLineMistakes['stockItemId'] {
+  const chosen = lines[index]?.stockItemId;
+  if (!chosen) return 'missing';
+  if (!findPriceOf(prices, chosen)) return 'noPrice';
+  return lines.slice(0, index).some(({ stockItemId }) => stockItemId === chosen) ? 'repeated' : undefined;
+}
+
 /** Everything that keeps the order from being sent. `prices`: those in force today with the chosen supplier. */
 export function findOrderMistakes(
   { userId, warehouseId, supplierId, lines }: EnteredOrder,
@@ -58,11 +71,11 @@ export function findOrderMistakes(
   const isUserMissing = !users.some(({ id }) => id === userId);
   const isWarehouseMissing = !warehouses.some(({ id }) => id === warehouseId);
   const isSupplierMissing = !suppliers.some(({ id }) => id === supplierId);
-  const lineMistakes = lines.map(({ stockItemId, quantity }, index): OrderLineMistakes => {
-    const isRepeated = lines.slice(0, index).some((line) => line.stockItemId === stockItemId);
+  const lineMistakes = lines.map(({ quantity }, index): OrderLineMistakes => {
+    const itemMistake = findItemMistake(lines, index, prices);
     const quantityMistake = findNumberProblem(toNumberText(quantity), RECEIVED_QUANTITY);
     return {
-      ...(!findPriceOf(prices, stockItemId) ? { stockItemId: 'missing' as const } : isRepeated && { stockItemId: 'repeated' as const }),
+      ...(itemMistake && { stockItemId: itemMistake }),
       ...(quantityMistake && { quantity: quantityMistake }),
     };
   });
@@ -91,10 +104,10 @@ export function toOrderBody(id: string, { supplierId, warehouseId, lines }: Ente
     id,
     supplierId,
     warehouseId,
-    lines: lines.map(({ stockItemId, quantity }) => ({
+    lines: lines.map(({ stockItemId, quantity, seenPrice }) => ({
       stockItemId,
       quantity: toNumberText(quantity),
-      agreedPriceId: findPriceOf(prices, stockItemId)?.id ?? '',
+      agreedPriceId: (seenPrice ?? findPriceOf(prices, stockItemId))?.id ?? '',
     })),
   };
 }

@@ -1,4 +1,5 @@
 import { HandCoins, Plus } from 'lucide-react';
+import { useEffect } from 'react';
 
 import { AGREED_PRICE_ADDRESS } from '@/addresses.ts';
 import { AppLink } from '@/components/AppLink.tsx';
@@ -51,8 +52,14 @@ export function OrderFields({ form, formState: { entered, phase }, choices, repo
   const prices = findPricesInForce(report, supplierId);
   const isSupplierKnown = report.suppliers.some(({ id }) => id === supplierId);
   const hasNoPrices = isSupplierKnown && prices.length === 0;
+  /** A price may be gone while somebody writes: what they have written stays in sight. */
+  const isFormShown = !hasNoPrices || isUnknown || lines.some(({ seenPrice }) => seenPrice !== undefined);
   const mistakes = findOrderMistakes(entered, choices, report.suppliers, prices);
   const foreignWarehouse = hasOrderContent(entered) ? findOtherWarehouse(warehouseId, choices.warehouses, chosenWarehouseId) : undefined;
+
+  useEffect(() => {
+    if (refusedPrices?.supplierId === supplierId && !isWaiting) form.takeNewPrices(prices);
+  });
 
   const send = (): void => {
     if (isWaiting && !isUnknown) return;
@@ -109,7 +116,7 @@ export function OrderFields({ form, formState: { entered, phase }, choices, repo
             placeholder={texts.chooseSupplier}
             goneText={texts.goneFromList}
             mistake={isChecked && mistakes.isSupplierMissing ? orderMistakes.supplier : undefined}
-            onValue={(id) => form.choose({ supplierId: id })}
+            onValue={(id) => form.chooseSupplier(id, findPricesInForce(report, id))}
           />
           {isSupplierKnown && !hasNoPrices && phase.name === 'editing' && (
             <div className="px-1 text-[15px] leading-snug text-muted-foreground md:self-center">
@@ -120,19 +127,21 @@ export function OrderFields({ form, formState: { entered, phase }, choices, repo
             </div>
           )}
         </Card>
-        {(!hasNoPrices || isUnknown) &&
+        {isFormShown &&
           lines.map((line, index) => (
             <OrderLineFields
               key={line.key}
               number={index + 1}
               line={line}
               prices={prices}
+              itemName={choices.stockItems.find(({ id }) => id === line.stockItemId)?.name}
               isSupplierChosen={isSupplierKnown}
               isWaiting={isWaiting}
-              earlierPrice={findEarlierPrice(refusedPrices, supplierId, findPriceOf(prices, line.stockItemId))}
+              earlierPrice={findEarlierPrice(line, findPriceOf(prices, line.stockItemId))}
               mistakes={mistakes.lines[index] ?? {}}
               isChecked={isChecked}
-              onChange={(change) => form.changeLine(line.key, change)}
+              onItem={(agreed) => form.chooseItem(line.key, agreed)}
+              onQuantity={(quantity) => form.changeLine(line.key, { quantity })}
               onRemove={lines.length > 1 ? () => form.removeLine(line.key) : undefined}
             />
           ))}
@@ -157,7 +166,7 @@ export function OrderFields({ form, formState: { entered, phase }, choices, repo
           </div>
         </InfoCard>
       )}
-      {(!hasNoPrices || isUnknown) && (
+      {isFormShown && (
         <ActionBar
           summary={
             <p className="flex min-w-24 flex-col px-1 md:mr-auto">
@@ -180,6 +189,8 @@ interface OrderLineFieldsProps {
   readonly line: EnteredOrderLine;
   /** What can be ordered from the chosen supplier today. */
   readonly prices: readonly AgreedPrice[];
+  /** Of the chosen item, also if it cannot be ordered any more. */
+  readonly itemName: string | undefined;
   readonly isSupplierChosen: boolean;
   /** The prices that are here are not the right ones any more. */
   readonly isWaiting: boolean;
@@ -187,17 +198,19 @@ interface OrderLineFieldsProps {
   readonly earlierPrice: ExactNumber | undefined;
   readonly mistakes: OrderLineMistakes;
   readonly isChecked: boolean;
-  readonly onChange: (change: Partial<Omit<EnteredOrderLine, 'key'>>) => void;
+  readonly onItem: (agreed: AgreedPrice) => void;
+  readonly onQuantity: (quantity: string) => void;
   /** Undefined for the only line. */
   readonly onRemove: (() => void) | undefined;
 }
 
-function OrderLineFields({ number, line, prices, isSupplierChosen, isWaiting, earlierPrice, mistakes, isChecked, onChange, onRemove }: OrderLineFieldsProps) {
+function OrderLineFields({ number, line, prices, itemName, isSupplierChosen, isWaiting, earlierPrice, mistakes, isChecked, onItem, onQuantity, onRemove }: OrderLineFieldsProps) {
   const { isLeft, leave } = useLeftFields<'quantity'>();
   const agreed = findPriceOf(prices, line.stockItemId);
   const cost = isWaiting ? undefined : costOfOrderLine(line, prices);
   const isQuantityTold = isChecked || (isLeft('quantity') && line.quantity.trim() !== '');
   const isItemTold = isChecked || mistakes.stockItemId === 'repeated';
+  const isPriceGone = isSupplierChosen && line.stockItemId !== '' && !agreed && !isWaiting;
 
   return (
     <fieldset aria-label={`${texts.line} ${number}`} className="min-w-0">
@@ -208,10 +221,18 @@ function OrderLineFields({ number, line, prices, isSupplierChosen, isWaiting, ea
           value={line.stockItemId}
           choices={prices.map(({ stockItemId, name }) => ({ id: stockItemId, name }))}
           placeholder={isSupplierChosen ? texts.chooseItem : texts.chooseSupplierFirst}
-          goneText={texts.goneItem}
+          goneText={itemName ?? texts.goneItem}
           mistake={mistakes.stockItemId && isItemTold ? orderMistakes[mistakes.stockItemId] : undefined}
-          onValue={(stockItemId) => onChange({ stockItemId })}
+          onValue={(stockItemId) => {
+            const chosen = findPriceOf(prices, stockItemId);
+            if (chosen) onItem(chosen);
+          }}
         />
+        {isPriceGone && (
+          <p className="px-1 text-[15px] text-pretty text-bad wrap-anywhere max-md:-mt-1.5 md:order-last md:col-span-3">
+            {itemName ?? texts.item}: {texts.priceGone}
+          </p>
+        )}
         {/* On a phone right below the item, on a wide screen below the whole line. */}
         {agreed && !isWaiting && (
           <p className="px-1 text-[15px] text-muted-foreground tabular-nums max-md:-mt-1.5 md:order-last md:col-span-3">
@@ -227,7 +248,7 @@ function OrderLineFields({ number, line, prices, isSupplierChosen, isWaiting, ea
           label={agreed ? `${texts.quantity}, ${unitNames[agreed.unit]}` : texts.quantity}
           value={line.quantity}
           mistake={mistakes.quantity && isQuantityTold ? quantityMistakes[mistakes.quantity] : undefined}
-          onValue={(quantity) => onChange({ quantity })}
+          onValue={onQuantity}
           onLeave={leave('quantity')}
         />
         {/* Beside the fields and not beside their labels. */}
