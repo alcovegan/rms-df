@@ -22,13 +22,20 @@ export const shiftSchema = z
   })
   .meta({ id: 'Shift' });
 
+export const exchangeSchema = z.object({
+  state: z.enum(EXCHANGE_STATES).describe('How the last attempt has ended'),
+  lastSuccessAt: z.iso.datetime().nullable(),
+  nextAttemptAt: z.iso.datetime().nullable(),
+});
+
+/** `loadedAt`: the last success that the database remembers. After a restart the exchange itself does not know it yet. */
+export function describeExchange({ state, lastSuccessAt, nextAttemptAt }: ExchangeReport, loadedAt: string | undefined): z.input<typeof exchangeSchema> {
+  return { state, lastSuccessAt: lastSuccessAt ?? loadedAt ?? null, nextAttemptAt };
+}
+
 const shiftsReportSchema = z
   .object({
-    exchange: z.object({
-      state: z.enum(EXCHANGE_STATES).describe('How the last attempt has ended'),
-      lastSuccessAt: z.iso.datetime().nullable(),
-      nextAttemptAt: z.iso.datetime().nullable(),
-    }),
+    exchange: exchangeSchema,
     shifts: z.array(shiftSchema).describe('The newest first'),
   })
   .meta({ id: 'ShiftsReport' });
@@ -52,13 +59,10 @@ export const shiftsRoute: FastifyPluginAsyncZod<ShiftsRouteOptions> = async (app
     async (request, reply) => {
       reply.header('cache-control', 'no-store');
       // Before the shifts: they may be newer than the report says, but not older.
-      const { state, lastSuccessAt, nextAttemptAt } = readExchangeReport();
+      const report = readExchangeReport();
       try {
         const loaded = await readShifts();
-        return {
-          exchange: { state, lastSuccessAt: lastSuccessAt ?? loaded.lastSuccessAt ?? null, nextAttemptAt },
-          shifts: [...loaded.shifts],
-        };
+        return { exchange: describeExchange(report, loaded.lastSuccessAt), shifts: [...loaded.shifts] };
       } catch (error) {
         request.log.warn({ reason: reasonOf(error) }, 'the database is unavailable');
         return reply.code(503).send({ error: 'database_unavailable' });

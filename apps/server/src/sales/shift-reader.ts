@@ -45,7 +45,7 @@ export interface ShiftReader {
 
 type VersionRow = typeof shiftVersions.$inferSelect;
 
-function describeShift(version: VersionRow, costs: typeof shiftCosts.$inferSelect | null): CostedShift {
+export function describeShift(version: VersionRow, costs: typeof shiftCosts.$inferSelect | null): CostedShift {
   return {
     id: version.shiftId,
     number: version.number,

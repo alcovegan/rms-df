@@ -11,6 +11,8 @@ import { z } from 'zod';
 
 import { requireAccessDeclarations } from './access-declaration.ts';
 import type { ApiError } from './api-errors.ts';
+import { morningRoute, type MorningRouteOptions } from './morning/morning-route.ts';
+import { targetRoute, type TargetRouteOptions } from './morning/target-route.ts';
 import { purchasesRoute, type PurchasesReader } from './purchases/purchases-route.ts';
 import { purchasesRecordingRoute, type PurchasesRecordingOptions } from './purchases/recording-route.ts';
 import { dishesRoute, type DishesRouteOptions } from './recipes/dishes-route.ts';
@@ -51,7 +53,11 @@ export interface StockOptions extends DocumentsRouteOptions, UsersRouteOptions {
   readonly purchases?: PurchasesOptions;
   /** Without them there are no addresses of the stock counts. */
   readonly counts?: CountsOptions;
+  /** Without them there are no addresses of the morning screen. */
+  readonly morning?: MorningOptions;
 }
+
+export type MorningOptions = MorningRouteOptions & Omit<TargetRouteOptions, 'findUser'>;
 
 export type CountsOptions = CountReader & Omit<CountRecordingOptions, 'findUser'>;
 
@@ -116,7 +122,7 @@ export async function buildApp({ logger = false, readDatabaseTime, shifts, shift
   if (stock) {
     await app.register(usersRoute, { readUsers: stock.readUsers });
     await app.register(stockRoute, stock.reader);
-    const { findUser, recordDocument, kitchen, purchases, counts } = stock;
+    const { findUser, recordDocument, kitchen, purchases, counts, morning } = stock;
     await app.register(documentsRoute, { findUser, recordDocument });
     if (kitchen) {
       await app.register(preparationsRoute, { readPreparations: kitchen.readPreparations });
@@ -133,6 +139,10 @@ export async function buildApp({ logger = false, readDatabaseTime, shifts, shift
     if (counts) {
       await app.register(countsRoute, counts);
       await app.register(countRecordingRoute, { findUser, recordCount: counts.recordCount });
+    }
+    if (morning) {
+      await app.register(morningRoute, morning);
+      await app.register(targetRoute, { findUser, recordTarget: morning.recordTarget });
     }
   }
   return app;

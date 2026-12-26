@@ -1,11 +1,10 @@
-import { type Decimal, decimal, sumOf } from '@rms/domain';
+import { type Decimal, decimal, foodCostOf as calculateFoodCost, sumOf } from '@rms/domain';
 
-import type { costedSales, SaleProblem, shiftCosts, shiftVersions, StockItemKind, Unit } from '../database/schema.ts';
-import { groupBySale, type ShiftToCost, type SoldLine } from './shift-sales.ts';
+import { type costedSales, SALE_PROBLEMS, type shiftCosts, type shiftVersions, type StockItemKind, type Unit } from '../database/schema.ts';
+import { groupBySale, type ShiftToCost, type SoldLine, type SoldTogether } from './shift-sales.ts';
 
 /* What a person sees of the costs of a shift. Numbers are exact, as text. Only a food cost is rounded. */
 
-const FOOD_COST_DECIMAL_PLACES = 1;
 const MONEY_DECIMAL_PLACES = 10;
 const ZERO = decimal('0');
 
@@ -18,7 +17,9 @@ export interface Costing {
   readonly revenueWithoutCost: string;
 }
 
-export type DishProblem = SaleProblem | 'no_price_yet';
+/** Why a cost is not known. If several are true, the first one counts. */
+export const DISH_PROBLEMS = [...SALE_PROBLEMS, 'no_price_yet'] as const;
+export type DishProblem = (typeof DISH_PROBLEMS)[number];
 
 export interface SoldDish {
   readonly dishCode: string | null;
@@ -52,10 +53,8 @@ export interface TakenItem {
   readonly cost: string;
 }
 
-/** The cost as a part of the revenue in percent, exactly half of the last place away from zero. */
 export function foodCostOf(cost: string | null, revenue: Decimal): string | null {
-  if (cost === null || !revenue.isMoreThan(ZERO)) return null;
-  return decimal(cost).timesFraction('100', revenue, FOOD_COST_DECIMAL_PLACES, 'half_away_from_zero').toString();
+  return calculateFoodCost(cost === null ? undefined : decimal(cost), revenue)?.toString() ?? null;
 }
 
 type Version = Pick<typeof shiftVersions.$inferSelect, 'id' | 'revision' | 'total'>;
@@ -77,6 +76,8 @@ export function describeCosting(version: Version, costs: StoredCosts | null): Co
 
 export interface NamedLine extends SoldLine {
   readonly dishName: string | null;
+  /** Null or left out if the receipt has none. */
+  readonly receiptNumber?: number | null;
 }
 
 export type CalculatedSale = Pick<typeof costedSales.$inferSelect, 'soldAt' | 'dishCode' | 'dishId' | 'problem' | 'cost' | 'taken' | 'costs'>;
@@ -86,6 +87,8 @@ function keyOf({ soldAt, dishCode }: Pick<CalculatedSale, 'soldAt' | 'dishCode'>
 }
 
 interface SoldPart {
+  readonly soldAt: Date;
+  readonly lines: readonly NamedLine[];
   readonly dishCode: string | null;
   readonly dishName: string | null;
   readonly quantity: Decimal;
@@ -96,9 +99,11 @@ interface SoldPart {
 }
 
 /** One dish may be sold under two names at the same moment. Its cost is divided by the portions, the last one gets the rest. */
-function divideSale(lines: readonly NamedLine[], sale: CalculatedSale | undefined): SoldPart[] {
+function divideSale({ soldAt, dishCode, lines }: SoldTogether<NamedLine>, sale: CalculatedSale | undefined): SoldPart[] {
   const parts = [...Map.groupBy(lines, ({ dishName }) => dishName)].map(([dishName, own]) => ({
-    dishCode: own[0]?.dishCode ?? null,
+    soldAt,
+    lines: own,
+    dishCode,
     dishName,
     quantity: sumOf(own.map(({ quantity }) => quantity)),
     sum: sumOf(own.map(({ sum }) => sum)),
@@ -122,29 +127,45 @@ function findMissing(sales: readonly (CalculatedSale | undefined)[], items: read
   return items.flatMap(({ id, name }) => (ids.has(id) ? { stockItemId: id, name } : []));
 }
 
-/**
- * One row for every code and name, the largest sum first. `sales` is undefined as long as the shift is being calculated:
- * then `matches` tells which dish a code is. `items` are the ingredients of the sales: what was missing gets its name from there.
- */
-export function describeDishes(
-  lines: readonly NamedLine[],
-  sales: readonly CalculatedSale[] | undefined,
-  dishes: ReadonlyMap<string, MenuDish>,
-  shift: Pick<ShiftToCost, 'closedAt' | 'loadedAt'>,
-  matches: ReadonlyMap<string, string> = new Map(),
-  items?: readonly MenuDish[],
-): SoldDish[] {
+/** What one shift has sold, as the till tells it and as it was calculated. */
+export interface SoldShift {
+  readonly lines: readonly NamedLine[];
+  /** Undefined as long as the shift is being calculated. */
+  readonly sales: readonly CalculatedSale[] | undefined;
+  readonly shift: Pick<ShiftToCost, 'closedAt' | 'loadedAt'>;
+}
+
+/** Every sale of the shift under every name that it had, with its part of the cost. */
+function partsOf({ lines, sales, shift }: SoldShift): SoldPart[] {
   const bySale = new Map(sales?.map((sale) => [keyOf(sale), sale]));
-  const parts = groupBySale(lines, shift).flatMap((sold) => divideSale(sold.lines, bySale.get(keyOf(sold))));
+  return groupBySale(lines, shift).flatMap((sold) => divideSale(sold, bySale.get(keyOf(sold))));
+}
+
+/** `matches` tells which dish a code is while the shifts are being calculated. */
+export interface MenuFacts {
+  readonly dishes: ReadonlyMap<string, MenuDish>;
+  readonly matches: ReadonlyMap<string, string>;
+  /** The ingredients of the sales: what was missing gets its name from there. */
+  readonly items?: readonly MenuDish[] | undefined;
+}
+
+/**
+ * One row for every code and name, over all of the shifts, the largest sum first. No costs at all as long as one of the
+ * shifts is being calculated: a part of them would look like all.
+ */
+export function describeSoldDishes(shifts: readonly SoldShift[], { dishes, matches, items }: MenuFacts): SoldDish[] {
+  const isCalculated = shifts.every(({ sales }) => sales !== undefined);
+  const parts = shifts.flatMap(partsOf);
   const rows = [...Map.groupBy(parts, ({ dishCode, dishName }) => JSON.stringify([dishCode, dishName])).values()].flatMap((own) => {
     const [first] = own;
     if (!first) return [];
     const { dishCode, dishName } = first;
-    const dishId = sales ? first.sale?.dishId : matches.get(dishCode ?? '');
+    const dishId = isCalculated ? first.sale?.dishId : matches.get(dishCode ?? '');
     const sum = sumOf(own.map((part) => part.sum));
     const costs = own.flatMap(({ cost }) => cost ?? []);
-    const cost = sales && costs.length === own.length ? sumOf(costs).toString() : null;
-    const problem: DishProblem | null = first.sale?.problem ?? (sales && cost === null ? 'no_price_yet' : null);
+    const cost = isCalculated && costs.length === own.length ? sumOf(costs).toString() : null;
+    const known = own.find(({ sale }) => sale?.problem)?.sale?.problem;
+    const problem: DishProblem | null = isCalculated ? (known ?? (cost === null ? 'no_price_yet' : null)) : null;
     const missing = items && findMissing(own.map(({ sale }) => sale), items);
     return [
       {
@@ -165,7 +186,41 @@ export function describeDishes(
     .map(({ sum, ...row }) => ({ ...row, sum: sum.toString() }));
 }
 
-type NamedStockItem = MenuDish & Pick<TakenItem, 'unit' | 'kind'>;
+/** The dishes of one shift. */
+export function describeDishes(
+  lines: readonly NamedLine[],
+  sales: readonly CalculatedSale[] | undefined,
+  dishes: ReadonlyMap<string, MenuDish>,
+  shift: Pick<ShiftToCost, 'closedAt' | 'loadedAt'>,
+  matches: ReadonlyMap<string, string> = new Map(),
+  items?: readonly MenuDish[],
+): SoldDish[] {
+  return describeSoldDishes([{ lines, sales, shift }], { dishes, matches, items });
+}
+
+export interface ShownSale {
+  readonly soldAt: string;
+  /** Without the receipts that have no number. */
+  readonly receiptNumbers: number[];
+  readonly quantity: string;
+  readonly sum: string;
+  readonly cost: string | null;
+}
+
+/** All sales of a shift that make up the row of this code and name in `describeSoldDishes`, in no order. */
+export function describeSalesOf(sold: SoldShift, wanted: Pick<SoldDish, 'dishCode' | 'dishName'>): ShownSale[] {
+  return partsOf(sold)
+    .filter(({ dishCode, dishName }) => dishCode === wanted.dishCode && dishName === wanted.dishName)
+    .map(({ soldAt, lines, quantity, sum, cost }) => ({
+      soldAt: soldAt.toISOString(),
+      receiptNumbers: [...new Set(lines.flatMap(({ receiptNumber }) => receiptNumber ?? []))].toSorted((one, other) => one - other),
+      quantity: quantity.toString(),
+      sum: sum.toString(),
+      cost: cost?.toString() ?? null,
+    }));
+}
+
+export type NamedStockItem = MenuDish & Pick<TakenItem, 'unit' | 'kind'>;
 
 /** In the order of the items. What nobody had counted yet was not taken. */
 export function describeTaken(sales: readonly CalculatedSale[], items: readonly NamedStockItem[]): TakenItem[] {
