@@ -66,7 +66,7 @@ function refusalOf(container: string, sql: string): string {
   }
 }
 
-test('PostgreSQL keeps what was counted, and only the calculated differences may be made again', async ({ shop, stock }) => {
+test('PostgreSQL keeps what was counted and what was written down about it, whatever the server tries', async ({ shop, stock }) => {
   const { container } = stock;
   const oil = await shop.goods('l');
   await shop.receive([[oil, '5', '100']], 200);
@@ -82,7 +82,6 @@ test('PostgreSQL keeps what was counted, and only the calculated differences may
   ]) {
     expect.soft(refusalOf(container, attempt), attempt).toMatch(INSUFFICIENT_PRIVILEGE);
   }
-  expect(refusalOf(container, 'delete from rms.stock_count_differences'), 'they are calculated').toBe('PostgreSQL has allowed it');
   await shop.check('everything is as it was');
 });
 

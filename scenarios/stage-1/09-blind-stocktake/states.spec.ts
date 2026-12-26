@@ -204,6 +204,9 @@ test.describe('states', () => {
 });
 
 test.describe('what the pages say', () => {
+  // In one column: on a wide screen an item may stand beside another one.
+  test.use({ viewport: { width: PHONE_WIDTH, height: 740 } });
+
   test('the form explains the empty field, the hidden figure and the best time to count', async ({ page, pageLine, stock }) => {
     pageLine.answerWith(FULL);
     const pages = pagesOf(stock, page);
