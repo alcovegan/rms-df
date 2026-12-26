@@ -4,7 +4,7 @@ import type { SendingOutcome } from '../forms/send.ts';
 import type { TextStorage } from '../lib/storage.ts';
 import type { SheetItem } from './ask-count.ts';
 import { type CountContext, type CountFormOptions, createCountForm, type RecordedCount, sendCount, toShownCount } from './count-form.ts';
-import { findRest, type SentCount } from './entered-count.ts';
+import { findCounted, findRest, firstPart, type SentCount } from './entered-count.ts';
 
 const NOW = '2026-12-26T09:00:00.000Z';
 const OIL: SheetItem = { stockItemId: 'oil', name: 'Масло', unit: 'l' };
@@ -89,6 +89,21 @@ test('of a count that went only in part the rest stays typed, and the part knows
   again.form.chooseWarehouse('pizza');
   await again.form.send(about(SALT));
   expect(again.form.getState().entered).toMatchObject({ quantities: {}, parts: {} });
+});
+
+test('more than two hundred quantities go in two counts, in the order of the sheet, and nothing has to be typed twice', async () => {
+  const sheet = Array.from({ length: 230 }, (_, index): SheetItem => ({ stockItemId: `item-${index}`, name: `Специя ${index}`, unit: 'piece' }));
+  const { form, send } = openForm();
+  // The last ones first: the order of typing does not matter. The first 25 were not counted.
+  for (const { stockItemId } of sheet.slice(25).toReversed()) form.changeQuantity(stockItemId, '9');
+  const counted = () => findCounted(form.getState().entered, sheet);
+
+  await form.send({ ...about(...firstPart(counted())), isPart: true });
+  form.open();
+
+  const idsOf = (body: SentCount['body'] | undefined) => body?.lines.map(({ stockItemId }) => stockItemId);
+  expect(idsOf(send.mock.lastCall?.[0].body)).toEqual(sheet.slice(25, 225).map(({ stockItemId }) => stockItemId));
+  expect(counted()).toEqual(sheet.slice(225));
 });
 
 describe('the warehouse that was looked at last', () => {

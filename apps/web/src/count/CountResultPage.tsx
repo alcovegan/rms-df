@@ -189,8 +189,8 @@ function ResultLine({ line }: { readonly line: CountLine }) {
       </div>
       <div className="flex min-w-0 flex-col gap-1 px-1">
         <DifferenceText difference={line} unit={unit} />
-        {first !== undefined && <p className="tabular-nums">{first}</p>}
-        {isBelowZero(bookQuantity) && <p className="text-pretty">{texts.belowZero}</p>}
+        {first !== undefined && <p className="pl-5.5 tabular-nums">{first}</p>}
+        {isBelowZero(bookQuantity) && <p className="pl-5.5 text-pretty">{texts.belowZero}</p>}
       </div>
     </li>
   );

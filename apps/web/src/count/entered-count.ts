@@ -54,6 +54,11 @@ export function findCounted(entered: EnteredCount, sheet: readonly SheetItem[]):
   return sheet.filter(({ stockItemId }) => isTyped(quantities[stockItemId]));
 }
 
+/** What goes at once if more was counted. The rest stays typed: nobody has to empty a field. */
+export function firstPart(counted: readonly SheetItem[]): readonly SheetItem[] {
+  return counted.slice(0, MOST_LINES);
+}
+
 /** Never says that a number is unusual: that would tell what the books say. */
 export function findQuantityMistake(text: string | undefined): NumberProblem | undefined {
   return isTyped(text) ? findNumberProblem(toNumberText(text), COUNTED_QUANTITY) : undefined;

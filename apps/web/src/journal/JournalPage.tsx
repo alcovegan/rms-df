@@ -296,7 +296,6 @@ function LineList({ lines }: { readonly lines: readonly JournalLine[] }) {
           <span className="min-w-0 wrap-anywhere">{line.name}</span>
           <span className="ml-auto flex flex-wrap justify-end gap-x-3">
             <span className="num font-medium">{formatQuantity(line.quantity, line.unit)}</span>
-            {'quantityDifference' in line && <DifferenceText difference={line} unit={line.unit} />}
             {'price' in line && <span className="num text-muted-foreground">{formatPrice(line.price, line.unit)}</span>}
             {'previousPrice' in line && (
               <span className="text-muted-foreground">
@@ -304,6 +303,11 @@ function LineList({ lines }: { readonly lines: readonly JournalLine[] }) {
               </span>
             )}
           </span>
+          {'quantityDifference' in line && (
+            <div className="w-full">
+              <DifferenceText difference={line} unit={line.unit} />
+            </div>
+          )}
         </li>
       ))}
     </ul>

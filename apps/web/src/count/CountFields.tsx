@@ -20,7 +20,7 @@ import { rememberWarehouse } from '@/stock/remembered-warehouse.ts';
 import type { SheetItem } from './ask-count.ts';
 import type { CountForm, CountFormState } from './count-form.ts';
 import { CountRow } from './CountRow.tsx';
-import { findCounted, findQuantityMistake, MOST_LINES, quantitiesOf } from './entered-count.ts';
+import { findCounted, findQuantityMistake, firstPart, MOST_LINES, quantitiesOf } from './entered-count.ts';
 import { countFate, countMistakes, countRefusals, countTexts as texts, emptySheetText, goneWarehouseText } from './texts.ts';
 import { type SheetView, useSheet } from './use-sheet.ts';
 
@@ -105,7 +105,7 @@ export function CountFields({ form, formState: { entered, phase }, choices }: Co
           <>
             <Card className="gap-3 p-4 shadow-card ring-0 sm:p-5">
               <p className="px-1 text-[15px] leading-snug text-pretty text-muted-foreground">{texts.emptyField}</p>
-              <ul className="grid gap-x-10 gap-y-2 md:grid-cols-2">
+              <ul className="grid items-start gap-x-10 gap-y-2 md:grid-cols-2">
                 {sheet.map((item) => {
                   const { stockItemId } = item;
                   const quantity = quantities[stockItemId];
@@ -137,7 +137,7 @@ export function CountFields({ form, formState: { entered, phase }, choices }: Co
         >
           <MainButton phase={phase} name={texts.send} onSend={() => send(counted)} onAnother={form.startAnother} />
           {isTold && (
-            <button type="button" onClick={() => send(counted.slice(0, MOST_LINES))} className={cn(secondButton, 'min-h-14 max-md:grow')}>
+            <button type="button" onClick={() => send(firstPart(counted))} className={cn(secondButton, 'min-h-14 max-md:grow')}>
               {texts.sendPart}
             </button>
           )}
