@@ -9,7 +9,7 @@ export interface Term {
 }
 
 /** A line must not end between the day and its month. */
-function formatDay(day: string, today: string): string {
+export function formatDay(day: string, today: string): string {
   return formatCalendarDay(day, today).replaceAll(' ', '\u00A0');
 }
 

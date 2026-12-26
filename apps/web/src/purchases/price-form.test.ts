@@ -36,6 +36,13 @@ test('after a price the person and the supplier stay', async () => {
   expect(form.getState().entered).toEqual({ userId: 'olga', supplierId: 'farm', stockItemId: '', price: '', validFrom: null, validTo: '' });
 });
 
+test('half a last day is not the same as none', () => {
+  const find = (isEndIncomplete: boolean) => findPriceMistakes(ENTERED, CHOICES, [{ id: 'farm' }], TODAY, isEndIncomplete);
+
+  expect(find(false).count).toBe(0);
+  expect(find(true)).toMatchObject({ validTo: 'day', count: 1 });
+});
+
 describe('mistakes', () => {
   const find = (changes: Partial<EnteredPrice>) => findPriceMistakes({ ...ENTERED, ...changes }, CHOICES, [{ id: 'farm' }], TODAY);
 

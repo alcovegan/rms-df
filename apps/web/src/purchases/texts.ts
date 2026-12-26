@@ -149,7 +149,9 @@ export const priceFormTexts = {
   to: 'по',
   withoutEnd: 'без последнего дня',
   inclusive: 'включительно',
-  replaces: 'Новая цена заменит её с первого дня действия. Прежние заказы не изменятся.',
+  valid: 'Действует',
+  asking: 'Узнаём, какая цена действует сегодня…',
+  today: 'Сегодня действует',
   noPrice: 'Сейчас об этом товаре с этим поставщиком не договорились.',
   send: 'Записать цену',
   asAnother: 'Записать как новую цену',
@@ -187,6 +189,36 @@ export const priceFormMistakes = {
   item: 'Выберите товар',
   beforeFirst: 'Последний день раньше первого',
 } as const;
+
+/** Said before a price is recorded. Days and prices are texts already. */
+export function describeReplaced(day: string, earlier: string): string {
+  return `С ${day} новая цена заменит прежнюю, ${earlier}. Заказы, которые уже записаны, не изменятся.`;
+}
+
+export function describeStaying(item: string, day: string, price: string): string {
+  return `${item}: с ${day} действует ${price}, и так и останется. Новая цена её не заменит, потому что начинается раньше.`;
+}
+
+interface GapTexts {
+  readonly item: string;
+  readonly lastDay: string;
+  readonly from: string;
+  readonly until: string | undefined;
+  readonly earlier: string | undefined;
+}
+
+export function describeGap({ item, lastDay, from, until, earlier }: GapTexts): string {
+  return [
+    `${item}: последний день новой цены — ${lastDay}. С ${from}${until === undefined ? '' : ` и до ${until}`} договорной цены не будет, и заказать этот товар у поставщика будет нельзя.`,
+    ...(earlier === undefined ? [] : [`Прежняя цена, ${earlier}, сама не вернётся.`]),
+    'Чтобы заказывать дальше, запишите новую цену.',
+  ].join(' ');
+}
+
+/** Said after a price is recorded. */
+export function describeNothingToday(item: string): string {
+  return `Сегодня о цене товара «${item}» с этим поставщиком не договорились, заказать его сейчас нельзя.`;
+}
 
 /** In a receipt. */
 export const orderChoiceTexts = {

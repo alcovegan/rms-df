@@ -1,4 +1,4 @@
-import { HandCoins } from 'lucide-react';
+import { CalendarClock, HandCoins } from 'lucide-react';
 import { useState } from 'react';
 
 import { ChoiceField, DayField, NumberField } from '@/components/fields.tsx';
@@ -8,7 +8,7 @@ import { ActionBar, MainButton, PhaseNotice } from '@/forms/FormParts.tsx';
 import { dayMistakes, priceMistakes, userMistake } from '@/forms/texts.ts';
 import { useChecking } from '@/forms/use-checking.ts';
 import { useLeftFields } from '@/forms/use-left-fields.ts';
-import type { Choices } from '@/stock/ask-stock.ts';
+import type { Choices, StockItem } from '@/stock/ask-stock.ts';
 import { findOfferedItems } from '@/stock/entered-document.ts';
 import { formatPrice } from '@/stock/format.ts';
 import { describePeople } from '@/stock/people.ts';
@@ -16,9 +16,10 @@ import { unitNames } from '@/stock/units.ts';
 
 import type { AgreedPrice, SuppliersReport } from './ask-suppliers.ts';
 import { findPriceMistakes } from './entered-price.ts';
+import { foresee } from './price-consequences.ts';
 import type { PriceForm, PriceFormState } from './price-form.ts';
-import { describeTerm } from './term.ts';
-import { priceFate, priceFormMistakes, priceFormTexts as texts, priceRefusals } from './texts.ts';
+import { describeTerm, formatDay, type Term } from './term.ts';
+import { describeGap, describeReplaced, describeStaying, priceFate, priceFormMistakes, priceFormTexts as texts, priceRefusals } from './texts.ts';
 
 interface PriceFieldsProps {
   readonly form: PriceForm;
@@ -30,21 +31,21 @@ interface PriceFieldsProps {
 export function PriceFields({ form, formState: { entered, phase }, choices, report: { today, suppliers } }: PriceFieldsProps) {
   const { fields, isChecked, showMistakes, forget } = useChecking();
   const { isLeft, leave } = useLeftFields<'price'>();
-  /** Half of a last day looks like none at all, and then the price would have no end. */
   const [isEndIncomplete, setEndIncomplete] = useState(false);
 
   const goods = findOfferedItems('goods_receipt', choices.stockItems);
-  const unit = goods.find(({ id }) => id === entered.stockItemId)?.unit;
+  const item = goods.find(({ id }) => id === entered.stockItemId);
+  const unit = item?.unit;
   const supplier = suppliers.find(({ id }) => id === entered.supplierId);
   const agreed = supplier?.prices.filter(({ stockItemId }) => stockItemId === entered.stockItemId) ?? [];
-  const mistakes = findPriceMistakes(entered, choices, suppliers, today);
-  const isWrong = mistakes.count > 0 || isEndIncomplete;
+  const mistakes = findPriceMistakes(entered, choices, suppliers, today, isEndIncomplete);
+  const isWrong = mistakes.count > 0;
+  const areDaysRight = !mistakes.validFrom && !mistakes.validTo;
   const isPriceTold = isChecked || (isLeft('price') && entered.price.trim() !== '');
 
   const findEndMistake = (): string | undefined => {
-    if (isEndIncomplete) return dayMistakes.day;
     if (mistakes.validTo === 'beforeFirst') return priceFormMistakes.beforeFirst;
-    return isChecked && mistakes.validTo ? dayMistakes[mistakes.validTo] : undefined;
+    return (isChecked || isEndIncomplete) && mistakes.validTo ? dayMistakes[mistakes.validTo] : undefined;
   };
   const send = (): void => {
     if (phase.name !== 'unknown' && isWrong) {
@@ -117,7 +118,14 @@ export function PriceFields({ form, formState: { entered, phase }, choices, repo
           />
         </Card>
       </fieldset>
-      {supplier && unit && phase.name !== 'unknown' && <AgreedNow agreed={agreed} today={today} />}
+      {supplier && item && phase.name !== 'unknown' && (
+        <>
+          <AgreedNow agreed={agreed} today={today} />
+          {areDaysRight && (
+            <Foreseen item={item} agreed={agreed} next={{ validFrom: entered.validFrom ?? today, validTo: entered.validTo || null }} today={today} />
+          )}
+        </>
+      )}
       <ActionBar warning={isChecked && isWrong ? texts.mistakes : undefined}>
         <MainButton phase={phase} name={texts.send} asAnother={texts.asAnother} onSend={send} onAnother={form.startAnother} />
       </ActionBar>
@@ -138,7 +146,44 @@ function AgreedNow({ agreed, today }: { readonly agreed: readonly AgreedPrice[];
           {price.validTo === null && `, ${texts.withoutEnd}`}
         </p>
       ))}
-      {isInForce && <p className="mt-1 text-muted-foreground">{texts.replaces}</p>}
+    </InfoCard>
+  );
+}
+
+interface ForeseenProps {
+  readonly item: StockItem;
+  readonly agreed: readonly AgreedPrice[];
+  readonly next: Term;
+  readonly today: string;
+}
+
+/** What the days of the new price mean, before it is recorded: nobody has to know the rule. */
+function Foreseen({ item: { name, unit }, agreed, next, today }: ForeseenProps) {
+  const { replaced, stays, gap } = foresee(agreed, next, today);
+  const day = (one: string) => formatDay(one, today);
+  const sentences = [
+    ...(stays ? [describeStaying(name, day(stays.validFrom), formatPrice(stays.price, unit))] : []),
+    ...(replaced ? [describeReplaced(day(next.validFrom), formatPrice(replaced.price, unit))] : []),
+    ...(gap && next.validTo !== null
+      ? [
+          describeGap({
+            item: name,
+            lastDay: day(next.validTo),
+            from: day(gap.from),
+            until: gap.until && day(gap.until),
+            earlier: gap.earlier && formatPrice(gap.earlier.price, unit),
+          }),
+        ]
+      : []),
+  ];
+  if (sentences.length === 0) return undefined;
+  return (
+    <InfoCard Icon={CalendarClock}>
+      <div className="flex flex-col gap-1.5">
+        {sentences.map((sentence) => (
+          <p key={sentence}>{sentence}</p>
+        ))}
+      </div>
     </InfoCard>
   );
 }

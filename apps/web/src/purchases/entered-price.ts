@@ -45,6 +45,8 @@ export function findPriceMistakes(
   { users, stockItems }: Pick<Choices, 'users' | 'stockItems'>,
   suppliers: readonly Pick<Supplier, 'id'>[],
   today: string,
+  /** Only a part of the last day is filled in. It looks like none at all, and then the price would have no end. */
+  isEndIncomplete = false,
 ): PriceMistakes {
   const isUserMissing = !users.some(({ id }) => id === entered.userId);
   const isSupplierMissing = !suppliers.some(({ id }) => id === entered.supplierId);
@@ -53,7 +55,8 @@ export function findPriceMistakes(
   const firstDay = entered.validFrom ?? today;
   const validFrom = entered.validFrom === null ? undefined : findDayMistake(entered.validFrom);
   const isBeforeFirst = entered.validTo !== '' && !validFrom && entered.validTo < firstDay;
-  const validTo = entered.validTo === '' ? undefined : (findDayMistake(entered.validTo) ?? (isBeforeFirst ? 'beforeFirst' : undefined));
+  const hasEnd = entered.validTo !== '' || isEndIncomplete;
+  const validTo = hasEnd ? (findDayMistake(entered.validTo) ?? (isBeforeFirst ? 'beforeFirst' : undefined)) : undefined;
   const count = [isUserMissing, isSupplierMissing, isItemMissing, price, validFrom, validTo].filter(Boolean).length;
   return { isUserMissing, isSupplierMissing, isItemMissing, ...(price && { price }), ...(validFrom && { validFrom }), ...(validTo && { validTo }), count };
 }
