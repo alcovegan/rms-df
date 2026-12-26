@@ -46,7 +46,7 @@ export interface AuditLine {
   readonly name: string;
   readonly unit: string;
   readonly quantity: string;
-  /** Not there in the entry of a cooking: nobody has written any prices. */
+  /** Not there in the entries of a cooking and of a count: nobody has written any prices. */
   readonly price?: string;
 }
 export interface AuditEntry {
@@ -115,11 +115,12 @@ export const SHIFT_CORRECTED = 'shift_corrected';
 export const AGREED_PRICE_RECORDED = 'agreed_price_recorded';
 export const PURCHASE_ORDER_RECORDED = 'purchase_order_recorded';
 const WITHOUT_DOCUMENT: readonly unknown[] = [RECIPE_RECORDED, SHIFT_CORRECTED, AGREED_PRICE_RECORDED, PURCHASE_ORDER_RECORDED];
-const WITHOUT_PRICES = 'cooking_recorded';
+export const STOCK_COUNT_RECORDED = 'stock_count_recorded';
+const WITHOUT_PRICES: readonly string[] = ['cooking_recorded', STOCK_COUNT_RECORDED];
 
 function readAuditLine(line: Mapping, action: string): AuditLine {
   const facts = { name: text(line, 'name'), unit: text(line, 'unit'), quantity: amount(line, 'quantity') };
-  return action === WITHOUT_PRICES ? facts : { ...facts, price: amount(line, 'price') };
+  return WITHOUT_PRICES.includes(action) ? facts : { ...facts, price: amount(line, 'price') };
 }
 
 /** Addresses of ticket 05 of one system. */

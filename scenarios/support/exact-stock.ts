@@ -69,6 +69,12 @@ export type ExactDocument =
   | { readonly kind: 'goods_receipt' | 'stocktake'; readonly lines: readonly ExactLine[] }
   | { readonly kind: 'cooking'; readonly item: string; readonly quantity: string; readonly recipe: ExactRecipe }
   | ExactSaleDocument;
+/** What somebody has counted. Only the calculation `warehouse-counts` knows it. */
+export interface ExactCountDocument {
+  readonly kind: 'stock_count';
+  /** Every item once. */
+  readonly lines: readonly ExactIngredient[];
+}
 
 export interface ExactTaken extends ExactIngredient {
   readonly cost: string;
@@ -84,6 +90,12 @@ export interface ExactSale {
   /** What has really been taken, in the order of the recipe. */
   readonly taken: readonly ExactTaken[];
 }
+/** What the books said about a counted item, and by how much the count is more. Below zero something is missing. */
+export interface ExactDifference {
+  readonly bookQuantity: string;
+  readonly quantityDifference: string;
+  readonly costDifference: string;
+}
 export interface ExactWarehouse {
   readonly items: ReadonlyMap<string, ExactStock>;
   /** One for every cooking, in the order of the documents. */
@@ -92,6 +104,8 @@ export interface ExactWarehouse {
   readonly sales: readonly ExactSale[];
   /** What came into a minus was worth so much more than the minus itself. */
   readonly difference: string;
+  /** One for every count, in the order of the documents: the differences by the item. */
+  readonly counts: readonly ReadonlyMap<string, ExactDifference>[];
 }
 
 /** A price as it is: money for a quantity, never divided. */
@@ -103,7 +117,7 @@ interface Price {
 interface Balance {
   quantity: bigint;
   cost: bigint;
-  /** What would be there without any sale. */
+  /** What would be there without any sale and without a count that has found less. */
   withoutSales: bigint;
   /** Of the last moment with something in stock, or of a line about nothing if there never was anything. */
   lastPrice: Price | undefined;
@@ -166,6 +180,22 @@ function bringIn(balance: Balance, units: bigint, money: bigint): bigint {
   return difference;
 }
 
+/**
+ * Afterwards there is exactly what was counted. What is missing leaves at the price of the stock, what is too much comes
+ * at the last average price, and a minus is closed with exactly its own money. No count changes the last average price.
+ */
+function setCounted(balance: Balance, counted: bigint): ExactDifference {
+  const { quantity, cost, lastPrice } = balance;
+  const atLastPrice = (units: bigint) => (lastPrice === undefined ? 0n : divideRounded(lastPrice.cost * units, lastPrice.quantity));
+  if (counted < quantity) balance.cost = cost - divideRounded(cost * (quantity - counted), quantity);
+  else if (quantity < 0n) balance.cost = atLastPrice(counted);
+  else balance.cost = cost + atLastPrice(counted - quantity);
+  balance.quantity = counted;
+  if (counted > balance.withoutSales) balance.withoutSales = counted;
+  const shown = (units: bigint) => withoutZeros(toText(units, LONG_PLACES));
+  return { bookQuantity: shown(quantity), quantityDifference: shown(counted - quantity), costDifference: shown(balance.cost - cost) };
+}
+
 function averageNow({ quantity, cost, lastPrice }: Balance): string | null {
   if (quantity === 0n) return null;
   const price = quantity > 0n ? { cost, quantity } : lastPrice;
@@ -174,12 +204,14 @@ function averageNow({ quantity, cost, lastPrice }: Balance): string | null {
 
 /**
  * A warehouse after its documents in the order of happening. Every number is a whole number of ten thousand millionths,
- * so nothing gets lost on the way. Throws if a cooking has not enough and no sale has taken it away.
+ * so nothing gets lost on the way. Throws if a cooking has not enough and neither a sale nor a count has taken it away,
+ * and if something is counted that no document has touched.
  */
-export function exactWarehouse(documents: readonly ExactDocument[]): ExactWarehouse {
+export function exactWarehouse(documents: readonly (ExactDocument | ExactCountDocument)[]): ExactWarehouse {
   const balances = new Map<string, Balance>();
   const cookings: ExactCooking[] = [];
   const sales: ExactSale[] = [];
+  const counts: ReadonlyMap<string, ExactDifference>[] = [];
   let difference = 0n;
   const balanceOf = (item: string): Balance => {
     const balance = balances.get(item) ?? { quantity: 0n, cost: 0n, withoutSales: 0n, lastPrice: undefined, hasBeenAboveZero: false };
@@ -187,6 +219,15 @@ export function exactWarehouse(documents: readonly ExactDocument[]): ExactWareho
     return balance;
   };
   for (const document of documents) {
+    if (document.kind === 'stock_count') {
+      const found = document.lines.map(({ item, quantity }): [string, ExactDifference] => {
+        const balance = balances.get(item);
+        if (balance === undefined) throw new Error(`There is no opening balance of ${item}`);
+        return [item, setCounted(balance, toUnits(quantity, LONG_PLACES))];
+      });
+      counts.push(new Map(found));
+      continue;
+    }
     if ('lines' in document) {
       for (const line of document.lines) {
         const balance = balanceOf(line.item);
@@ -235,7 +276,7 @@ export function exactWarehouse(documents: readonly ExactDocument[]): ExactWareho
       averagePrice: averageNow(balance),
     },
   ]);
-  return { items: new Map(items), cookings, sales, difference: withoutZeros(toText(difference, LONG_PLACES)) };
+  return { items: new Map(items), cookings, sales, difference: withoutZeros(toText(difference, LONG_PLACES)), counts };
 }
 
 /** A number of the API or of this file, also one below zero. */
