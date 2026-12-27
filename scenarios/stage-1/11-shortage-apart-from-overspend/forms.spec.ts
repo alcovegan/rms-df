@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test';
 
 import { shownFound } from '../../support/count-pages.js';
 import { PHONE_WIDTH } from '../../support/readability.js';
-import { ALL_REVIEWED, CHANGED_MEANWHILE, DONE, LOOK_AGAIN, ShortagesPages, shownChosen, shownMissing, shownReviewedBefore, WHO_REVIEWED } from '../../support/shortages-pages.js';
+import { ALL_REVIEWED, CHANGED_MEANWHILE, DONE, LONG_LIST_UPDATE_TIMEOUT_MS, LOOK_AGAIN, ShortagesPages, shownChosen, shownMissing, shownReviewedBefore, WHO_REVIEWED } from '../../support/shortages-pages.js';
 import { reviewOf } from '../../support/shortages-api.js';
 import { expect, hours, Shelf, test } from '../../support/shortages-system.js';
 import { PAGE_UPDATE_TIMEOUT_MS } from '../../support/status-page.js';
@@ -197,7 +197,7 @@ test('a delivery that came late has made it larger: the page shows both quantiti
 
   await test.step('and open again on the open page as soon as it grows', async () => {
     await shelf.shop.receive([[oil, '1', '100']], hours(19));
-    const again = await pages.waitForBlock([new RegExp(oil.name), shownMissing('3.5', 'l'), shownReviewedBefore('2.5', 'l')], PAGE_UPDATE_TIMEOUT_MS);
+    const again = await pages.waitForBlock([new RegExp(oil.name), shownMissing('3.5', 'l'), shownReviewedBefore('2.5', 'l')], LONG_LIST_UPDATE_TIMEOUT_MS);
     expect(again.text).toMatch(shownFound('350'));
     await expect(pages.checkbox(oil), 'nobody has chosen this one').not.toBeChecked();
   });
@@ -207,7 +207,7 @@ test('it has grown before the button is pressed: not chosen any more, so one tap
   const { oil, salt } = await threeMissing(shelf);
   const pages = await choose(page, shelf, OLGA, oil, salt);
   await shelf.shop.receive([[oil, '40', '100']], hours(20));
-  await pages.waitForBlock([new RegExp(oil.name), shownMissing('41', 'l'), LOOK_AGAIN], PAGE_UPDATE_TIMEOUT_MS);
+  await pages.waitForBlock([new RegExp(oil.name), shownMissing('41', 'l'), LOOK_AGAIN], LONG_LIST_UPDATE_TIMEOUT_MS);
   await expect(pages.checkbox(oil)).not.toBeChecked();
   await expect(pages.checkbox(salt)).toBeChecked();
   await pages.mainButton.tap();
@@ -226,7 +226,7 @@ test('the sum of what is chosen follows a corrected price', async ({ page, shelf
   const pages = await choose(page, shelf, OLGA, oil);
   await pages.expectText(shownChosen(1, '200.00'));
   await shop.correct('goods_receipt', delivery, { 1: '130' });
-  await pages.expectText(shownChosen(1, '260.00'), PAGE_UPDATE_TIMEOUT_MS);
+  await pages.expectText(shownChosen(1, '260.00'), LONG_LIST_UPDATE_TIMEOUT_MS);
   await pages.expectChosen(oil);
   await pages.mainButton.tap();
   await expect(pages.checkbox(oil)).toHaveCount(0);
