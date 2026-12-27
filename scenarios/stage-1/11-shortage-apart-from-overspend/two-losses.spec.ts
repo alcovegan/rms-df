@@ -57,6 +57,8 @@ test('S59: 0.8 kg are missing for 282.48 beside an overspend of 34.66, and neith
           userName: PETR,
           since: { at: new Date(momentOf(`${dayAfter(day, -40)}T10:00:00`)).toISOString(), isFirst: true },
           previousSurplus: null,
+          nextSurplus: null,
+          countsTogether: 1,
           reviewedBefore: null,
         },
       ],

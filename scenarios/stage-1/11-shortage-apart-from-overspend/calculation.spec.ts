@@ -16,13 +16,14 @@ interface Shortage {
   readonly quantity: string;
   readonly cost: string;
   readonly previousSurplus: string | null;
+  readonly nextSurplus: string | null;
 }
 
 /** So many hours after the first one. */
 function found(hour: number, quantityDifference: string, costDifference: string, isReviewed = false): FoundLine {
   return { at: new Date(BEGINNING + hour * HOUR_MS).toISOString().replace('.000Z', 'Z'), quantityDifference, costDifference, isReviewed };
 }
-const missing = (first: number, last: number, quantity: string, cost: string, previousSurplus: string | null = null): Shortage => ({ first, last, quantity, cost, previousSurplus });
+const missing = (first: number, last: number, quantity: string, cost: string, previousSurplus: string | null = null, nextSurplus: string | null = null): Shortage => ({ first, last, quantity, cost, previousSurplus, nextSurplus });
 
 /** 32 kg were typed instead of 3.2. By the books there were 4, and a kilogram costs 353.10… */
 const MISTYPED = ['28', '9886.8965517241'] as const;
@@ -86,6 +87,31 @@ const CASES: readonly { readonly what: string; readonly counts: readonly FoundLi
     what: 'only the run right before counts, not an earlier one',
     counts: [found(0, '5', '500'), found(20, '-1', '-100'), found(40, '-2', '-200')],
     shortages: [missing(1, 1, '1', '100.00', '5'), missing(2, 2, '2', '200.00')],
+  },
+  {
+    what: '0.32 typed instead of 3.2, and counted again two days later: the surplus after it is told',
+    counts: [found(0, '-3.68', '-1299.4206896552'), found(48, '2.88', '1016.9379310345')],
+    shortages: [missing(0, 0, '3.68', '1299.42', null, '2.88')],
+  },
+  {
+    what: 'a surplus on both sides, each of a whole run',
+    counts: [found(0, '2', '20'), found(1, '-0.5', '-5'), found(20, '-3', '-30'), found(40, '3', '30'), found(41, '-2', '-20')],
+    shortages: [missing(2, 2, '3', '30.00', '1.5', '1')],
+  },
+  {
+    what: 'one surplus between two shortages is told by both',
+    counts: [found(0, '-1', '-10'), found(20, '1', '10'), found(40, '-1', '-10')],
+    shortages: [missing(0, 0, '1', '10.00', null, '1'), missing(2, 2, '1', '10.00', '1')],
+  },
+  {
+    what: 'a run after it that ends in nothing or in a shortage is no surplus, and the one after that is too far',
+    counts: [found(0, '-1', '-10'), found(20, '1', '10'), found(21, '-1', '-10'), found(40, '-2', '-20'), found(60, '-3', '-30'), found(80, '0', '0'), found(100, '9', '90')],
+    shortages: [missing(0, 0, '1', '10.00'), missing(3, 3, '2', '20.00'), missing(4, 4, '3', '30.00')],
+  },
+  {
+    what: 'a reviewed count between a shortage and a surplus: the surplus is not told',
+    counts: [found(0, '-2', '-20'), found(20, '-1', '-10', true), found(40, '2', '20')],
+    shortages: [missing(0, 0, '2', '20.00')],
   },
   { what: 'a reviewed count is in none', counts: [found(0, '-0.8', '-282.4827586207', true)], shortages: [] },
   {
@@ -151,6 +177,7 @@ test('two thousand random histories agree with fractions', async ({ checkout, st
   const all = expected.flatMap(({ shortages }) => shortages);
   expect(all.length, 'there is something to compare').toBeGreaterThan(1_000);
   expect(all.filter(({ previousSurplus }) => previousSurplus !== null).length).toBeGreaterThan(100);
+  expect(all.filter(({ nextSurplus }) => nextSurplus !== null).length).toBeGreaterThan(100);
   expect(all.filter(({ first, last }) => last > first + 1).length).toBeGreaterThan(100);
   const answers = await calculate(checkout.directory, NAME, inputs);
   if (!Array.isArray(answers)) throw new Error('One answer for every input');

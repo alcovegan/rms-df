@@ -183,6 +183,26 @@ test.describe('32 typed, then 3.2, and reviewed at 0.8 kg: what was reviewed tog
   });
 });
 
+test('two shortages of one item in one review: only the one that has changed comes back', async ({ shelf, stock }) => {
+  const { shop } = shelf;
+  const oil = await shop.goods('l');
+  await shop.open([[oil, '10', '100']], hours(90));
+  await shelf.count([[oil, '9']], hours(60));
+  await shelf.count([[oil, '7']], hours(20));
+  await shelf.review([oil], await stock.user(OLGA));
+  await shelf.expectNothing('both were reviewed in one go');
+  expect(await shelf.api.entriesAbout(oil)).toHaveLength(1);
+
+  await shop.receive([[oil, '0.5', '100']], hours(40));
+  expect(await shelf.shown(oil), 'the later one').toMatchObject({ quantity: '2.5', since: { at: shop.iso(hours(60)), isFirst: false }, reviewedBefore: { quantity: '2', userName: OLGA } });
+  await shelf.check('the earlier one stays reviewed');
+
+  await shelf.review([oil], await stock.user(ANNA));
+  await shop.receive([[oil, '0.25', '100']], hours(70));
+  expect(await shelf.shown(oil), 'and now the earlier one').toMatchObject({ quantity: '1.25', since: { at: shop.iso(hours(90)), isFirst: true }, reviewedBefore: { quantity: '1', userName: OLGA } });
+  await shelf.check('the later one stays reviewed');
+});
+
 test('only the last review counts: back at the quantity of an earlier one, the shortage is open', async ({ shelf }) => {
   const { shop } = shelf;
   const oil = await shop.goods('l');
