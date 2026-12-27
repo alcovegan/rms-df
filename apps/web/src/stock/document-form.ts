@@ -77,7 +77,8 @@ export function createDocumentForm({ askClock, ...options }: DocumentFormOptions
   });
   const fillWith = (order: Order): void => {
     postponedOrder = undefined;
-    change(withOrder({ ...entered(), warehouseId: order.warehouse.id }, order));
+    // A moment that was chosen before was not meant for these goods.
+    change(withOrder({ ...entered(), warehouseId: order.warehouse.id, isEarlier: false, cameAt: '' }, order));
   };
 
   return {
