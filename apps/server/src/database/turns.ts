@@ -32,6 +32,11 @@ export async function waitForWarehouse(transaction: NodePgDatabase, id: string |
   await waitForTurn(transaction, WAREHOUSE_TURN, id ?? NO_WAREHOUSE);
 }
 
+/** Several of them, always in the order of their ids: two people may want the same ones. */
+export async function waitForWarehouses(transaction: NodePgDatabase, ids: readonly string[]): Promise<void> {
+  for (const id of ids.toSorted()) await waitForWarehouse(transaction, id);
+}
+
 /** From here on nobody else records any recipe: two of them can make a circle that neither of them has alone. */
 export async function waitForRecipes(transaction: NodePgDatabase): Promise<void> {
   await waitForTurn(transaction, RECIPE_TURN, ALL_RECIPES);

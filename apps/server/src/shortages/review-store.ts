@@ -4,7 +4,7 @@ import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import type { Database } from '../database/database.ts';
 import { auditLog, documentLines, documents, documentVersions, shortageReviewLines, shortageReviews, warehouses } from '../database/schema.ts';
-import { waitForDocument, waitForWarehouse } from '../database/turns.ts';
+import { waitForDocument, waitForWarehouses } from '../database/turns.ts';
 import { refuse, type Refused } from '../stock/document-store.ts';
 import { FIRST_VERSION, nameItems, readItems } from '../stock/document-versions.ts';
 import { type OpenShortage, readOpenShortages } from './open-shortages.ts';
@@ -84,9 +84,8 @@ export function createReviewRecorder({ inShortTransaction }: Pick<Database, 'inS
 
       const warehouseIds = await findWarehouses(transaction, seen);
       if (!warehouseIds) return refuse('not_found');
-      // From here on nobody changes what these counts have found, and nobody else reviews it. Always in one order: two people
-      // may have chosen the same warehouses.
-      for (const warehouseId of warehouseIds.toSorted()) await waitForWarehouse(transaction, warehouseId);
+      // From here on nobody changes what these counts have found, and nobody else reviews it.
+      await waitForWarehouses(transaction, warehouseIds);
       const open = await findOpen(transaction, warehouseIds, seen);
       if (!open) return refuse('changed_meanwhile');
 
