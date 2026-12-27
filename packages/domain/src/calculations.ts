@@ -299,17 +299,20 @@ export const calculations: Readonly<Record<string, Calculation>> = {
    * What the counts of one item in one warehouse say about what is missing, in the order of happening:
    * `{ "counts": [{ "at": "2026-12-26T18:00:00Z", "quantityDifference": "28", "costDifference": "9886.8965517241", "isReviewed": false },
    * { "at": "2026-12-26T18:06:00Z", "quantityDifference": "-28.8", "costDifference": "-10169.3793103448", "isReviewed": false }] }`
-   * -> `{ "shortages": [{ "first": 0, "last": 1, "quantity": "0.8", "cost": "282.48", "previousSurplus": null }] }`. Counts of at most
+   * -> `{ "shortages": [{ "first": 0, "last": 1, "quantity": "0.8", "cost": "282.48", "previousSurplus": null,
+   * "nextSurplus": null }] }`. Counts of at most
    * twelve hours are one, a reviewed one is in none. `first` and `last` are their places in the list. The quantities are exact, the
-   * money has two decimal places. `previousSurplus`: how much was too much in the counts right before.
+   * money has two decimal places. `previousSurplus` and `nextSurplus`: how much was too much in the counts
+   * right before and right after.
    */
   'item-shortages': (input) => ({
-    shortages: findShortages(readList(input, 'counts').map(readFoundCount)).map(({ first, last, quantity, cost, previousSurplus }) => ({
+    shortages: findShortages(readList(input, 'counts').map(readFoundCount)).map(({ first, last, quantity, cost, previousSurplus, nextSurplus }) => ({
       first,
       last,
       quantity: quantity.toString(),
       cost: cost.toFixed(KOPECK_DECIMAL_PLACES),
       previousSurplus: previousSurplus?.toString() ?? null,
+      nextSurplus: nextSurplus?.quantity.toString() ?? null,
     })),
   }),
 };

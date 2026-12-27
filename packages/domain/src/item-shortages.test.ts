@@ -46,6 +46,15 @@ test('a surplus of the run right before is told, one of an earlier run is not', 
   ]);
 });
 
+test('a surplus of the run right after is told with the place of its last count, unless a reviewed count stands between', () => {
+  const next = (...counts: readonly FoundCount[]) => findShortages(counts).map(({ nextSurplus }) => nextSurplus && [textOf(nextSurplus.quantity), nextSurplus.last]);
+  const tooLittle = found(0, '-3.68', '-1299.41');
+  expect(next(tooLittle, found(48, '2.5', '880'), found(49, '0.38', '137'))).toEqual([['2.88', 2]]);
+  expect(next(tooLittle, found(48, '0', '0'), found(96, '2.88', '1017'))).toEqual([undefined]);
+  expect(next(tooLittle, found(48, '1', '1', true), found(49, '2.88', '1017'))).toEqual([undefined]);
+  expect(next(tooLittle)).toEqual([undefined]);
+});
+
 test('a reviewed count ends a run, is in none, and nothing from before it is told', () => {
   expect(shown(found(0, '-1', '-10'), found(1, '-2', '-20', true), found(2, '-3', '-30'))).toEqual([
     [0, 0, '1', '10', undefined],
@@ -108,7 +117,10 @@ test('item-shortages by its name: money in kopecks, quantities exact, and what i
   const count = (at: string, quantityDifference: string, costDifference: string) => ({ at, quantityDifference, costDifference, isReviewed: false });
   const calculate = calculations['item-shortages'];
   expect(calculate?.({ counts: [count('2026-12-26T18:00:00Z', '28.00', '9886.8965517241'), count('2026-12-27T06:00:00.001Z', '-0.3333333333', '-0.005')] })).toEqual({
-    shortages: [{ first: 1, last: 1, quantity: '0.3333333333', cost: '0.01', previousSurplus: '28' }],
+    shortages: [{ first: 1, last: 1, quantity: '0.3333333333', cost: '0.01', previousSurplus: '28', nextSurplus: null }],
+  });
+  expect(calculate?.({ counts: [count('2026-12-26T18:00:00Z', '-3.68', '-1299.41'), count('2026-12-28T18:00:00Z', '2.880', '1016.94')] })).toEqual({
+    shortages: [{ first: 0, last: 0, quantity: '3.68', cost: '1299.41', previousSurplus: null, nextSurplus: '2.88' }],
   });
   expect(() => calculate?.({ counts: [count('yesterday', '1', '1')] })).toThrow(/"at"/);
   expect(() => calculate?.({ counts: [{ ...count('2026-12-26T18:00:00Z', '1', '1'), isReviewed: 'no' }] })).toThrow(/"isReviewed"/);

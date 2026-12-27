@@ -18,6 +18,12 @@ export interface ReviewedBefore {
   readonly at: string;
 }
 
+/** The counts right before or right after a shortage have found so much more than the books. `at`: the last of them. */
+interface Surplus {
+  readonly quantity: string;
+  readonly at: string;
+}
+
 /** Something is missing of an item in a warehouse, and nobody has said yet that nothing more is to be done. Moments are ISO 8601 in UTC. */
 export interface OpenShortage {
   readonly warehouseId: string;
@@ -29,7 +35,8 @@ export interface OpenShortage {
   readonly quantity: Decimal;
   readonly cost: Decimal;
   readonly since: { readonly at: string; readonly isFirst: boolean };
-  readonly previousSurplus: { readonly quantity: string; readonly at: string } | null;
+  readonly previousSurplus: Surplus | null;
+  readonly nextSurplus: Surplus | null;
   readonly reviewedBefore: ReviewedBefore | null;
   /** All of them, a surplus too. */
   readonly counts: readonly CountOfShortage[];
@@ -64,9 +71,9 @@ function isoOf(moment: SQL | typeof documentVersions.happenedAt | typeof shortag
  * What the counts have found, as far as a shortage may follow from it, in the order of happening.
  *
  * Which counts are one shortage only the calculation says. But whatever it finds, no shortage goes over a reviewed count or
- * over a pause that is longer than a run. There the history of an item is cut into pieces, and only two kinds of them are read:
- * those in which something is missing that nobody has reviewed, and the one before, for its surplus and for the beginning of the
- * period. Years of counts that have agreed or were reviewed stay in the database.
+ * over a pause that is longer than a run. There the history of an item is cut into pieces, and only these are read: those in
+ * which something is missing that nobody has reviewed, the one before, for its surplus and for the beginning of the period, and
+ * the one after, for its surplus. Years of counts that have agreed or were reviewed stay in the database.
  *
  * A count is reviewed as long as all counts of the shortage that its last review has covered have still found the same: what was
  * reviewed as one shortage opens as one. Another shortage of the same review stays reviewed.
@@ -113,7 +120,7 @@ async function readFound(transaction: NodePgDatabase, wanted: Wanted | undefined
       select cut.*, count(*) filter (where is_beginning) over (partition by warehouse_id, stock_item_id order by happened_at, recording_order) as piece from cut
     ),
     needed as (
-      select pieces.*, bool_or(is_missing and not is_reviewed) over (partition by warehouse_id, stock_item_id order by piece range between current row and 1 following) as is_needed from pieces
+      select pieces.*, bool_or(is_missing and not is_reviewed) over (partition by warehouse_id, stock_item_id order by piece range between 1 preceding and 1 following) as is_needed from pieces
     )
     select needed.warehouse_id as "warehouseId", needed.stock_item_id as "stockItemId", needed.document_id as "documentId", needed.line_number as "lineNumber",
       ${isoOf(sql`needed.happened_at`)} as "happenedAt", needed.author_id as "authorId", needed.is_reviewed as "isReviewed", needed.piece::int as piece,
@@ -149,7 +156,8 @@ type FoundShortage = Omit<OpenShortage, 'since' | 'reviewedBefore' | 'counts'> &
 };
 
 function toShortages(history: readonly FoundRow[]): FoundShortage[] {
-  return findShortages(history.map(toCount)).map(({ first, last, quantity, cost, previousSurplus }) => {
+  return findShortages(history.map(toCount)).map(({ first, last, quantity, cost, previousSurplus, nextSurplus }) => {
+    const foundAgainAt = nextSurplus && history[nextSurplus.last]?.happenedAt;
     const [counts, before] = [history.slice(first, last + 1), history[first - 1]?.happenedAt];
     const lastCount = counts.at(-1);
     if (!lastCount) throw new Error('A shortage is made of counts');
@@ -163,6 +171,7 @@ function toShortages(history: readonly FoundRow[]): FoundShortage[] {
       quantity,
       cost,
       previousSurplus: previousSurplus && before !== undefined ? { quantity: previousSurplus.toString(), at: before } : null,
+      nextSurplus: nextSurplus && foundAgainAt !== undefined ? { quantity: nextSurplus.quantity.toString(), at: foundAgainAt } : null,
       counts,
       before,
     };

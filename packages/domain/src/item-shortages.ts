@@ -26,6 +26,8 @@ export interface ItemShortage {
   readonly cost: Decimal;
   /** How much was too much in the run right before. Undefined if nothing was, or if somebody has reviewed a count between them. */
   readonly previousSurplus: Decimal | undefined;
+  /** The same of the run right after: maybe the goods were found again. `last`: the place of its last count. */
+  readonly nextSurplus: { readonly quantity: Decimal; readonly last: number } | undefined;
 }
 
 interface Run {
@@ -64,6 +66,8 @@ export function findShortages(counts: readonly FoundCount[]): ItemShortage[] {
     const quantity = NOTHING.minus(difference);
     if (!quantity.isMoreThan(NOTHING)) return [];
     const before = isAfterReview ? undefined : runs[index - 1]?.difference;
+    const next = runs[index + 1];
+    const isFoundAgain = next !== undefined && !next.isAfterReview && next.difference.isMoreThan(NOTHING);
     return [
       {
         first,
@@ -71,6 +75,7 @@ export function findShortages(counts: readonly FoundCount[]): ItemShortage[] {
         quantity,
         cost: atLeastNothing(NOTHING.minus(sumOf(own.map(({ costDifference }) => costDifference)))),
         previousSurplus: before?.isMoreThan(NOTHING) ? before : undefined,
+        nextSurplus: isFoundAgain ? { quantity: next.difference, last: next.first + next.counts.length - 1 } : undefined,
       },
     ];
   });

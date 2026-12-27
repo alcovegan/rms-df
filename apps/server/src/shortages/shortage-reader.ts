@@ -9,13 +9,15 @@ import { type OpenShortage, readOpenShortages } from './open-shortages.ts';
 
 type StockItem = typeof stockItems.$inferSelect;
 
-export interface ShownShortage extends Pick<OpenShortage, 'countId' | 'stockItemId' | 'countedAt' | 'since' | 'previousSurplus' | 'reviewedBefore'> {
+export interface ShownShortage extends Pick<OpenShortage, 'countId' | 'stockItemId' | 'countedAt' | 'since' | 'previousSurplus' | 'nextSurplus' | 'reviewedBefore'> {
   readonly name: string;
   readonly unit: StockItem['unit'];
   readonly kind: StockItem['kind'];
   readonly quantity: string;
   readonly cost: string;
   readonly userName: string;
+  /** How many counts it is made of. */
+  readonly countsTogether: number;
 }
 
 export interface WarehouseShortages {
@@ -43,8 +45,8 @@ function compareCosts({ cost: one }: Pick<OpenShortage, 'cost'>, { cost: other }
   return other.isMoreThan(one) ? 1 : 0;
 }
 
-function describe({ countId, stockItemId, quantity, cost, countedAt, since, previousSurplus, reviewedBefore }: OpenShortage, { name, unit, kind }: StockItem, userName: string): ShownShortage {
-  return { countId, stockItemId, name, unit, kind, quantity: quantity.toString(), cost: cost.toString(), countedAt, userName, since, previousSurplus, reviewedBefore };
+function describe({ countId, stockItemId, quantity, cost, countedAt, since, previousSurplus, nextSurplus, reviewedBefore, counts }: OpenShortage, { name, unit, kind }: StockItem, userName: string): ShownShortage {
+  return { countId, stockItemId, name, unit, kind, quantity: quantity.toString(), cost: cost.toString(), countedAt, userName, since, previousSurplus, nextSurplus, reviewedBefore, countsTogether: counts.length };
 }
 
 async function readAll(transaction: NodePgDatabase): Promise<Shortages> {
