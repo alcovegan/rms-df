@@ -15,7 +15,7 @@ import { cn } from '@/lib/utils.ts';
 import { usePeople } from '@/stock/use-people.ts';
 
 import { askShortages, pauseOfShortages, shortagesMemory } from './ask-shortages.ts';
-import { keysOf, withoutReviewed } from './chosen-shortages.ts';
+import { withoutReviewed } from './chosen-shortages.ts';
 import { reviewForm, type ReviewFormState } from './review-form.ts';
 import { ReviewFields } from './ReviewFields.tsx';
 import { allReviewedText, listTexts as texts, neverCountedText, nothingMissingText, reviewFate } from './texts.ts';
@@ -44,7 +44,7 @@ export function ShortagesPage() {
   const { state, shortages, now, doneCount } = useOpenShortages(phase);
   const people = usePeople();
   useEffect(() => {
-    if (shortages) reviewForm.keepOnly(keysOf(shortages));
+    if (shortages) reviewForm.follow(shortages.warehouses.flatMap(({ items }) => items));
   }, [shortages]);
 
   const trouble = [state, people.data ? 'answered' : people.state].find((one) => one === 'server-down' || one === 'database-down');

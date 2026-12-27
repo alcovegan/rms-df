@@ -19,11 +19,13 @@ interface WarehouseCardProps {
   readonly warehouse: WarehouseShortages;
   /** Keys of everything that is chosen, in other warehouses too. */
   readonly chosen: readonly string[];
+  /** Keys of those that were chosen until their quantity has changed. */
+  readonly changed: readonly string[];
   readonly now: Date;
-  readonly onChoose: (keys: readonly string[], isChosen: boolean) => void;
+  readonly onChoose: (shortages: readonly Shortage[], isChosen: boolean) => void;
 }
 
-export function WarehouseCard({ warehouse: { warehouseName, venueName, cost, items }, chosen, now, onChoose }: WarehouseCardProps) {
+export function WarehouseCard({ warehouse: { warehouseName, venueName, cost, items }, chosen, changed, now, onChoose }: WarehouseCardProps) {
   const keys = items.map(keyOf);
   const count = keys.filter((key) => chosen.includes(key)).length;
   const worth = describeWorth(cost);
@@ -36,11 +38,11 @@ export function WarehouseCard({ warehouse: { warehouseName, venueName, cost, ite
         </div>
         {worth !== undefined && <p className="num text-lg font-medium tracking-tight">{worth}</p>}
       </div>
-      {items.length > 1 && <ChooseAll state={count === 0 ? 'none' : count < items.length ? 'some' : 'all'} onChoose={(isChosen) => onChoose(keys, isChosen)} />}
+      {items.length > 1 && <ChooseAll state={count === 0 ? 'none' : count < items.length ? 'some' : 'all'} onChoose={(isChosen) => onChoose(items, isChosen)} />}
       <ul className={cn('divide-y', items.length > 1 ? 'border-t' : 'mt-2')}>
         {items.map((shortage) => {
           const key = keyOf(shortage);
-          return <ShortageRow key={key} shortage={shortage} isChosen={chosen.includes(key)} now={now} onChoose={(isChosen) => onChoose([key], isChosen)} />;
+          return <ShortageRow key={key} shortage={shortage} isChosen={chosen.includes(key)} hasChanged={changed.includes(key)} now={now} onChoose={(isChosen) => onChoose([shortage], isChosen)} />;
         })}
       </ul>
     </Card>
@@ -68,12 +70,14 @@ function ChooseAll({ state, onChoose }: ChooseAllProps) {
 interface ShortageRowProps {
   readonly shortage: Shortage;
   readonly isChosen: boolean;
+  /** It was chosen, and then its quantity has changed. */
+  readonly hasChanged: boolean;
   readonly now: Date;
   readonly onChoose: (isChosen: boolean) => void;
 }
 
 /** The whole row chooses. Only the way to the count is beside it: whoever wants to look must not choose by accident. */
-function ShortageRow({ shortage, isChosen, now, onChoose }: ShortageRowProps) {
+function ShortageRow({ shortage, isChosen, hasChanged, now, onChoose }: ShortageRowProps) {
   const id = useId();
   const { countId, name, unit, quantity, cost, countedAt, userName } = shortage;
   const worth = describeWorth(cost);
@@ -91,6 +95,11 @@ function ShortageRow({ shortage, isChosen, now, onChoose }: ShortageRowProps) {
             {/* On a wide screen the quantities stay in their column, also beside something that is worth nothing. */}
             <span className="num font-medium empty:max-md:hidden md:min-w-28 md:text-right">{worth}</span>
           </span>
+          {hasChanged && (
+            <span aria-live="polite" className="text-sm leading-snug font-medium text-bad md:col-span-2">
+              {texts.quantityChanged}
+            </span>
+          )}
           <span className="flex flex-col gap-0.5 text-sm text-muted-foreground md:col-span-2">
             <span>{describePeriod(shortage, now)}</span>
             <span className="wrap-anywhere">

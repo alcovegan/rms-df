@@ -26,7 +26,8 @@ interface ReviewFieldsProps {
 
 export function ReviewFields({ form, formState: { entered, phase }, users, shortages, now, doneCount }: ReviewFieldsProps) {
   const { fields, isChecked, showMistakes, forget } = useChecking();
-  const chosen = findChosen(shortages, entered.chosen);
+  const chosenKeys = entered.chosen.map(({ key }) => key);
+  const chosen = findChosen(shortages, chosenKeys);
   const isUserMissing = !users.some(({ id }) => id === entered.userId);
   /** After a recording the next one can be chosen at once. */
   const isEditable = phase.name === 'editing' || phase.name === 'recorded';
@@ -72,7 +73,7 @@ export function ReviewFields({ form, formState: { entered, phase }, users, short
           />
         </Card>
         {shortages.warehouses.map((warehouse) => (
-          <WarehouseCard key={warehouse.warehouseId} warehouse={warehouse} chosen={entered.chosen} now={now} onChoose={form.setChosen} />
+          <WarehouseCard key={warehouse.warehouseId} warehouse={warehouse} chosen={chosenKeys} changed={entered.changed} now={now} onChoose={form.setChosen} />
         ))}
       </fieldset>
       <ActionBar summary={<Summary choice={describeChoice(chosen)} doneCount={doneCount} />} warning={findWarning()}>
