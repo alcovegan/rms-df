@@ -88,7 +88,17 @@ export class ShortagesPages extends MorningPages {
   }
 
   override get mainButton(): Locator {
-    return this.main.getByRole('button', { name: /отметить|повтор|отправ|записыва/i }).and(this.page.locator(':not([aria-pressed])'));
+    return this.main.getByRole('button', { name: /^(?!.*(^|[^а-яё])вс[её]([^а-яё]|$)).*(отметить|повтор|отправ|записыва)/i }).and(this.page.locator(':not([aria-pressed])'));
+  }
+
+  /** Every line of the content that a person reads. */
+  async lines(): Promise<ReadonlySet<string>> {
+    return new Set((await this.main.innerText()).split('\n').map(plainSpaces));
+  }
+
+  /** What the page always says is no news: the words have to stand in a line that was not there before. */
+  async expectNews(before: ReadonlySet<string>, words: RegExp): Promise<void> {
+    await expect.poll(async () => [...(await this.lines())].some((line) => !before.has(line) && words.test(line)), `the page says something new like ${String(words)}`).toBe(true);
   }
 
   get shortagesHeading(): Locator {

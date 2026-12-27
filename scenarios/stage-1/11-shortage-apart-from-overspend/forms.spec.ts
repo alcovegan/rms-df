@@ -53,9 +53,10 @@ test('two of three are reviewed: said so, they are gone, the third one stays, an
   const open = [shelf.openOf(oil), shelf.openOf(salt)];
   const pages = await choose(page, shelf, OLGA, oil, salt);
   await pages.expectText(shownChosen(2, '120.50'));
+  const before = await pages.lines();
   await pages.mainButton.tap();
 
-  await pages.expectText(DONE);
+  await pages.expectNews(before, DONE);
   await expect(pages.checkbox(oil)).toHaveCount(0);
   await expect(pages.checkbox(salt)).toHaveCount(0);
   await expect(pages.checkbox(rice)).toBeVisible();
@@ -112,9 +113,10 @@ for (const trouble of ['answer lost', 'server silent', 'server hangs', 'proxy an
     await pages.openShortages();
     await expect(pages.mainButton).toHaveText(/повтор/i);
     await expectEditable(pages, rice, false);
+    const before = await pages.lines();
     await pages.mainButton.tap();
 
-    await pages.expectText(DONE);
+    await pages.expectNews(before, DONE);
     await expect(pages.checkbox(oil)).toHaveCount(0);
     await expect(pages.checkbox(salt)).toHaveCount(0);
     await expectEditable(pages, rice, true);
@@ -148,11 +150,12 @@ test('somebody else was faster with one of two: told in words, the list is fresh
   // The page must not notice it before the button is pressed.
   const release = pageLine.holdQuestions('/api/shortages');
   await shelf.review([oil], await stock.user(ANNA));
+  const before = await pages.lines();
   await pages.mainButton.tap();
   await expect.poll(() => pageLine.sent.length).toBe(1);
   release();
 
-  await pages.expectText(CHANGED_MEANWHILE);
+  await pages.expectNews(before, CHANGED_MEANWHILE);
   await pages.expectNoText(/[a-z]+_[a-z]+/);
   await expect(pages.checkbox(oil), 'the list is fresh').toHaveCount(0, { timeout: PAGE_UPDATE_TIMEOUT_MS });
   await expect(pages.checkbox(salt)).toBeChecked();
@@ -173,10 +176,11 @@ test('a delivery that came late has made it larger: the page shows both quantiti
   const pages = await choose(page, shelf, OLGA, oil);
   const release = pageLine.holdQuestions('/api/shortages');
   await shelf.shop.receive([[oil, '1.5', '100']], hours(20));
+  const before = await pages.lines();
   await pages.mainButton.tap();
   await expect.poll(() => pageLine.sent.length).toBe(1);
   release();
-  await pages.expectText(CHANGED_MEANWHILE);
+  await pages.expectNews(before, CHANGED_MEANWHILE);
   await pages.waitForBlock([new RegExp(oil.name), shownMissing('2.5', 'l'), shownFound('250')], PAGE_UPDATE_TIMEOUT_MS);
   await shelf.check('nothing was reviewed');
 
