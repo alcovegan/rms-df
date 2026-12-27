@@ -18,6 +18,8 @@ import { createCostingStore } from './sales/costing-store.ts';
 import { createShiftReader } from './sales/shift-reader.ts';
 import { startWriteOff, type WriteOff } from './sales/write-off.ts';
 import { readServerSettings, readTillSettings } from './settings.ts';
+import { createReviewRecorder } from './shortages/review-store.ts';
+import { createShortageReader } from './shortages/shortage-reader.ts';
 import { createCookingRecorder } from './stock/cooking-store.ts';
 import { createPriceCorrector } from './stock/correction-store.ts';
 import { createCountReader } from './stock/count-reader.ts';
@@ -89,6 +91,7 @@ const app = await buildApp({
     },
     counts: { ...createCountReader(database), recordCount: createCountRecorder(recording) },
     morning: { readMorning: createMorningReader(ofDays), ...createVenueDayReader(ofDays), readExchangeReport, recordTarget: createTargetRecorder(ofDays) },
+    shortages: { readShortages: createShortageReader(database), recordReview: createReviewRecorder(database) },
   },
 });
 const queue = await startQueue({

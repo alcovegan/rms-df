@@ -10,8 +10,8 @@ const TARGET_TURN = 5;
 
 /*
  * Turns are taken with advisory locks and not with locks of rows: those need the right to update the table. PostgreSQL
- * gives the turn back at the end of the transaction. Whoever needs several takes them in the order of this file, so nobody
- * waits in a circle. After them come the rows of `shift_costs`, in the order of their ids: `stock/costed-sales.ts`.
+ * gives the turn back at the end of the transaction. Whoever needs several takes them in the order of this file, and several
+ * warehouses in the order of their ids, so nobody waits in a circle. After them come the rows of `shift_costs`, in the order of their ids: `stock/costed-sales.ts`.
  */
 
 const ALL_RECIPES = 'all';
@@ -30,6 +30,11 @@ export async function waitForDocument(transaction: NodePgDatabase, id: string): 
 /** From here on the documents, the sales and the balances of the warehouse belong to this transaction alone. */
 export async function waitForWarehouse(transaction: NodePgDatabase, id: string | null): Promise<void> {
   await waitForTurn(transaction, WAREHOUSE_TURN, id ?? NO_WAREHOUSE);
+}
+
+/** Several of them, always in the order of their ids: two people may want the same ones. */
+export async function waitForWarehouses(transaction: NodePgDatabase, ids: readonly string[]): Promise<void> {
+  for (const id of ids.toSorted()) await waitForWarehouse(transaction, id);
 }
 
 /** From here on nobody else records any recipe: two of them can make a circle that neither of them has alone. */

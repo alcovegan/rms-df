@@ -9,19 +9,17 @@ import { LoadingCard } from '@/components/LoadingCard.tsx';
 import { PageHeading } from '@/components/PageHeading.tsx';
 import { mainButton } from '@/lib/button-look.ts';
 import { decodeId } from '@/lib/decode-id.ts';
-import { type Memory, useQuestion } from '@/lib/use-question.ts';
+import { useQuestion } from '@/lib/use-question.ts';
 import { cn } from '@/lib/utils.ts';
 import { askMorning, morningMemory } from '@/morning/ask-morning.ts';
-import { askUsers, type Choices } from '@/stock/ask-stock.ts';
 import { NoGroup } from '@/stock/NoGroup.tsx';
+import { usePeople } from '@/stock/use-people.ts';
 import { openAddress, useAddress } from '@/use-address.ts';
 
 import { planFormOf } from './plan-form.ts';
 import { PlanFields } from './PlanFields.tsx';
 import { planFate, planTexts as texts, unknownVenueTexts } from './texts.ts';
 
-const usersMemory: Memory<Pick<Choices, 'users'>> = { data: undefined };
-const askPeople = () => askUsers(fetch);
 const askVenues = () => askMorning(fetch);
 /** What stands on this page changes only if somebody else sets a target or if the day ends. */
 const USUAL_PAUSE_MS = 15_000;
@@ -42,7 +40,7 @@ function PlanOf({ venueId }: { readonly venueId: string }) {
     if (isRecorded) openAddress(MORNING_ADDRESS);
   }, [isRecorded]);
   const morning = useQuestion(morningMemory, askVenues, USUAL_PAUSE_MS);
-  const people = useQuestion(usersMemory, askPeople, USUAL_PAUSE_MS);
+  const people = usePeople();
   const venue = morning.data?.venues.find(({ id }) => id === venueId);
   const state = morning.state === 'answered' ? people.state : morning.state;
 

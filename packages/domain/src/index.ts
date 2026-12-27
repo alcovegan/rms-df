@@ -13,6 +13,7 @@ export {
   takeForCooking,
   type TakenIngredient,
 } from './recipes.ts';
+export { findShortages, type FoundCount, type ItemShortage, LONGEST_RUN_MS, MOST_REVIEWED_AT_ONCE } from './item-shortages.ts';
 export {
   DOCUMENT_KINDS,
   type DocumentEntry,

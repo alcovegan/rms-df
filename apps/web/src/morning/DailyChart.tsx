@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils.ts';
 
 import type { ChartDay } from './ask-morning.ts';
 import { type ChartKind, type ChartPoint, describeChart, toPoint } from './chart-days.ts';
-import { centreOf, columnPath, createScale, dayAt, endOf, findStretches, type Plot } from './chart-geometry.ts';
+import { centreOf, columnPath, createScale, dayAt, endOf, findStretches, placeName, type Plot } from './chart-geometry.ts';
 import { chartTexts as texts } from './texts.ts';
 import { useWidth } from './use-width.ts';
 
@@ -16,6 +16,8 @@ const FOOT = 26;
 const LABEL_BASELINE = 6;
 const WIDEST_COLUMN = 24;
 const TOOLTIP_HALF = 112;
+/** «план» in letters of 12 points, with a little to spare. */
+const TARGET_NAME_WIDTH = 32;
 
 const shortDay = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
@@ -216,6 +218,7 @@ function Line({ days, points, plot, chosen }: LineProps) {
   const stretches = findStretches(points).map(({ days: places }) => places);
   const marked = chosen ?? last;
   const firstTarget = targets.findIndex(({ value }) => value !== undefined);
+  const targetName = placeName((plot.width / targets.length) * firstTarget, scale(targets[firstTarget]?.value ?? 0), TARGET_NAME_WIDTH);
 
   return (
     <>
@@ -252,7 +255,7 @@ function Line({ days, points, plot, chosen }: LineProps) {
       })}
       {/* Above the line, with a rim in the colour of the card: they often cross. */}
       {firstTarget >= 0 && (
-        <text x={0} y={scale(targets[firstTarget]?.value ?? 0) + 16} className="fill-muted-foreground stroke-card stroke-4 text-[12px] [paint-order:stroke]">
+        <text x={targetName.x} y={targetName.y} textAnchor={targetName.anchor} className="fill-muted-foreground stroke-card stroke-4 text-[12px] [paint-order:stroke]">
           {texts.target}
         </text>
       )}

@@ -69,6 +69,11 @@ const entrySchema = z.discriminatedUnion('action', [
     validFrom: z.iso.date(),
     lines: z.array(z.never()),
   }),
+  /** Changes neither the stock nor its money. Every line is a shortage as it was then. */
+  factsSchema.extend({
+    action: z.literal('shortage_reviewed'),
+    lines: z.array(amountSchema.extend({ cost: exactNumberSchema, warehouseName: z.string(), countedAt: z.iso.datetime() })),
+  }),
   /** The till has changed a shift that was closed. No person has done it. */
   factsSchema.extend({
     action: z.literal('shift_corrected'),

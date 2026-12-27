@@ -20,6 +20,7 @@ import { recipesRoute, type RecipesRouteOptions } from './recipes/recipes-route.
 import { preparationsRoute, type PreparationsRouteOptions } from './recipes/preparations-route.ts';
 import type { ShiftReader } from './sales/shift-reader.ts';
 import { shiftRoute } from './sales/shift-route.ts';
+import { reviewRoute, type ReviewRouteOptions, shortagesRoute, type ShortagesRouteOptions } from './shortages/shortages-route.ts';
 import { cookingRoute, type CookingRouteOptions } from './stock/cooking-route.ts';
 import { correctionsRoute, type CorrectionsRouteOptions } from './stock/corrections-route.ts';
 import type { CountReader } from './stock/count-reader.ts';
@@ -55,7 +56,11 @@ export interface StockOptions extends DocumentsRouteOptions, UsersRouteOptions {
   readonly counts?: CountsOptions;
   /** Without them there are no addresses of the morning screen. */
   readonly morning?: MorningOptions;
+  /** Without them there are no addresses of the shortages. */
+  readonly shortages?: ShortagesOptions;
 }
+
+export type ShortagesOptions = ShortagesRouteOptions & Omit<ReviewRouteOptions, 'findUser'>;
 
 export type MorningOptions = MorningRouteOptions & Omit<TargetRouteOptions, 'findUser'>;
 
@@ -122,7 +127,7 @@ export async function buildApp({ logger = false, readDatabaseTime, shifts, shift
   if (stock) {
     await app.register(usersRoute, { readUsers: stock.readUsers });
     await app.register(stockRoute, stock.reader);
-    const { findUser, recordDocument, kitchen, purchases, counts, morning } = stock;
+    const { findUser, recordDocument, kitchen, purchases, counts, morning, shortages } = stock;
     await app.register(documentsRoute, { findUser, recordDocument });
     if (kitchen) {
       await app.register(preparationsRoute, { readPreparations: kitchen.readPreparations });
@@ -143,6 +148,10 @@ export async function buildApp({ logger = false, readDatabaseTime, shifts, shift
     if (morning) {
       await app.register(morningRoute, morning);
       await app.register(targetRoute, { findUser, recordTarget: morning.recordTarget });
+    }
+    if (shortages) {
+      await app.register(shortagesRoute, shortages);
+      await app.register(reviewRoute, { findUser, recordReview: shortages.recordReview });
     }
   }
   return app;
