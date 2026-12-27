@@ -260,7 +260,8 @@ export const calculations: Readonly<Record<string, Calculation>> = {
       ),
       overpaid: overpaid.toString(),
     };
-  },  /**
+  },
+  /**
    * What a venue has sold on one day against its food cost target:
    * `{ "target": "13", "sales": [{ "revenue": "4500", "cost": "619.6551724138" }], "items": [{ "item": "chicken", "quantity": "1.5",
    * "cost": "529.6551724138", "earlierPrice": "340" }] }` -> `{ "revenue": "4500.00", "cost": "619.66", "revenueWithoutCost": "0.00",
