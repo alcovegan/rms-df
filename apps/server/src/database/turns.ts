@@ -10,8 +10,8 @@ const TARGET_TURN = 5;
 
 /*
  * Turns are taken with advisory locks and not with locks of rows: those need the right to update the table. PostgreSQL
- * gives the turn back at the end of the transaction. Whoever needs several takes them in the order of this file, so nobody
- * waits in a circle. After them come the rows of `shift_costs`, in the order of their ids: `stock/costed-sales.ts`.
+ * gives the turn back at the end of the transaction. Whoever needs several takes them in the order of this file, and several
+ * warehouses in the order of their ids, so nobody waits in a circle. After them come the rows of `shift_costs`, in the order of their ids: `stock/costed-sales.ts`.
  */
 
 const ALL_RECIPES = 'all';
