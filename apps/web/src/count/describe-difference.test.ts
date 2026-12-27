@@ -47,8 +47,8 @@ describe('a difference that is not the one of the recording', () => {
 describe('books below zero', () => {
   const below = (kind?: CountLine['kind']): CountLine => ({ ...line('соус', { ...MORE, bookQuantity: '-2' }), kind });
 
-  test.each([undefined, 'goods'] as const)('goods (%s): most likely a receipt is missing, and whoever records it now counts again', (kind) => {
-    expect(explainBelowZero(below(kind))).toMatch(/не записана приёмка\..*посчитайте товар ещё раз/);
+  test.each([undefined, 'goods'] as const)('goods (%s): most likely a receipt is missing', (kind) => {
+    expect(explainBelowZero(below(kind))).toMatch(/не записана приёмка/);
   });
 
   test('a preparation is made and never received', () => {

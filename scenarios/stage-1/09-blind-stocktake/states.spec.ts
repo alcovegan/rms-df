@@ -284,8 +284,8 @@ test.describe('what the pages say', () => {
     const pages = pagesOf(stock, page);
     await pages.openResult(FULL_COUNT_ID);
     await pages.waitForBlock([/Масло оливковое/, /[-−–] ?2 л(?![а-яё])/]);
-    // Whoever records the receipt only now would add it to goods that are counted already.
-    const lacking = await pages.waitForBlock([BELOW_ZERO, RECEIPT, MISTYPED]);
+    // What to do about the receipt since it has a time of its own: ticket 14.
+    const lacking = await pages.waitForBlock([BELOW_ZERO, RECEIPT]);
     expect(lacking.text, 'a sentence of its own, and not the one about a typing mistake').not.toMatch(/журнал/i);
     await pages.expectNoText(SOLD_MORE);
 
