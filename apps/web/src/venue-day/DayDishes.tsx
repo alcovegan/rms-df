@@ -121,6 +121,7 @@ function Sales({ venueId, day, dish: { dishCode, dishName }, hasSeveralShifts }:
   const { state, data } = useQuestion(memory, ask, PAUSE_OF_SALES_MS);
   if (!data) return <p className="py-2 text-muted-foreground">{state === 'loading' ? texts.salesLoading : texts.salesFailed}</p>;
   const { count, sales } = data;
+  const hasSeveralCosts = sales.filter(({ cost }) => cost !== null).length > 1;
   return (
     <>
       <ul>
@@ -141,6 +142,7 @@ function Sales({ venueId, day, dish: { dishCode, dishName }, hasSeveralShifts }:
           </li>
         ))}
       </ul>
+      {hasSeveralCosts && <p className="border-t py-2.5 text-muted-foreground">{texts.roundedSales}</p>}
       {count > sales.length && (
         <p className="border-t py-2.5 text-muted-foreground">
           {texts.lastSales} <span className="num">{sales.length}</span> {texts.outOf} <span className="num">{count}</span>.
