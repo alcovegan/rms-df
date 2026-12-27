@@ -130,7 +130,10 @@ test('the shift of today counts while it is open, and only its version in force'
   const closed = { ...open, closedAt: shop.local(0), receipts: [{ ...open.receipts[0], number: 1, lines: [line('3', '900')] }] };
   await shop.sell(closed);
   await desk.check('three portions, not four');
+  await shop.sell({ ...closed, receipts: [{ ...closed.receipts[0], number: 1, lines: [line('2', '600')] }] });
+  expect((await desk.shown()).unknownDishes, 'the till has corrected a closed shift').toMatchObject([{ sum: '600', dishes: [{ quantity: '2' }] }]);
+  await desk.check('two portions, and not three more of the version before');
   const other = shop.bareDish();
   await shop.sell({ ...closed, receipts: [{ ...closed.receipts[0], number: 1, lines: [shop.line(other, '1')] }] });
-  await desk.expectNothing('the till has corrected the shift: it was another dish');
+  await desk.expectNothing('and once more: it was another dish');
 });

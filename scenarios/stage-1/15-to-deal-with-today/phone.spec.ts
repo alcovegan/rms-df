@@ -1,7 +1,9 @@
+import { randomUUID } from 'node:crypto';
+
 import type { Page } from '@playwright/test';
 
 import { shownFound } from '../../support/count-pages.js';
-import { query } from '../../support/database.js';
+import { addCopyOfRow, query } from '../../support/database.js';
 import { attachOutputOnFailure } from '../../support/fixtures.js';
 import { dayAfter, take } from '../../support/kitchen-api.js';
 import { NOT_FOR_PEOPLE, shownPercent, ZERO } from '../../support/morning-pages.js';
@@ -134,8 +136,9 @@ test('the owner marks it, it is gone from the list and the morning, and the jour
 test('milk goes below zero: the row opens the stock with this warehouse, and the forgotten receipt takes the row away', async ({ page }) => {
   const { venue, shop, desk, day, milk, latte } = opened();
   const pages = pagesOf(page);
-  // The phone remembers another warehouse.
-  const [other] = (await running().api.warehouses()).filter(({ id }) => id !== shop.warehouse.id);
+  // The phone remembers another warehouse, and the first one of the list is another one too.
+  addCopyOfRow(running().container, 'rms.warehouses', { id: randomUUID(), name: 'Амбар' });
+  const other = (await running().api.warehouses()).findLast(({ id, name }) => id !== shop.warehouse.id && name !== 'Амбар');
   await pages.open('stock');
   await pages.choose(WAREHOUSE, other?.name ?? '');
   await venue.sell(shop, venue.dayShift(shop, day, [shop.receipt(minutesTo(shop, `${day}T13:00:00`), shop.line(latte, '22'))]));
