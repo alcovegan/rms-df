@@ -10,6 +10,11 @@ import { NOW } from './prepared-shortages.js';
 import type { Named } from './stock-api.js';
 import { shownQuantity } from './stock-pages.js';
 
+/**
+ * The page has to notice by itself what somebody else has done. The shared system collects the open shortages of every
+ * scenario, and a page with more than a hundred of them asks less often: every 15 s.
+ */
+export const LONG_LIST_UPDATE_TIMEOUT_MS = 25_000;
 export const SHORTAGES_ADDRESS = 'shortages';
 const HEADING = /^недостачи$/i;
 /** The heading of the card on the morning screen, and the cards around it. */
