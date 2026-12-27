@@ -175,6 +175,8 @@ export interface ExpectedSale {
   /** Null if it is not known. */
   readonly cost: string | null;
   readonly taken: readonly ExactTaken[];
+  /** The ingredients that no document had touched yet. */
+  readonly missing: readonly string[];
 }
 
 /** What a document has brought of one item. */
@@ -528,6 +530,7 @@ export class Shop {
       const averagePrice = plainOrNull(row.averagePrice);
       return [id, { quantity: row.quantity, cost: row.cost, averagePrice }] as const;
     });
+    const recipes = new Map(inOrder.flatMap(({ sold, document }) => (sold && document.kind === 'sale' ? [[sold, document.recipe.ingredients.map(({ item }) => item)] as const] : [])));
     const expectedSales = [...soldIn].flatMap(([number, sold]) =>
       sold.map((one): ExpectedSale => ({
         shift: number,
@@ -539,6 +542,7 @@ export class Shop {
         sum: exactSum(one.sums),
         cost: costIn(one, this.#shiftNumbered(number).accountingDay),
         taken: costs.get(one)?.taken ?? [],
+        missing: (recipes.get(one) ?? []).filter((id) => !costs.get(one)?.taken.some(({ item }) => item === id)),
       })),
     );
     return { stock: Object.fromEntries(stock), difference, shifts: new Map(shifts), counts: differences, sales: expectedSales };

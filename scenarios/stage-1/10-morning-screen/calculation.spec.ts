@@ -139,6 +139,11 @@ const CASES: readonly { readonly what: string; readonly input: Input; readonly a
     answer: { ...HUNDRED, causes: [] },
   },
   {
+    what: 'what came for nothing then has not become dearer, however the 0 is written',
+    input: { ...HUNDRED_TOO_MUCH, items: [took('gift', '1', '90', '0'), took('present', '1', '95', '0.00'), took('bought', '1', '31', '1')] },
+    answer: { ...HUNDRED, causes: [{ item: 'bought', contribution: '30.00' }] },
+  },
+  {
     what: 'a contribution may be more than the whole overspend: something else has become cheaper',
     input: { ...HUNDRED_TOO_MUCH, items: [took('dear', '2', '200', '20'), took('cheap', '1', '30', '90')] },
     answer: { ...HUNDRED, causes: [{ item: 'dear', contribution: '160.00' }] },

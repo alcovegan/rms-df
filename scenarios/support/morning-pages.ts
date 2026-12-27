@@ -36,6 +36,12 @@ export const GUESSED = /(из-за|потому что|причин[а-яё]*)[^
 export const NOT_FOR_PEOPLE = /[a-z]+_[a-z]+|undefined|null|NaN|Invalid|\[object/;
 /** Of money or of a food cost. What is not known is told in words. */
 export const ZERO = /(?<![\d,])0(,0+)? ?(₽|%|п\. ?п)/;
+/** Sales that no venue has made: RMS does not know the till or whose warehouse it is. */
+export const OF_NOBODY = /не (относ|привязан|принадлеж|закрепл|входят)|ни к одному|ни одному|неизвестно, (где|какого|какому)|не знает, (где|какого|какому|чь)/i;
+export const TELL_SOMEBODY = /сообщите|передайте|скажите|обратитесь|попросите/i;
+const EARLIER_DAYS = /ранн|прежни[ех] д|прошл[а-яё]+ д|вс[её]х? (прошл|предыдущ)|предыдущ|дни до|до (него|этого|вчера)/i;
+const DAYS_FOLLOW = /(тоже|также|и (более )?ранн|и (вс|предыдущ|прошл)|по нему|этому плану|новому плану|новым планом|с ним|в том числе|(?<!не )изменятся)(?![а-яё])/i;
+const DAYS_KEEP = /(остан|сохран|не (из)?мен|прежн[а-яё]+ план|свой план|свои план)/i;
 const TARGET = /план фудкоста/i;
 
 /** «13 %», with or without a zero after the comma. */
@@ -90,7 +96,7 @@ export type ChartName = 'overspend' | 'foodCost' | 'revenue';
 const CHARTS: Readonly<Record<ChartName, RegExp>> = { overspend: /переплат/i, foodCost: /фудкост/i, revenue: /выручк/i };
 const CHART_ROLES = ['img', 'figure', 'group', 'slider', 'application', 'listbox'] as const;
 const LEAST_CHART_WIDTH = 200;
-const MOST_PRESSES = 40;
+const REVEAL_TIMEOUT_MS = 20_000;
 const OPENING_TIME_MS = 300;
 
 /** Pages of ticket 10 on top of the earlier ones. */
@@ -116,6 +122,35 @@ export class MorningPages extends CountPages {
   async expectHeading(...patterns: readonly RegExp[]): Promise<void> {
     const heading = this.page.getByRole('heading', { level: 1 });
     for (const pattern of patterns) await expect.poll(async () => plainSpaces(await heading.innerText())).toMatch(pattern);
+  }
+
+  /**
+   * On the page of the plan: whether the days before yesterday are measured by the new plan too, or keep theirs. Only the
+   * sentences about earlier days are read.
+   */
+  async expectEarlierDays(what: 'follow' | 'stay'): Promise<void> {
+    const about = async () => (await this.text()).split(/[.!?] /).filter((sentence) => EARLIER_DAYS.test(sentence)).join('. ');
+    await expect.poll(about, `the earlier days ${what}`).toMatch(what === 'stay' ? DAYS_KEEP : DAYS_FOLLOW);
+    expect(await about(), 'and the page does not say the opposite').not.toMatch(what === 'stay' ? DAYS_FOLLOW : DAYS_KEEP);
+  }
+
+  /**
+   * What the bright card says: everything that stands above «Фудкост», without the heading of the page. What the rows of the
+   * venues say below is something else.
+   */
+  async brightText(): Promise<string> {
+    const { y } = (await this.part(/^фудкост$/i).boundingBox()) ?? { y: 0 };
+    const texts = await this.main.evaluate((main, below) => {
+      const found: string[] = [];
+      const walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const element = node.parentElement;
+        if (!element?.checkVisibility({ visibilityProperty: true }) || element.closest('h1')) continue;
+        if (element.getBoundingClientRect().bottom + window.scrollY <= below) found.push(node.textContent ?? '');
+      }
+      return found.join(' ');
+    }, y + (await this.page.evaluate(() => window.scrollY)));
+    return plainSpaces(texts);
   }
 
   /** The heading of a card or of a part of the page. */
@@ -185,13 +220,13 @@ export class MorningPages extends CountPages {
 
   /**
    * Opens one thing after the other until the page shows what is wanted. A button that has been pressed is not among the
-   * closed ones any more, so they are looked for anew every time.
+   * closed ones any more, so they are looked for anew every time. At first there may be none: the page is still loading.
    */
   override async reveal(wanted: RegExp): Promise<void> {
     const closed = this.main.locator('details:not([open]) > summary, button[aria-expanded="false"]').first();
-    for (let press = 0; press < MOST_PRESSES && !wanted.test(await this.text()); press += 1) {
-      if (!(await closed.isVisible())) break;
-      await closed.click();
+    const deadline = Date.now() + REVEAL_TIMEOUT_MS;
+    while (Date.now() < deadline && !wanted.test(await this.text())) {
+      if (await closed.isVisible()) await closed.click();
       // What was opened may have to ask the server first.
       await sleep(OPENING_TIME_MS);
     }

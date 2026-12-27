@@ -3,6 +3,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import type { Page } from '@playwright/test';
 
 import { CLEAR } from '../../support/count-pages.js';
+import { dayAfter } from '../../support/kitchen-api.js';
 import { targetOf } from '../../support/morning-api.js';
 import { MorningPages, shownPercent } from '../../support/morning-pages.js';
 import { expect, test, Venue } from '../../support/morning-system.js';
@@ -132,6 +133,29 @@ test('the page says what is in force and since when the new one holds', async ({
   await pages.openPlan(venue.id);
   await pages.expectText(shownPercent('27.5'));
   await expect(pages.main.locator('a[href="/"], button').first()).toBeVisible();
+});
+
+test('the page says what becomes of the earlier days: the first plan and its correction count for them too, a later one does not', async ({ page, day, venue }) => {
+  const pages = new MorningPages(page, venue.trade.stock.system.webUrl);
+  await pages.openPlan(venue.id);
+  await pages.expectEarlierDays('follow');
+  await pages.choose(WHO, OLGA);
+  await pages.target.fill('31');
+  await pages.mainButton.tap();
+  await expect(page).toHaveURL(venue.trade.stock.system.webUrl);
+
+  await pages.openPlan(venue.id);
+  await pages.expectText(shownPercent('31'));
+  await pages.expectEarlierDays('follow');
+  await pages.choose(WHO, OLGA);
+  await pages.target.fill('13');
+  await pages.mainButton.tap();
+  await expect(page).toHaveURL(venue.trade.stock.system.webUrl);
+  expect((await venue.shown()).days.map(({ target }) => target), 'what the page has said').toEqual(Array.from({ length: 28 }, () => '13'));
+
+  venue.planSince('20', dayAfter(day, -3));
+  await pages.openPlan(venue.id);
+  await pages.expectEarlierDays('stay');
 });
 
 test('an id that is taken by another target: told in words, and it can go under a new one', async ({ page, pageLine, venue, stock }) => {
