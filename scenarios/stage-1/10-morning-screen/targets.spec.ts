@@ -74,6 +74,21 @@ test('of two targets with one first day the later one counts, also if it is the 
   expect(recorded(venue), 'nothing is overwritten').toBe(3);
 });
 
+test('it is told whether a target begins before yesterday: then the days before keep it', async ({ venue, day }) => {
+  const isTold = async () => (await venue.shown()).hasEarlierTarget;
+  expect(await isTold(), 'there is none').toBe(false);
+  await venue.plan('31');
+  expect(await isTold(), 'the first one, set today').toBe(false);
+  await venue.plan('13');
+  expect(await isTold(), 'a mistake that was corrected at once').toBe(false);
+  expect((await venue.shown()).days.map(({ target }) => target), 'and all days are measured by the right one').toEqual(Array.from({ length: 28 }, () => '13'));
+  await venue.check('corrected at once');
+
+  venue.planSince('20', dayAfter(day, -1));
+  expect(await isTold(), 'one of the day before').toBe(true);
+  await venue.check('one of the day before');
+});
+
 test('a target belongs to one venue', async ({ venue, day, trade }) => {
   const other = new Venue(trade);
   await venue.plan('13');
@@ -195,7 +210,9 @@ test('a target and its entry of the journal are recorded together or not at all'
   expect(await venue.api.targetEntries(venue)).toHaveLength(1);
 });
 
-test('PostgreSQL lets the server only read and add targets, and keeps impossible ones out', async ({ venue, trade }) => {
+test('PostgreSQL lets the server only read and add targets, and keeps impossible ones out', async ({ venue, day, trade }) => {
+  // An entry about a document is needed below, also if this scenario is the first one of its system.
+  await simpleShop(venue, day);
   await venue.plan('13');
   const { container } = trade;
   const granted = query(

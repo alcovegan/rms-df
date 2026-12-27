@@ -36,10 +36,18 @@ export interface ShownCause {
   readonly averagePrice: string;
   readonly earlierAveragePrice: string;
 }
+/** An item that had no price yet when it was sold, and where. */
+export interface MissingItem {
+  readonly stockItemId: string;
+  readonly name: string;
+  readonly warehouseName: string;
+}
 export interface UnknownCost {
   readonly problem: DishProblem;
   readonly revenue: string;
   readonly dishNames: readonly string[];
+  /** The server always tells it, the page gets along without it. Empty for every problem but `no_price_yet`. */
+  readonly missing?: readonly MissingItem[];
 }
 export interface ChartDay {
   readonly day: string;
@@ -57,6 +65,8 @@ export interface MorningVenue extends Figures {
   readonly brandNames: readonly string[];
   readonly hasTill: boolean;
   readonly target: string | null;
+  /** A target begins before yesterday. The server always tells it, the page gets along without it. */
+  readonly hasEarlierTarget?: boolean;
   readonly causes: readonly ShownCause[];
   readonly unknownCosts: readonly UnknownCost[];
   readonly days: readonly ChartDay[];
@@ -214,6 +224,10 @@ function problemOf(source: Mapping): DishProblem | null {
   return found;
 }
 
+function readMissing(source: Mapping): MissingItem {
+  return { stockItemId: text(source, 'stockItemId'), name: text(source, 'name'), warehouseName: text(source, 'warehouseName') };
+}
+
 function readVenue(source: Mapping): MorningVenue {
   return {
     ...readFigures(source),
@@ -223,11 +237,12 @@ function readVenue(source: Mapping): MorningVenue {
     brandNames: texts(source, 'brandNames'),
     hasTill: truth(source, 'hasTill'),
     target: percentOrNull(source, 'target'),
+    hasEarlierTarget: truth(source, 'hasEarlierTarget'),
     causes: readCauses(source),
     unknownCosts: objects(source, 'unknownCosts').map((unknown) => {
       const problem = problemOf(unknown);
       if (!problem) throw new Error('A cost is unknown for a reason');
-      return { problem, revenue: amount(unknown, 'revenue'), dishNames: texts(unknown, 'dishNames') };
+      return { problem, revenue: amount(unknown, 'revenue'), dishNames: texts(unknown, 'dishNames'), missing: objects(unknown, 'missing').map(readMissing) };
     }),
     days: readDays(source),
   };

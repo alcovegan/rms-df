@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 
 import { DATABASE_DOWN, LOADING, SERVER_SILENT } from '../../support/app-page.js';
-import type { MorningVenue } from '../../support/morning-api.js';
+import type { MissingItem, MorningVenue } from '../../support/morning-api.js';
 import {
   CHANGE_TARGET,
   DEARER,
@@ -12,6 +12,7 @@ import {
   NO_SHIFTS,
   NO_TILL,
   NOT_FOR_PEOPLE,
+  OF_NOBODY,
   NOT_KNOWN_HERE,
   ONLY_KNOWN,
   OVERSPENT,
@@ -26,6 +27,7 @@ import {
   shownTarget,
   shownWeekday,
   STILL_OPEN,
+  TELL_SOMEBODY,
   ZERO,
 } from '../../support/morning-pages.js';
 import type { PageLine } from '../../support/page-line.js';
@@ -44,6 +46,8 @@ test.use({ timezoneId: 'Europe/Moscow' });
 
 const { DAY, DEAR, DEAR_ID, FULL, LONG_ID, LONG_VENUE, S5, THRIFTY, THRIFTY_ID } = prepared;
 const DAY_ADDRESS = `/api/venues/${DEAR_ID}/days/${DAY}`;
+/** A venue of group M, which the server knows. */
+const PIZZA_ID = '019b7000-0000-7000-8000-000000000301';
 const NO_TROUBLE = /не отвечает|недоступн|ошибк/i;
 const COLOR_SCHEMES = ['light', 'dark'] as const;
 const RELOADED = { ...FULL, '/api/morning': prepared.morningOfOne(S5, { causes: [prepared.DEARER_CHICKEN] }) };
@@ -123,7 +127,7 @@ test.describe('states', () => {
 
   test('an unknown venue and a day that is none: the page says so and leads back', async ({ page, stock }) => {
     const pages = pagesOf(stock, page);
-    for (const [id, day] of [['01990000-0000-4000-8000-00000000dead', DAY], [DEAR_ID, '2026-02-30'], ['здесь', DAY]] as const) {
+    for (const [id, day] of [['01990000-0000-4000-8000-00000000dead', DAY], [DEAR_ID, '2026-02-30'], ['здесь', DAY], [PIZZA_ID, '0001-01-02'], [PIZZA_ID, '1999-12-31'], [PIZZA_ID, '9999-12-31']] as const) {
       await pages.openVenueDay(id, day);
       await pages.expectText(/нет такого (заведения|дня)|так(ого|ой) (заведения|дня|страницы) нет|не найден|не знает/i);
       expect(await pages.text()).toMatch(ADVICE);
@@ -248,6 +252,87 @@ test.describe('what is missing is told in words, with the next step, and is neve
     });
   }
 
+  const LOST = { unassigned: { shiftCount: 2, revenue: '5001.5' } };
+  for (const [what, venue] of [['a venue that has not worked', {}], ['a venue without a till', { hasTill: false }]] as const) {
+    test(`all sales of yesterday belong to no venue, beside ${what}: that is the news, and not that nobody has worked`, async ({ page, pageLine, stock }) => {
+      const pages = await openWith(page, pageLine, stock, one(prepared.NO_SHIFT, venue, LOST));
+      await pages.expectText(shownSum('5001.50'));
+      const bright = await pages.brightText();
+      expect(bright, 'how much').toMatch(shownSum('5001.50'));
+      expect(bright, 'what is the matter').toMatch(OF_NOBODY);
+      expect(bright, 'whom to tell').toMatch(TELL_SOMEBODY);
+      expect(bright).not.toMatch(NO_SHIFTS);
+      expect(bright).not.toMatch(NO_TILL);
+      const text = await pages.text();
+      const sums = text.match(new RegExp(shownSum('5001.50').source, 'g')) ?? [];
+      expect(sums.length, 'the sum stands there once or twice').toBeLessThanOrEqual(2);
+      for (const stranger of [ZERO, NOT_FOR_PEOPLE, OVERSPENT, SAVED]) expect.soft(text).not.toMatch(stranger);
+      await test.info().attach(what, { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
+    });
+  }
+
+  test('sales of nobody beside a venue that has worked leave the news as it is', async ({ page, pageLine, stock }) => {
+    const pages = await openWith(page, pageLine, stock, one(S5, {}, LOST));
+    await pages.expectText(OVERSPENT);
+    expect(await pages.brightText()).toMatch(shownKopecks('34.655'));
+    await pages.expectText(OF_NOBODY);
+  });
+
+  test.describe('what was not on the stock is named with its warehouse, and the way to the form is there', () => {
+    const KITCHEN = 'Склад пиццы на Речной';
+    const BAR = 'Склад бара';
+    const items = (warehouseName: string, ...names: readonly string[]): MissingItem[] => names.map((item, index) => ({ stockItemId: `01990000-0000-7000-8000-00000000${warehouseName.length}${index}0`, name: item, warehouseName }));
+    const withMissing = (...missing: readonly MissingItem[]) => one(prepared.NO_COST, { unknownCosts: [{ problem: 'no_price_yet', revenue: '4500', dishNames: ['Салат «Цезарь»'], missing }] });
+    const OPENING = 'a[href^="/stock/opening"]';
+
+    test('two items of one warehouse', async ({ page, pageLine, stock }) => {
+      const pages = await openWith(page, pageLine, stock, withMissing(...items(KITCHEN, 'Куриное филе', 'Соус «Цезарь»')));
+      await pages.expectText(/на складе «Склад пиццы на Речной» не было: Куриное филе, Соус «Цезарь»/i);
+      await pages.expectText(/введите [^.]{0,40}начальный остаток/i);
+      await pages.expectText(/следующих продаж/i);
+      await expect(pages.main.locator(OPENING).first()).toBeVisible();
+      await pages.main.locator(OPENING).first().click();
+      await expect(pages.heading('stock/opening')).toBeVisible();
+    });
+
+    test('several warehouses one after the other, and of many items two and how many more', async ({ page, pageLine, stock }) => {
+      const pages = await openWith(page, pageLine, stock, withMissing(...items(KITCHEN, 'Бекон', 'Говядина', 'Каперсы', 'Лимон', 'Маслины'), ...items(BAR, 'Джин', 'Лёд', 'Тоник')));
+      await pages.expectText(/на складе «Склад пиццы на Речной» не было: Бекон, Говядина,? и ещё 3(?!\d)/i);
+      await pages.expectText(/«Склад бара» не было: Джин, Лёд, Тоник/i);
+      await pages.expectNoText(/Каперсы|Маслины/);
+      await pages.expectNoText(NOT_FOR_PEOPLE);
+    });
+
+    test('a server that does not name them: the words of before, without an empty place', async ({ page, pageLine, stock }) => {
+      const pages = await openWith(page, pageLine, stock, one(prepared.NO_COST, { unknownCosts: [{ problem: 'no_price_yet', revenue: '4500', dishNames: ['Стейк рибай'] }] }));
+      await pages.expectText(/Стейк рибай/);
+      await pages.expectText(/остат/i);
+      await pages.expectNoText(/не было: *([.,]|$)|«»/);
+      await pages.expectNoText(NOT_FOR_PEOPLE);
+    });
+
+    test('on the page of the venue the dish leads there too', async ({ page, pageLine, stock }) => {
+      const dish = { ...prepared.PASTA_DISH, problem: 'no_price_yet' as const, missing: [{ stockItemId: '01990000-0000-7000-8000-000000000999', name: 'Сливки 33%' }] };
+      pageLine.answerWith({ ...RELOADED, [DAY_ADDRESS]: { ...prepared.INCOMPLETE_VENUE_DAY, dishes: [prepared.CAESAR_DISH, dish] } });
+      const pages = pagesOf(stock, page);
+      await pages.openVenueDay(DEAR_ID, DAY);
+      await pages.waitForBlock([/Паста карбонара/, /не было на складе: Сливки 33%/i]);
+      await expect(pages.main.locator(OPENING)).toHaveCount(1);
+    });
+  });
+
+  for (const [what, figures] of [['nobody knows a cost', prepared.NO_COST], ['the costs are being calculated', prepared.CALCULATING]] as const) {
+    test(`the plan stands there although ${what}, on the morning screen and on the page of the venue`, async ({ page, pageLine, stock }) => {
+      const pages = await openWith(page, pageLine, stock, one(figures), { [DAY_ADDRESS]: { ...prepared.S5_DAY, ...figures, causes: [], items: [] } });
+      const card = await pages.waitForBlock([/фудкост/i, shownTarget('13')]);
+      expect(card.text, 'in the card of the food cost').not.toMatch(/выручка \d/i);
+      await pages.expectNoText(SET_TARGET);
+      await pages.openVenueDay(DEAR_ID, DAY);
+      await pages.expectText(shownTarget('13'));
+      await pages.expectNoText(ZERO);
+    });
+  }
+
   test('a group without a venue says how to begin', async ({ page, pageLine, stock }) => {
     const pages = await openWith(page, pageLine, stock, prepared.morningOf([], { ...prepared.NO_SHIFT, target: null }));
     await pages.expectText(/pnpm group:create M/);
@@ -368,6 +453,25 @@ test.describe('the day of a venue in words and numbers', () => {
     await pages.expectText(shownFoodCost('13.8'));
     await pages.expectNoText(ZERO);
   });
+});
+
+test.describe('the page of the plan says what becomes of the earlier days', () => {
+  for (const [what, target, hasEarlierTarget, expected] of [
+    ['no plan yet', null, false, 'follow'],
+    ['a first plan that is corrected on the same day', '31', false, 'follow'],
+    ['a plan of an earlier day', '31', true, 'stay'],
+    ['a server that does not tell, without a plan', null, undefined, 'follow'],
+    ['a server that does not tell, with a plan', '31', undefined, 'stay'],
+  ] as const) {
+    test(what, async ({ page, pageLine, stock }) => {
+      const venue = { target, ...(hasEarlierTarget === undefined ? {} : { hasEarlierTarget }) };
+      pageLine.answerWith({ ...FULL, '/api/morning': prepared.morningOfOne(target === null ? prepared.NO_TARGET : S5, venue) });
+      const pages = pagesOf(stock, page);
+      await pages.openPlan(DEAR_ID);
+      await expect(pages.target).toBeVisible();
+      await pages.expectEarlierDays(expected);
+    });
+  }
 });
 
 test('the journal: a target with the one before it, and the first one without', async ({ page, pageLine, stock }) => {

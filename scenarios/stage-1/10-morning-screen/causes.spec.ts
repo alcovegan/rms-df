@@ -106,6 +106,25 @@ test.describe('the price of 28 days before', () => {
     await venue.check('nothing at a price');
   });
 
+  for (const [what, quantity] of [['had come for nothing', '10'], ['was counted as nothing at a price of 0', '0']] as const) {
+    test(`is none if the item ${what}: it has not become dearer`, async ({ venue, day }) => {
+      const shop = venue.shop();
+      const [oil, salt] = [await shop.goods('l'), await shop.goods()];
+      const dish = await shop.dish([take(oil, '1'), take(salt, '1')]);
+      const at = (back: number) => minutesTo(shop, `${dayAfter(day, back)}T10:00:00`);
+      const first = await shop.open([[oil, quantity, '0'], [salt, '0', '10']], at(-40));
+      await shop.receive([[oil, '90', '130'], [salt, '50', '60']], at(-20));
+      await sellYesterday(venue, shop, day, dish, '10', '8000');
+      await venue.plan('13');
+      expect(await causesOf(venue), 'the salt is dearer by 50 a kilogram').toEqual([[salt.name, '500.00']]);
+      await venue.check(what);
+
+      await shop.correct('stocktake', first, { 1: '1' });
+      expect((await venue.shown()).causes, 'and from the first kopeck on there is a price to compare with').toHaveLength(2);
+      await venue.check('with a price');
+    });
+  }
+
   test('follows a price that is corrected today, and a delivery that is recorded today', async ({ venue, day }) => {
     const shop = venue.shop();
     const oil = await shop.goods('l');

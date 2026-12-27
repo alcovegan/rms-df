@@ -20,7 +20,7 @@ test('a dish without a recipe: the food cost cannot be compared, and the overspe
   const shown = await venue.shown();
   // 619.655… of 9700 are 6.4 %: far below 13, and still 34.66 too much.
   expect(shown).toMatchObject({ revenue: '9700', cost: '619.6551724138', revenueWithoutCost: '5200', foodCost: '6.4', deviation: null, overspend: '34.6551724138' });
-  expect(shown.unknownCosts).toEqual([{ problem: 'no_recipe', revenue: '5200', dishNames: [pasta.name] }]);
+  expect(shown.unknownCosts).toEqual([{ problem: 'no_recipe', revenue: '5200', dishNames: [pasta.name], missing: [] }]);
   expect(shown.causes, 'the reason stays').toHaveLength(1);
   expect(shown.days.at(-1)).toMatchObject({ foodCost: '6.4', revenueWithoutCost: '5200', overspend: '34.6551724138' });
   await venue.check('incomplete');
@@ -70,6 +70,37 @@ test('every reason is named with its own revenue and its own dishes', async ({ v
   await venue.check('calculated anew');
 });
 
+test('what was not on the stock is named with its warehouse, each once, and for no other reason', async ({ venue, day }) => {
+  const [kitchen, bar] = [venue.shop(), venue.shop()];
+  const [oil, flour, salt, ice] = [await kitchen.goods('l'), await kitchen.goods(), await kitchen.goods(), await kitchen.goods()];
+  const [bread, cake] = [await kitchen.dish([take(oil, '1'), take(flour, '1'), take(salt, '1')]), await kitchen.dish([take(flour, '1'), take(salt, '1')])];
+  const [cocktail, pasta] = [await bar.dish([take(ice, '1'), take(oil, '1')]), kitchen.bareDish()];
+  bar.knows([], [oil, ice].map((item) => ({ ...item, kind: 'goods' })));
+  // The salt was there all the time, and the oil of the kitchen since three o'clock.
+  await kitchen.open([[salt, '10', '20']], minutesTo(kitchen, `${dayAfter(day, -5)}T10:00:00`));
+  await kitchen.open([[oil, '10', '100']], minutesTo(kitchen, `${day}T15:00:00`));
+  const [noon, evening] = [`${day}T12:00:00`, `${day}T18:00:00`];
+  await venue.sell(kitchen, venue.dayShift(kitchen, day, [kitchen.receipt(minutesTo(kitchen, noon), kitchen.line(bread, '1'), kitchen.line(cake, '1')), kitchen.receipt(minutesTo(kitchen, evening), kitchen.line(bread, '1'), kitchen.line(pasta, '1'))]));
+  await venue.sell(bar, venue.dayShift(bar, day, [bar.receipt(minutesTo(bar, noon), bar.line(cocktail, '2'))]));
+
+  const { unknownCosts } = await venue.shown();
+  const missingOf = (problem: string) => unknownCosts.find((one) => one.problem === problem)?.missing ?? [];
+  const inWarehouse = (item: { readonly id: string; readonly name: string }, { warehouse }: typeof bar) => ({ stockItemId: item.id, name: item.name, warehouseName: warehouse.name });
+  const expected = [inWarehouse(oil, kitchen), inWarehouse(flour, kitchen), inWarehouse(ice, bar), inWarehouse(oil, bar)];
+  expect(missingOf('no_price_yet')).toHaveLength(expected.length);
+  expect(missingOf('no_price_yet')).toEqual(expect.arrayContaining(expected));
+  for (const { warehouse } of [kitchen, bar]) {
+    const names = missingOf('no_price_yet').flatMap(({ name, warehouseName }) => (warehouseName === warehouse.name ? name : []));
+    expect(names, 'in the order of the names').toEqual(names.toSorted());
+  }
+  expect(unknownCosts.find(({ problem }) => problem === 'no_recipe'), 'a dish without a recipe lacks no item').toMatchObject({ missing: [] });
+  await venue.check('two warehouses');
+
+  await bar.open([[ice, '5', '1'], [oil, '5', '90']], minutesTo(bar, `${day}T19:00:00`));
+  await venue.check('counted after the sale: that helps only the next ones');
+  expect((await venue.shown()).unknownCosts.find(({ problem }) => problem === 'no_price_yet')?.missing).toHaveLength(expected.length);
+});
+
 test('without any cost there is no food cost, no overspend and no zero, only the revenue', async ({ venue, day }) => {
   const shop = venue.shop();
   await venue.plan('13');
@@ -90,6 +121,9 @@ test('what a dish without a cost has taken makes nothing dearer', async ({ venue
   await venue.plan('5');
   expect((await venue.shown()).causes, 'a fifth of 60 is more than 10').toEqual([]);
   await venue.check('at 5 %');
+  const { cost, items } = await venue.api.venueDay(venue.id, day);
+  expect(cost).toBe(items[0]?.cost);
+  expect(items, 'the 100 litres stand on the page of the shift, where nothing has to add up to a cost').toMatchObject([{ stockItemId: oil.id, quantity: '1' }]);
   await venue.plan('6');
   expect((await venue.shown()).causes.map(({ stockItemId, contribution }) => [stockItemId, Number(contribution)]), 'and exactly a fifth of 50').toEqual([[oil.id, 10]]);
   await venue.check('at 6 %');

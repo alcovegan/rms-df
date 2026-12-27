@@ -89,7 +89,7 @@ export interface TakenAmount {
   readonly item: string;
   readonly quantity: string;
   readonly cost: string;
-  /** 28 days before. Null: no document had touched the item yet. */
+  /** 28 days before. Null: no document had touched the item yet. A price of 0 is as good as none. */
   readonly earlierPrice: Price | null;
 }
 export interface DayInput {
@@ -125,15 +125,20 @@ export function deviationOf(foodCost: string | null, target: string | null, reve
   return percent(minus(fraction(foodCost), fraction(target)));
 }
 
+/** What came for nothing has not become dearer. */
+function hasEarlierPrice({ earlierPrice }: TakenAmount): boolean {
+  return earlierPrice !== null && earlierPrice.cost !== 0n;
+}
+
 /** What an item costs more than at the price of 28 days before. */
 export function contributionOf({ quantity, cost, earlierPrice }: TakenAmount): Fraction {
-  if (earlierPrice === null) return NOTHING;
+  if (earlierPrice === null || earlierPrice.cost === 0n) return NOTHING;
   return minus(fraction(cost), divide(times(fraction(quantity), { top: earlierPrice.cost, bottom: 1n }), { top: earlierPrice.quantity, bottom: 1n }));
 }
 
 /** By item: several warehouses of a venue are added up, each at its own prices. */
 export function contributionsOf(items: readonly TakenAmount[]): Cause[] {
-  const byItem = Map.groupBy(items.filter(({ earlierPrice }) => earlierPrice !== null), ({ item }) => item);
+  const byItem = Map.groupBy(items.filter(hasEarlierPrice), ({ item }) => item);
   return [...byItem].map(([item, own]) => ({ item, contribution: sumOf(own.map(contributionOf)) }));
 }
 
