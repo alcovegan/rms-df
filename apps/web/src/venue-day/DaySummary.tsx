@@ -47,7 +47,7 @@ export function DaySummary({ day }: { readonly day: VenueDay }) {
           ))}
         {cost === null && (
           <Figure name={texts.cost} value={state === 'calculating' ? texts.calculating : texts.unknown} isWide>
-            {state === 'calculating' ? texts.calculatingWhy : texts.whyBelow}
+            {state === 'calculating' ? texts.calculatingWhy : texts.whyAllBelow}
           </Figure>
         )}
       </dl>
