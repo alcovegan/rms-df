@@ -1,0 +1,208 @@
+import { expect, type Locator } from '@playwright/test';
+
+import { plainSpaces } from './app-page.js';
+import { shownFound } from './count-pages.js';
+import { named } from './kitchen-pages.js';
+import { MorningPages } from './morning-pages.js';
+import { openPage } from './open-page.js';
+import { giveOwnClock } from './phone-clock.js';
+import { NOW } from './prepared-shortages.js';
+import type { Named } from './stock-api.js';
+import { shownQuantity } from './stock-pages.js';
+
+export const SHORTAGES_ADDRESS = 'shortages';
+const HEADING = /^недостачи$/i;
+/** The heading of the card on the morning screen, and the cards around it. */
+const CARD = /^недостач/i;
+const OTHER_CARDS = '^(фудкост|выручка|заведения)';
+
+/** What a shortage is, and that it is another matter than the overspend. */
+export const WHAT_IT_IS = /посчитали меньше, чем должно быть по уч[её]ту/i;
+export const NOT_IN_OVERSPEND = /в переплату[^.]{0,20}не вход/i;
+/** «Недостач нет», «открытых недостач сейчас нет», but not «Недостачи не загрузились: нет ответа». */
+export const NO_SHORTAGES = /недостач(?![а-яё])[^.]{0,20} нет(?![а-яё])/i;
+export const NEVER_COUNTED = /товар[^.]{0,20}(ещё )?не считали|ещё (ни разу )?не считали/i;
+export const ALL_REVIEWED = /все недостачи разобраны/i;
+/** On the list itself, whoever opens it anew: nobody has said whether it tells what was reviewed or what is not there. */
+export const NOTHING_LEFT = new RegExp(`${NO_SHORTAGES.source}|${ALL_REVIEWED.source}`, 'i');
+/** Of the card alone, while the rest of the page stands. */
+export const CARD_FAILS = /недостач[^.]{0,80}(не (удалось|загруз|получ|отвеча|ответил|можем|знаем|известн)|недоступ|неизвестн)|(не (удалось|загруз|получ|можем|знаем)|недоступ|неизвестн)[^.]{0,80}недостач/i;
+export const LOOK_AT_ALL = /посмотреть/i;
+export const WHO_REVIEWED = /кто разобрал/i;
+export const OPEN_RESULT = /открыть итог/i;
+/** Where it goes, and what does not change. */
+export const INTO_JOURNAL = /журнал/i;
+export const NOTHING_CHANGES = /(остат|склад|количеств)[^.]{0,80}(не (из)?мен|прежн|тот же|те же)|не (из)?мен[^.]{0,80}(остат|склад|количеств)/i;
+/** After recording. The button «Отметить разобранными» says something else. */
+export const DONE = /отмечен|отметили|записали|записано|готово|все недостачи разобраны/i;
+/** Somebody else was faster, or something from before the count came late. */
+export const CHANGED_MEANWHILE = /измени|уже (разобра|отмет|отмеч)|друг(ой|ая|ие|им) |обновил/i;
+export const NOTHING_CHOSEN = /выберите|отметьте|ничего не выбра|не выбран/i;
+
+/** Reasons that nobody has calculated, and somebody whom nobody knows. */
+export const REASONS = /украл|украд|краж|воров|порч|испорти|испорч|протух|просроч|кто-то/i;
+/** On the morning screen the overspend stands beside it, but only the shortage may say that they are apart. */
+export const OVERSPEND = /переплат/i;
+const CAUSE = /из-за|потому|поэтому|причин|привел|вызва|объясня/i;
+
+/** «При прошлом подсчёте было на 28 кг больше, чем по учёту. Возможно, тогда ошиблись числом.» */
+export function shownPreviousSurplus(quantity: string, unit = 'kg'): RegExp {
+  return new RegExp(`прошл[а-яё]+ подсч[её]т[^.]{0,20}на ${shownQuantity(quantity, unit).source} больше[^.]{0,30}уч[её]т[^.]{0,5}\\.[^.]{0,30}ошиб`, 'i');
+}
+
+/** «После разбора изменилась, была 0,8 кг» */
+export function shownReviewedBefore(quantity: string, unit = 'kg'): RegExp {
+  return new RegExp(`после разбора измени[а-яё]*[^.]{0,20}был[аои]?[^\\d]{0,5}${shownQuantity(quantity, unit).source}`, 'i');
+}
+
+/** «не хватает 0,8 кг» */
+export function shownMissing(quantity: string, unit = 'kg'): RegExp {
+  return new RegExp(`не хватает[^\\d]{0,10}${shownQuantity(quantity, unit).source}`, 'i');
+}
+
+/** «Выбрано 2 на 312,48 ₽» */
+export function shownChosen(count: number, kopecks: string): RegExp {
+  return new RegExp(`выбрано[^\\d]{0,5}${count}(?!\\d)[^\\d]{0,20} на[^\\d]{0,3}${shownFound(kopecks).source}`, 'i');
+}
+
+/** Sentences that make one loss the reason of the other. */
+export function sentencesOfBoth(text: string, ...sums: readonly RegExp[]): string[] {
+  return text.split(/[.!?] /).filter((sentence) => {
+    const hasBothSums = sums.length > 1 && sums.every((sum) => sum.test(sentence));
+    return hasBothSums || (/недостач|не хватает/i.test(sentence) && OVERSPEND.test(sentence) && CAUSE.test(sentence));
+  });
+}
+
+export interface Box {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** Pages of ticket 11 on top of the earlier ones. */
+export class ShortagesPages extends MorningPages {
+  /** The browser lives at the moment of the prepared answers. Before the first page is opened. */
+  liveAt(iso: string = NOW): Promise<void> {
+    return giveOwnClock(this.page, Date.parse(iso) - Date.now());
+  }
+
+  override get mainButton(): Locator {
+    return this.main.getByRole('button', { name: /отметить|повтор|отправ|записыва/i }).and(this.page.locator(':not([aria-pressed])'));
+  }
+
+  get shortagesHeading(): Locator {
+    return this.page.getByRole('heading', { name: HEADING, level: 1 });
+  }
+
+  async openShortages(): Promise<void> {
+    await openPage(this.page, `${this.webUrl}${SHORTAGES_ADDRESS}`);
+    await expect(this.shortagesHeading).toBeVisible();
+  }
+
+  /** The way from the card to all shortages. */
+  get wayToShortages(): Locator {
+    return this.main.locator(`a[href="/${SHORTAGES_ADDRESS}"]`).first();
+  }
+
+  get wayToCount(): Locator {
+    return this.main.locator('a[href^="/stock/count"]').first();
+  }
+
+  get cardHeading(): Locator {
+    return this.part(CARD);
+  }
+
+  /**
+   * The card «Недостача» of the morning screen: the largest part of the page around its heading that has no other card in it.
+   * Its text, where it stands, and the colour that is really painted below it.
+   */
+  async card(): Promise<{ readonly text: string; readonly box: Box; readonly color: readonly number[] }> {
+    await expect(this.cardHeading).toBeVisible();
+    const card = await this.cardHeading.evaluate((heading, others) => {
+      const isOther = new RegExp(others, 'i');
+      const hasOther = (element: Element) => [...element.querySelectorAll('h1, h2, h3, h4')].some((one) => one.matches('h1') || isOther.test(one.textContent?.trim() ?? ''));
+      let found = heading as HTMLElement;
+      while (found.parentElement && !found.parentElement.matches('main') && !hasOther(found.parentElement)) found = found.parentElement as HTMLElement;
+      const context = new OffscreenCanvas(1, 1).getContext('2d');
+      if (!context) throw new Error('This browser has no 2D canvas');
+      for (let element: Element | null = heading; element; element = element.parentElement) {
+        const { backgroundColor } = getComputedStyle(element);
+        if (/^(transparent|rgba\(0, 0, 0, 0\))$/.test(backgroundColor)) continue;
+        context.fillStyle = backgroundColor;
+        context.fillRect(0, 0, 1, 1);
+        break;
+      }
+      const { x, y, width, height } = found.getBoundingClientRect();
+      return { text: found.innerText, box: { x, y: y + window.scrollY, width, height }, color: [...context.getImageData(0, 0, 1, 1).data].slice(0, 3) };
+    }, OTHER_CARDS);
+    return { ...card, text: plainSpaces(card.text) };
+  }
+
+  /** What chooses a shortage. It is called like its item. */
+  checkbox(item: Pick<Named, 'name'>, index = 0): Locator {
+    return this.main.getByRole('checkbox', { name: named(item) }).nth(index);
+  }
+
+  /** Chooses all of a warehouse, the first one of the page. */
+  get chooseAll(): Locator {
+    const name = /(^|[^а-яё])вс[её]([^а-яё]|$)/i;
+    return this.main.getByRole('checkbox', { name }).or(this.main.getByRole('button', { name })).first();
+  }
+
+  async expectChosen(...items: readonly Pick<Named, 'name'>[]): Promise<void> {
+    for (const item of items) await expect(this.checkbox(item), item.name).toBeChecked();
+    await expect.poll(() => this.chosenNames(), 'and no other one').toHaveLength(items.length);
+  }
+
+  /** Only of the shortages: what chooses all of a warehouse is not one of them. */
+  async chosenNames(): Promise<string[]> {
+    const chosen = await this.main.getByRole('checkbox', { checked: true }).evaluateAll((all) =>
+      all.map((one) => one.getAttribute('aria-label') ?? (one instanceof HTMLInputElement ? [...(one.labels ?? [])].map((label) => label.textContent ?? '').join(' ') : (one.textContent ?? ''))),
+    );
+    return chosen.filter((name) => !/(^|[^а-яё])вс[её]([^а-яё]|$)/i.test(name));
+  }
+
+  /** Where the row of an item stands, and where this text is in it. The row is the smallest part of the page around its box that has the text. */
+  async placeIn(item: Pick<Named, 'name'>, text: string): Promise<{ readonly row: Box; readonly spot: Box }> {
+    const checkbox = this.checkbox(item);
+    await checkbox.scrollIntoViewIfNeeded();
+    const place = await checkbox.evaluate((box, wanted) => {
+      const plain = (value: string) => value.replaceAll(/\s+/g, ' ');
+      let row: Element = box;
+      while (row.parentElement && !plain((row as HTMLElement).innerText ?? '').includes(wanted)) row = row.parentElement;
+      const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+      const range = document.createRange();
+      const measured = ({ x, y, width, height }: DOMRect) => ({ x, y, width, height });
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (!plain(node.textContent ?? '').includes(wanted)) continue;
+        range.selectNodeContents(node);
+        const [first] = range.getClientRects();
+        if (first) return { row: measured(row.getBoundingClientRect()), spot: measured(first) };
+      }
+      return undefined;
+    }, text);
+    if (!place) throw new Error(`The row of «${item.name}» has no text of its own with «${text}»`);
+    return place;
+  }
+
+  /** A thumb on this text of the row. */
+  async tapOn(item: Pick<Named, 'name'>, text: string): Promise<void> {
+    const { spot } = await this.placeIn(item, text);
+    await this.page.touchscreen.tap(spot.x + spot.width / 2, spot.y + spot.height / 2);
+  }
+
+  /** The way to the count that has found it. */
+  resultLink(countId: string): Locator {
+    return this.main.locator(`a[href$="/stock/count/${countId}"]`).first();
+  }
+
+  /** Everything between two texts of the page, for example what belongs to one warehouse. */
+  async textBetween(from: string, to?: string): Promise<string> {
+    const text = plainSpaces(await this.main.innerText());
+    const start = text.indexOf(from);
+    if (start < 0) throw new Error(`There is no «${from}» in: ${text}`);
+    const end = to === undefined ? -1 : text.indexOf(to, start + from.length);
+    return end < 0 ? text.slice(start) : text.slice(start, end);
+  }
+}
