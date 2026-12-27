@@ -1,3 +1,8 @@
+/** What yesterday was like: the first page of the day has the shortest address. */
+export const MORNING_ADDRESS = '/';
+/** The id of a venue follows, and then a day or the plan. */
+export const VENUES_ADDRESS = '/venues';
+const PLAN = 'plan';
 /** Shows whether the parts of the system work together. */
 export const SYSTEM_ADDRESS = '/system';
 export const SHIFTS_ADDRESS = '/shifts';
@@ -21,9 +26,26 @@ export function shiftAddress(shiftId: string): string {
   return `${SHIFTS_ADDRESS}/${shiftId}`;
 }
 
-/** Where an address leads, if it has no page of its own. The start address is kept free for the morning screen. */
-export function redirectFrom(path: string): string | undefined {
-  return path === '/' ? SYSTEM_ADDRESS : undefined;
+/** One day of a venue, `YYYY-MM-DD`. */
+export function venueDayAddress(venueId: string, day: string): string {
+  return `${VENUES_ADDRESS}/${venueId}/${day}`;
+}
+
+/** The form of its food cost target. */
+export function planAddress(venueId: string): string {
+  return venueDayAddress(venueId, PLAN);
+}
+
+export interface VenueInAddress {
+  readonly venueId: string;
+  readonly day: string;
+  readonly isPlan: boolean;
+}
+
+/** What an address inside of `/venues` names. Whether there is such a venue and such a day is up to the server. */
+export function venueInAddress(path: string): VenueInAddress | undefined {
+  const [venueId, day = '', ...more] = path.startsWith(`${VENUES_ADDRESS}/`) ? path.slice(VENUES_ADDRESS.length + 1).split('/') : [];
+  return venueId === undefined || more.length > 0 ? undefined : { venueId, day, isPlan: day === PLAN };
 }
 
 /** What a count has found. */

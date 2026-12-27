@@ -7,6 +7,7 @@ import {
   CORRECTION_ADDRESS,
   COUNT_ADDRESS,
   JOURNAL_ADDRESS,
+  MORNING_ADDRESS,
   NEW_ORDER_ADDRESS,
   NEW_RECIPE_ADDRESS,
   OPENING_ADDRESS,
@@ -16,6 +17,8 @@ import {
   SHIFTS_ADDRESS,
   STOCK_ADDRESS,
   SYSTEM_ADDRESS,
+  venueInAddress,
+  VENUES_ADDRESS,
 } from '@/addresses.ts';
 import { AppLink } from '@/components/AppLink.tsx';
 import { CookingPage } from '@/cooking/CookingPage.tsx';
@@ -24,6 +27,8 @@ import { CountPage } from '@/count/CountPage.tsx';
 import { CountResultPage } from '@/count/CountResultPage.tsx';
 import { JournalPage } from '@/journal/JournalPage.tsx';
 import { cn } from '@/lib/utils.ts';
+import { MorningPage } from '@/morning/MorningPage.tsx';
+import { PlanPage } from '@/plan/PlanPage.tsx';
 import { OrderPage } from '@/purchases/OrderPage.tsx';
 import { PricePage } from '@/purchases/PricePage.tsx';
 import { PurchasesPage } from '@/purchases/PurchasesPage.tsx';
@@ -34,6 +39,7 @@ import { ShiftsPage } from '@/shifts/ShiftsPage.tsx';
 import { OpeningPage, ReceiptPage } from '@/stock/DocumentPage.tsx';
 import { StockPage } from '@/stock/StockPage.tsx';
 import { SystemPage } from '@/system/SystemPage.tsx';
+import { VenueDayPage } from '@/venue-day/VenueDayPage.tsx';
 
 import { appTexts } from './texts.ts';
 import { useAddress } from './use-address.ts';
@@ -44,9 +50,11 @@ interface AppPage {
   readonly Page: ComponentType;
 }
 
+const MORNING: AppPage = { address: MORNING_ADDRESS, name: appTexts.morning, Page: MorningPage };
 const SYSTEM: AppPage = { address: SYSTEM_ADDRESS, name: appTexts.system, Page: SystemPage };
 /** Pages of the navigation. */
 const MAIN_PAGES: readonly AppPage[] = [
+  MORNING,
   { address: STOCK_ADDRESS, name: appTexts.stock, Page: StockPage },
   { address: RECIPES_ADDRESS, name: appTexts.recipes, Page: RecipesPage },
   { address: JOURNAL_ADDRESS, name: appTexts.journal, Page: JournalPage },
@@ -71,7 +79,13 @@ const PAGES_OF_ONE: readonly AppPage[] = [
   { address: SHIFTS_ADDRESS, name: appTexts.shift, Page: ShiftPage },
 ];
 
+/** Both have the id of a venue in the middle of their address. */
+const PLAN: AppPage = { address: VENUES_ADDRESS, name: appTexts.plan, Page: PlanPage };
+const VENUE_DAY: AppPage = { address: VENUES_ADDRESS, name: appTexts.venueDay, Page: VenueDayPage };
+
 function findPage(address: string): AppPage {
+  const venue = venueInAddress(address);
+  if (venue) return venue.isPlan ? PLAN : VENUE_DAY;
   const isInside = (page: AppPage) => address.startsWith(`${page.address}/`);
   return PAGES.find((page) => page.address === address) ?? PAGES_OF_ONE.find(isInside) ?? SYSTEM;
 }
@@ -86,10 +100,10 @@ export function App() {
   return (
     <div className="mx-auto flex min-h-dvh max-w-5xl flex-col px-4 sm:px-6">
       <title>{`${name} — ${appTexts.product}`}</title>
-      {/* On a phone the sign of the system stands beside the name of the product, so the other names fit in. */}
-      <header className="relative flex flex-col gap-1 pt-1 pb-2 sm:flex-row sm:items-center sm:justify-between sm:py-5">
+      {/* On a phone the morning and the sign of the system stand beside the name of the product, so the other names fit in. */}
+      <header className="relative flex flex-col gap-1 pt-1 pb-2 md:flex-row md:items-center md:justify-between md:py-5">
         <p className="flex min-h-11 items-center px-2 text-lg font-semibold tracking-tight">{appTexts.product}</p>
-        <nav aria-label={appTexts.navigation} className="flex justify-between gap-0.5 sm:gap-1">
+        <nav aria-label={appTexts.navigation} className="flex justify-between gap-0.5 md:gap-1">
           {MAIN_PAGES.map((page) => (
             <PageLink key={page.address} page={page} current={current}>
               {page === SYSTEM ? <SystemName /> : page.name}
@@ -109,8 +123,8 @@ export function App() {
 function SystemName() {
   return (
     <>
-      <Activity aria-hidden className="size-5 sm:hidden" />
-      <span className="max-sm:sr-only">{appTexts.system}</span>
+      <Activity aria-hidden className="size-5 md:hidden" />
+      <span className="max-md:sr-only">{appTexts.system}</span>
     </>
   );
 }
@@ -124,17 +138,19 @@ interface PageLinkProps {
 
 function PageLink({ page, current, children }: PageLinkProps) {
   const { address } = page;
-  // The forms of documents belong to the stock, a new recipe to the recipes, a shift to the shifts. The purchases have no
-  // place of their own here: at 360 px there is no room for one more name, and the way to them begins on the page of the stock.
-  const isInside = current.startsWith(`${address}/`) || (address === STOCK_ADDRESS && current.startsWith(PURCHASES_ADDRESS));
+  // The forms of documents belong to the stock, a new recipe to the recipes, a shift to the shifts, a venue to the morning.
+  // The purchases have no place of their own here: at 360 px there is no room for one more name, and the way to them begins
+  // on the page of the stock.
+  const isInside = current.startsWith(`${address}/`) || (address === STOCK_ADDRESS && current.startsWith(PURCHASES_ADDRESS)) || (page === MORNING && current === VENUES_ADDRESS);
   const isCurrent = current === address;
   return (
     <AppLink
       href={address}
       aria-current={isCurrent ? 'page' : isInside || undefined}
       className={cn(
-        'flex min-h-11 min-w-11 items-center justify-center rounded-full px-2.5 text-[15px] font-medium whitespace-nowrap transition-colors sm:px-4',
-        page === SYSTEM && 'max-sm:absolute max-sm:top-1 max-sm:right-0',
+        'flex min-h-11 min-w-11 items-center justify-center rounded-full px-2.5 text-[15px] font-medium whitespace-nowrap transition-colors md:px-3 lg:px-4',
+        page === MORNING && 'max-md:absolute max-md:top-1 max-md:left-16',
+        page === SYSTEM && 'max-md:absolute max-md:top-1 max-md:right-0',
         isCurrent || isInside ? 'bg-foreground text-background' : 'text-muted-foreground hover:bg-card hover:text-foreground',
       )}
     >

@@ -19,6 +19,8 @@ export const RECIPE_QUANTITY: NumberRule = { ...QUANTITY, isZeroAllowed: false }
 export const PRICE: NumberRule = { decimalPlaces: 2, limit: '10000000', isZeroAllowed: true };
 /** Agreed with a supplier: nobody agrees to get something for nothing. */
 export const AGREED_PRICE: NumberRule = { ...PRICE, isZeroAllowed: false };
+/** Percent of the revenue. 100 itself is still allowed, and there is nothing between it and the limit. */
+export const FOOD_COST_TARGET: NumberRule = { decimalPlaces: 1, limit: '100.1', isZeroAllowed: false };
 
 const NUMBER = /^(-?)\d+(?:\.(\d+))?$/;
 

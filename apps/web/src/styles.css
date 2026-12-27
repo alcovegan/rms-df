@@ -21,6 +21,9 @@
   /* The main block of a screen. */
   --color-hero: var(--hero);
   --color-hero-foreground: var(--hero-foreground);
+  /* Its chart: what was too much, and what was less than planned. */
+  --color-hero-column: var(--hero-column);
+  --color-hero-saving: var(--hero-saving);
 
   /* Charts, from the most to the least important. */
   --color-series: var(--series);
@@ -29,6 +32,9 @@
 
   --color-bad: var(--bad);
   --color-bad-soft: var(--bad-soft);
+  /* Only for lines and bars: too light for a text. */
+  --color-bad-mark: var(--bad-mark);
+  --color-bad-mark-soft: var(--bad-mark-soft);
   --color-good: var(--good);
   --color-good-soft: var(--good-soft);
 
@@ -49,11 +55,15 @@
   --ring: #14231a;
   --hero: #d2f25c;
   --hero-foreground: #14231a;
+  --hero-column: #a5c24e;
+  --hero-saving: #ffffff;
   --series: #2c8150;
   --series-mid: #8cc3a0;
   --series-soft: #d3e9d9;
   --bad: #b62d17;
   --bad-soft: #ffe7e0;
+  --bad-mark: #ee5a3c;
+  --bad-mark-soft: #f6b4a4;
   --good: #12693f;
   --good-soft: #dcf5e6;
 }
@@ -71,11 +81,15 @@
     --ring: #d2f25c;
     --hero: #33451a;
     --hero-foreground: #ecfbc0;
+    --hero-column: #7d9147;
+    --hero-saving: #7fd6a4;
     --series: #6cc48f;
     --series-mid: #3f8a5f;
     --series-soft: #24402f;
     --bad: #ff9c85;
     --bad-soft: #43211a;
+    --bad-mark: #ee5a3c;
+    --bad-mark-soft: #8f4333;
     --good: #7fd6a4;
     --good-soft: #1b3a29;
   }

@@ -6,6 +6,7 @@ const RUSSIAN = 'ru-RU';
 const money = new Intl.NumberFormat(RUSSIAN, { style: 'currency', currency: 'RUB', trailingZeroDisplay: 'stripIfInteger' });
 const moneyWithKopecks = new Intl.NumberFormat(RUSSIAN, { style: 'currency', currency: 'RUB' });
 const onePlace = new Intl.NumberFormat(RUSSIAN, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const upToOnePlace = new Intl.NumberFormat(RUSSIAN, { maximumFractionDigits: 1 });
 const portions = new Intl.NumberFormat(RUSSIAN, { maximumFractionDigits: 3 });
 const plurals = new Intl.PluralRules(RUSSIAN, { maximumFractionDigits: 3 });
 // Moments are shown by the clock of the reader.
@@ -28,6 +29,11 @@ export function formatCalculatedMoney(amount: ExactNumber): string {
 /** «13,8 %», always with one decimal place. */
 export function formatPercent(percent: ExactNumber): string {
   return `${onePlace.format(percent)}\u00A0%`;
+}
+
+/** «13 %», «27,5 %»: a percentage that somebody has chosen, without a place that they have not typed. */
+export function formatPlainPercent(percent: ExactNumber): string {
+  return `${upToOnePlace.format(percent)}\u00A0%`;
 }
 
 /** After a number: 1 порция, 3 порции, 10 порций, 0,35 порции. */
@@ -59,4 +65,9 @@ export function formatCalendarDay(day: string, today: string): string {
   const [year] = day.split('-');
   const shown = calendarDay.format(new Date(day));
   return today.startsWith(`${year}-`) ? shown : `${shown} ${Number(year)}`;
+}
+
+/** «24 декабря, 14:05», also if that is today: beside other days a time alone would be a riddle. */
+export function formatDayAndTime(iso: string, now: Date): string {
+  return `${formatCalendarDay(localDayOf(iso), localDayOf(now.toISOString()))}, ${formatTime(iso)}`;
 }

@@ -1,6 +1,9 @@
 export const appTexts = {
   product: 'RMS',
   navigation: 'Разделы',
+  morning: 'Утро',
+  venueDay: 'День заведения',
+  plan: 'План фудкоста',
   stock: 'Склад',
   receipt: 'Приёмка',
   opening: 'Начальный остаток',

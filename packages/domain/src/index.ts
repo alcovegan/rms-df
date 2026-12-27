@@ -2,7 +2,7 @@ export { type AccessDeclaration, findAccessProblem, type Section, SECTIONS } fro
 export { type AgreedTerm, agreedPriceInForce, agreedPricesFrom } from './agreed-prices.ts';
 export { type Calculation, calculations } from './calculations.ts';
 export { type Decimal, decimal } from './decimal.ts';
-export { AGREED_PRICE, COUNTED_QUANTITY, findNumberProblem, type NumberProblem, type NumberRule, PRICE, RECEIVED_QUANTITY, RECIPE_QUANTITY } from './entered-numbers.ts';
+export { AGREED_PRICE, COUNTED_QUANTITY, findNumberProblem, FOOD_COST_TARGET, type NumberProblem, type NumberRule, PRICE, RECEIVED_QUANTITY, RECIPE_QUANTITY } from './entered-numbers.ts';
 export { compareWithOrder, type ComparedPrice, type NotOrderedItem, type OrderComparison, type PricedQuantity } from './purchase-orders.ts';
 export {
   type DatedRecipe,
@@ -27,8 +27,26 @@ export {
   withPrices,
 } from './ledger-entries.ts';
 export { KOPECK_DECIMAL_PLACES, roundToKopecks } from './rounding.ts';
-export { averagePriceOf, type CountDifference, MOVEMENT_KINDS, type MovementKind, type StockBalance, type UndividedPrice } from './stock.ts';
+export { averagePriceOf, type CountDifference, lastPriceOf, MOVEMENT_KINDS, type MovementKind, type StockBalance, type UndividedPrice } from './stock.ts';
 export { sumOf } from './sums.ts';
+export {
+  averageReceipt,
+  type Cause,
+  changeInPercent,
+  type DayFigures,
+  type DaySums,
+  figuresOfDay,
+  figuresOfGroup,
+  findCauses,
+  foodCostOf,
+  foodCostTargetOn,
+  knownRevenueOf,
+  mayBeCause,
+  overspendOf,
+  sumUpDays,
+  type TakenItem,
+  type VenueFigures,
+} from './venue-day.ts';
 export {
   type Calculation as WarehouseCalculation,
   CALCULATION_VERSION,

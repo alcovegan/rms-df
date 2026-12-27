@@ -33,12 +33,14 @@ export const shiftSchema = z.object({
   costing: costingSchema.optional(),
 });
 
+export const exchangeSchema = z.object({
+  state: z.enum(['waiting', 'ok', ...PROBLEMS]),
+  lastSuccessAt: z.iso.datetime().nullable(),
+  nextAttemptAt: z.iso.datetime().nullable(),
+});
+
 const reportSchema = z.object({
-  exchange: z.object({
-    state: z.enum(['waiting', 'ok', ...PROBLEMS]),
-    lastSuccessAt: z.iso.datetime().nullable(),
-    nextAttemptAt: z.iso.datetime().nullable(),
-  }),
+  exchange: exchangeSchema,
   /** The newest first. */
   shifts: z.array(shiftSchema),
 });

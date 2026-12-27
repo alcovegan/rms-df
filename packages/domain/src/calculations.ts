@@ -5,6 +5,7 @@ import { KOPECK_DECIMAL_PLACES, roundToKopecks } from './rounding.ts';
 import { averagePriceOf, balanceAfter, MOVEMENT_KINDS, type MovementKind, type StockBalance, type StockMovement } from './stock.ts';
 import { sumOf } from './sums.ts';
 import type { HistoryEntry, LedgerEntry, RecordedCount, RecordedSale, WarehouseEntry } from './ledger-entries.ts';
+import { type DaySums, figuresOfDay, findCauses, sumUpDays, type TakenItem } from './venue-day.ts';
 import { calculateStock, calculateWarehouse, type Calculation as WarehouseCalculation } from './warehouse-stock.ts';
 
 /** Takes and returns plain data, because the numbers come from a file. Throws if the input does not fit. */
@@ -18,6 +19,11 @@ function readText(input: unknown, name: string): string {
   const value = readValue(input, name);
   if (typeof value !== 'string') throw new Error(`Expected a text in "${name}"`);
   return value;
+}
+
+/** Null in the file means that nobody knows the number. */
+function readKnownNumber(input: unknown, name: string): Decimal | undefined {
+  return readValue(input, name) === null ? undefined : decimal(readText(input, name));
 }
 
 function readTexts(input: unknown, name: string): readonly string[] {
@@ -156,6 +162,22 @@ function showAveragePrice(balance: StockBalance): string | null {
   return averagePriceOf(balance)?.toFixed(KOPECK_DECIMAL_PLACES) ?? null;
 }
 
+function readDaySale(input: unknown): DaySums {
+  const revenue = decimal(readText(input, 'revenue'));
+  const cost = readKnownNumber(input, 'cost');
+  return { revenue, cost, revenueWithoutCost: cost ? decimal('0') : revenue };
+}
+
+function readTakenItem(input: unknown): TakenItem {
+  const earlierPrice = readKnownNumber(input, 'earlierPrice');
+  return {
+    stockItemId: readText(input, 'item'),
+    quantity: decimal(readText(input, 'quantity')),
+    cost: decimal(readText(input, 'cost')),
+    earlierPrice: earlierPrice && { cost: earlierPrice, quantity: decimal('1') },
+  };
+}
+
 /** Nobody has looked at these documents before. */
 const CHECKED = { refusesShortages: true } as const;
 
@@ -237,6 +259,31 @@ export const calculations: Readonly<Record<string, Calculation>> = {
         ]),
       ),
       overpaid: overpaid.toString(),
+    };
+  },
+  /**
+   * What a venue has sold on one day against its food cost target:
+   * `{ "target": "13", "sales": [{ "revenue": "4500", "cost": "619.6551724138" }], "items": [{ "item": "chicken", "quantity": "1.5",
+   * "cost": "529.6551724138", "earlierPrice": "340" }] }` -> `{ "revenue": "4500.00", "cost": "619.66", "revenueWithoutCost": "0.00",
+   * "foodCost": "13.8", "deviation": "0.8", "overspend": "34.66", "causes": [{ "item": "chicken", "contribution": "19.66" }] }`.
+   * `target`, `cost` and `earlierPrice` may be null: not known. Money has two decimal places, percentages have one at most.
+   * `items` are what the sales with a known cost have taken, `causes` those that explain at least a fifth of the overspend by
+   * having become dearer, the largest first.
+   */
+  'venue-day': (input) => {
+    const { revenue, cost, revenueWithoutCost, foodCost, deviation, overspend } = figuresOfDay(
+      sumUpDays(readList(input, 'sales').map(readDaySale)),
+      readKnownNumber(input, 'target'),
+    );
+    const showMoney = (amount: Decimal | undefined): string | null => amount?.toFixed(KOPECK_DECIMAL_PLACES) ?? null;
+    return {
+      revenue: showMoney(revenue),
+      cost: showMoney(cost),
+      revenueWithoutCost: showMoney(revenueWithoutCost),
+      foodCost: foodCost?.toString() ?? null,
+      deviation: deviation?.toString() ?? null,
+      overspend: showMoney(overspend),
+      causes: findCauses(overspend, readList(input, 'items').map(readTakenItem)).map(({ stockItemId, contribution }) => ({ item: stockItemId, contribution: showMoney(contribution) })),
     };
   },
 };

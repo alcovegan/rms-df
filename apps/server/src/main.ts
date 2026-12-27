@@ -1,8 +1,11 @@
 import { buildApp } from './app.ts';
-import { createVenueDay } from './calendar-day.ts';
+import { createDayStart, createVenueDay } from './calendar-day.ts';
 import { openDatabase } from './database/database.ts';
 import { createIikoTill } from './iiko/iiko-till.ts';
 import { createLoggerOptions } from './logging.ts';
+import { createMorningReader } from './morning/morning-reader.ts';
+import { createTargetRecorder } from './morning/target-store.ts';
+import { createVenueDayReader } from './morning/venue-day-reader.ts';
 import { createOrderReader } from './purchases/order-reader.ts';
 import { createOrderRecorder } from './purchases/order-store.ts';
 import { createPriceRecorder } from './purchases/price-store.ts';
@@ -49,15 +52,17 @@ const recording: RecorderOptions = {
   onUselessState: (state) => app.log.warn(state, 'a kept state is of no use, the warehouse is calculated from its first document'),
 };
 const dayOf = createVenueDay(tillAccess.timeZone);
+const ofDays = { ...database, dayOf, startOf: createDayStart(tillAccess.timeZone) };
 const store = createShiftStore(database);
 const reader = createShiftReader(database);
 const recordRecipe = createRecipeRecorder(database);
 let writeOff: WriteOff | undefined;
 let exchange: Exchange | undefined;
+const readExchangeReport = () => exchange?.report ?? NOT_ASKED_YET;
 const app = await buildApp({
   logger: createLoggerOptions(),
   readDatabaseTime: () => database.readTime(),
-  shifts: { readShifts: () => reader.readShifts(), readExchangeReport: () => exchange?.report ?? NOT_ASKED_YET },
+  shifts: { readShifts: () => reader.readShifts(), readExchangeReport },
   shift: reader,
   menu: { readDishes: createDishReader({ ...database, dayOf }) },
   stock: {
@@ -83,6 +88,7 @@ const app = await buildApp({
       recordOrder: createOrderRecorder({ ...database, dayOf }),
     },
     counts: { ...createCountReader(database), recordCount: createCountRecorder(recording) },
+    morning: { readMorning: createMorningReader(ofDays), ...createVenueDayReader(ofDays), readExchangeReport, recordTarget: createTargetRecorder(ofDays) },
   },
 });
 const queue = await startQueue({

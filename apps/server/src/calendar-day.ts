@@ -15,3 +15,15 @@ export type VenueDay = (moment: Date) => string;
 export function createVenueDay(tillTimeZone: string): VenueDay {
   return (moment) => dayAt(moment.toISOString(), tillTimeZone);
 }
+
+/** The first moment of a day in the venue. */
+export type DayStart = (day: string) => Date;
+
+export function createDayStart(tillTimeZone: string): DayStart {
+  return (day) => new Date(Temporal.PlainDate.from(day).toZonedDateTime(tillTimeZone).epochMilliseconds);
+}
+
+/** So many days later, or earlier for a number below zero. */
+export function addDays(day: string, days: number): string {
+  return Temporal.PlainDate.from(day).add({ days }).toString();
+}

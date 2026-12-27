@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-import { CALCULATION_VERSION, type WarehouseState } from '@rms/domain';
+import { calculateWarehouse, CALCULATION_VERSION, type StockBalance, type WarehouseState } from '@rms/domain';
 import { and, desc, eq, gt, lt, lte, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
@@ -113,7 +113,17 @@ export async function readHistory(
   onUselessState: OnUselessState,
 ): Promise<WarehouseHistory> {
   const start = await findState(transaction, warehouseId, moment, onUselessState);
-  return { start, ...(await readLedger(transaction, warehouseId, start?.before)) };
+  return { start, ...(await readLedger(transaction, warehouseId, { since: start?.before })) };
+}
+
+/**
+ * What was in the warehouse right before a moment. Whoever only asks says nothing about a state that is of no use: the next
+ * one who writes into the warehouse does, and makes it again.
+ */
+export async function readBalancesBefore(transaction: NodePgDatabase, warehouseId: string, moment: Date): Promise<ReadonlyMap<string, StockBalance>> {
+  const start = await findState(transaction, warehouseId, moment, () => {});
+  const { entries } = await readLedger(transaction, warehouseId, { since: start?.before, until: moment });
+  return calculateWarehouse(entries, { start }).balances;
 }
 
 /** Puts these states in the place of all that come after `start`. `counted` are the rows from which they were calculated. */

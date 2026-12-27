@@ -1,0 +1,104 @@
+import { type Decimal, decimal, sumOf } from '@rms/domain';
+import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
+
+import { addDays, type DayStart, type VenueDay } from '../calendar-day.ts';
+import type { Database } from '../database/database.ts';
+import { tillExchange } from '../database/schema.ts';
+import { readToday } from '../purchases/read-today.ts';
+import { type OverspentDay, readCauses } from './day-causes.ts';
+import { compareOverspends, describeChartDay, describeFigures, lookAtGroup, lookAtVenue, overspendOfDay, type ShownCause, type ShownChartDay, type ShownFigures } from './day-figures.ts';
+import { type DayShift, readDayShifts } from './day-shifts.ts';
+import { readUnknownCosts, type UnknownCost } from './unknown-costs.ts';
+import { readTargets, readVenues, type Venue } from './venues.ts';
+
+/** The charts show so many days, the last one is yesterday. */
+const SHOWN_DAYS = 28;
+const DAYS_OF_WEEK = 7;
+
+export interface MorningVenue extends Venue, ShownFigures {
+  readonly target: string | null;
+  readonly hasEarlierTarget: boolean;
+  readonly causes: ShownCause[];
+  readonly unknownCosts: UnknownCost[];
+  readonly days: ShownChartDay[];
+}
+
+export interface Morning {
+  readonly day: string;
+  readonly comparedDay: string;
+  readonly group: ShownFigures & { readonly target: string | null };
+  /** The largest overspend first, then those without one by name. */
+  readonly venues: MorningVenue[];
+  /** Shifts of the day that belong to no venue. They are in no other sum. */
+  readonly unassigned: { readonly shiftCount: number; readonly revenue: string };
+  /** Of the whole group, the oldest first. */
+  readonly days: ShownChartDay[];
+  /** When the till has answered last, as far as the database knows. */
+  readonly lastSuccessAt: string | undefined;
+}
+
+export interface MorningReaderOptions extends Pick<Database, 'inSnapshot'> {
+  readonly dayOf: VenueDay;
+  readonly startOf: DayStart;
+}
+
+function textOf(number: Decimal | undefined): string | null {
+  return number?.toString() ?? null;
+}
+
+async function readAll(transaction: NodePgDatabase, { dayOf, startOf }: MorningReaderOptions): Promise<Morning> {
+  const day = addDays(await readToday(transaction, dayOf), -1);
+  const comparedDay = addDays(day, -DAYS_OF_WEEK);
+  const days = Array.from({ length: SHOWN_DAYS }, (_, index) => addDays(day, index + 1 - SHOWN_DAYS));
+  const venues = await readVenues(transaction, day);
+  const targets = await readTargets(transaction);
+  const shifts = await readDayShifts(transaction, days);
+  const [exchange] = await transaction.select({ lastSuccessAt: tillExchange.lastSuccessAt }).from(tillExchange);
+
+  const byVenue = Map.groupBy(shifts, ({ venueId }) => venueId);
+  const seen = venues.map((venue) => {
+    const byDay = Map.groupBy(byVenue.get(venue.id) ?? [], ({ accountingDay }) => accountingDay);
+    const lookOn = (one: string) => lookAtVenue((byDay.get(one) ?? []).map(({ shift }) => shift), targets.on(venue.id, one));
+    const ofDays = new Map(days.map((one) => [one, lookOn(one)] as const));
+    const now = ofDays.get(day) ?? lookOn(day);
+    return { venue, shifts: byDay.get(day) ?? [], ofDays, now, compared: ofDays.get(comparedDay) ?? lookOn(comparedDay), overspend: overspendOfDay(now) };
+  });
+
+  const calculated = seen.filter(({ now }) => now.state === 'calculated');
+  const unknownCosts = await readUnknownCosts(
+    transaction,
+    calculated.flatMap(({ venue, shifts: own }) => own.map(({ shift, versionId }) => ({ venueId: venue.id, versionId, shiftId: shift.id }))),
+  );
+  const overspent = calculated.flatMap(({ venue, shifts: own, overspend }): (readonly [string, OverspentDay])[] =>
+    overspend?.isMoreThan('0') ? [[venue.id, { overspend, shiftIds: own.map(({ shift }) => shift.id) }]] : [],
+  );
+  const causes = await readCauses(transaction, day, startOf, new Map(overspent));
+
+  const groupOn = (one: string) => lookAtGroup(seen.flatMap(({ ofDays }) => ofDays.get(one) ?? []));
+  const group = groupOn(day);
+  const lost = (byVenue.get(null) ?? []).filter(({ accountingDay }: DayShift) => accountingDay === day);
+  return {
+    day,
+    comparedDay,
+    group: { ...describeFigures(group, groupOn(comparedDay)), target: textOf(group.target) },
+    venues: seen.toSorted(compareOverspends).map(({ venue, now, compared, ofDays }) => ({
+      ...venue,
+      target: textOf(now.target),
+      hasEarlierTarget: targets.beginsBefore(venue.id, day),
+      ...describeFigures(now, compared),
+      causes: causes.get(venue.id) ?? [],
+      unknownCosts: unknownCosts.get(venue.id) ?? [],
+      days: [...ofDays].map(([one, onDay]) => describeChartDay(one, onDay)),
+    })),
+    unassigned: { shiftCount: lost.length, revenue: sumOf(lost.map(({ shift }) => decimal(shift.total))).toString() },
+    days: days.map((one) => describeChartDay(one, groupOn(one))),
+    lastSuccessAt: exchange?.lastSuccessAt?.toISOString(),
+  };
+}
+
+/** Everything about yesterday, read at one moment. */
+export type ReadMorning = () => Promise<Morning>;
+
+export function createMorningReader(options: MorningReaderOptions): ReadMorning {
+  return () => options.inSnapshot((transaction) => readAll(transaction, options));
+}

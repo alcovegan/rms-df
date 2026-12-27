@@ -1,20 +1,10 @@
-import {
-  ChevronRight,
-  CloudAlert,
-  FileQuestionMark,
-  HardDrive,
-  KeyRound,
-  type LucideIcon,
-  ReceiptText,
-  Unplug,
-} from 'lucide-react';
+import { ChevronRight, ReceiptText } from 'lucide-react';
 
 import { shiftAddress } from '@/addresses.ts';
 import { AppLink } from '@/components/AppLink.tsx';
 import { ConnectionNotice } from '@/components/ConnectionNotice.tsx';
 import { EmptyCard } from '@/components/EmptyCard.tsx';
 import { LoadingCard } from '@/components/LoadingCard.tsx';
-import { Notice } from '@/components/Notice.tsx';
 import { Card } from '@/components/ui/card.tsx';
 import type { QuestionView } from '@/lib/use-question.ts';
 import { cn } from '@/lib/utils.ts';
@@ -24,18 +14,10 @@ import { CostLine, IncompleteNote } from './CostSummary.tsx';
 import { viewCosts } from './costs.ts';
 import { countReceipts, formatCalculatedMoney, formatMoney, formatPercent, formatTime } from './format.ts';
 import { shownDayOf } from './shown-day.ts';
-import { chooseEmptyText, describeNextAttempt, describeUpdate } from './notices.ts';
-import { emptyTexts, pageTexts, problemTexts } from './texts.ts';
-import { isProblem, type Problem } from './problems.ts';
+import { chooseEmptyText, describeUpdate } from './notices.ts';
+import { emptyTexts, pageTexts } from './texts.ts';
+import { TillNotice } from './TillNotice.tsx';
 import { useShifts } from './use-shifts.ts';
-
-const problemIcons: Readonly<Record<Problem, LucideIcon>> = {
-  no_free_place: Unplug,
-  login_refused: KeyRound,
-  till_unavailable: CloudAlert,
-  till_answer_wrong: FileQuestionMark,
-  not_saved: HardDrive,
-};
 
 export function ShiftsPage() {
   const view = useShifts();
@@ -63,13 +45,8 @@ function Trouble({ state, data: report, now }: QuestionView<ShiftsReport>) {
   if (state === 'server-down' || state === 'database-down') {
     return <ConnectionNotice state={state}>{report && report.shifts.length > 0 && pageTexts.olderData}</ConnectionNotice>;
   }
-  if (!report || !isProblem(report.exchange.state)) return undefined;
-  const { heading, explanation } = problemTexts[report.exchange.state];
-  return (
-    <Notice Icon={problemIcons[report.exchange.state]} heading={heading}>
-      {explanation} <span className="font-medium">{describeNextAttempt(report.exchange, now)}</span>
-    </Notice>
-  );
+  if (!report) return undefined;
+  return <TillNotice exchange={report.exchange} now={now} />;
 }
 
 interface ShiftsProps {

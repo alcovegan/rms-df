@@ -1,5 +1,5 @@
 import { type Decimal, decimal, type RecordedSale, type WarehouseCalculation } from '@rms/domain';
-import { and, asc, eq, exists, getTableColumns, gte, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, exists, getTableColumns, gte, inArray, lt, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { costedSales, shiftCosts, shifts, shiftVersions } from '../database/schema.ts';
@@ -21,9 +21,17 @@ export function selectSales(transaction: NodePgDatabase) {
     .innerJoin(shifts, eq(shifts.id, costedSales.shiftId));
 }
 
-/** All rows of the warehouse, or only those of a moment and later. Also those that take nothing. In no order. */
-export function readSales(transaction: NodePgDatabase, warehouseId: string, since: Date | undefined): Promise<CostedSale[]> {
-  return selectSales(transaction).where(and(eq(costedSales.warehouseId, warehouseId), since && gte(costedSales.soldAt, since)));
+/** Which part of a history. What happens at `since` belongs to it, what happens at `until` does not. */
+export interface Period {
+  readonly since?: Date | undefined;
+  readonly until?: Date | undefined;
+}
+
+/** All rows of the warehouse, or only those of the period. Also those that take nothing. In no order. */
+export function readSales(transaction: NodePgDatabase, warehouseId: string, { since, until }: Period): Promise<CostedSale[]> {
+  return selectSales(transaction).where(
+    and(eq(costedSales.warehouseId, warehouseId), since && gte(costedSales.soldAt, since), until && lt(costedSales.soldAt, until)),
+  );
 }
 
 /** Undefined for a sale that has nothing to do with the stock. */
