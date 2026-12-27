@@ -23,8 +23,12 @@ export function venue(name: string, figures: Figures = S5, changes: Partial<Morn
   return { id: name, name, city: 'Приозёрск', brandNames: [], hasTill: true, target: '13', ...figures, causes: [], unknownCosts: [], days: [], ...changes };
 }
 
-export function morning(venues: readonly MorningVenue[], group: Partial<Morning['group']> = {}): Pick<Morning, 'group' | 'venues'> {
-  return { venues: [...venues], group: { ...S5, target: '13', ...group } };
+export function morning(
+  venues: readonly MorningVenue[],
+  group: Partial<Morning['group']> = {},
+  unassigned: Morning['unassigned'] = { shiftCount: 0, revenue: '0' },
+): Pick<Morning, 'group' | 'venues' | 'unassigned'> {
+  return { venues: [...venues], group: { ...S5, target: '13', ...group }, unassigned };
 }
 
 export function chartDay(changes: Partial<ChartDay> = {}): ChartDay {

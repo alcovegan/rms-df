@@ -37,6 +37,14 @@ describe('what keeps the overspend from being told', () => {
     expect(describeOverspend(morning([venue('Речная', NO_SHIFT, { hasTill: false })], NO_SHIFT))).toEqual({ kind: 'no_till' });
   });
 
+  test('all sales of the day belong to no venue: that is no day without a shift, whether there is a till or not', () => {
+    const lost = { shiftCount: 1, revenue: '23142.5' } as const;
+    for (const hasTill of [true, false]) {
+      expect(describeOverspend(morning([venue('Речная', NO_SHIFT, { hasTill })], NO_SHIFT, lost))).toEqual({ kind: 'unassigned', revenue: '23142.5' });
+    }
+    expect(describeOverspend(morning([venue('Речная')], {}, lost)).kind).toBe('compared');
+  });
+
   test('a venue is being calculated: it is named if there are others', () => {
     expect(describeOverspend(morning([venue('Ждём', CALCULATING), venue('Готово')], CALCULATING))).toEqual({ kind: 'calculating', waitsFor: ['Ждём'] });
     expect(describeOverspend(morning([venue('Ждём', CALCULATING)], CALCULATING))).toEqual({ kind: 'calculating', waitsFor: [] });

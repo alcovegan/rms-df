@@ -14,7 +14,7 @@ import { revenueTexts as texts } from './texts.ts';
 const CHART_HEIGHT = 144;
 
 /** What yesterday has brought in, beside the same weekday of the week before. */
-export function RevenueCard({ morning: { group, comparedDay, days }, now }: { readonly morning: Morning; readonly now: Date }) {
+export function RevenueCard({ morning: { group, comparedDay, days, unassigned }, now }: { readonly morning: Morning; readonly now: Date }) {
   const { revenue, comparedRevenue, receiptCount, openShiftCount } = group;
   const change = revenue === null ? undefined : findChange(revenue, comparedRevenue);
   const average = revenue === null ? undefined : findAverageReceipt(revenue, receiptCount);
@@ -32,7 +32,7 @@ export function RevenueCard({ morning: { group, comparedDay, days }, now }: { re
           </Pill>
         )
       }
-      value={revenue === null ? texts.noShift : formatMoney(revenue)}
+      value={revenue === null ? (unassigned.shiftCount > 0 ? texts.unassigned : texts.noShift) : formatMoney(revenue)}
       isWord={revenue === null}
       chart={hasValues('revenue', days) && <DailyChart kind="revenue" days={days} height={CHART_HEIGHT} now={now} />}
     >

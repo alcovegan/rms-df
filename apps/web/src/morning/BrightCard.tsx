@@ -45,6 +45,12 @@ function Answer({ view, day }: { readonly view: OverspendView; readonly day: str
       return <NoShift day={day} />;
     case 'no_till':
       return <Missing heading={texts.noTill}>{texts.noTillAdvice}</Missing>;
+    case 'unassigned':
+      return (
+        <Missing heading={texts.unassigned}>
+          {texts.unassignedSum} <span className="num font-medium">{formatMoney(view.revenue)}</span>. {texts.unassignedAdvice}
+        </Missing>
+      );
     case 'calculating':
       return (
         <Missing heading={texts.calculating}>

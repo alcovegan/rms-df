@@ -37,6 +37,11 @@ export const brightTexts = {
   noTill: 'Касса не подключена',
   noTillAdvice: 'Выручку и проданные блюда RMS берёт из кассы. Попросите того, кто настраивает систему, подключить её.',
 
+  unassigned: 'Вчерашние продажи не привязаны к заведению',
+  /** The sum follows. */
+  unassignedSum: 'Касса продала на',
+  unassignedAdvice: 'RMS не знает, в каком заведении она работает. Сообщите тому, кто настраивает систему: после этого цифры появятся здесь.',
+
   noTarget: 'Плана фудкоста пока нет',
   setTarget: 'Задайте план фудкоста',
   setTargets: 'Задайте план фудкоста каждому заведению:',
@@ -57,11 +62,13 @@ export const foodCostTexts = {
   unknown: 'Неизвестен',
   unknownWhy: 'Себестоимости нет ни у одного блюда',
   noRevenue: 'Выручки не было, сравнить не с чем',
+  unassigned: 'Пока неизвестен',
   noShift: 'Вчера смен не было',
 } as const;
 
 export const revenueTexts = {
   heading: 'Выручка',
+  unassigned: 'Пока неизвестна',
   noShift: 'Вчера смен не было',
   averageReceipt: 'средний чек',
   /** By `Date.getUTCDay()`. */

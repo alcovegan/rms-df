@@ -5,6 +5,8 @@ import { findMissingPart, type Sign, signOfMoney } from './numbers.ts';
 /** What the bright card has to say about yesterday. One thing at a time: the first that keeps the overspend from being told. */
 export type OverspendView =
   | { readonly kind: 'no_till' | 'no_shift' }
+  /** Somebody has sold something, and RMS does not know in which venue. */
+  | { readonly kind: 'unassigned'; readonly revenue: ExactNumber }
   /** `waitsFor`: only if there are other venues, whose figures are there already. */
   | { readonly kind: 'calculating'; readonly waitsFor: readonly string[] }
   | { readonly kind: 'unknown_cost'; readonly unknownCosts: readonly UnknownCost[] }
@@ -34,8 +36,9 @@ function hasOverspent({ overspend }: MorningVenue): boolean {
   return overspend !== null && signOfMoney(overspend) > 0;
 }
 
-export function describeOverspend({ group, venues }: Pick<Morning, 'group' | 'venues'>): OverspendView {
+export function describeOverspend({ group, venues, unassigned }: Pick<Morning, 'group' | 'venues' | 'unassigned'>): OverspendView {
   const worked = venues.filter(({ shiftCount }) => shiftCount > 0);
+  if (group.shiftCount === 0 && unassigned.shiftCount > 0 && unassigned.revenue !== null) return { kind: 'unassigned', revenue: unassigned.revenue };
   if (group.shiftCount === 0) return { kind: venues.some(({ hasTill }) => hasTill) ? 'no_shift' : 'no_till' };
   if (group.state === 'calculating') {
     return { kind: 'calculating', waitsFor: worked.length > 1 ? worked.filter(({ state }) => state === 'calculating').map(({ name }) => name) : [] };

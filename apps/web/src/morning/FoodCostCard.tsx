@@ -15,17 +15,18 @@ import { foodCostTexts as texts } from './texts.ts';
 const CHART_HEIGHT = 144;
 
 /** The number, or the word that stands in its place, and why it does. */
-function describeValue({ shiftCount, state, foodCost, revenue, cost }: Morning['group']): { readonly value: string; readonly isWord: boolean; readonly why?: string } {
+function describeValue({ group: { shiftCount, state, foodCost, revenue, cost }, unassigned }: Morning): { readonly value: string; readonly isWord: boolean; readonly why?: string } {
   if (foodCost !== null) return { value: formatPercent(foodCost), isWord: false };
-  if (shiftCount === 0) return { value: texts.noShift, isWord: true };
+  if (shiftCount === 0) return { value: unassigned.shiftCount > 0 ? texts.unassigned : texts.noShift, isWord: true };
   if (state === 'calculating') return { value: texts.calculating, isWord: true };
   const hasNoRevenue = cost !== null && revenue !== null && signOfMoney(revenue) <= 0;
   return { value: texts.unknown, isWord: true, why: hasNoRevenue ? texts.noRevenue : texts.unknownWhy };
 }
 
-export function FoodCostCard({ morning: { group, venues, days }, now }: { readonly morning: Morning; readonly now: Date }) {
+export function FoodCostCard({ morning, now }: { readonly morning: Morning; readonly now: Date }) {
+  const { group, venues, days } = morning;
   const { foodCost, deviation, target, revenueWithoutCost } = group;
-  const { value, isWord, why } = describeValue(group);
+  const { value, isWord, why } = describeValue(morning);
   const missing = foodCost === null ? undefined : findMissingPart(revenueWithoutCost);
   const isAnyPlanned = venues.some((venue) => venue.shiftCount > 0 && venue.target !== null);
   return (
