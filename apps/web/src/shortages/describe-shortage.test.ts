@@ -53,7 +53,7 @@ test('the three largest of all warehouses, the largest first', () => {
 const plain = (texts: readonly string[]) => texts.map((text) => text.replaceAll(/\s/g, ' '));
 
 test('without anything to hint at there is no hint', () => {
-  expect(describeHints(shortageOf(), NOW)).toEqual([]);
+  expect(describeHints(shortageOf(), [], NOW)).toEqual([]);
 });
 
 const reviewedBefore = { quantity: '0.8', userName: 'Ольга Соколова', at: '2026-12-26T10:15:00.000Z' } as const;
@@ -64,40 +64,60 @@ const MAYBE = 'Возможно, ошиблись числом или поздн
 describe('a surplus right before or right after', () => {
   test('before: when, how much, and what is missing together', () => {
     const shortage = shortageOf({ quantity: '28.8', previousSurplus: before('28') });
-    expect(plain(describeHints(shortage, NOW))).toEqual([`При прошлом подсчёте, 24 декабря, было на 28 кг больше, чем по учёту. Вместе не хватает 0,8 кг. ${MAYBE}`]);
-    expect(describeTogether(shortage)?.replaceAll(/\s/g, ' ')).toBe('Вместе с прошлым подсчётом не хватает 0,8 кг.');
+    expect(plain(describeHints(shortage, [], NOW))).toEqual([`При прошлом подсчёте, 24 декабря, было на 28 кг больше, чем по учёту. Вместе не хватает 0,8 кг. ${MAYBE}`]);
+    expect(describeTogether(shortage, [])?.replaceAll(/\s/g, ' ')).toBe('Вместе с прошлым подсчётом не хватает 0,8 кг.');
   });
 
   test('after: the goods were found again', () => {
     const shortage = shortageOf({ quantity: '3.68', nextSurplus: after('2.88') });
-    expect(plain(describeHints(shortage, NOW))).toEqual([`При следующем подсчёте, 28 декабря, было на 2,88 кг больше, чем по учёту. Вместе не хватает 0,8 кг. ${MAYBE}`]);
-    expect(describeTogether(shortage)?.replaceAll(/\s/g, ' ')).toBe('Вместе со следующим подсчётом не хватает 0,8 кг.');
+    expect(plain(describeHints(shortage, [], NOW))).toEqual([`При следующем подсчёте, 28 декабря, было на 2,88 кг больше, чем по учёту. Вместе не хватает 0,8 кг. ${MAYBE}`]);
+    expect(describeTogether(shortage, [])?.replaceAll(/\s/g, ' ')).toBe('Вместе со следующим подсчётом не хватает 0,8 кг.');
   });
 
   test('on both sides, and nothing is missing together', () => {
     const shortage = shortageOf({ quantity: '3', previousSurplus: before('1'), nextSurplus: after('2') });
-    expect(plain(describeHints(shortage, NOW))).toEqual([
+    expect(plain(describeHints(shortage, [], NOW))).toEqual([
       `При прошлом подсчёте, 24 декабря, было на 1 кг больше, чем по учёту. При следующем подсчёте, 28 декабря, было на 2 кг больше, чем по учёту. Вместе недостачи нет. ${MAYBE}`,
     ]);
-    expect(describeTogether(shortage)?.replaceAll(/\s/g, ' ')).toBe('Вместе с прошлым и следующим подсчётом недостачи нет.');
-    expect(plain(describeHints(shortageOf({ quantity: '1', nextSurplus: after('2') }), NOW))[0]).toContain('Вместе недостачи нет.');
+    expect(describeTogether(shortage, [])?.replaceAll(/\s/g, ' ')).toBe('Вместе с прошлым и следующим подсчётом недостачи нет.');
+    expect(plain(describeHints(shortageOf({ quantity: '1', nextSurplus: after('2') }), [], NOW))[0]).toContain('Вместе недостачи нет.');
   });
 
   test('only from a tenth of the shortage on, and what is told is what is set off', () => {
     const [enough, little] = [shortageOf({ quantity: '5', previousSurplus: before('0.5') }), shortageOf({ quantity: '5', previousSurplus: before('0.4999999999') })];
-    expect(describeHints(enough, NOW)).toHaveLength(1);
-    expect([describeHints(little, NOW), describeTogether(little)]).toEqual([[], undefined]);
-    expect(plain(describeHints(shortageOf({ quantity: '5', previousSurplus: before('0.4'), nextSurplus: after('3') }), NOW))).toEqual([
+    expect(describeHints(enough, [], NOW)).toHaveLength(1);
+    expect([describeHints(little, [], NOW), describeTogether(little, [])]).toEqual([[], undefined]);
+    expect(plain(describeHints(shortageOf({ quantity: '5', previousSurplus: before('0.4'), nextSurplus: after('3') }), [], NOW))).toEqual([
       `При следующем подсчёте, 28 декабря, было на 3 кг больше, чем по учёту. Вместе не хватает 2 кг. ${MAYBE}`,
     ]);
   });
 
+  test('one that stands between two shortages is named beside both and excuses neither', () => {
+    const between = { quantity: '1', at: '2026-12-24T18:00:00.000Z' } as const;
+    const [earlier, later] = [shortageOf({ countId: 'first', quantity: '1', nextSurplus: between }), shortageOf({ countId: 'third', quantity: '1', previousSurplus: between })];
+    const all = [earlier, later];
+    expect(plain(describeHints(earlier, all, NOW))).toEqual([`При следующем подсчёте, 24 декабря, было на 1 кг больше, чем по учёту. ${MAYBE}`]);
+    expect(plain(describeHints(later, all, NOW))).toEqual([`При прошлом подсчёте, 24 декабря, было на 1 кг больше, чем по учёту. ${MAYBE}`]);
+    expect(all.map((one) => describeTogether(one, all))).toEqual([undefined, undefined]);
+    // Another item was counted at the same moment.
+    expect(describeTogether(earlier, [earlier, { ...later, stockItemId: 'salt' }])).toBeDefined();
+  });
+
+  test('the card knows the other shortage although it is not among the largest', () => {
+    const between = { quantity: '1', at: '2026-12-24T18:00:00.000Z' } as const;
+    const [large, small] = [shortageOf({ quantity: '5', cost: '500', nextSurplus: between }), shortageOf({ countId: 'third', quantity: '1', cost: '1', previousSurplus: between })];
+    const [shown] = largestOf(shortagesIn([large, small]), 1);
+    expect(shown && describeTogether(shown.shortage, shown.inWarehouse)).toBeUndefined();
+    const [elsewhere] = largestOf(shortagesIn([large], [small]), 1);
+    expect(elsewhere && describeTogether(elsewhere.shortage, elsewhere.inWarehouse), 'the same item in another warehouse').toBeDefined();
+  });
+
   test('less than can be shown is not told', () => {
-    expect(describeHints(shortageOf({ quantity: '0.003', previousSurplus: before('0.0004') }), NOW)).toEqual([]);
+    expect(describeHints(shortageOf({ quantity: '0.003', previousSurplus: before('0.0004') }), [], NOW)).toEqual([]);
   });
 
   test('it stands beside what has changed after a review', () => {
-    expect(describeHints(shortageOf({ quantity: '28.8', previousSurplus: before('28'), reviewedBefore }), NOW)).toHaveLength(2);
+    expect(describeHints(shortageOf({ quantity: '28.8', previousSurplus: before('28'), reviewedBefore }), [], NOW)).toHaveLength(2);
   });
 });
 
@@ -113,9 +133,9 @@ test.each([
 
 test('another quantity than the reviewed one', () => {
   // The hour is that of the machine: its formats are made before a test can choose another time zone.
-  expect(plain(describeHints(shortageOf({ quantity: '1.8', reviewedBefore }), NOW))).toEqual([expect.stringMatching(/^После разбора изменилась, была 0,8 кг\. Разбирали 26 декабря, \d\d:15, Ольга Соколова\.$/)]);
+  expect(plain(describeHints(shortageOf({ quantity: '1.8', reviewedBefore }), [], NOW))).toEqual([expect.stringMatching(/^После разбора изменилась, была 0,8 кг\. Разбирали 26 декабря, \d\d:15, Ольга Соколова\.$/)]);
 });
 
 test('nothing is said about another shortage of the item: each one is open for its own sake', () => {
-  expect(plain(describeHints(shortageOf({ reviewedBefore }), NOW)).join(' ')).not.toMatch(/друг|обе/);
+  expect(plain(describeHints(shortageOf({ reviewedBefore }), [], NOW)).join(' ')).not.toMatch(/друг|обе/);
 });

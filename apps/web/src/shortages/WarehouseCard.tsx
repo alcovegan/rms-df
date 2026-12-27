@@ -41,7 +41,7 @@ export function WarehouseCard({ warehouse: { warehouseName, venueName, cost, ite
       <ul className={cn('divide-y', items.length > 1 ? 'border-t' : 'mt-2')}>
         {items.map((shortage) => {
           const key = keyOf(shortage);
-          return <ShortageRow key={key} shortage={shortage} isChosen={chosen.includes(key)} hasChanged={changed.includes(key)} now={now} onChoose={(isChosen) => onChoose([shortage], isChosen)} />;
+          return <ShortageRow key={key} shortage={shortage} inWarehouse={items} isChosen={chosen.includes(key)} hasChanged={changed.includes(key)} now={now} onChoose={(isChosen) => onChoose([shortage], isChosen)} />;
         })}
       </ul>
     </Card>
@@ -68,6 +68,8 @@ function ChooseAll({ state, onChoose }: ChooseAllProps) {
 
 interface ShortageRowProps {
   readonly shortage: Shortage;
+  /** Everything that is missing there. */
+  readonly inWarehouse: readonly Shortage[];
   readonly isChosen: boolean;
   /** It was chosen, and then its quantity has changed. */
   readonly hasChanged: boolean;
@@ -76,11 +78,11 @@ interface ShortageRowProps {
 }
 
 /** The whole row chooses. Only the way to the count is beside it: whoever wants to look must not choose by accident. */
-function ShortageRow({ shortage, isChosen, hasChanged, now, onChoose }: ShortageRowProps) {
+function ShortageRow({ shortage, inWarehouse, isChosen, hasChanged, now, onChoose }: ShortageRowProps) {
   const id = useId();
   const { countId, name, unit, quantity, cost, countedAt, userName } = shortage;
   const worth = describeWorth(cost);
-  const hints = [describeCounts(shortage) ?? [], describeHints(shortage, now)].flat();
+  const hints = [describeCounts(shortage) ?? [], describeHints(shortage, inWarehouse, now)].flat();
   return (
     <li className="flex flex-col py-1 md:flex-row md:items-start md:gap-2">
       <label className="flex min-h-11 min-w-0 grow cursor-pointer gap-3 rounded-2xl px-3 py-3 hover:bg-muted has-checked:bg-muted has-disabled:cursor-default">

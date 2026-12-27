@@ -87,10 +87,10 @@ function Missing({ shortages, now, isOlder }: { readonly shortages: Shortages; r
   );
 }
 
-function Row({ shortage, warehouseName, now }: PlacedShortage & { readonly now: Date }) {
+function Row({ shortage, warehouseName, inWarehouse, now }: PlacedShortage & { readonly now: Date }) {
   const { name, quantity, unit, cost } = shortage;
   const worth = describeWorth(cost);
-  const together = describeTogether(shortage);
+  const together = describeTogether(shortage, inWarehouse);
   return (
     <li className="grid gap-x-8 gap-y-1 py-3.5 last:pb-0 md:grid-cols-[minmax(0,1fr)_auto]">
       <p className="text-base leading-snug font-medium tracking-tight wrap-anywhere">{name}</p>

@@ -28,11 +28,13 @@ export function describePeriod({ since, countedAt }: Pick<Shortage, 'since' | 'c
 export interface PlacedShortage {
   readonly shortage: Shortage;
   readonly warehouseName: string;
+  /** Everything that is missing there. */
+  readonly inWarehouse: readonly Shortage[];
 }
 
 /** Of all warehouses together, the largest money first. */
 export function largestOf({ warehouses }: Pick<Shortages, 'warehouses'>, count: number): PlacedShortage[] {
-  const all = warehouses.flatMap(({ warehouseName, items }) => items.map((shortage) => ({ shortage, warehouseName })));
+  const all = warehouses.flatMap(({ warehouseName, items }) => items.map((shortage) => ({ shortage, warehouseName, inWarehouse: items })));
   const compare = ({ shortage: { cost: one } }: PlacedShortage, { shortage: { cost: other } }: PlacedShortage): number => {
     if (decimal(one).isMoreThan(other)) return -1;
     return decimal(other).isMoreThan(one) ? 1 : 0;
@@ -50,6 +52,15 @@ function isTold({ quantity }: Pick<Shortage, 'quantity'>, surplus: Shortage['pre
   return !decimal(quantity).isMoreThan(exact.times(LEAST_PART)) && exact.roundedTo(SHOWN_PLACES).isMoreThan('0');
 }
 
+/** One of its surpluses stands beside another open shortage too: it can make up for one of them at most, and nobody knows for which. */
+function sharesSurplus({ stockItemId, previousSurplus, nextSurplus }: Shortage, inWarehouse: readonly Shortage[]): boolean {
+  return inWarehouse.some(
+    (other) =>
+      other.stockItemId === stockItemId &&
+      ((previousSurplus !== null && other.nextSurplus?.at === previousSurplus.at) || (nextSurplus && other.previousSurplus?.at === nextSurplus.at)),
+  );
+}
+
 /** «не хватает 0,8 кг»: what is left of the shortage after the surpluses that the page tells. */
 function describeRest({ quantity, unit }: Shortage, surpluses: readonly { readonly quantity: ExactNumber }[]): string {
   const rest = surpluses.reduce((left, surplus) => left.minus(surplus.quantity), decimal(quantity));
@@ -57,15 +68,15 @@ function describeRest({ quantity, unit }: Shortage, surpluses: readonly { readon
 }
 
 /** Beside the quantity on the morning screen: it may be much less, or nothing, together with the counts around it. */
-export function describeTogether(shortage: Shortage): string | undefined {
+export function describeTogether(shortage: Shortage, inWarehouse: readonly Shortage[]): string | undefined {
   const { previousSurplus, nextSurplus } = shortage;
   const [previous, next] = [isTold(shortage, previousSurplus), isTold(shortage, nextSurplus)];
-  if (!previous && !next) return undefined;
+  if ((!previous && !next) || sharesSurplus(shortage, inWarehouse)) return undefined;
   const others = previous && next ? texts.withBoth : previous ? texts.withPrevious : texts.withNext;
   return `${texts.together} ${others} ${describeRest(shortage, [previousSurplus, nextSurplus].filter((one) => isTold(shortage, one)))}.`;
 }
 
-function describeSurpluses(shortage: Shortage, now: Date): string | undefined {
+function describeSurpluses(shortage: Shortage, inWarehouse: readonly Shortage[], now: Date): string | undefined {
   const { previousSurplus, nextSurplus, unit } = shortage;
   const told = [
     { count: texts.previousCount, surplus: previousSurplus },
@@ -74,13 +85,14 @@ function describeSurpluses(shortage: Shortage, now: Date): string | undefined {
   if (told.length === 0) return undefined;
   const today = localDayOf(now.toISOString());
   const each = told.map(({ count, at, quantity }) => `${count} ${formatCalendarDay(localDayOf(at), today)}, ${texts.wasMore} ${formatQuantity(quantity, unit)} ${texts.thanBooks}`);
-  return `${each.join(' ')} ${texts.together} ${describeRest(shortage, told)}. ${texts.maybe}`;
+  const together = sharesSurplus(shortage, inWarehouse) ? [] : [`${texts.together} ${describeRest(shortage, told)}.`];
+  return [...each, ...together, texts.maybe].join(' ');
 }
 
 /** What RMS knows beside the numbers: counts around it that have found too much, and an earlier review. */
-export function describeHints(shortage: Shortage, now: Date): string[] {
+export function describeHints(shortage: Shortage, inWarehouse: readonly Shortage[], now: Date): string[] {
   const { reviewedBefore, unit } = shortage;
-  const surpluses = describeSurpluses(shortage, now);
+  const surpluses = describeSurpluses(shortage, inWarehouse, now);
   const reviewed =
     reviewedBefore &&
     `${texts.changed} ${formatQuantity(reviewedBefore.quantity, unit)}. ${texts.reviewed} ${formatDayAndTime(reviewedBefore.at, now)}, ${reviewedBefore.userName}.`;
