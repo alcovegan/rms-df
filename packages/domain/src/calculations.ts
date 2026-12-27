@@ -1,4 +1,5 @@
 import { type Decimal, decimal } from './decimal.ts';
+import { findShortages, type FoundCount } from './item-shortages.ts';
 import { compareWithOrder, type PricedQuantity } from './purchase-orders.ts';
 import { type TakenIngredient, takeForCooking } from './recipes.ts';
 import { KOPECK_DECIMAL_PLACES, roundToKopecks } from './rounding.ts';
@@ -178,6 +179,14 @@ function readTakenItem(input: unknown): TakenItem {
   };
 }
 
+function readFoundCount(input: unknown): FoundCount {
+  const at = new Date(readText(input, 'at'));
+  if (Number.isNaN(at.getTime())) throw new Error('Expected a moment in "at"');
+  const isReviewed = readValue(input, 'isReviewed');
+  if (typeof isReviewed !== 'boolean') throw new Error('Expected true or false in "isReviewed"');
+  return { at, quantityDifference: decimal(readText(input, 'quantityDifference')), costDifference: decimal(readText(input, 'costDifference')), isReviewed };
+}
+
 /** Nobody has looked at these documents before. */
 const CHECKED = { refusesShortages: true } as const;
 
@@ -286,4 +295,21 @@ export const calculations: Readonly<Record<string, Calculation>> = {
       causes: findCauses(overspend, readList(input, 'items').map(readTakenItem)).map(({ stockItemId, contribution }) => ({ item: stockItemId, contribution: showMoney(contribution) })),
     };
   },
+  /**
+   * What the counts of one item in one warehouse say about what is missing, in the order of happening:
+   * `{ "counts": [{ "at": "2026-12-26T18:00:00Z", "quantityDifference": "28", "costDifference": "9886.8965517241", "isReviewed": false },
+   * { "at": "2026-12-26T18:06:00Z", "quantityDifference": "-28.8", "costDifference": "-10169.3793103448", "isReviewed": false }] }`
+   * -> `{ "shortages": [{ "first": 0, "last": 1, "quantity": "0.8", "cost": "282.48", "previousSurplus": null }] }`. Counts of at most
+   * twelve hours are one, a reviewed one is in none. `first` and `last` are their places in the list. The quantities are exact, the
+   * money has two decimal places. `previousSurplus`: how much was too much in the counts right before.
+   */
+  'item-shortages': (input) => ({
+    shortages: findShortages(readList(input, 'counts').map(readFoundCount)).map(({ first, last, quantity, cost, previousSurplus }) => ({
+      first,
+      last,
+      quantity: quantity.toString(),
+      cost: cost.toFixed(KOPECK_DECIMAL_PLACES),
+      previousSurplus: previousSurplus?.toString() ?? null,
+    })),
+  }),
 };
