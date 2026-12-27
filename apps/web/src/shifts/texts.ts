@@ -71,7 +71,7 @@ export const dishProblems: Readonly<Record<DishProblem, { readonly name: string;
   },
   no_recipe: {
     name: 'Нет рецептуры',
-    advice: 'Запишите её с датой этой смены, и себестоимость появится сама.',
+    advice: 'Запишите её с датой этой смены или раньше. Себестоимость появится, если продукты уже были на складе.',
   },
   no_warehouse: {
     name: 'Склад неизвестен',

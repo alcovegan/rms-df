@@ -37,7 +37,13 @@ export const causeSchema = z.object({
 });
 export type Cause = z.infer<typeof causeSchema>;
 
-const unknownCostSchema = z.object({ problem: z.enum(DISH_PROBLEMS), revenue: exactNumberSchema, dishNames: z.array(z.string()) });
+const unknownCostSchema = z.object({
+  problem: z.enum(DISH_PROBLEMS),
+  revenue: exactNumberSchema,
+  dishNames: z.array(z.string()),
+  /** What had no price yet, by name. A page that is newer than its server does without. */
+  missing: z.array(z.object({ stockItemId: z.string(), name: z.string(), warehouseName: z.string() })).optional(),
+});
 export type UnknownCost = z.infer<typeof unknownCostSchema>;
 
 const chartDaySchema = figuresSchema.pick({ state: true, revenue: true, foodCost: true, revenueWithoutCost: true, overspend: true }).extend({ day: z.iso.date(), target: targetSchema });

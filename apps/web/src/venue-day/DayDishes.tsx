@@ -1,7 +1,7 @@
 import { CircleHelp } from 'lucide-react';
 import { type ReactNode, useCallback, useState } from 'react';
 
-import { NEW_RECIPE_ADDRESS } from '@/addresses.ts';
+import { NEW_RECIPE_ADDRESS, OPENING_ADDRESS } from '@/addresses.ts';
 import { AppLink } from '@/components/AppLink.tsx';
 import { formatCalculatedMoney, formatMoney, formatPercent, formatPortions } from '@/lib/format.ts';
 import { formatSignedMoney } from '@/lib/signed-format.ts';
@@ -95,6 +95,11 @@ function Problem({ dish: { problem, dishCode, missing } }: { readonly dish: DayD
       {problem === 'no_recipe' && (
         <AppLink href={NEW_RECIPE_ADDRESS} className="-mb-2 flex min-h-11 items-center self-start font-medium underline underline-offset-4">
           {texts.writeRecipe}
+        </AppLink>
+      )}
+      {problem === 'no_price_yet' && (
+        <AppLink href={OPENING_ADDRESS} className="-mb-2 flex min-h-11 items-center self-start font-medium underline underline-offset-4">
+          {texts.enterOpening}
         </AppLink>
       )}
     </div>

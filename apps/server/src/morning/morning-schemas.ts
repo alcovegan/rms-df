@@ -62,6 +62,9 @@ export const morningSchema = z
               problem: z.enum(DISH_PROBLEMS),
               revenue: roublesSchema,
               dishNames: z.array(z.string()).describe('As the till calls them, the largest revenue first'),
+              missing: z
+                .array(z.object({ stockItemId: z.uuid(), name: z.string(), warehouseName: z.string() }))
+                .describe('What had no price yet when a part of the portions was sold, by name, once for every warehouse. Empty for any other problem'),
             }),
           ),
           days: chartDaysSchema,

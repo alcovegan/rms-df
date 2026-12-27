@@ -13,13 +13,24 @@ export interface Reason {
   readonly way?: { readonly address: string; readonly name: string };
 }
 
-function explain(problem: DishProblem, dishNames: readonly string[]): Reason {
+type Missing = NonNullable<UnknownCost['missing']>;
+
+/** «На складе «Склад пиццы» не было: Куриное филе, Соус «Цезарь»» */
+function nameMissing(missing: Missing): string {
+  return [...Map.groupBy(missing, ({ warehouseName }) => warehouseName)]
+    .map(([warehouseName, own]) => `${texts.onStock} «${warehouseName}» ${texts.wasNot} ${listNames([...new Set(own.map(({ name }) => name))])}`)
+    .join('. ');
+}
+
+function explain(problem: DishProblem, dishNames: readonly string[], missing: Missing): Reason {
   const names = dishNames.length === 0 ? texts.nameless : listNames(dishNames);
   switch (problem) {
     case 'no_recipe':
       return { problem, text: `${texts.noRecipe} ${names}`, advice: texts.noRecipeAdvice, way: { address: NEW_RECIPE_ADDRESS, name: texts.writeRecipe } };
-    case 'no_price_yet':
-      return { problem, text: `${texts.noPrice} ${names}`, advice: texts.noPriceAdvice, way: { address: OPENING_ADDRESS, name: texts.enterOpening } };
+    case 'no_price_yet': {
+      const words = missing.length > 0 ? { text: nameMissing(missing), advice: texts.missingAdvice } : { text: `${texts.noPrice} ${names}`, advice: texts.noPriceAdvice };
+      return { problem, ...words, way: { address: OPENING_ADDRESS, name: texts.enterOpening } };
+    }
     case 'unmatched':
       return { problem, text: `${dishNames.length === 1 ? texts.unmatchedOne : texts.unmatchedMany} ${names}`, advice: texts.unmatchedAdvice };
     case 'no_warehouse':
@@ -29,5 +40,11 @@ function explain(problem: DishProblem, dishNames: readonly string[]): Reason {
 
 /** Every reason once, with the dishes of all venues. */
 export function explainUnknownCosts(unknownCosts: readonly UnknownCost[]): Reason[] {
-  return [...Map.groupBy(unknownCosts, ({ problem }) => problem)].map(([problem, own]) => explain(problem, [...new Set(own.flatMap(({ dishNames }) => dishNames))]));
+  return [...Map.groupBy(unknownCosts, ({ problem }) => problem)].map(([problem, own]) =>
+    explain(
+      problem,
+      [...new Set(own.flatMap(({ dishNames }) => dishNames))],
+      own.flatMap(({ missing = [] }) => missing),
+    ),
+  );
 }

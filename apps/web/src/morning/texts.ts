@@ -116,11 +116,16 @@ export const tillTexts = {
 /** Why a cost is not known, with the names of the dishes after a colon, and what to do. */
 export const unknownCostTexts = {
   noRecipe: 'Нет рецептуры:',
-  noRecipeAdvice: 'Запишите рецептуру с датой этого дня или раньше, и себестоимость появится сама.',
+  noRecipeAdvice: 'Запишите рецептуру с датой этого дня или раньше. Себестоимость появится, если продукты уже были на складе.',
   writeRecipe: 'Записать рецептуру',
   unmatchedOne: 'RMS не знает блюдо:',
   unmatchedMany: 'RMS не знает блюда:',
   unmatchedAdvice: 'Сообщите тому, кто настраивает систему.',
+  /** The name of the warehouse stands between them, and the products follow. */
+  onStock: 'На складе',
+  wasNot: 'не было:',
+  missingAdvice: 'Введите их начальный остаток: у следующих продаж себестоимость будет.',
+  /** An earlier server names only the dishes. */
   noPrice: 'На складе не было продуктов для блюд:',
   noPriceAdvice: 'Введите начальный остаток этих продуктов: у следующих продаж себестоимость будет.',
   enterOpening: 'Ввести начальный остаток',

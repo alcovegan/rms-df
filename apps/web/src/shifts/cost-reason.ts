@@ -8,7 +8,7 @@ const NAMES_BEFORE_THE_REST = 2;
 
 export function listNames(names: readonly string[]): string {
   if (names.length <= MOST_NAMES) return names.join(', ');
-  return `${names.slice(0, NAMES_BEFORE_THE_REST).join(', ')} ${reasonTexts.more} ${names.length - NAMES_BEFORE_THE_REST}`;
+  return `${names.slice(0, NAMES_BEFORE_THE_REST).join(', ')} ${reasonTexts.more}\u00A0${names.length - NAMES_BEFORE_THE_REST}`;
 }
 
 function explainProblem(problem: DishProblem, dishes: readonly SoldDish[]): string {
