@@ -15,6 +15,7 @@ import { formatCalendarDay, formatMoment, formatMoney, formatPlainPercent, forma
 import { type Memory, useQuestion } from '@/lib/use-question.ts';
 import { cn } from '@/lib/utils.ts';
 import { describeTerm } from '@/purchases/term.ts';
+import { describeWorth } from '@/shortages/describe-shortage.ts';
 import { countReceipts } from '@/shifts/format.ts';
 import { hasSameNumbers } from '@/shifts/same-numbers.ts';
 import { shiftTexts } from '@/shifts/texts.ts';
@@ -105,7 +106,7 @@ function Entry({ entry, now }: { readonly entry: JournalEntry; readonly now: Dat
           <Made entry={entry} />
           {entry.action === 'agreed_price_recorded' && <AgreedPrice entry={entry} />}
           {entry.action === 'food_cost_target_recorded' && <Target entry={entry} />}
-          {entry.lines.length > 0 && <Lines lines={entry.action === 'stock_count_recorded' ? inOrderOfResult(entry.lines) : entry.lines} />}
+          {entry.lines.length > 0 && <Lines lines={entry.action === 'stock_count_recorded' ? inOrderOfResult(entry.lines) : entry.lines} now={now} />}
           {entry.action === 'stock_count_recorded' && (
             <AppLink href={countAddress(entry.documentId)} className={ENTRY_LINK}>
               {journalTexts.openCount}
@@ -132,6 +133,8 @@ type DocumentEntry = Extract<JournalEntry, { readonly documentId: string }>;
 
 /** When it counts, or where it has happened. */
 function About({ entry, now }: { readonly entry: JournalEntry; readonly now: Date }) {
+  // Every shortage names its own warehouse.
+  if (entry.action === 'shortage_reviewed') return undefined;
   const today = localDayOf(now.toISOString());
   if (entry.action === 'recipe_recorded') {
     return (
@@ -293,25 +296,30 @@ function Made({ entry }: { readonly entry: JournalEntry }) {
 /** A large delivery must not push the other entries off the screen. */
 const SHOWN_LINES = 5;
 
-function Lines({ lines }: { readonly lines: readonly JournalLine[] }) {
+interface LinesProps {
+  readonly lines: readonly JournalLine[];
+  readonly now: Date;
+}
+
+function Lines({ lines, now }: LinesProps) {
   const isLong = lines.length > SHOWN_LINES + 1;
   const shown = isLong ? lines.slice(0, SHOWN_LINES) : lines;
   return (
     <div>
-      <LineList lines={shown} />
+      <LineList lines={shown} now={now} />
       {isLong && (
         <details>
           <summary className="flex min-h-11 cursor-pointer items-center text-[15px] font-medium underline underline-offset-4">
             {journalTexts.more} {lines.length - SHOWN_LINES}
           </summary>
-          <LineList lines={lines.slice(SHOWN_LINES)} />
+          <LineList lines={lines.slice(SHOWN_LINES)} now={now} />
         </details>
       )}
     </div>
   );
 }
 
-function LineList({ lines }: { readonly lines: readonly JournalLine[] }) {
+function LineList({ lines, now }: LinesProps) {
   return (
     <ul className="flex flex-col gap-2">
       {lines.map((line, place) => (
@@ -320,6 +328,7 @@ function LineList({ lines }: { readonly lines: readonly JournalLine[] }) {
           <span className="min-w-0 wrap-anywhere">{line.name}</span>
           <span className="ml-auto flex flex-wrap justify-end gap-x-3">
             <span className="num font-medium">{formatQuantity(line.quantity, line.unit)}</span>
+            {'countedAt' in line && describeWorth(line.cost) !== undefined && <span className="num font-medium">{describeWorth(line.cost)}</span>}
             {'price' in line && <span className="num text-muted-foreground">{formatPrice(line.price, line.unit)}</span>}
             {'previousPrice' in line && (
               <span className="text-muted-foreground">
@@ -327,6 +336,11 @@ function LineList({ lines }: { readonly lines: readonly JournalLine[] }) {
               </span>
             )}
           </span>
+          {'countedAt' in line && (
+            <p className="w-full text-sm text-muted-foreground wrap-anywhere">
+              {line.warehouseName}, {journalTexts.counted} <span className="num">{formatMoment(line.countedAt, now)}</span>
+            </p>
+          )}
           {'quantityDifference' in line && (
             <div className="w-full">
               <DifferenceText difference={line} unit={line.unit} />

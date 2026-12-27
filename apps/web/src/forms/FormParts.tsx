@@ -86,13 +86,15 @@ interface PhaseNoticeProps {
   readonly phase: ShownPhase;
   readonly fate: Pick<FateTexts, 'notSent' | 'unknown'>;
   readonly refusals: RefusalTexts;
+  /** What the button for `onClear` is called. */
+  readonly clear?: string;
   readonly onClear: () => void;
   /** More about a refusal than words that are always the same. */
   readonly children?: ReactNode;
 }
 
 /** What has become of the last sending, if it did not work out. Takes the focus: the button is far away from it. */
-export function PhaseNotice({ phase, fate, refusals, onClear, children }: PhaseNoticeProps) {
+export function PhaseNotice({ phase, fate, refusals, clear = sendingTexts.clear, onClear, children }: PhaseNoticeProps) {
   const notice = useRef<HTMLDivElement>(null);
   const refusal = phase.name === 'editing' ? phase.refusal : undefined;
   const refused = refusal && (refusals[refusal] ?? commonRefusals.invalid_request);
@@ -117,7 +119,7 @@ export function PhaseNotice({ phase, fate, refusals, onClear, children }: PhaseN
           {children}
           {/* Here and not in the bar below: a thumb that goes for the main button must not empty the form. */}
           <button type="button" onClick={onClear} className={cn(secondButton, 'mt-4')}>
-            {sendingTexts.clear}
+            {clear}
           </button>
         </Notice>
       )}

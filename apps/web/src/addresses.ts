@@ -3,6 +3,8 @@ export const MORNING_ADDRESS = '/';
 /** The id of a venue follows, and then a day or the plan. */
 export const VENUES_ADDRESS = '/venues';
 const PLAN = 'plan';
+/** What the counts have found missing. */
+export const SHORTAGES_ADDRESS = '/shortages';
 /** Shows whether the parts of the system work together. */
 export const SYSTEM_ADDRESS = '/system';
 export const SHIFTS_ADDRESS = '/shifts';

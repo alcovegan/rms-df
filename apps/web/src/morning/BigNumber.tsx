@@ -8,6 +8,8 @@ const WIDTH_OF_SIGN = 0.6;
 const SIZES = {
   /** The sum that the page is opened for. */
   large: 'text-[min(3.5rem,var(--fitting))] leading-none tracking-[-0.04em] sm:text-[min(5.25rem,var(--fitting))]',
+  /** The sum of a card that stands below the one that the page is opened for. */
+  card: 'text-[min(2.25rem,var(--fitting))] leading-none tracking-tight sm:text-[min(2.75rem,var(--fitting))]',
   /** One of several figures. */
   middle: 'text-[min(1.5rem,var(--fitting))] leading-tight tracking-tight sm:text-[min(1.875rem,var(--fitting))]',
 } as const;
