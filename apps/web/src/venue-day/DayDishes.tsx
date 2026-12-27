@@ -33,10 +33,13 @@ export function DayDishes({ day }: { readonly day: VenueDay }) {
   );
 }
 
-/** The numbers stand in pairs below the dish, on a tablet in one line, on a wide screen beside it. */
+/**
+ * The numbers stand in pairs below the dish, on a tablet in one line, on a wide screen beside it. Sums of tens of millions fit
+ * into their columns, also where the letters are a little wider.
+ */
 function DishFigures({ dish: { dishName, quantity, sum, cost, foodCost, overspend } }: { readonly dish: DayDish }) {
   return (
-    <span className="grid grid-cols-2 items-baseline gap-x-4 gap-y-1.5 md:grid-cols-5 lg:grid-cols-[minmax(0,1fr)_7rem_7.5rem_7.5rem_4.5rem_7.5rem]">
+    <span className="grid grid-cols-2 items-baseline gap-x-4 gap-y-1.5 md:grid-cols-[6.5rem_minmax(0,1.3fr)_minmax(0,1.3fr)_4rem_minmax(0,1.2fr)] lg:grid-cols-[minmax(0,1fr)_7rem_8.5rem_7.5rem_4.5rem_7.5rem]">
       <span className="col-span-2 text-base leading-snug font-medium wrap-anywhere md:col-span-5 lg:col-span-1">{dishName ?? texts.nameless}</span>
       <span className="num text-muted-foreground lg:text-right">{formatPortions(quantity)}</span>
       <span className="num text-right text-base font-medium wrap-anywhere whitespace-normal">{formatMoney(sum)}</span>
