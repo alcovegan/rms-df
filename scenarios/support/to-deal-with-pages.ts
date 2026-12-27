@@ -125,6 +125,12 @@ export class ToDealWithPages extends ShortagesPages {
     await this.expectNoText(/выбрано[^\d]{0,5}[1-9]/i);
   }
 
+  /** The bar at the lower edge may stand over the row, and nobody taps what they do not see. */
+  override async tapOn(item: Pick<Named, 'name'>, text: string): Promise<void> {
+    await this.checkbox(item).evaluate((box) => box.scrollIntoView({ block: 'center' }));
+    await super.tapOn(item, text);
+  }
+
   get risesHeading(): Locator {
     return this.page.getByRole('heading', { name: HEADING, level: 1 });
   }

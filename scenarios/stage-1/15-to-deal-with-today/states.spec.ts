@@ -172,7 +172,7 @@ test.describe('the card «Разобрать сегодня» on the morning scr
     expect(new Set(signs).size).toBe(signs.length);
   });
 
-  test('nothing to deal with: one quiet line, no heading of a list and no zero', async ({ page, pageLine, stock }) => {
+  test('nothing to deal with: one quiet line and no zero', async ({ page, pageLine, stock }) => {
     const pages = await openMorning(page, pageLine, stock, NOTHING_TO_DEAL_WITH);
     await pages.expectText(NOTHING_TO_DO);
     await pages.expectNoText(ZERO);

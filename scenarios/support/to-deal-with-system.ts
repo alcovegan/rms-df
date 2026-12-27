@@ -32,14 +32,9 @@ function endsSoon({ top, bottom }: Fraction): boolean {
   return (top * 10n ** BigInt(MOST_PLACES)) % bottom === 0n;
 }
 
-/** All digits of an amount, or its kopecks if it never ends. */
-function digitsOf(amount: Fraction): string {
-  return endsSoon(amount) ? allDigits(amount) : kopecks(amount);
-}
-
-/** The amount of the server as the scenario would write it if it is the expected one. */
-function shownLike(expected: Fraction, shown: string): string {
-  return endsSoon(expected) ? allDigits(fraction(shown)) : kopecks(fraction(shown));
+/** All digits of an amount, or its kopecks if a price behind it never ends: nobody can keep all digits of that. */
+function digitsOf(amount: Fraction, { isExact }: Pick<ExpectedRise, 'isExact'>): string {
+  return isExact ? allDigits(amount) : kopecks(amount);
 }
 
 /** A dish of the till that nobody has matched. Its name ends with a letter: a digit right before a number would look like a part of it. */
@@ -58,6 +53,8 @@ interface ExpectedRise extends ExactRise {
   readonly since: string;
   readonly receipts: number;
   readonly lastReceiptId: string;
+  /** The prices of all receipts of the item end. */
+  readonly isExact: boolean;
 }
 
 type Prices = Pick<ShownRise, 'earlierPrice' | 'price' | 'extraCost'>;
@@ -117,7 +114,7 @@ export class Desk {
       const rise = exactRise(priced);
       const [first, last] = [rise && receipts[rise.first], receipts.at(-1)];
       if (!rise || !first || !last) return [];
-      return [{ ...rise, item: this.shop.itemOf(itemId), since: new Date(first.at).toISOString(), receipts: receipts.length - rise.first, lastReceiptId: last.receiptId }];
+      return [{ ...rise, item: this.shop.itemOf(itemId), since: new Date(first.at).toISOString(), receipts: receipts.length - rise.first, lastReceiptId: last.receiptId, isExact: priced.every(({ price }) => endsSoon(price)) }];
     });
   }
 
@@ -145,9 +142,9 @@ export class Desk {
       stockItemId: rise.item.id,
       name: rise.item.name,
       unit: rise.item.unit,
-      earlierPrice: digitsOf(rise.earlierPrice),
-      price: digitsOf(rise.price),
-      extraCost: digitsOf(rise.extraCost),
+      earlierPrice: digitsOf(rise.earlierPrice, rise),
+      price: digitsOf(rise.price, rise),
+      extraCost: digitsOf(rise.extraCost, rise),
       percent: riseInPercent(rise),
       since: rise.since,
       receipts: rise.receipts,
@@ -218,7 +215,8 @@ export class Desk {
       const comparable = priceRises.map((shown) => {
         const exact = rises.find(({ item }) => item.id === shown.stockItemId);
         if (!exact) return shown;
-        return { ...shown, earlierPrice: shownLike(exact.earlierPrice, shown.earlierPrice), price: shownLike(exact.price, shown.price), extraCost: shownLike(exact.extraCost, shown.extraCost) };
+        const digits = (amount: string) => digitsOf(fraction(amount), exact);
+        return { ...shown, earlierPrice: digits(shown.earlierPrice), price: digits(shown.price), extraCost: digits(shown.extraCost) };
       });
       return { priceRises: comparable, belowZero: belowZero.map(({ since: _since, ...row }) => row), unknownDishes };
     };
