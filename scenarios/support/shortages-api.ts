@@ -12,7 +12,8 @@ export interface Since {
   /** Nobody has counted the item before, so it is the moment of its first document. */
   readonly isFirst: boolean;
 }
-export interface PreviousSurplus {
+/** Of the run before a shortage or after it. */
+export interface NeighbouringSurplus {
   readonly quantity: string;
   readonly at: string;
 }
@@ -34,7 +35,10 @@ export interface ShownShortage {
   readonly countedAt: string;
   readonly userName: string;
   readonly since: Since;
-  readonly previousSurplus: PreviousSurplus | null;
+  readonly previousSurplus: NeighbouringSurplus | null;
+  readonly nextSurplus: NeighbouringSurplus | null;
+  /** How many counts the run has. */
+  readonly countsTogether: number;
   readonly reviewedBefore: ReviewedBefore | null;
 }
 export interface WarehouseShortages {
@@ -91,7 +95,13 @@ function readSince(source: Mapping): Since {
   return { at: moment(source, 'at'), isFirst };
 }
 
+function readSurplus(part: Mapping): NeighbouringSurplus {
+  return { quantity: amount(part, 'quantity'), at: moment(part, 'at') };
+}
+
 function readShortage(source: Mapping): ShownShortage {
+  const countsTogether = has(source, 'countsTogether');
+  if (typeof countsTogether !== 'number' || !Number.isInteger(countsTogether)) throw new Error(`Expected a number of counts in ${JSON.stringify(source)}`);
   return {
     countId: text(source, 'countId'),
     stockItemId: text(source, 'stockItemId'),
@@ -103,7 +113,9 @@ function readShortage(source: Mapping): ShownShortage {
     countedAt: moment(source, 'countedAt'),
     userName: text(source, 'userName'),
     since: readSince(mappingOf(has(source, 'since'))),
-    previousSurplus: partOrNull(source, 'previousSurplus', (part) => ({ quantity: amount(part, 'quantity'), at: moment(part, 'at') })),
+    previousSurplus: partOrNull(source, 'previousSurplus', readSurplus),
+    nextSurplus: partOrNull(source, 'nextSurplus', readSurplus),
+    countsTogether,
     reviewedBefore: partOrNull(source, 'reviewedBefore', (part) => ({ quantity: amount(part, 'quantity'), userName: text(part, 'userName'), at: moment(part, 'at') })),
   };
 }

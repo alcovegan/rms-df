@@ -88,7 +88,7 @@ test('a database of ticket 10 tells at once what its old counts have found, and 
         venueName: PIZZA_VENUE,
         cost: '280',
         items: [
-          { countId: COUNTED_AGAIN, stockItemId: chicken.id, name: CHICKEN, unit: 'kg', kind: 'goods', quantity: '0.8', cost: '280', countedAt: COUNTED_AT, userName: ANNA, since: { at: OPENED_AT, isFirst: true }, previousSurplus: null, reviewedBefore: null },
+          { countId: COUNTED_AGAIN, stockItemId: chicken.id, name: CHICKEN, unit: 'kg', kind: 'goods', quantity: '0.8', cost: '280', countedAt: COUNTED_AT, userName: ANNA, since: { at: OPENED_AT, isFirst: true }, previousSurplus: null, nextSurplus: null, countsTogether: 2, reviewedBefore: null },
         ],
       },
     ],

@@ -21,7 +21,7 @@ test('32 typed instead of 3.2, and counted again: 0.8 kg for 282.48 ₽ are miss
   const second = await shelf.count([[chicken, '3.2']], S4.count - 5);
 
   const shown = await shelf.shown(chicken);
-  expect(shown).toMatchObject({ countId: second, quantity: '0.8', cost: '282.4827586207', countedAt: shelf.shop.iso(S4.count - 5), previousSurplus: null, since: { at: shelf.shop.iso(S4.opening), isFirst: true } });
+  expect(shown).toMatchObject({ countId: second, quantity: '0.8', cost: '282.4827586207', countedAt: shelf.shop.iso(S4.count - 5), previousSurplus: null, countsTogether: 2, since: { at: shelf.shop.iso(S4.opening), isFirst: true } });
   await shelf.check('the mistake is set off');
   await shelf.shop.check('and the counts themselves keep what they have found');
 });
@@ -80,13 +80,31 @@ test('counted at 10 and at 22 every day: an old surplus hides nothing of today, 
   await shelf.check('five days, twice a day');
 });
 
+test('0.32 typed instead of 3.2, and counted again two days later: the shortage tells that the goods were found', async ({ shelf }) => {
+  const { shop } = shelf;
+  const oil = await shop.goods('l');
+  await shop.open([[oil, '4', '100']], hours(90));
+  await shelf.count([[oil, '0.32']], hours(60));
+  expect(await shelf.shown(oil)).toMatchObject({ quantity: '3.68', cost: '368', nextSurplus: null, countsTogether: 1 });
+  await shelf.count([[oil, '3.1']], hours(12));
+  const last = await shelf.count([[oil, '3.2']], hours(11));
+
+  const shown = await shelf.shown(oil);
+  expect(shown).toMatchObject({ quantity: '3.68', cost: '368', previousSurplus: null, nextSurplus: { quantity: '2.88', at: shop.iso(hours(11)) }, countsTogether: 1 });
+  expect(shown.countId, 'the shortage is still that of the first count').not.toBe(last);
+  await shelf.check('two counts together are the surplus after it');
+  await shop.receive([[oil, '2.88', '100']], hours(30));
+  expect(await shelf.shown(oil), 'the goods had come between the counts').toMatchObject({ quantity: '3.68', nextSurplus: null });
+  await shelf.check('no surplus any more');
+});
+
 test('missing in the morning and in the evening is one shortage, and found again is none', async ({ shelf }) => {
   const { shop } = shelf;
   const [oil, salt, rice] = [await shop.goods('l'), await shop.goods(), await shop.goods()];
   await shop.open([[oil, '10', '100'], [salt, '10', '10'], [rice, '10', '50']], hours(40));
   await shelf.count([[oil, '9.7'], [salt, '6'], [rice, '9']], hours(20));
   await shelf.count([[oil, '9.5'], [salt, '10'], [rice, '11']], hours(10));
-  expect(await shelf.shown(oil)).toMatchObject({ quantity: '0.5', cost: '50' });
+  expect(await shelf.shown(oil)).toMatchObject({ quantity: '0.5', cost: '50', countsTogether: 2 });
   expect((await shelf.api.of(shop.warehouse))?.items.map(({ name }) => name), 'the salt was found again, and of the rice there is more').toEqual([oil.name]);
   await shelf.check('morning and evening');
 });

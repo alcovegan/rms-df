@@ -54,11 +54,11 @@ export class Shelf {
   }
 
   /** So many minutes ago or exactly at this moment. Returns the id of the count. */
-  async count(lines: readonly (readonly [Named, string])[], when: number | string, user?: User): Promise<string> {
+  async count(lines: readonly (readonly [Named, string])[], when: number | string, user?: User, changes: Partial<CountBody> = {}): Promise<string> {
     const { trade, warehouse } = this.shop;
     const author = user ?? (await trade.stock.user());
     const happenedAt = typeof when === 'string' ? when : this.shop.iso(when);
-    const body = countOf(warehouse, lines.map(([item, quantity]) => counted(item, quantity)), { happenedAt });
+    const body = countOf(warehouse, lines.map(([item, quantity]) => counted(item, quantity)), { happenedAt, ...changes });
     const answer = await new CountsApi(trade.stock.api).send(body, author);
     if (answer.status !== 201) throw new Error(`The count was not recorded, ${answerText(answer)}`);
     this.remember(body, author);
@@ -93,8 +93,8 @@ export class Shelf {
       return { at: body.happenedAt, quantityDifference, costDifference, isReviewed: holds(this.#reviewOf(body.id, itemId)) };
     });
     const { name, unit, kind } = this.shop.itemOf(itemId);
-    return exactShortages(lines).map(({ first, last, quantity, cost, previousSurplus }) => {
-      const [lastCount, before] = [own[last], own[first - 1]];
+    return exactShortages(lines).map(({ first, last, quantity, cost, previousSurplus, nextSurplus, nextLast }) => {
+      const [lastCount, before, after] = [own[last], own[first - 1], nextLast === null ? undefined : own[nextLast]];
       const firstDocument = this.shop.broughtBy(itemId)[0];
       if (!lastCount || !firstDocument) throw new Error('What was counted has a document and a count');
       const countIds = own.slice(first, last + 1).map(({ body }) => body.id);
@@ -112,6 +112,8 @@ export class Shelf {
         userName: lastCount.user.name,
         since: beforeAt === undefined ? { at: new Date(firstDocument.at).toISOString(), isFirst: true } : { at: beforeAt, isFirst: false },
         previousSurplus: previousSurplus === null || beforeAt === undefined ? null : { quantity: previousSurplus, at: beforeAt },
+        nextSurplus: nextSurplus === null || !after ? null : { quantity: nextSurplus, at: new Date(after.body.happenedAt).toISOString() },
+        countsTogether: countIds.length,
         reviewedBefore: reviewed ? { quantity: reviewed.quantity, userName: reviewed.userName } : null,
         countIds,
       };

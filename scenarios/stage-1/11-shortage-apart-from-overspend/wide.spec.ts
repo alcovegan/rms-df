@@ -3,7 +3,7 @@ import { shownFound } from '../../support/count-pages.js';
 import { expectInPlace } from '../../support/in-place.js';
 import { morningOfOne, S5, SAVING } from '../../support/prepared-morning.js';
 import * as prepared from '../../support/prepared-shortages.js';
-import { CARD_FAILS, NEVER_COUNTED, NO_SHORTAGES, NOTHING_LEFT, ShortagesPages, shownChosen } from '../../support/shortages-pages.js';
+import { CARD_FAILS, NEVER_COUNTED, NO_SHORTAGES, NOTHING_LEFT, NOTHING_TOGETHER, ShortagesPages, shownAddedUp, shownChosen } from '../../support/shortages-pages.js';
 import { test } from '../../support/shortages-system.js';
 import { PAGE_UPDATE_TIMEOUT_MS } from '../../support/status-page.js';
 
@@ -46,6 +46,8 @@ const VIEWS: Readonly<Record<string, View>> = {
       await pages.expectText(shownChosen(4, '2003.28'));
     },
   },
+  'the morning with hints': { answers: { [SHORTAGES]: prepared.only(prepared.FLOUR, prepared.FOUND_LATER, prepared.ON_BOTH_SIDES) }, show: morning(NOTHING_TOGETHER) },
+  'the list with every hint': { answers: { [SHORTAGES]: prepared.HINTS }, show: list(shownAddedUp(5, 'подсч[её]тов')) },
   'the list with large numbers': { answers: { [SHORTAGES]: prepared.LARGE }, show: list(/123 456,789 л/) },
   'the list that is empty': { answers: { [SHORTAGES]: prepared.NOTHING_OPEN }, show: list(NOTHING_LEFT) },
   'the list that nobody has begun': { answers: { [SHORTAGES]: prepared.NEVER_COUNTED }, show: list(NEVER_COUNTED) },

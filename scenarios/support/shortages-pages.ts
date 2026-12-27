@@ -19,8 +19,12 @@ const OTHER_CARDS = '^(фудкост|выручка|заведения)';
 /** What a shortage is, and that it is another matter than the overspend. */
 export const WHAT_IT_IS = /посчитали меньше, чем должно быть по уч[её]ту/i;
 export const NOT_IN_OVERSPEND = /в переплату[^.]{0,20}не вход/i;
-/** «Недостач нет», «открытых недостач сейчас нет», but not «Недостачи не загрузились: нет ответа». */
-export const NO_SHORTAGES = /недостач(?![а-яё])[^.]{0,20} нет(?![а-яё])/i;
+/** Somebody may have marked everything as reviewed, and the goods are still missing. So the page says no more than this. */
+export const NO_SHORTAGES = /неразобранных недостач нет(?![а-яё])/i;
+/** Any claim that nothing is missing, but not «Недостачи не загрузились: нет ответа». */
+export const CLAIMS_NONE = /недостач(?![а-яё])[^.]{0,20} нет(?![а-яё])/i;
+/** More than RMS knows. */
+export const NONE_AT_ALL = /(?<!неразобранных )недостач нет(?![а-яё])/i;
 export const NEVER_COUNTED = /товар[^.]{0,20}(ещё )?не считали|ещё (ни разу )?не считали/i;
 export const ALL_REVIEWED = /все недостачи разобраны/i;
 /** On the list itself, whoever opens it anew: nobody has said whether it tells what was reviewed or what is not there. */
@@ -47,10 +51,28 @@ export const REASONS = /украл|украд|краж|воров|порч|ис�
 export const OVERSPEND = /переплат/i;
 const CAUSE = /из-за|потому|поэтому|причин|привел|вызва|объясня/i;
 
-/** «При прошлом подсчёте было на 28 кг больше, чем по учёту. Возможно, тогда ошиблись числом.» */
-export function shownPreviousSurplus(quantity: string, unit = 'kg'): RegExp {
-  return new RegExp(`прошл[а-яё]+ подсч[её]т[^.]{0,20}на ${shownQuantity(quantity, unit).source} больше[^.]{0,30}уч[её]т[^.]{0,5}\\.[^.]{0,30}ошиб`, 'i');
+/** «При прошлом подсчёте, 24 декабря, было на 28 кг больше, чем по учёту.» Of the next one with «следующем». */
+export function shownSurplus(side: 'before' | 'after', day: string, quantity: string, unit = 'kg'): RegExp {
+  return new RegExp(`при ${side === 'before' ? 'прошлом' : 'следующем'} подсч[её]те, ${day}, было на ${shownQuantity(quantity, unit).source} больше, чем по уч[её]ту`, 'i');
 }
+/** Any hint at a surplus. */
+export const SURPLUS_HINT = /(прошл|следующ)[а-яё]+ подсч[её]т|вместе/i;
+/** «Вместе не хватает 0,8 кг», «Вместе с прошлым подсчётом не хватает 0,8 кг» */
+export function shownTogether(quantity: string, unit = 'kg'): RegExp {
+  return new RegExp(`вместе[^.]{0,60}не хватает[^\\d]{0,5}${shownQuantity(quantity, unit).source}`, 'i');
+}
+export const NOTHING_TOGETHER = /вместе[^.]{0,60}недостачи нет/i;
+export const MAYBE_MISTYPED = /возможно, ошиблись числом или поздно записали при[её]мку/i;
+/** «Сложили 2 подсчёта, сделанных в пределах 12 часов. В итоге каждого число своё.» */
+export function shownAddedUp(count: number, word: string): RegExp {
+  return new RegExp(`сложили ${count} ${word}(?![а-яё])[^.]{0,40}12 часов[^.]{0,10}\\. в итоге каждого число сво[её]`, 'i');
+}
+export const ADDED_UP = /сложили/i;
+/** Exactly 12 hours are not less than 12. */
+export const LESS_THAN_12 = /меньше 12 часов/i;
+/** In the row of a shortage that somebody had chosen before its quantity changed. */
+export const LOOK_AGAIN = /количество изменилось, посмотрите ещ[её] раз/i;
+export const CANNOT_BE_UNDONE = /(снять|вернуть|отменить)[^.]{0,40}нельзя|нельзя[^.]{0,40}(снять|вернуть|отменить)/i;
 
 /** «После разбора изменилась, была 0,8 кг» */
 export function shownReviewedBefore(quantity: string, unit = 'kg'): RegExp {
@@ -202,6 +224,49 @@ export class ShortagesPages extends MorningPages {
   async tapOn(item: Pick<Named, 'name'>, text: string): Promise<void> {
     const { spot } = await this.placeIn(item, text);
     await this.page.touchscreen.tap(spot.x + spot.width / 2, spot.y + spot.height / 2);
+  }
+
+  /**
+   * Whether a person sees this text of the row without touching the screen: nothing stands over it, not even the bar. Nothing
+   * is scrolled for it.
+   */
+  isInSight(item: Pick<Named, 'name'>, text: string): Promise<boolean> {
+    return this.checkbox(item).evaluate((box, wanted) => {
+      const plain = (value: string) => value.replaceAll(/\s+/g, ' ');
+      let row: Element = box;
+      while (row.parentElement && !plain((row as HTMLElement).innerText ?? '').includes(wanted)) row = row.parentElement;
+      const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+      const range = document.createRange();
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (!plain(node.textContent ?? '').includes(wanted)) continue;
+        range.selectNodeContents(node);
+        return [...range.getClientRects()].every(({ left, right, top, bottom }) =>
+          [top + 1, bottom - 1].every((y) => {
+            const seen = document.elementFromPoint((left + right) / 2, y);
+            return seen !== null && (seen.contains(node) || row.contains(seen));
+          }),
+        );
+      }
+      return false;
+    }, text);
+  }
+
+  /** In how many lines the smallest part of the page with all these words stands. */
+  async countLines(...patterns: readonly RegExp[]): Promise<number> {
+    const block = await this.waitForBlock(patterns);
+    return this.main.evaluate((main, text) => {
+      const plain = (value: string) => value.replaceAll(/\s+/g, ' ').trim();
+      const found = [...main.querySelectorAll<HTMLElement>('*')].filter((one) => one instanceof HTMLElement && plain(one.innerText) === text).at(-1);
+      if (!found) throw new Error(`There is no «${text}»`);
+      const range = document.createRange();
+      range.selectNodeContents(found);
+      const lines: number[] = [];
+      for (const { top, bottom, width } of [...range.getClientRects()].toSorted((one, other) => one.top - other.top)) {
+        const middle = (top + bottom) / 2;
+        if (width > 1 && !lines.some((line) => Math.abs(line - middle) < 8)) lines.push(middle);
+      }
+      return lines.length;
+    }, block.text);
   }
 
   /** The way to the count that has found it. */

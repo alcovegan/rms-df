@@ -22,6 +22,10 @@ export interface ExactShortage {
   readonly cost: string;
   /** How much was too much in the run right before. */
   readonly previousSurplus: string | null;
+  /** And in the run right after. */
+  readonly nextSurplus: string | null;
+  /** Place of the last count of the run right after, if that had a surplus. */
+  readonly nextLast: number | null;
 }
 
 /** A run is at most so long: what happens later than that after its first count begins another one. */
@@ -61,21 +65,27 @@ export function exactShortages(lines: readonly FoundLine[]): ExactShortage[] {
     const quantity = minus(NOTHING, sumIn(lines, run, ({ quantityDifference }) => quantityDifference));
     if (!isMore(quantity, NOTHING)) return [];
     const cost = minus(NOTHING, sumIn(lines, run, ({ costDifference }) => costDifference));
-    const before = run.isAfterReview ? undefined : runs[index - 1];
-    const surplus = before ? sumIn(lines, before, ({ quantityDifference }) => quantityDifference) : NOTHING;
+    const surplusOf = (other: Run | undefined): string | null => {
+      const surplus = other ? sumIn(lines, other, ({ quantityDifference }) => quantityDifference) : NOTHING;
+      return isMore(surplus, NOTHING) ? allDigits(surplus) : null;
+    };
+    const after = runs[index + 1];
+    const nextSurplus = surplusOf(after?.isAfterReview ? undefined : after);
     return [
       {
         first: run.first,
         last: run.last,
         quantity: allDigits(quantity),
         cost: isMore(cost, NOTHING) ? allDigits(cost) : '0',
-        previousSurplus: isMore(surplus, NOTHING) ? allDigits(surplus) : null,
+        previousSurplus: surplusOf(run.isAfterReview ? undefined : runs[index - 1]),
+        nextSurplus,
+        nextLast: nextSurplus === null || !after ? null : after.last,
       },
     ];
   });
 }
 
 /** The answer of the calculation `item-shortages`. */
-export function answerOfShortages(lines: readonly FoundLine[]): { readonly shortages: readonly ExactShortage[] } {
-  return { shortages: exactShortages(lines).map((one) => ({ ...one, cost: kopecks(fraction(one.cost)) })) };
+export function answerOfShortages(lines: readonly FoundLine[]): { readonly shortages: readonly Omit<ExactShortage, 'nextLast'>[] } {
+  return { shortages: exactShortages(lines).map(({ nextLast: _nextLast, ...one }) => ({ ...one, cost: kopecks(fraction(one.cost)) })) };
 }

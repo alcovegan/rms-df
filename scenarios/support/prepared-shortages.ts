@@ -36,6 +36,8 @@ function shortage(countId: string, number: number, name: string, unit: string, q
     userName: ANNA,
     since: { at: '2026-12-12T18:00:00.000Z', isFirst: false },
     previousSurplus: null,
+    nextSurplus: null,
+    countsTogether: 1,
     reviewedBefore: null,
     ...changes,
   };
@@ -61,6 +63,20 @@ const warehouse = (number: number, warehouseName: string, venueName: string | nu
 /** Came for nothing, so nothing is lost but the thing itself. */
 export const FREE = shortage(COUNTS.common, 28, 'Пробники соуса', 'piece', '3', '0');
 
+const DAY_BEFORE = '2026-12-24T09:00:00.000Z';
+/** 0.32 typed instead of 3.2, and two days later 2.88 kg were too much: only 0.8 kg are missing. */
+export const FOUND_LATER = shortage(COUNTS.common, 29, 'Говядина', 'kg', '3.68', '1299.4206896552', { countedAt: DAY_BEFORE, nextSurplus: { quantity: '2.88', at: COUNTED_AT } });
+/** 1 kg too much before it and 2 kg after it: all three are there. */
+export const ON_BOTH_SIDES = shortage(COUNTS.common, 30, 'Рис', 'kg', '3', '300', { countedAt: DAY_BEFORE, previousSurplus: { quantity: '1', at: '2026-12-12T18:00:00.000Z' }, nextSurplus: { quantity: '2', at: COUNTED_AT } });
+/** Exactly a tenth of it was too much before, and of the next one a little less. */
+export const A_TENTH = shortage(COUNTS.common, 34, 'Сахар', 'kg', '5', '250', { previousSurplus: { quantity: '0.5', at: '2026-12-12T18:00:00.000Z' } });
+export const LESS_THAN_A_TENTH = shortage(COUNTS.common, 35, 'Соль', 'kg', '5', '100', { previousSurplus: { quantity: '0.499', at: '2026-12-12T18:00:00.000Z' }, nextSurplus: { quantity: '0.0004', at: COUNTED_AT } });
+/** A surplus before it, and it was reviewed when it was smaller. */
+export const BOTH_HINTS = shortage(COUNTS.common, 36, 'Сливки', 'l', '4', '800', { previousSurplus: { quantity: '3', at: '2026-12-12T18:00:00.000Z' }, reviewedBefore: { quantity: '3.5', userName: OLGA, at: '2026-12-26T10:15:00.000Z' } });
+/** Of several counts of one evening. */
+export const TWO_COUNTS = shortage(COUNTS.common, 37, 'Томаты', 'kg', '0.8', '96', { countsTogether: 2 });
+export const FIVE_COUNTS = shortage(COUNTS.common, 38, 'Базилик', 'kg', '0.6', '90', { countsTogether: 5 });
+
 /** 1036.8 + 540 + 282.4827586207 + 144 + 812.5 + 0.0036 + 30 */
 export const SEVEN: Shortages = {
   cost: '2845.7863586207',
@@ -80,6 +96,9 @@ export function only(...items: readonly ShownShortage[]): Shortages {
 /** One more than goes at once, a rouble each. */
 export const TOO_MANY = only(...Array.from({ length: 201 }, (_item, index) => ({ ...EGGS, stockItemId: `01990000-0000-7000-8000-000000011${String(index).padStart(3, '0')}`, name: `Специя ${String(index + 1).padStart(3, '0')}, пакет`, quantity: '3', cost: '1' })));
 
+/** Every hint at once. */
+export const HINTS = only(ON_BOTH_SIDES, FOUND_LATER, BOTH_HINTS, A_TENTH, LESS_THAN_A_TENTH, TWO_COUNTS, FIVE_COUNTS);
+
 /** S59: nobody has counted the chicken since the opening balance. */
 export const OF_S59 = only({ ...CHICKEN_SHORTAGE, since: { at: '2026-11-15T07:00:00.000Z', isFirst: true } });
 export const NOTHING_OPEN: Shortages = { cost: '0', lastCountAt: COUNTED_AT, warehouses: [] };
@@ -91,7 +110,7 @@ export const LARGE: Shortages = {
   lastCountAt: COUNTED_AT,
   warehouses: [
     warehouse(31, 'Склад семейного кафе в торговом центре «Приозёрский», второй этаж у эскалатора', 'Семейное кафе «Лукошко» в торговом центре «Приозёрский», второй этаж у эскалатора', '99999999.99', [
-      { ...OIL, countId: COUNTS.pizza, quantity: '123456.789', cost: '99990000', previousSurplus: { quantity: '999999.999', at: '2026-12-12T18:00:00.000Z' }, reviewedBefore: { quantity: '123455.123', userName: LONG_USER, at: '2026-12-26T10:15:00.000Z' } },
+      { ...OIL, countId: COUNTS.pizza, quantity: '123456.789', cost: '99990000', previousSurplus: { quantity: '99999.999', at: '2026-12-12T18:00:00.000Z' }, nextSurplus: { quantity: '23456.123', at: COUNTED_AT }, countsTogether: 12, reviewedBefore: { quantity: '123455.123', userName: LONG_USER, at: '2026-12-26T10:15:00.000Z' } },
       { ...CHICKEN_SHORTAGE, cost: '9999.99' },
     ]),
   ],
