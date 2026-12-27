@@ -19,11 +19,21 @@ const WORDS: Readonly<Record<When, { readonly name: RegExp; readonly option: str
 /** Fields of the browser itself: one for both, or a day and a time. */
 const MOMENT_FIELDS = 'input[type="datetime-local"], input[type="date"], input[type="time"]';
 
-/** Hint 1. Something was counted, and if the goods had come before that, they would count twice. */
 export const COUNTED = /счита(ли|н)|подсч[её]т/i;
-export const TWICE = /дважды|второй раз|два раза/i;
-/** Hint 1 as a whole, whatever it is about: a count and its time in one sentence. */
-export const ANY_COUNT = /счита(ли|н)[^.]*\d{1,2}:\d{2}/i;
+/** A count and its time in one sentence. */
+export const ANY_COUNT = /(счита(ли|н)|подсч[её]т)[^.]*\d{1,2}:\d{2}/i;
+/**
+ * Hint 1 asks whether the goods were among what was counted, and tells what to do in both cases. The time alone decides
+ * nothing: a count takes an hour, and what was brought meanwhile may not be in it.
+ */
+export const CHOOSE_EARLIER = /выб[а-яё]+[^.]{0,20}раньше/i;
+export const IF_NOT_THEN_NOW = /если[^.]*(?<![а-яё])не(?![а-яё])[^.]*сейчас/i;
+export const JUDGED_BY_THE_CLOCK = /если[^.]{0,40}прив[её]зли[^.]{0,15} раньше/i;
+/** With «Раньше»: on which side of the count the typed moment is, and what that means for the stock. */
+export const BEFORE_COUNT = /(?<![а-яё])до [^.]{0,30}(подсч[её]т|счита)[^.]*не (измен|увелич|прибав)/i;
+export const AFTER_COUNT = /(?<![а-яё])после [^.]{0,30}(подсч[её]т|счита)[^.]*(?<!не )(прибав|добав|увелич)/i;
+/** Below the empty field: nobody has to remember the minute. */
+export const SIDE_MATTERS = /точн[^]{0,60}(до[^.]*подсч[её]т[^.]*после|после[^.]*подсч[её]т[^.]*до)/i;
 /** Hint 1 about an opening balance: it was entered lately, and it may contain the goods already. */
 export const OPENED_LATELY = /начальн[а-яё]+ остат[^.]*\d{1,2}:\d{2}[^]*(убер|убра|удал)/i;
 /** Hint 2, and the words after `before_first_stocktake`. */
@@ -31,8 +41,10 @@ export const IN_OPENING_BALANCE = /начальн[а-яё]+ остат/i;
 export const TAKE_OUT = /убер[а-яё]+|убра(ть|в)|удал[а-яё]+/i;
 /** A stock before the receipt: nobody can tell it for an item that was counted since. */
 export const BEFORE_AND_AFTER = /(?<![а-яё])(было|стало)(?![а-яё])/i;
-/** After recording: what has come was a part of the count already. */
-export const NOT_MORE = /не (увелич|измен|прибав|вырос|стал)[а-яё]*/i;
+/** After recording: the receipt has not changed what was counted. Of a form that is still open «не изменится» is said. */
+export const NOT_MORE = /не ((увеличи|измени|прибави)л[а-яё]*|вырос|стал[аои]?)(?![а-яё])/i;
+/** And if the goods were not among what was counted after all. */
+export const NOT_COUNTED_THEN = /если[^.]*(?<![а-яё])не(?![а-яё])[^.]*посчита[а-яё]*[^.]*(ещё раз|заново|снова)/i;
 /** What to do with a receipt that somebody has forgotten: record it with the time when the goods came. */
 export const TIME_OF_ARRIVAL = /(врем|когда|раньше)[^.]{0,80}прив[еёо]з|прив[еёо]з[^.]{0,80}(врем|когда|раньше)/i;
 

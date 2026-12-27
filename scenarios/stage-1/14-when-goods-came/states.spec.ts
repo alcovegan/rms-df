@@ -1,12 +1,13 @@
 import type { Page } from '@playwright/test';
 
-import { ANY_COUNT, ArrivalPages, BEFORE_AND_AFTER, COUNTED, IN_OPENING_BALANCE, MOSCOW, NOT_MORE, OPENED_LATELY, TIME_OF_ARRIVAL, together, TWICE } from '../../support/arrival-pages.js';
+import { ANY_COUNT, ArrivalPages, BEFORE_AND_AFTER, BEFORE_COUNT, CHOOSE_EARLIER, COUNTED, IN_OPENING_BALANCE, MOSCOW, NOT_COUNTED_THEN, NOT_MORE, OPENED_LATELY, SIDE_MATTERS, TIME_OF_ARRIVAL, together } from '../../support/arrival-pages.js';
 import { BELOW_ZERO, COOKING, CountPages, MISTYPED, NOT_FOR_PEOPLE, RECEIPT } from '../../support/count-pages.js';
 import type { CountedItem } from '../../support/counted-items-api.js';
 import type { PageLine } from '../../support/page-line.js';
 import { giveOwnClock } from '../../support/phone-clock.js';
 import { answersWith, CHICKEN, countedItem, EGG, LONG, NOW, recordedWith, SALT, USER, WAREHOUSE_NAME } from '../../support/prepared-arrivals.js';
-import { FULL as COUNTS, FULL_COUNT_ID, LACKING_SAUCE_ID } from '../../support/prepared-counts.js';
+import { FULL as COUNTS, FULL_COUNT, FULL_COUNT_ID, LACKING_SAUCE_ID } from '../../support/prepared-counts.js';
+import { DIFFERENT_ORDER, JOURNAL, OFF_RECEIPT } from '../../support/prepared-purchases.js';
 import { findSmallButtons, measureTextContrast, measureWidth, MIN_BUTTON_SIZE, MIN_CONTRAST, PHONE_WIDTH } from '../../support/readability.js';
 import { expect, test } from '../../support/shortages-system.js';
 import { shownChange, shownQuantity, WAREHOUSE } from '../../support/stock-pages.js';
@@ -57,6 +58,7 @@ test('counted since: the day and the time of that count, the stock by it, and no
   expect(row.text).not.toMatch(shownQuantity('2.5'));
   expect(row.text).toMatch(/на складе[^.\d]{0,10}12 кг/i);
   expect(row.text).not.toMatch(BEFORE_AND_AFTER);
+  expect(row.text).toMatch(NOT_COUNTED_THEN);
   const eggs = await pages.waitForBlock([/Яйцо/, shownQuantity('39.5', 'piece')]);
   expect(eggs.text).toMatch(shownChange('30', { quantity: '39.5', cost: '0', averagePrice: null }, 'piece'));
   expect(eggs.text).not.toMatch(NOT_MORE);
@@ -86,12 +88,13 @@ test.describe('what the pages of a count say about a forgotten receipt', () => {
     await pages.expectNoText(MISTYPED);
   });
 
-  test('a result below zero: goods get a receipt with its time and no second count, a preparation keeps its advice', async ({ page, pageLine, stock }) => {
+  test('a result below zero: goods get a receipt with its time, and a second count only if it is recorded already; a preparation keeps its advice', async ({ page, pageLine, stock }) => {
     pageLine.answerWith(COUNTS);
     const pages = new CountPages(page, stock.system.webUrl);
     await pages.openResult(FULL_COUNT_ID);
     const goods = await pages.waitForBlock([BELOW_ZERO, RECEIPT, TIME_OF_ARRIVAL]);
-    expect(goods.text, 'the time makes the second count needless').not.toMatch(MISTYPED);
+    // Whoever records it once more would buy the goods twice.
+    expect(goods.text).toMatch(/если[^.]*уже[^.]*запис[^.]*(ещё раз|заново|снова)/i);
     expect(goods.text, 'and not the advice for a typing mistake').not.toMatch(/журнал/i);
 
     await pages.openResult(LACKING_SAUCE_ID);
@@ -109,6 +112,33 @@ test('the stock below zero: a forgotten receipt is recorded with the time when t
   await pages.waitForBlock([/прода[а-яё]+ больше/i, RECEIPT, COOKING, TIME_OF_ARRIVAL]);
 });
 
+test('a moment of another year is told with its year wherever it is shown, one of this year without it', async ({ page, pageLine, stock }) => {
+  // Whoever has typed 2025 for 2026 would never find it otherwise.
+  const happenedAt = '2025-12-27T17:51:00.000Z';
+  const [entry] = JOURNAL.entries;
+  const [first, second] = DIFFERENT_ORDER.receipts;
+  pageLine.answerWith({
+    ...answersWith(),
+    '/api/purchase-orders': { orders: [{ ...DIFFERENT_ORDER, receipts: [{ ...first, happenedAt }, second] }] },
+    '/api/off-agreement-receipts': { receipts: [{ ...OFF_RECEIPT, happenedAt: '2025-11-05T06:30:00.000Z' }] },
+    '/api/audit-log': { hasOlder: false, entries: [{ ...entry, at: '2026-12-26T09:00:00.000Z', happenedAt }] },
+    [`/api/stock-counts/${FULL_COUNT_ID}`]: { ...FULL_COUNT, happenedAt },
+  });
+  await giveOwnClock(page, Date.parse(NOW) - Date.now());
+  const pages = new CountPages(page, stock.system.webUrl);
+  const lastYear = /27 декабря 2025( г\.?)?(,| в|, в)? 20:51/i;
+
+  await pages.openPurchases();
+  await pages.expectText(lastYear);
+  await pages.expectText(/5 ноября 2025( г\.?)?(,| в|, в)? 0?9:30/i);
+  await pages.expectText(/25 декабря(,| в|, в)? 10:42/i);
+  await pages.open('journal');
+  await pages.expectText(lastYear);
+  await pages.expectText(/26 декабря(,| в|, в)? 12:00/i);
+  await pages.openResult(FULL_COUNT_ID);
+  await pages.expectText(lastYear);
+});
+
 test.describe('S51: phone, contrast and themes', () => {
   const opened = (item: Item) => countedItem(item, { openedAt: '2026-12-27T09:00:00.000Z' });
   const recent = (item: Item) => countedItem(item, { openedAt: '2026-12-24T07:00:00.000Z', lastCountedAt: '2026-12-27T11:00:00.000Z' });
@@ -119,9 +149,10 @@ test.describe('S51: phone, contrast and themes', () => {
     readonly landmark: RegExp;
   }
   const VIEWS: Readonly<Record<string, View>> = {
-    'counted already, with long names': { items: [LONG, EGG, CHICKEN, SALT], counted: [LONG, EGG, CHICKEN, SALT].map(recent), landmark: TWICE },
+    'counted already, with long names': { items: [LONG, EGG, CHICKEN, SALT], counted: [LONG, EGG, CHICKEN, SALT].map(recent), landmark: CHOOSE_EARLIER },
     'opened lately, with long names': { items: [LONG, EGG, CHICKEN, SALT], counted: [LONG, EGG, CHICKEN, SALT].map(opened), landmark: OPENED_LATELY },
-    'a moment and how long ago it was': { items: [CHICKEN], act: (pages) => pages.cameAt('2026-12-24T19:00'), landmark: /3 дня назад/i },
+    'a moment before the count, with long names': { items: [LONG, EGG, CHICKEN, SALT], counted: [LONG, EGG, CHICKEN, SALT].map(recent), act: (pages) => pages.cameAt('2026-12-26T19:00'), landmark: BEFORE_COUNT },
+    'no moment yet, and what matters': { items: [LONG], counted: [recent(LONG)], act: (pages) => pages.chooseWhen('earlier'), landmark: SIDE_MATTERS },
     'no moment': {
       items: [CHICKEN],
       async act(pages) {
