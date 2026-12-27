@@ -50,7 +50,7 @@ describe('a day of a venue', () => {
     }
   });
 
-  test.each([`/api/venues/7/days/${DAY}`, `/api/venues/${VENUE}/days/2026-02-30`, `/api/venues/${VENUE}/days/yesterday/sales`])('%s is no question', async (url) => {
+  test.each([`/api/venues/7/days/${DAY}`, `/api/venues/${VENUE}/days/2026-02-30`, `/api/venues/${VENUE}/days/yesterday/sales`, `/api/venues/${VENUE}/days/1999-12-31`, `/api/venues/${VENUE}/days/0001-01-02/sales`])('%s is no question', async (url) => {
     const server = await start({});
     expect((await server.inject(url)).statusCode).toBe(400);
   });

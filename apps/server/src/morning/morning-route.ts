@@ -16,7 +16,12 @@ export interface MorningRouteOptions extends VenueDayReader {
 }
 
 const SEES_COSTS = { section: 'cost', level: 'sees' } as const;
-const dayParams = z.object({ id: idSchema, day: daySchema.describe('An accounting day of the till, today at the latest') });
+/** Nobody has sold anything here before, and a week before the first days of all there are none in PostgreSQL. */
+const EARLIEST_DAY = '2000-01-01';
+const dayParams = z.object({
+  id: idSchema,
+  day: daySchema.refine((day) => day >= EARLIEST_DAY).describe('An accounting day of the till, from the year 2000 until today'),
+});
 const REFUSED = { 400: apiErrorSchema, 404: apiErrorSchema, 503: apiErrorSchema } as const;
 
 const NO_DAY = {
