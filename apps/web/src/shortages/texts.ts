@@ -56,8 +56,7 @@ export const listTexts = {
   user: 'Кто разобрал',
   chooseUser: sendingTexts.chooseUser,
   goneFromList: sendingTexts.goneFromList,
-  meaning:
-    'Посмотрели недостачу, и больше делать с ней ничего не нужно? Выберите её и отметьте разобранной. Она уйдёт из списка, запись останется в журнале. Остатки на складе и деньги не изменятся.',
+  meaning: 'Отметьте то, что уже посмотрели. Оно уйдёт в журнал, снять отметку нельзя. Остатки и деньги не изменятся.',
   chooseAll: 'Выбрать все',
   counted: 'Считали',
   /** In the row of one that was chosen until then. */

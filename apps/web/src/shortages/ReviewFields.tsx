@@ -1,5 +1,5 @@
 import { MOST_REVIEWED_AT_ONCE } from '@rms/domain';
-import { CircleCheck, NotebookPen } from 'lucide-react';
+import { CircleCheck } from 'lucide-react';
 
 import { ChoiceField } from '@/components/fields.tsx';
 import { Card } from '@/components/ui/card.tsx';
@@ -58,10 +58,7 @@ export function ReviewFields({ form, formState: { entered, phase }, users, short
       {/* While the fate of the review is not known, nobody may change it. */}
       <fieldset ref={fields} disabled={!isEditable} className="flex min-w-0 flex-col gap-3 sm:gap-4">
         <Card className="grid gap-4 p-4 shadow-card ring-0 sm:p-5 md:grid-cols-2 md:items-center md:gap-x-8">
-          <p className="flex min-w-0 gap-3 px-1 text-[15px] leading-snug">
-            <NotebookPen aria-hidden className="mt-0.5 size-5 shrink-0" />
-            <span className="min-w-0">{texts.meaning}</span>
-          </p>
+          <p className="px-1 text-[15px] leading-snug">{texts.meaning}</p>
           <ChoiceField
             label={texts.user}
             value={entered.userId}
