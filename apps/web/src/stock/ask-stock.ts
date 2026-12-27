@@ -33,6 +33,13 @@ export type Warehouse = z.infer<typeof warehouseSchema>;
 export type StockItem = z.infer<typeof stockItemsSchema>['stockItems'][number];
 export type StockRow = z.infer<typeof stockRowSchema>;
 
+/** What a document has made of an item. */
+export const recordedRowSchema = stockRowSchema.extend({
+  /** After a receipt: when the item was counted last since the goods came. Not there if an old receipt is repeated. */
+  countedAfter: z.iso.datetime().nullable().optional(),
+});
+export type RecordedRow = z.infer<typeof recordedRowSchema>;
+
 export interface StockReport {
   /** All of them, to choose from. */
   readonly warehouses: readonly Warehouse[];

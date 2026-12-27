@@ -1,6 +1,7 @@
 import { createSendingForm, type FormPhase as Phase, type FormState as State, type SendingForm } from '../forms/sending-form.ts';
 import type { TextStorage } from '../lib/storage.ts';
 import type { Order } from '../purchases/ask-orders.ts';
+import { readMoment } from './arrival.ts';
 import type { ClockAnswer } from './ask-stock.ts';
 import { type EnteredDocument, enteredDocumentSchema, type EnteredLine, hasContent, hasNumbers, toDocumentBody } from './entered-document.ts';
 import { linesOfOrder, withoutOrder } from './order-lines.ts';
@@ -23,7 +24,7 @@ type Form = SendingForm<EnteredDocument, SentDocument, RecordedItems, void>;
 
 export interface DocumentForm extends Omit<Form, 'change' | 'suggest'> {
   /** Another warehouse has other orders: then the chosen one goes. */
-  readonly choose: (change: Partial<Pick<EnteredDocument, 'userId' | 'warehouseId'>>) => void;
+  readonly choose: (change: Partial<Pick<EnteredDocument, 'userId' | 'warehouseId' | 'isEarlier' | 'cameAt'>>) => void;
   /** The warehouse to begin with, as long as nothing is written yet. */
   readonly suggestWarehouse: (warehouseId: string) => void;
   readonly changeLine: (key: string, change: Partial<Omit<EnteredLine, 'key'>>) => void;
@@ -57,7 +58,11 @@ export function createDocumentForm({ askClock, ...options }: DocumentFormOptions
     async prepare(id, entered) {
       const clock = await askClock();
       if (clock.state !== 'answered') return { trouble: clock.state };
-      return { sent: { userId: entered.userId, body: toDocumentBody(id, clock.data.now, entered) } };
+      const { now } = clock.data;
+      const happenedAt = (entered.isEarlier && readMoment(entered.cameAt)) || now;
+      // The server would forgive five minutes, but nobody can say of goods that they will have come.
+      if (Date.parse(happenedAt) > Date.parse(now)) return { aheadOf: now };
+      return { sent: { userId: entered.userId, body: toDocumentBody(id, happenedAt, entered) } };
     },
   });
   const entered = () => form.getState().entered;
@@ -85,6 +90,12 @@ export function createDocumentForm({ askClock, ...options }: DocumentFormOptions
         leaving = setTimeout(() => (postponedOrder = undefined));
         leave();
       };
+    },
+    async send() {
+      const { isEarlier, cameAt } = entered();
+      // Never a receipt of now instead.
+      if (form.getState().phase.name === 'editing' && isEarlier && readMoment(cameAt) === undefined) return;
+      await form.send();
     },
     choose(choice) {
       const isMoved = choice.warehouseId !== undefined && choice.warehouseId !== entered().warehouseId;

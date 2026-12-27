@@ -20,7 +20,7 @@ export const stockTexts = {
 export const belowZeroText: NoticeText = {
   heading: 'Продано больше, чем записано',
   explanation:
-    'Касса продала блюда, на которые по записям не хватило продуктов. Скорее всего, приёмку или приготовление ещё не записали. Запишите их, и остаток исправится сам.',
+    'Касса продала блюда, на которые по записям не хватило продуктов. Скорее всего, приёмку или приготовление ещё не записали. Запишите их, а в приёмке укажите, когда привезли товар: остаток исправится сам.',
 };
 
 export const emptyStockText: NoticeText = {
@@ -54,6 +54,48 @@ export const formTexts = {
   average: 'Средняя',
   openStock: 'Открыть склад',
 } as const;
+
+/** When the goods of a receipt came. */
+export const arrivalTexts = {
+  question: 'Когда привезли',
+  now: 'Сейчас',
+  earlier: 'Раньше',
+  moment: 'День и время',
+  today: 'сегодня',
+  yesterday: 'вчера',
+  justNow: 'только что',
+  /** «сегодня в 14:00» */
+  at: 'в',
+  andMore: 'и\u00A0ещё',
+  /** After the names of the items and a colon, before a moment. The words fit every item, whatever its gender is. */
+  counted: 'считали',
+  countedLast: 'последний раз считали',
+  chooseEarlier: 'Если привезли раньше, выберите «Раньше» и укажите время: иначе товар посчитается дважды.',
+  opened: 'начальный остаток ввели',
+  inOpening: 'Если привезли раньше, товар в нём уже есть: уберите его из приёмки.',
+  begun: 'начали учитывать',
+  beforeOpening: 'Если привезли раньше, товар уже в начальном остатке: уберите его из приёмки.',
+  /** There is nothing in the receipt besides these items. */
+  nothingElse: 'Других товаров здесь нет, тогда приёмка не нужна.',
+  /** Beside the button of a receipt with several lines: the hint itself stands above all of them. */
+  lookAtHint: 'Посмотрите наверху «Когда привезли»',
+  /** Before the moment, in the recorded receipt. */
+  came: 'Привезли',
+  countedSince: 'Потом товар считали',
+  notIncreased: 'Остаток на складе\u00A0— по этому подсчёту, приёмка его не увеличила.',
+} as const;
+
+export const momentMistakes = {
+  missing: 'Введите день и время, когда привезли товар',
+  /** The browser tells no more about a day that is only half typed or that no month has. */
+  incomplete: 'Такого дня нет, или время введено не целиком',
+  old: 'Проверьте год',
+} as const;
+
+/** `now`: the day and the time of the server. The clock of the phone may say something else. */
+export function describeAhead(now: string): string {
+  return `Это время ещё не наступило: сейчас ${now}`;
+}
 
 /** The lines of an order may come on top of what has been typed. */
 export function describeTooLong(lines: number): string {
@@ -111,7 +153,7 @@ export const refusalTexts = {
   before_first_stocktake: {
     heading: 'Приёмка раньше начального остатка',
     explanation:
-      'Ничего не записано. Начальный остаток одного из товаров посчитали после того, как вы отправили приёмку. Скорее всего, привезённое в нём уже есть. Какой это товар, видно в журнале. Удалите его отсюда, а если других нет, нажмите «Очистить форму». Отправляйте ещё раз, только если товар привезли после подсчёта.',
+      'Ничего не записано. Какой-то товар начали учитывать позже, чем привезли, и в начальном остатке он уже есть. Какой, видно ниже или в журнале. Уберите его из приёмки, а если других нет, нажмите «Очистить форму». Если время неверное, исправьте его.',
   },
   not_found: {
     heading: 'Склада, товара или заказа больше нет',
