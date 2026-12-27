@@ -38,7 +38,8 @@ export const countsRoute: FastifyPluginAsyncZod<CountReader> = async (app, { rea
   app.get(
     '/api/warehouses/:id/counted-items',
     {
-      config: { access: SEES_STOCK },
+      // Whoever receives goods needs it, also without a look at the stock: it tells no quantity.
+      config: { access: { section: 'goods_receipts', level: 'sees' } },
       schema: {
         summary: 'When the items of the warehouse were opened and counted last. Says nothing about how much there was',
         params: z.object({ id: idSchema }),
