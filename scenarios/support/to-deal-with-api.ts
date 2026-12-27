@@ -8,7 +8,7 @@ import { amount, type Named, PRICE_RISE_REVIEWED, type StockApi, text } from './
 export const TO_DEAL_WITH = '/api/to-deal-with';
 export const PRICE_RISE_REVIEWS = '/api/price-rise-reviews';
 
-/** Goods that have become dearer in a warehouse. Prices and money are the very text of the server: a price need not end. */
+/** Goods that have become dearer in a warehouse. Prices and money are the very text of the server: a review sends the price back as it is. */
 export interface ShownRise {
   readonly warehouseId: string;
   readonly warehouseName: string;

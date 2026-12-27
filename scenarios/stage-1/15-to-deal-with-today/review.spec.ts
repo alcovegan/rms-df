@@ -68,6 +68,19 @@ test('after it the next price is compared with the reviewed one: 10 % above it a
   await desk.check('and the next one is measured anew');
 });
 
+test('after a review receipt by receipt: two small steps are none, and the next large one is measured by the receipt before it', async ({ desk }) => {
+  const { shop } = desk;
+  const oil = await desk.item(['100', '120'], '10', 'l');
+  await desk.review();
+  await shop.receive([[oil, '10', '130']], NEXT);
+  await shop.receive([[oil, '10', '140']], AFTER_IT);
+  await desk.expectNothing('130 and 140 after the reviewed 120');
+  await shop.receive([[oil, '10', '155']], LAST);
+  const shown = await desk.shownRise(oil);
+  expect([shown.earlierPrice, shown.price, shown.extraCost, shown.receipts].map(Number)).toEqual([140, 155, 150, 1]);
+  await desk.check('155 after 140');
+});
+
 test('a price that has fallen after a review and stays low is no news either', async ({ desk }) => {
   const oil = await desk.item(['100', '120'], '10', 'l');
   await desk.review();
@@ -90,6 +103,25 @@ test('if the reviewed receipt gets another price, the review of this item does n
   await desk.expectNothing('reviewed at 125');
   await shop.receive([[oil, '10', '137.5']], NEXT);
   await desk.expectNothing('exactly 10 % above 125');
+});
+
+test('a price that is corrected and corrected back: the review counts again, and so does each of two', async ({ desk }) => {
+  const { shop } = desk;
+  const oil = await shop.goods('l');
+  await shop.receive([[oil, '10', '100']], 120);
+  const last = await shop.receive([[oil, '10', '120']], 60);
+  await desk.review();
+  await shop.correct('goods_receipt', last, { 1: '125' });
+  expect(Number((await desk.shownRise(oil)).price)).toBe(125);
+  await shop.correct('goods_receipt', last, { 1: '120' });
+  await desk.expectNothing('the receipt has the reviewed price again');
+  await shop.correct('goods_receipt', last, { 1: '130' });
+  await desk.review();
+  await shop.correct('goods_receipt', last, { 1: '120' });
+  await desk.expectNothing('reviewed at 120 and at 130, and it is 120');
+  await shop.correct('goods_receipt', last, { 1: '125' });
+  await desk.check('nobody has reviewed 125');
+  expect((await desk.shown()).priceRises).toHaveLength(1);
 });
 
 test('a corrected price of another receipt, or one that comes late before the reviewed one, opens nothing', async ({ desk }) => {

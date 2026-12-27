@@ -21,8 +21,8 @@ export const DEARER_CHICKEN = rise(PIZZA, 21, CHICKEN, { earlierPrice: '340', pr
 export const DEARER_OIL = rise(SUSHI, 22, LONG_ITEM, { earlierPrice: '612.5', price: '775', percent: '26.5', extraCost: '812.5' }, { unit: 'l', since: '2026-12-10T07:00:00.000Z', receipts: 3 });
 export const DEARER_EGGS = rise(PIZZA, 23, 'Яйцо', { earlierPrice: '10', price: '12.35', percent: '23.5', extraCost: '120.6' }, { unit: 'piece', since: '2026-12-20T07:00:00.000Z' });
 export const DEARER_NAPKINS = rise(COMMON, 24, 'Салфетки', { earlierPrice: '0.3', price: '0.45', percent: '50', extraCost: '30' }, { unit: 'piece' });
-/** Two lines at two prices: 320 / 3 and then 352 / 2.9 */
-export const ENDLESS = rise(PIZZA, 25, 'Томаты', { earlierPrice: '106.6666666666666666666666666666666666667', price: '121.3793103448275862068965517241379310345', percent: '13.8', extraCost: '42.6666666666666666666666666666666666666' });
+/** 320 / 3 and then 352 / 2.9: neither ends, and the server keeps ten places. */
+export const ENDLESS = rise(PIZZA, 25, 'Томаты', { earlierPrice: '106.6666666666', price: '121.3793103448', percent: '13.8', extraCost: '42.6666666666' });
 
 export const MILK_BELOW: ShownBelowZero = { ...SUSHI, stockItemId: id(31), name: 'Молоко', unit: 'l', kind: 'goods', quantity: '-3.4', since: '2026-12-25T15:00:00.000Z' };
 export const SAUCE_BELOW: ShownBelowZero = { ...PIZZA, stockItemId: id(32), name: 'Соус «Цезарь»', unit: 'kg', kind: 'preparation', quantity: '-0.25', since: null };

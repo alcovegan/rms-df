@@ -4,7 +4,7 @@ import { expect } from '@playwright/test';
 
 import { query } from './database.js';
 import { allDigits, divide, type Fraction, fraction, isMore, kopecks, sumOf } from './exact-morning.js';
-import { type ExactRise, exactRise, riseInPercent } from './exact-price-rises.js';
+import { type ExactRise, exactRise, riseInPercent, shownPriceOf, toPriced } from './exact-price-rises.js';
 import { dayAfter, KitchenApi } from './kitchen-api.js';
 import { answerText } from './kitchen-system.js';
 import { minutesTo } from './morning-system.js';
@@ -12,7 +12,7 @@ import type { Shop, TillDish } from './sales-system.js';
 import { test as base } from './shortages-system.js';
 import type { Named, StockItem, User } from './stock-api.js';
 import { type ReviewedRise, type RiseReviewBody, riseReviewOf, type ShownBelowZero, type ShownRise, type ShownUnknownDishes, ToDealWithApi } from './to-deal-with-api.js';
-import { tillTime } from './training-shifts.js';
+import { plainAmount, tillTime } from './training-shifts.js';
 
 export { expect } from '@playwright/test';
 
@@ -20,8 +20,8 @@ export { expect } from '@playwright/test';
 export const SHOWN_DAYS_TO_DEAL_WITH = 28;
 /** RMS notices a new match or a changed shift by itself. */
 const NOTICED_TIMEOUT_MS = 30_000;
-/** What does not end is compared as people see it. */
-const MOST_PLACES = 12;
+/** Of the money of a receipt divided by its quantity. */
+const MOST_PLACES = 10;
 
 /** Of the calendar of the venue. */
 export function dayOf(iso: string): string {
@@ -32,8 +32,8 @@ function endsSoon({ top, bottom }: Fraction): boolean {
   return (top * 10n ** BigInt(MOST_PLACES)) % bottom === 0n;
 }
 
-/** All digits of an amount, or its kopecks if a price behind it never ends: nobody can keep all digits of that. */
-function digitsOf(amount: Fraction, { isExact }: Pick<ExpectedRise, 'isExact'>): string {
+/** All digits of the money, or its kopecks if a price behind it never ends: nobody can keep all digits of that. */
+function moneyOf(amount: Fraction, { isExact }: Pick<ExpectedRise, 'isExact'>): string {
   return isExact ? allDigits(amount) : kopecks(amount);
 }
 
@@ -101,15 +101,17 @@ export class Desk {
     for (const { code } of dishes) this.#strangers.add(code);
   }
 
-  /** What is open of every item, however old it is. */
-  #allRises(): ExpectedRise[] {
+  /** What is open of every item. The last receipt before the days that count is where the comparison begins, as if somebody had reviewed it. */
+  #openRises(today: string): ExpectedRise[] {
+    const firstDay = dayAfter(today, 1 - SHOWN_DAYS_TO_DEAL_WITH);
     const byItem = Map.groupBy(this.shop.receipts, ({ itemId }) => itemId);
     return [...byItem].flatMap(([itemId, receipts]): ExpectedRise[] => {
-      const priced = receipts.map(({ receiptId, quantity, cost }) => {
-        const price = divide(fraction(cost), fraction(quantity));
+      const beginning = receipts.findLastIndex(({ at }) => dayOf(new Date(at).toISOString()) < firstDay);
+      const priced = receipts.map(({ receiptId, quantity, cost }, place) => {
+        const { price } = toPriced({ cost, quantity, isReviewed: false });
         const isSame = (one: Fraction) => one.top * price.bottom === price.top * one.bottom;
         const isReviewed = this.#reviews.some((review) => review.itemId === itemId && review.receiptId === receiptId && isSame(review.price));
-        return { price, quantity: fraction(quantity), isReviewed };
+        return { price, quantity: fraction(quantity), isReviewed: isReviewed || place === beginning };
       });
       const rise = exactRise(priced);
       const [first, last] = [rise && receipts[rise.first], receipts.at(-1)];
@@ -120,9 +122,7 @@ export class Desk {
 
   /** The largest money first, of the same money by name. */
   #rises(today: string): ExpectedRise[] {
-    const firstDay = dayAfter(today, 1 - SHOWN_DAYS_TO_DEAL_WITH);
-    const own = this.#allRises().filter(({ since }) => dayOf(since) >= firstDay);
-    return own.toSorted((one, other) => Number(isMore(other.extraCost, one.extraCost)) - Number(isMore(one.extraCost, other.extraCost)) || (one.item.name < other.item.name ? -1 : 1));
+    return this.#openRises(today).toSorted((one, other) => Number(isMore(other.extraCost, one.extraCost)) - Number(isMore(one.extraCost, other.extraCost)) || (one.item.name < other.item.name ? -1 : 1));
   }
 
   #venue(): { readonly id: string; readonly name: string } | undefined {
@@ -142,9 +142,9 @@ export class Desk {
       stockItemId: rise.item.id,
       name: rise.item.name,
       unit: rise.item.unit,
-      earlierPrice: digitsOf(rise.earlierPrice, rise),
-      price: digitsOf(rise.price, rise),
-      extraCost: digitsOf(rise.extraCost, rise),
+      earlierPrice: shownPriceOf(rise.earlierPrice),
+      price: shownPriceOf(rise.price),
+      extraCost: moneyOf(rise.extraCost, rise),
       percent: riseInPercent(rise),
       since: rise.since,
       receipts: rise.receipts,
@@ -215,8 +215,7 @@ export class Desk {
       const comparable = priceRises.map((shown) => {
         const exact = rises.find(({ item }) => item.id === shown.stockItemId);
         if (!exact) return shown;
-        const digits = (amount: string) => digitsOf(fraction(amount), exact);
-        return { ...shown, earlierPrice: digits(shown.earlierPrice), price: digits(shown.price), extraCost: digits(shown.extraCost) };
+        return { ...shown, earlierPrice: plainAmount(shown.earlierPrice), price: plainAmount(shown.price), extraCost: moneyOf(fraction(shown.extraCost), exact) };
       });
       return { priceRises: comparable, belowZero: belowZero.map(({ since: _since, ...row }) => row), unknownDishes };
     };

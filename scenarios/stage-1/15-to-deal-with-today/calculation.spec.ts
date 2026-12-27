@@ -1,6 +1,6 @@
 import { calculate } from '../../support/calculations.js';
 import { answerOfRise, type AnsweredRise, type GivenReceipt } from '../../support/exact-price-rises.js';
-import { createRandom } from '../../support/exact-stock.js';
+import { createRandom, multiplyExact } from '../../support/exact-stock.js';
 import { expect, test } from '../../support/stock-system.js';
 
 /** The calculation `price-rises` by its name: whether the receipts of one item say that it has become dearer. */
@@ -8,11 +8,18 @@ test.describe.configure({ mode: 'default', timeout: 60_000 });
 
 const NAME = 'price-rises';
 
-/** `120r`: somebody has reviewed a rise that ended with this receipt. 10 kg each, unless told otherwise. */
+/** `120r`: somebody has reviewed a rise that ended with this receipt. 10 kg each, unless told otherwise: `120x5`. */
 function came(...prices: readonly string[]): GivenReceipt[] {
   return prices.map((text) => {
     const [price = '', quantity = '10'] = text.replace('r', '').split('x');
-    return { price, quantity, isReviewed: text.includes('r') };
+    return { cost: multiplyExact(price, quantity), quantity, isReviewed: text.includes('r') };
+  });
+}
+/** So much money for so much: `320/3`. */
+function paid(...receipts: readonly string[]): GivenReceipt[] {
+  return receipts.map((text) => {
+    const [cost = '', quantity = ''] = text.split('/');
+    return { cost, quantity, isReviewed: false };
   });
 }
 const rise = (first: number, earlierPrice: string, price: string, percent: string, extraCost: string): AnsweredRise => ({ first, earlierPrice, price, percent, extraCost });
@@ -45,6 +52,14 @@ const CASES: readonly { readonly what: string; readonly receipts: readonly Given
   { what: 'reviewed, and then more than 10 % above the reviewed price: a new rise from there', receipts: came('100', '120r', '132.01'), rise: rise(2, '120.00', '132.01', '10', '120.10') },
   { what: 'reviewed at a price that has grown twice: the last one counts from now on', receipts: came('100', '120', '150r', '160'), rise: null },
   { what: 'of two reviews only the last one counts', receipts: came('100', '120r', '140r', '160'), rise: rise(3, '140.00', '160.00', '14.3', '200.00') },
+  { what: 'after a review receipt by receipt: 130 and 140 after the reviewed 120 are two small steps', receipts: came('100', '120r', '130', '140'), rise: null },
+  { what: 'and 145 after 130 is a rise from 130, not from the reviewed 120', receipts: came('100', '120r', '130', '145'), rise: rise(3, '130.00', '145.00', '11.5', '150.00') },
+  { what: 'fallen after a review, and dearer than the receipt before it: a rise, although it is below the reviewed price', receipts: came('100', '120r', '90', '110'), rise: rise(3, '90.00', '110.00', '22.2', '200.00') },
+  { what: 'prices that do not end: 320 and then 370 for 3 kg are 50 dearer', receipts: paid('320/3', '370/3'), rise: rise(1, '106.67', '123.33', '15.6', '50.00') },
+  { what: 'exactly 10 % between two prices that do not end: 310 and then 341 for 3 kg', receipts: paid('310/3', '341/3'), rise: null },
+  { what: 'and a kopeck more for all of it', receipts: paid('310/3', '341.01/3'), rise: rise(1, '103.33', '113.67', '10', '31.01') },
+  { what: 'the same border with other quantities: 1 000 for 7 kg and 3 300 for 21', receipts: paid('1000/7', '3300/21'), rise: null },
+  { what: 'exactly half a kopeck and half a tenth stay exact although the earlier price does not end', receipts: paid('2/3', '3.005/3'), rise: rise(1, '0.67', '1.00', '50.3', '1.01') },
   { what: 'the money of all receipts is added up before it is rounded', receipts: came('1', '1.25x0.012', '1.25x0.012'), rise: rise(1, '1.00', '1.25', '25', '0.01') },
   { what: 'exactly half a kopeck and exactly half a tenth of a percent go away from zero', receipts: came('100', '110.05x0.1', '110.05x0.1', '112.45x0.1'), rise: rise(1, '100.00', '112.45', '12.5', '3.26') },
   { what: 'the largest numbers stay exact', receipts: came('0.01', '9999999.99x999999.999'), rise: rise(1, '0.01', '9999999.99', '99999999800', '9999999970000.00') },
@@ -58,41 +73,30 @@ for (const { what, receipts, rise: expected } of CASES) {
   });
 }
 
-/**
- * Nobody has said whether only the next receipt is compared with the reviewed price or every later one. The histories in
- * which that makes a difference are left out.
- */
-function isSettled(receipts: readonly GivenReceipt[]): boolean {
-  const reviewed = receipts.findLastIndex(({ isReviewed }) => isReviewed);
-  const baseline = receipts[reviewed];
-  if (!baseline) return true;
-  const isAbove = (one: GivenReceipt) => answerOfRise([{ ...baseline, isReviewed: false }, { ...one, isReviewed: false }]).rise !== null;
-  const start = receipts.findLastIndex((one, place) => place <= reviewed || !isAbove(one)) + 1;
-  const { rise: always } = answerOfRise([baseline, ...receipts.slice(start)]);
-  const { rise: usual } = answerOfRise(receipts);
-  return JSON.stringify(usual) === JSON.stringify(always && { ...always, first: start });
-}
-
 test('two thousand random histories agree with fractions', async ({ checkout, stock }) => {
   expect(stock.system.hasExited).toBe(false);
   const random = createRandom(15);
   const inText = (units: number, places: number) => `${Math.trunc(units / 10 ** places)}.${String(units % 10 ** places).padStart(places, '0')}`;
-  const all = Array.from({ length: 3_000 }, () => {
-    let price = 1_000 + random(100_000);
-    return Array.from({ length: random(8) }, (): GivenReceipt => {
+  const inputs = Array.from({ length: 2_000 }, () => {
+    // With one odd quantity for all of them a price seldom ends, and 10 % more money is exactly 10 % more.
+    const odd = [undefined, '3', '7', '0.9'][random(4)];
+    let units = 1_000 + random(100_000);
+    const receipts = Array.from({ length: random(8) }, (): GivenReceipt => {
       // Often right at the border of 10 %, back again, or as it was.
-      const next = [price, Math.floor((price * 11) / 10), Math.floor((price * 11) / 10) + 1, Math.round(price * 1.3), Math.round(price / 1.1), Math.round(price / 1.3), 1_000 + random(100_000)];
-      price = random(40) === 0 ? 0 : (next[random(next.length)] ?? price);
-      return { price: inText(price, 2), quantity: inText(1 + random(50_000), 3), isReviewed: random(6) === 0 };
+      const next = [units, Math.floor((units * 11) / 10), Math.floor((units * 11) / 10) + 1, Math.round(units * 1.3), Math.round(units / 1.1), Math.round(units / 1.3), 1_000 + 10 * random(10_000)];
+      units = random(40) === 0 ? 0 : (next[random(next.length)] ?? units);
+      const quantity = odd ?? inText(1 + random(50_000), 3);
+      return { cost: odd === undefined ? multiplyExact(inText(units, 2), quantity) : inText(units, 2), quantity, isReviewed: random(6) === 0 };
     });
+    return { receipts };
   });
-  const inputs = all.filter(isSettled).slice(0, 2_000).map((receipts) => ({ receipts }));
-  expect(inputs.length, 'enough of them are settled').toBe(2_000);
   const expected = inputs.map(({ receipts }) => answerOfRise(receipts));
   const rises = expected.flatMap(({ rise: one }) => one ?? []);
   expect(rises.length, 'there is something to compare').toBeGreaterThan(500);
   expect(rises.filter(({ percent }) => percent === '10').length, 'right above the border').toBeGreaterThan(20);
   expect(inputs.filter(({ receipts }, index) => expected[index]?.rise && receipts.some(({ isReviewed }) => isReviewed)).length, 'after a review').toBeGreaterThan(50);
+  const isLater = ({ receipts }: (typeof inputs)[number], index: number) => (expected[index]?.rise?.first ?? 0) > receipts.findLastIndex(({ isReviewed }) => isReviewed) + 1 && receipts.some(({ isReviewed }) => isReviewed);
+  expect(inputs.filter(isLater).length, 'some receipts after a review').toBeGreaterThan(20);
   const answers = await calculate(checkout.directory, NAME, inputs);
   if (!Array.isArray(answers)) throw new Error('One answer for every input');
   for (const [index, answer] of answers.entries()) expect(answer, JSON.stringify(inputs[index])).toEqual(expected[index]);

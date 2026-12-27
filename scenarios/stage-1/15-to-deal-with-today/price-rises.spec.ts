@@ -82,14 +82,15 @@ test('two lines of one item in a receipt have one price together: the money divi
   await desk.check('the salt is not dearer, although one of its lines is');
 });
 
-test('a price that does not end is as exact as the server keeps it, and it can be reviewed', async ({ desk }) => {
+test('a price that does not end keeps ten places, the rest is cut, and it can be reviewed as it is told', async ({ desk }) => {
   const { shop } = desk;
   const oil = await shop.goods('l');
   // 320 / 3 = 106.67 and 370 / 3 = 123.33: 15.6 %, and 3 litres of it were 50 dearer.
   await shop.receive([[oil, '1', '100'], [oil, '2', '110']], EARLIER);
   await shop.receive([[oil, '1', '110'], [oil, '2', '130']], LATER);
   const shown = await desk.shownRise(oil);
-  expect([shown.earlierPrice, shown.price, shown.extraCost].map((amount) => Number(amount).toFixed(2))).toEqual(['106.67', '123.33', '50.00']);
+  expect([shown.earlierPrice, shown.price]).toEqual(['106.6666666666', '123.3333333333']);
+  expect(Number(shown.extraCost).toFixed(2)).toBe('50.00');
   expect(shown.percent).toBe('15.6');
   await desk.check('106.67 and 123.33');
   await desk.review([oil]);
@@ -186,7 +187,7 @@ test.describe('28 days: today and the 27 days before it', () => {
     await desk.check('the first day');
   });
 
-  test('what counts is when it began: an old price that has come once more is no news, and a rise of then keeps its later receipts', async ({ desk }) => {
+  test('an old price that has come once more is no news, and a rise inside of the days keeps its later receipts', async ({ desk }) => {
     const { shop } = desk;
     const [old, recent] = [await shop.goods('l'), await shop.goods('l')];
     await shop.receive([[old, '10', '100'], [recent, '10', '100']], await desk.at(50));
@@ -195,6 +196,39 @@ test.describe('28 days: today and the 27 days before it', () => {
     await shop.receive([[old, '10', '120'], [recent, '10', '120']], await desk.at(1));
     expect(await desk.shownRise(recent), 'compared with a receipt of 50 days ago').toMatchObject({ receipts: 2, percent: '20' });
     await desk.check('the oil of 40 days ago has the price of today');
+  });
+
+  test('an old rise that nobody has reviewed never hides a new one: 120 forty days ago and 150 yesterday are 25 % more', async ({ desk }) => {
+    const { shop } = desk;
+    const [oil, salt] = [await shop.goods('l'), await shop.goods()];
+    await shop.receive([[oil, '10', '100'], [salt, '10', '100']], await desk.at(50));
+    await shop.receive([[oil, '10', '120'], [salt, '10', '120']], await desk.at(40));
+    await desk.expectNothing('older than 28 days: gone by itself');
+    const yesterday = await desk.at(1);
+    await shop.receive([[oil, '10', '150'], [salt, '10', '132']], yesterday);
+    const shown = await desk.shownRise(oil);
+    // 30 roubles for each of the 10 litres of yesterday, nothing for those of then.
+    expect([shown.earlierPrice, shown.price, shown.extraCost].map(Number)).toEqual([120, 150, 300]);
+    expect(shown).toMatchObject({ percent: '25', receipts: 1, since: shop.iso(yesterday) });
+    await desk.check('132 is exactly 10 % above 120, although far above 100');
+    await desk.review([oil]);
+    await desk.expectNothing('and it can be reviewed');
+  });
+
+  test('the comparison begins with the very last receipt before the 28 days, also with one that comes late, and without any with the first one inside', async ({ desk }) => {
+    const { shop } = desk;
+    const [border, late, young] = [await shop.goods('l'), await shop.goods('l'), await shop.goods('l')];
+    await shop.receive([[border, '10', '100'], [late, '10', '100']], await desk.at(35));
+    await shop.receive([[border, '10', '120']], await desk.at(28, '23:59:59'));
+    await shop.receive([[border, '10', '140'], [late, '10', '140'], [young, '10', '100']], await desk.at(27, '00:00:00'));
+    await shop.receive([[young, '10', '120']], await desk.at(3));
+    expect((await desk.shownRise(border)).percent, '140 after 120').toBe('16.7');
+    expect((await desk.shownRise(late)).percent, '140 after 100').toBe('40');
+    expect((await desk.shownRise(young)).percent, 'both inside').toBe('20');
+    await desk.check('three beginnings');
+    await shop.receive([[late, '10', '130']], await desk.at(30));
+    expect((await desk.shown()).priceRises, '140 after the 130 that nobody had written down').toHaveLength(2);
+    await desk.check('one of them was recorded late');
   });
 });
 

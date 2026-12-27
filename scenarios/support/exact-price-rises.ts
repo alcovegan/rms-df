@@ -1,4 +1,4 @@
-import { divide, type Fraction, fraction, isMore, kopecks, minus, percent, sumOf, times } from './exact-morning.js';
+import { allDigits, divide, type Fraction, fraction, isMore, kopecks, minus, percent, sumOf, times } from './exact-morning.js';
 
 /**
  * Whether the receipts of one item in one warehouse say that it has become dearer, calculated without the code of the product
@@ -7,7 +7,7 @@ import { divide, type Fraction, fraction, isMore, kopecks, minus, percent, sumOf
 export interface PricedReceipt {
   readonly price: Fraction;
   readonly quantity: Fraction;
-  /** Somebody has reviewed a rise whose last receipt was this one. */
+  /** Somebody has reviewed a rise whose last receipt was this one, or it is the last one before the days that count. */
   readonly isReviewed: boolean;
 }
 
@@ -54,9 +54,18 @@ export function riseInPercent({ price, earlierPrice }: Pick<ExactRise, 'price' |
   return percent(divide(times(minus(price, earlierPrice), HUNDRED), earlierPrice));
 }
 
-/** One receipt as the calculation `price-rises` takes it. */
+/** The server keeps so many places of a price that does not end, and drops the rest. */
+const PRICE_PLACES = 10;
+
+/** A price as the server tells it: 320 / 3 is `106.6666666666`. */
+export function shownPriceOf({ top, bottom }: Fraction): string {
+  const size = 10n ** BigInt(PRICE_PLACES);
+  return allDigits({ top: (top * size) / bottom, bottom: size });
+}
+
+/** One receipt as the calculation `price-rises` takes it: the money, because a price need not end. */
 export interface GivenReceipt {
-  readonly price: string;
+  readonly cost: string;
   readonly quantity: string;
   readonly isReviewed: boolean;
 }
@@ -68,8 +77,8 @@ export interface AnsweredRise {
   readonly extraCost: string;
 }
 
-export function toPriced({ price, quantity, isReviewed }: GivenReceipt): PricedReceipt {
-  return { price: fraction(price), quantity: fraction(quantity), isReviewed };
+export function toPriced({ cost, quantity, isReviewed }: GivenReceipt): PricedReceipt {
+  return { price: divide(fraction(cost), fraction(quantity)), quantity: fraction(quantity), isReviewed };
 }
 
 /** The answer of the calculation `price-rises`. */
