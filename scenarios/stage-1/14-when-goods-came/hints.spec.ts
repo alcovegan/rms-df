@@ -1,3 +1,5 @@
+import { setTimeout as sleep } from 'node:timers/promises';
+
 import type { Page } from '@playwright/test';
 
 import { ANY_COUNT, ArrivalPages, COUNTED, IN_OPENING_BALANCE, MOSCOW, OPENED_LATELY, shownMoment, TAKE_OUT, TWICE, typed, wholeMinute } from '../../support/arrival-pages.js';
@@ -20,6 +22,8 @@ const HOUR = 60;
 const HOUR_MS = 3_600_000;
 /** The page asks every 30 s. */
 const ASKED_AGAIN_TIMEOUT_MS = 45_000;
+/** In a third of that time at most one question may come. */
+const QUIET_MS = 10_000;
 const RECEIPT = { quantity: '9,5', price: '360' };
 
 function pagesOf(stock: StockSystem, page: Page): ArrivalPages {
@@ -116,9 +120,10 @@ test.describe('counted already, and «Сейчас» is chosen', () => {
 
     // Nobody touches the phone now.
     const asked = questions();
+    await sleep(QUIET_MS);
+    expect(questions() - asked, 'not every few seconds').toBeLessThanOrEqual(1);
     await shop.count([[oil, '3']], 10);
     await pages.expectText(new RegExp(`${named(oil).source}[^.]*счита[^.]*\\d{1,2}:\\d{2}`, 'i'), ASKED_AGAIN_TIMEOUT_MS);
-    expect(questions() - asked, 'not every few seconds').toBeLessThanOrEqual(2);
     await expect(pages.quantity()).toHaveValue('9,5');
   });
 
