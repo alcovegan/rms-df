@@ -119,6 +119,11 @@ export class ArrivalPages extends PurchasePages {
     return this.main.locator(MOMENT_FIELDS);
   }
 
+  /** Those that a person sees: a page may keep the others and hide them. */
+  get shownMomentFields(): Locator {
+    return this.momentFields.filter({ visible: true });
+  }
+
   /** `2026-12-27T08:30`, or empty while something is missing. */
   async moment(): Promise<string> {
     await expect(this.momentFields.first()).toBeVisible();

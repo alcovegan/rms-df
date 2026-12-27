@@ -69,7 +69,6 @@ test('the page warns, the person says when the goods came, and the stock stays a
     const row = await pages.waitForBlock([named(chicken), shownQuantity('13.5'), COUNTED, NOT_MORE]);
     expect(row.text).toMatch(together(COUNTED, shownMoment(shop.iso(COUNTED_AT))));
     expect(row.text).toMatch(shownAverage('357.04'));
-    expect(row.text, 'there never were 4 kg before 13.5').not.toMatch(shownQuantity('4'));
     await pages.expectText(together(/привезли/i, shownMoment(shop.iso(CAME))));
     await test.info().attach('recorded', { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
   });

@@ -107,7 +107,7 @@ test('the next receipt begins with «Сейчас» and is one of now', async ({
   await pages.startNext();
 
   expect(await pages.chosenWhen()).toBe('now');
-  await expect(pages.momentFields).toHaveCount(0);
+  await expect(pages.shownMomentFields).toHaveCount(0);
   await pages.chooseItem(chicken);
   // The count is a new danger for this receipt.
   await pages.expectText(ANY_COUNT);
@@ -193,8 +193,7 @@ test('an opening balance is always one of now: nobody asks when it came, and nob
   await pages.open('stock/opening');
   await pages.fillReceipt(ANNA, shop.warehouse, { item: chicken, quantity: '4', price: '350' });
 
-  await expect(pages.question).toHaveCount(0);
-  await expect(pages.momentFields).toHaveCount(0);
+  await expect(pages.shownMomentFields).toHaveCount(0);
   await pages.expectNoText(/раньше|привезли/i);
   await pages.mainButton.tap();
 

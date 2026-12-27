@@ -110,7 +110,7 @@ test('who comes back to «Сейчас» records now, whatever they had typed be
   const pages = await filled(shop, page);
   await pages.cameAt(typed(shop.iso(300)));
   await pages.chooseWhen('now');
-  await expect(pages.momentFields, 'there is nothing to type now').toHaveCount(0);
+  await expect(pages.shownMomentFields, 'there is nothing to type now').toHaveCount(0);
   await pages.mainButton.tap();
 
   await expect.poll(() => stock.onlyRow(shop.warehouse)).toMatchObject({ quantity: '9.5' });

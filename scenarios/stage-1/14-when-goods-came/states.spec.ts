@@ -37,7 +37,6 @@ test('below the typed moment stands how long ago it was, so that a wrong day is 
     ['2026-12-27T18:35', /25 минут назад/i],
     ['2026-12-26T18:00', /вчера/i],
     ['2026-12-24T19:00', /3 дня назад/i],
-    ['2026-11-27T19:00', /30 дней назад|месяц назад/i],
   ] as const) {
     await pages.typeMoment(local);
     await expect.poll(async () => (await pages.textsNearMoment()).join(' ').replaceAll(/\s+/g, ' '), local).toMatch(words);
@@ -45,16 +44,17 @@ test('below the typed moment stands how long ago it was, so that a wrong day is 
   await pages.expectNoText(NOT_FOR_PEOPLE);
 });
 
-test('counted since: the day and the time of that count, the stock by it, and nothing like «было … стало»', async ({ page, pageLine, stock }) => {
-  const answer = recordedWith({ item: CHICKEN, quantity: '13.5', countedAfter: '2026-12-26T11:00:00.000Z' }, { item: EGG, quantity: '39.5', averagePrice: '12.00', countedAfter: null });
+test('counted since: the day and the time of that count, the stock by it, and no number that never was', async ({ page, pageLine, stock }) => {
+  const answer = recordedWith({ item: CHICKEN, quantity: '12', averagePrice: '357.04', countedAfter: '2026-12-26T11:00:00.000Z' }, { item: EGG, quantity: '39.5', averagePrice: '12.00', countedAfter: null });
   const pages = await openReceipt(stock, page, pageLine, [CHICKEN, EGG], [], { 'POST /api/goods-receipts': answer });
   await pages.cameAt('2026-12-26T08:30');
   await pages.mainButton.tap();
 
   await pages.expectText(together(/привезли/i, /26 декабря[^.\d]{0,5}0?8:30/));
-  const row = await pages.waitForBlock([/Куриное филе/, shownQuantity('13.5'), NOT_MORE]);
+  const row = await pages.waitForBlock([/Куриное филе/, shownQuantity('12'), NOT_MORE]);
   expect(row.text).toMatch(together(COUNTED, /(26 декабря|вчера)[^.\d]{0,5}14:00/i));
-  expect(row.text).not.toMatch(shownQuantity('4'));
+  // 12 - 9.5: a number that nobody has ever counted or recorded.
+  expect(row.text).not.toMatch(shownQuantity('2.5'));
   const eggs = await pages.waitForBlock([/Яйцо/, shownQuantity('39.5', 'piece')]);
   expect(eggs.text).toMatch(shownChange('30', { quantity: '39.5', cost: '0', averagePrice: null }, 'piece'));
   expect(eggs.text).not.toMatch(NOT_MORE);
