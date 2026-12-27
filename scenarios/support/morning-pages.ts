@@ -96,7 +96,7 @@ export type ChartName = 'overspend' | 'foodCost' | 'revenue';
 const CHARTS: Readonly<Record<ChartName, RegExp>> = { overspend: /переплат/i, foodCost: /фудкост/i, revenue: /выручк/i };
 const CHART_ROLES = ['img', 'figure', 'group', 'slider', 'application', 'listbox'] as const;
 const LEAST_CHART_WIDTH = 200;
-const MOST_PRESSES = 40;
+const REVEAL_TIMEOUT_MS = 20_000;
 const OPENING_TIME_MS = 300;
 
 /** Pages of ticket 10 on top of the earlier ones. */
@@ -220,13 +220,13 @@ export class MorningPages extends CountPages {
 
   /**
    * Opens one thing after the other until the page shows what is wanted. A button that has been pressed is not among the
-   * closed ones any more, so they are looked for anew every time.
+   * closed ones any more, so they are looked for anew every time. At first there may be none: the page is still loading.
    */
   override async reveal(wanted: RegExp): Promise<void> {
     const closed = this.main.locator('details:not([open]) > summary, button[aria-expanded="false"]').first();
-    for (let press = 0; press < MOST_PRESSES && !wanted.test(await this.text()); press += 1) {
-      if (!(await closed.isVisible())) break;
-      await closed.click();
+    const deadline = Date.now() + REVEAL_TIMEOUT_MS;
+    while (Date.now() < deadline && !wanted.test(await this.text())) {
+      if (await closed.isVisible()) await closed.click();
       // What was opened may have to ask the server first.
       await sleep(OPENING_TIME_MS);
     }
