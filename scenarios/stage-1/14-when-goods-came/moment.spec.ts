@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 import { ArrivalPages, MOSCOW, together, typed, wholeMinute } from '../../support/arrival-pages.js';
 import { databaseClock } from '../../support/database.js';
@@ -130,16 +130,40 @@ test('«Раньше» without a moment is a mistake beside the field, and the f
   expect(sentMoments(pageLine)).toEqual([]);
 });
 
-/** In the order in which this browser asks for them: the month, the day, the year, the time. */
-for (const [what, keys] of [['only the first part of a day', '05'], ['31 February', '02312026']] as const) {
+/** What the field tells a program: nothing, as if nobody had touched it. */
+function looksEmpty(field: Locator): Promise<boolean> {
+  return field.evaluate((element: HTMLInputElement) => element.value === '' && element.validity.badInput);
+}
+
+/** From 31 January one month on. Whether the day or the month comes first depends on the browser. */
+async function typeThirtyFirstOfFebruary(pages: ArrivalPages, field: Locator): Promise<void> {
+  for (const partsBefore of [0, 1]) {
+    await pages.typeMoment('2026-01-31T10:00');
+    await field.blur();
+    await field.focus();
+    for (let part = 0; part < partsBefore; part += 1) await field.press('ArrowRight');
+    await field.press('ArrowUp');
+    if (await looksEmpty(field)) return;
+  }
+  throw new Error('This browser has another way to change a month');
+}
+
+const NO_DAYS: Readonly<Record<string, (pages: ArrivalPages, field: Locator) => Promise<void>>> = {
+  'only the first part of a day': async (pages, field) => {
+    await field.focus();
+    await pages.page.keyboard.type('05');
+  },
+  '31 February': typeThirtyFirstOfFebruary,
+};
+
+for (const [what, type] of Object.entries(NO_DAYS)) {
   test(`${what} is a mistake beside the field and never a receipt of now`, async ({ page, pageLine, shop }) => {
     const pages = await filled(shop, page);
     await pages.chooseWhen('earlier');
     const calm = await pages.textsNearMoment();
     const field = pages.momentFields.first();
-    await field.focus();
-    await page.keyboard.type(keys);
-    expect(await field.evaluate((element: HTMLInputElement) => [element.value, element.validity.badInput]), 'to a program the field looks empty').toEqual(['', true]);
+    await type(pages, field);
+    expect(await looksEmpty(field), 'to a program the field looks empty').toBe(true);
 
     await press(pages);
 
