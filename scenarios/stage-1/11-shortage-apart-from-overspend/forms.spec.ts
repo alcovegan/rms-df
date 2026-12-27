@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test';
 
 import { shownFound } from '../../support/count-pages.js';
 import { PHONE_WIDTH } from '../../support/readability.js';
-import { ALL_REVIEWED, CHANGED_MEANWHILE, DONE, ShortagesPages, shownChosen, shownMissing, shownReviewedBefore, WHO_REVIEWED } from '../../support/shortages-pages.js';
+import { ALL_REVIEWED, CHANGED_MEANWHILE, DONE, LOOK_AGAIN, ShortagesPages, shownChosen, shownMissing, shownReviewedBefore, WHO_REVIEWED } from '../../support/shortages-pages.js';
 import { reviewOf } from '../../support/shortages-api.js';
 import { expect, hours, Shelf, test } from '../../support/shortages-system.js';
 import { PAGE_UPDATE_TIMEOUT_MS } from '../../support/status-page.js';
@@ -172,8 +172,8 @@ test('somebody else was faster with one of two: told in words, the list is fresh
 });
 
 test('a delivery that came late has made it larger: the page shows both quantities, and only what is seen is reviewed', async ({ page, pageLine, shelf }) => {
-  const { oil } = await threeMissing(shelf);
-  const pages = await choose(page, shelf, OLGA, oil);
+  const { oil, salt } = await threeMissing(shelf);
+  const pages = await choose(page, shelf, OLGA, oil, salt);
   const release = pageLine.holdQuestions('/api/shortages');
   await shelf.shop.receive([[oil, '1.5', '100']], hours(20));
   const before = await pages.lines();
@@ -181,10 +181,14 @@ test('a delivery that came late has made it larger: the page shows both quantiti
   await expect.poll(() => pageLine.sent.length).toBe(1);
   release();
   await pages.expectNews(before, CHANGED_MEANWHILE);
-  await pages.waitForBlock([new RegExp(oil.name), shownMissing('2.5', 'l'), shownFound('250')], PAGE_UPDATE_TIMEOUT_MS);
+  await pages.waitForBlock([new RegExp(oil.name), shownMissing('2.5', 'l'), shownFound('250'), LOOK_AGAIN], PAGE_UPDATE_TIMEOUT_MS);
+  await expect(pages.checkbox(oil), 'nobody has seen this quantity when they chose').not.toBeChecked();
+  await expect(pages.checkbox(salt), 'what has not changed stays chosen').toBeChecked();
+  await pages.expectText(shownChosen(1, '20.50'));
   await shelf.check('nothing was reviewed');
 
-  if (!(await pages.checkbox(oil).isChecked())) await pages.checkbox(oil).check();
+  await pages.checkbox(salt).uncheck();
+  await pages.checkbox(oil).check();
   await pages.expectText(shownChosen(1, '250.00'));
   await pages.mainButton.tap();
   await expect(pages.checkbox(oil)).toHaveCount(0);
@@ -197,6 +201,20 @@ test('a delivery that came late has made it larger: the page shows both quantiti
     expect(again.text).toMatch(shownFound('350'));
     await expect(pages.checkbox(oil), 'nobody has chosen this one').not.toBeChecked();
   });
+});
+
+test('it has grown before the button is pressed: not chosen any more, so one tap cannot review what nobody has seen', async ({ page, pageLine, shelf }) => {
+  const { oil, salt } = await threeMissing(shelf);
+  const pages = await choose(page, shelf, OLGA, oil, salt);
+  await shelf.shop.receive([[oil, '40', '100']], hours(20));
+  await pages.waitForBlock([new RegExp(oil.name), shownMissing('41', 'l'), LOOK_AGAIN], PAGE_UPDATE_TIMEOUT_MS);
+  await expect(pages.checkbox(oil)).not.toBeChecked();
+  await expect(pages.checkbox(salt)).toBeChecked();
+  await pages.mainButton.tap();
+  await expect(pages.checkbox(salt)).toHaveCount(0);
+  expect(pageLine.sent[0]?.body['shortages']).toEqual([expect.objectContaining({ stockItemId: salt.id })]);
+  shelf.rememberReview([shelf.openOf(salt)], OLGA);
+  await shelf.check('only the salt was reviewed');
 });
 
 test('the sum of what is chosen follows a corrected price', async ({ page, shelf }) => {

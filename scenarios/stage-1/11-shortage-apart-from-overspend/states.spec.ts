@@ -8,27 +8,38 @@ import { morningOfOne, NO_SHIFT, NO_TARGET, S5, THREE } from '../../support/prep
 import * as prepared from '../../support/prepared-shortages.js';
 import { findSmallButtons, measureTextContrast, measureWidth, MIN_BUTTON_SIZE, MIN_CONTRAST, PHONE_WIDTH } from '../../support/readability.js';
 import {
+  ADDED_UP,
   ALL_REVIEWED,
+  CANNOT_BE_UNDONE,
   CARD_FAILS,
+  CLAIMS_NONE,
   INTO_JOURNAL,
+  LESS_THAN_12,
+  LOOK_AGAIN,
   LOOK_AT_ALL,
+  MAYBE_MISTYPED,
   MOST_AT_ONCE,
   NEVER_COUNTED,
   NO_SHORTAGES,
+  NONE_AT_ALL,
   NOT_IN_OVERSPEND,
   NOTHING_CHANGES,
   NOTHING_CHOSEN,
   NOTHING_LEFT,
+  NOTHING_TOGETHER,
   OPEN_RESULT,
   OVERSPEND,
   REASONS,
   sentencesOfBoth,
   SHORTAGES_ADDRESS,
   ShortagesPages,
+  shownAddedUp,
   shownChosen,
   shownMissing,
-  shownPreviousSurplus,
   shownReviewedBefore,
+  shownSurplus,
+  shownTogether,
+  SURPLUS_HINT,
   WHAT_IT_IS,
   WHO_REVIEWED,
 } from '../../support/shortages-pages.js';
@@ -41,7 +52,7 @@ import type { StockSystem } from '../../support/stock-system.js';
 test.describe.configure({ mode: 'default', timeout: 60_000 });
 test.use({ timezoneId: 'Europe/Moscow' });
 
-const { CHICKEN_SHORTAGE, COMMON_WAREHOUSE, EGGS, FLOUR, FREE, FULL, NAPKINS, NEVER_COUNTED: NOBODY_COUNTED, NOTHING_OPEN, OF_S59, OIL, only, PIZZA_VENUE, PIZZA_WAREHOUSE, SAFFRON, SAUCE, SEVEN, SUSHI_VENUE, SUSHI_WAREHOUSE, TOO_MANY } = prepared;
+const { A_TENTH, BOTH_HINTS, CHICKEN_SHORTAGE, COMMON_WAREHOUSE, EGGS, FIVE_COUNTS, FLOUR, FOUND_LATER, FREE, FULL, LESS_THAN_A_TENTH, NAPKINS, NEVER_COUNTED: NOBODY_COUNTED, NOTHING_OPEN, OF_S59, OIL, ON_BOTH_SIDES, only, PIZZA_VENUE, PIZZA_WAREHOUSE, SAFFRON, SAUCE, SEVEN, SUSHI_VENUE, SUSHI_WAREHOUSE, TOO_MANY, TWO_COUNTS } = prepared;
 const SHORTAGES = '/api/shortages';
 const COLOR_SCHEMES = ['light', 'dark'] as const;
 
@@ -124,9 +135,22 @@ test.describe('the card «Недостача» on the morning screen', () => {
     await expect(pages.shortagesHeading).toBeVisible();
   });
 
+  test('a surplus beside a shortage changes what the card says: in short, what is missing together', async ({ page, pageLine, stock }) => {
+    const pages = await openMorning(page, pageLine, stock, only(FLOUR, FOUND_LATER, ON_BOTH_SIDES));
+    await pages.waitForBlock([name(FLOUR.name), shownQuantity('28.8'), shownTogether('0.8')]);
+    await pages.waitForBlock([name(FOUND_LATER.name), shownQuantity('3.68'), shownTogether('0.8')]);
+    await pages.waitForBlock([name(ON_BOTH_SIDES.name), NOTHING_TOGETHER]);
+    // 1036.80 + 1299.42 + 300: nothing is set off further apart than 12 hours.
+    expect((await pages.card()).text).toMatch(shownFound('2636.22'));
+    pageLine.answerWith({ [SHORTAGES]: only(CHICKEN_SHORTAGE, LESS_THAN_A_TENTH) });
+    await pages.expectText(name(LESS_THAN_A_TENTH.name), PAGE_UPDATE_TIMEOUT_MS);
+    expect((await pages.card()).text, 'no surplus, or one that explains nothing').not.toMatch(SURPLUS_HINT);
+  });
+
   test('nothing is missing: one quiet line with the last count, and no zero', async ({ page, pageLine, stock }) => {
     const pages = await openMorning(page, pageLine, stock, NOTHING_OPEN);
     await pages.waitForBlock([NO_SHORTAGES, /последний раз считали 26 декабря/i]);
+    await pages.expectNoText(NONE_AT_ALL);
     await pages.expectNoText(ZERO);
     await pages.expectNoText(NOT_IN_OVERSPEND);
     await pages.expectNoText(NEVER_COUNTED);
@@ -136,7 +160,7 @@ test.describe('the card «Недостача» on the morning screen', () => {
   test('nobody has ever counted: said so, with the way to the count', async ({ page, pageLine, stock }) => {
     const pages = await openMorning(page, pageLine, stock, NOBODY_COUNTED);
     await pages.expectText(NEVER_COUNTED);
-    await pages.expectNoText(NO_SHORTAGES);
+    await pages.expectNoText(CLAIMS_NONE);
     await pages.expectNoText(ZERO);
     await pages.wayToCount.click();
     await expect(pages.countHeading).toBeVisible();
@@ -165,7 +189,7 @@ test.describe('the card «Недостача» on the morning screen', () => {
       };
       await theRest();
       await pages.expectText(CARD_FAILS);
-      for (const claim of [NO_SHORTAGES, NEVER_COUNTED, ZERO, /282,48/]) await pages.expectNoText(claim);
+      for (const claim of [CLAIMS_NONE, NEVER_COUNTED, ZERO, /282,48/]) await pages.expectNoText(claim);
       await theRest();
       await repair();
       await pages.expectText(shownFound('282.48'), PAGE_UPDATE_TIMEOUT_MS);
@@ -177,7 +201,7 @@ test.describe('the card «Недостача» on the morning screen', () => {
     await onlyShortages(page, 'never');
     const pages = await openMorning(page, pageLine, stock, OF_S59);
     await pages.expectText(OVERSPENT);
-    for (const claim of [NO_SHORTAGES, NEVER_COUNTED, ZERO, CARD_FAILS]) await pages.expectNoText(claim);
+    for (const claim of [CLAIMS_NONE, NEVER_COUNTED, ZERO, CARD_FAILS]) await pages.expectNoText(claim);
   });
 
   test('worth nothing: the quantity without money, no sum of nothing, and beside others only their sum', async ({ page, pageLine, stock }) => {
@@ -199,7 +223,7 @@ test.describe('the card «Недостача» on the morning screen', () => {
     await pages.expectText(NO_SHORTAGES);
     pageLine.answerWith({ [SHORTAGES]: SEVEN });
     await pages.expectText(shownFound('2845.79'), PAGE_UPDATE_TIMEOUT_MS);
-    await pages.expectNoText(NO_SHORTAGES);
+    await pages.expectNoText(CLAIMS_NONE);
     pageLine.answerWith({ [SHORTAGES]: NOTHING_OPEN });
     await pages.expectText(NO_SHORTAGES, PAGE_UPDATE_TIMEOUT_MS);
   });
@@ -293,24 +317,79 @@ test.describe('all shortages', () => {
     await expect(page).toHaveTitle(/недостач/i);
   });
 
-  test('two hints and no more: too much at the count before, and another quantity than the reviewed one', async ({ page, pageLine, stock }) => {
-    const pages = await openList(page, pageLine, stock);
-    const flour = await pages.waitForBlock([name(FLOUR.name), shownPreviousSurplus('28')]);
-    expect(flour.text).not.toMatch(name(SAUCE.name));
-    const sauce = await pages.waitForBlock([name(SAUCE.name), shownReviewedBefore('0.8')]);
-    expect(sauce.text).not.toMatch(name(FLOUR.name));
+  test('too much at the count before, too much at the next one, or both: when, how much, and what is missing together', async ({ page, pageLine, stock }) => {
+    const pages = await openList(page, pageLine, stock, only(FLOUR, FOUND_LATER, ON_BOTH_SIDES, CHICKEN_SHORTAGE));
+    const flour = await pages.waitForBlock([name(FLOUR.name), shownSurplus('before', '12 декабря', '28'), shownTogether('0.8'), MAYBE_MISTYPED]);
+    expect(flour.text).not.toMatch(/следующ/i);
+    expect(flour.text).not.toMatch(name(FOUND_LATER.name));
+    const beef = await pages.waitForBlock([name(FOUND_LATER.name), shownSurplus('after', '26 декабря', '2.88'), shownTogether('0.8'), MAYBE_MISTYPED]);
+    expect(beef.text).not.toMatch(/прошл/i);
+    const rice = await pages.waitForBlock([name(ON_BOTH_SIDES.name), shownSurplus('before', '12 декабря', '1'), shownSurplus('after', '26 декабря', '2'), NOTHING_TOGETHER, MAYBE_MISTYPED]);
+    expect(rice.text, 'one sentence for all of it').not.toMatch(shownTogether('2'));
+    expect(rice.text).not.toMatch(shownTogether('0'));
     const text = await pages.text();
-    expect(text.match(new RegExp(shownPreviousSurplus('28').source, 'gi')), 'only where it is true').toHaveLength(1);
-    expect(text.match(/после разбора измени/gi)).toHaveLength(1);
+    expect(text.match(new RegExp(MAYBE_MISTYPED.source, 'gi')), 'only where it is true').toHaveLength(3);
     expect(text).not.toMatch(REASONS);
     expect(text, 'the overspend is another matter and has nothing to do here').not.toMatch(/(из-за|причин)[^.]{0,60}переплат|переплат[^.]{0,60}(из-за|причин)/i);
+  });
+
+  test('the sums stay what they are: a surplus of another day is set off in words only', async ({ page, pageLine, stock }) => {
+    const pages = await openList(page, pageLine, stock, only(FLOUR, FOUND_LATER));
+    // 1036.80 + 1299.42
+    await pages.expectText(shownFound('2336.22'));
+    await pages.checkbox(FOUND_LATER).click();
+    await pages.expectText(shownChosen(1, '1299.42'));
+  });
+
+  test('a surplus of a tenth of the shortage is told, a smaller one explains nothing', async ({ page, pageLine, stock }) => {
+    const pages = await openList(page, pageLine, stock, only(A_TENTH));
+    await pages.waitForBlock([name(A_TENTH.name), shownSurplus('before', '12 декабря', '0.5'), shownTogether('4.5')]);
+    pageLine.answerWith({ [SHORTAGES]: only(LESS_THAN_A_TENTH) });
+    await pages.openShortages();
+    await pages.expectText(name(LESS_THAN_A_TENTH.name));
+    await pages.expectNoText(SURPLUS_HINT);
+    await pages.expectNoText(/ошиб(лись|ся)/i);
+  });
+
+  test('another quantity than the reviewed one, alone and beside a surplus', async ({ page, pageLine, stock }) => {
+    const pages = await openList(page, pageLine, stock, only(SAUCE, BOTH_HINTS, EGGS));
+    const sauce = await pages.waitForBlock([name(SAUCE.name), shownReviewedBefore('0.8')]);
+    expect(sauce.text).not.toMatch(SURPLUS_HINT);
+    await pages.waitForBlock([name(BOTH_HINTS.name), shownReviewedBefore('3.5', 'l'), shownSurplus('before', '12 декабря', '3', 'l'), shownTogether('1', 'l')]);
+    expect((await pages.text()).match(/после разбора измени/gi)).toHaveLength(2);
+  });
+
+  test('several counts added up are told, so that nobody wonders about the number behind «Открыть итог»', async ({ page, pageLine, stock }) => {
+    const pages = await openList(page, pageLine, stock, only(TWO_COUNTS, FIVE_COUNTS, EGGS));
+    const two = await pages.waitForBlock([name(TWO_COUNTS.name), shownAddedUp(2, 'подсч[её]та')]);
+    expect(two.text).not.toMatch(name(FIVE_COUNTS.name));
+    await pages.waitForBlock([name(FIVE_COUNTS.name), shownAddedUp(5, 'подсч[её]тов')]);
+    const text = await pages.text();
+    expect(text.match(new RegExp(ADDED_UP.source, 'gi')), 'nothing of it beside a single count').toHaveLength(2);
+    expect(text).not.toMatch(LESS_THAN_12);
   });
 
   test('without a hint in the answer there is none on the page', async ({ page, pageLine, stock }) => {
     const pages = await openList(page, pageLine, stock, OF_S59);
     await pages.expectText(shownMissing('0.8'));
-    await pages.expectNoText(/ошиб(лись|ся)/i);
-    await pages.expectNoText(/после разбора измен/i);
+    for (const hint of [SURPLUS_HINT, ADDED_UP, LOOK_AGAIN, /ошиб(лись|ся)/i, /после разбора измен/i]) await pages.expectNoText(hint);
+  });
+
+  test('a chosen shortage whose quantity changes is not chosen any more, and its row says so; the others stay', async ({ page, pageLine, stock }) => {
+    const pages = await openList(page, pageLine, stock, only(CHICKEN_SHORTAGE, EGGS, SAUCE));
+    await pages.checkbox(CHICKEN_SHORTAGE).click();
+    await pages.checkbox(EGGS).click();
+    await pages.expectChosen(CHICKEN_SHORTAGE, EGGS);
+
+    pageLine.answerWith({ [SHORTAGES]: only({ ...CHICKEN_SHORTAGE, quantity: '40.8', cost: '14406.62' }, { ...EGGS, cost: '150' }, { ...SAUCE, quantity: '1.9' }) });
+    const row = await pages.waitForBlock([name(CHICKEN_SHORTAGE.name), shownMissing('40.8'), LOOK_AGAIN], PAGE_UPDATE_TIMEOUT_MS);
+    expect(row.text).not.toMatch(name(EGGS.name));
+    await pages.expectChosen(EGGS);
+    await pages.expectText(shownChosen(1, '150'));
+    expect((await pages.text()).match(new RegExp(LOOK_AGAIN.source, 'gi')), 'only what was chosen').toHaveLength(1);
+
+    await pages.checkbox(CHICKEN_SHORTAGE).click();
+    await pages.expectText(shownChosen(2, '14556.62'));
   });
 
   test('less than can be shown is not nothing', async ({ page, pageLine, stock }) => {
@@ -373,6 +452,7 @@ test.describe('all shortages', () => {
     await expect(pages.mainButton).toHaveText(/отметить разобранн/i);
     await pages.expectText(INTO_JOURNAL);
     await pages.expectText(NOTHING_CHANGES);
+    await pages.expectText(CANNOT_BE_UNDONE);
   });
 
   test('without a choice nothing is sent, and the page says what is missing', async ({ page, pageLine, stock }) => {
@@ -395,6 +475,7 @@ test.describe('all shortages', () => {
   test('nothing is missing, and nobody has ever counted', async ({ page, pageLine, stock }) => {
     const pages = await openList(page, pageLine, stock, NOTHING_OPEN);
     await pages.expectText(NOTHING_LEFT);
+    await pages.expectNoText(NONE_AT_ALL);
     await expect(pages.mainButton, 'there is nothing to be marked').toHaveCount(0);
     await pages.expectNoText(ZERO);
     pageLine.answerWith({ [SHORTAGES]: NOBODY_COUNTED });
@@ -426,7 +507,7 @@ test.describe('the states of the page', () => {
     const pages = await pagesOf(stock, page);
     await pages.openShortages();
     await pages.expectText(LOADING);
-    for (const claim of [NO_SHORTAGES, NEVER_COUNTED, ALL_REVIEWED, /₽/, /не отвечает|недоступн|ошибк/i]) await pages.expectNoText(claim);
+    for (const claim of [CLAIMS_NONE, NEVER_COUNTED, ALL_REVIEWED, /₽/, /не отвечает|недоступн|ошибк/i]) await pages.expectNoText(claim);
     release();
     await pages.waitForBlock(content, PAGE_UPDATE_TIMEOUT_MS);
     await pages.expectNoText(/загружа/i);
@@ -440,7 +521,7 @@ test.describe('the states of the page', () => {
       await pages.openShortages();
       await pages.expectText(text);
       expect(await pages.text()).toMatch(ADVICE);
-      for (const claim of [NO_SHORTAGES, NEVER_COUNTED, ALL_REVIEWED, /₽/]) await pages.expectNoText(claim);
+      for (const claim of [CLAIMS_NONE, NEVER_COUNTED, ALL_REVIEWED, /₽/]) await pages.expectNoText(claim);
       pageLine.repair();
       await pages.waitForBlock(content, PAGE_UPDATE_TIMEOUT_MS);
       await pages.expectNoText(text);
@@ -492,6 +573,8 @@ test.describe('S51: phone, contrast and themes', () => {
     'the list with a choice': { open: list, act: (pages) => pages.chooseAll.click(), landmark: shownChosen(4, '2003.28') },
     'the list with a mistake': { open: list, act: (pages) => pages.mainButton.click({ timeout: 3_000 }).catch(() => undefined), landmark: name(NAPKINS.name) },
     'the list with large numbers': { open: list, answers: { [SHORTAGES]: prepared.LARGE }, landmark: /123 456,789 л/ },
+    'the morning with hints': { open: morning, answers: { [SHORTAGES]: only(FLOUR, FOUND_LATER, ON_BOTH_SIDES) }, landmark: NOTHING_TOGETHER },
+    'the list with every hint': { open: list, answers: { [SHORTAGES]: prepared.HINTS }, landmark: shownAddedUp(5, 'подсч[её]тов') },
     'the list that is empty': { open: list, answers: { [SHORTAGES]: NOTHING_OPEN }, landmark: /недостач/i },
     'the list that nobody has begun': { open: list, answers: { [SHORTAGES]: NOBODY_COUNTED }, landmark: NEVER_COUNTED },
     'the list on its way': { open: list, prepare: (line) => line.hold(), landmark: LOADING },
@@ -545,6 +628,21 @@ test.describe('S51: phone, contrast and themes', () => {
       await expect(pages.mainButton, 'the thumb finds the button at both ends of the list').toBeInViewport({ ratio: 1 });
       const box = await pages.mainButton.boundingBox();
       expect((box?.y ?? 0) + (box?.height ?? 0)).toBeGreaterThan(520);
+    }
+  });
+
+  test.describe('on a phone of 360x740', () => {
+    test.use({ viewport: { width: PHONE_WIDTH, height: 740 } });
+    for (const [what, shortages, first, quantity] of [['one shortage', OF_S59, CHICKEN_SHORTAGE, '0,8'], ['seven shortages', SEVEN, FLOUR, '28,8']] as const) {
+      test(`${what}: the first product and how much is missing are in sight without scrolling`, async ({ page, pageLine, stock }) => {
+        const pages = await openList(page, pageLine, stock, shortages);
+        await expect(pages.checkbox(first)).toBeVisible();
+        await expect(pages.mainButton).toBeVisible();
+        expect(await page.evaluate(() => window.scrollY), 'nobody has scrolled').toBe(0);
+        expect(await pages.isInSight(first, first.name), 'its name').toBe(true);
+        expect(await pages.isInSight(first, quantity), 'and its quantity').toBe(true);
+        expect(await pages.countLines(INTO_JOURNAL, NOTHING_CHANGES), 'the explanation is short').toBeLessThanOrEqual(3);
+      });
     }
   });
 

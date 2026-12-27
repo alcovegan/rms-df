@@ -1,16 +1,24 @@
-import { query } from '../../support/database.js';
+import { randomUUID } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
+
+import { query, queryInBackground } from '../../support/database.js';
 import { Shop } from '../../support/sales-system.js';
 import { reviewOf } from '../../support/shortages-api.js';
 import { expect, Shelf, test } from '../../support/shortages-system.js';
 import type { StatusAnswer } from '../../support/status-api.js';
+import { counted, countOf, CountsApi } from '../../support/stock-counts-api.js';
 import { refusal, said } from '../../support/stock-counts-system.js';
 import { ANNA, OLGA, PETR } from '../../support/stock-system.js';
+import { waitFor } from '../../support/waiting.js';
 
 /** A phone that is not sure sends the same review again, and two people look at the same list. */
 test.describe.configure({ mode: 'default', timeout: 120_000 });
 
 const AT_ONCE = 6;
 const ROUNDS = 5;
+/** Less than the server waits for its turn. */
+const HELD_SECONDS = 0.6;
+const QUEUE_MS = 200;
 const CHANGED_MEANWHILE = refusal(409, 'changed_meanwhile');
 
 function sorted(answers: readonly StatusAnswer[]): number[] {
@@ -89,6 +97,57 @@ test('two people take the same two warehouses in another order: nobody waits for
     expect(sorted(answers), `round ${round}`).toEqual([201, 409]);
     expect(await one.api.of(one.shop.warehouse)).toBeUndefined();
     expect(await one.api.of(other.shop.warehouse)).toBeUndefined();
+  }
+});
+
+test('a crowd in two warehouses: reviews in opposite order, while somebody counts in both, and nobody hears of an error', async ({ trade, stock }) => {
+  const [anna, olga, petr] = [await stock.user(ANNA), await stock.user(OLGA), await stock.user(PETR)];
+  const [one, other] = [new Shelf(new Shop(trade)), new Shelf(new Shop(trade))];
+  /** The first count of a pair has the smaller id too: whatever a program sorts the counts by, the pairs lead it to the warehouses in opposite order. */
+  const pairOf = async (first: Shelf, second: Shelf) => {
+    const item = await first.shop.goods();
+    second.shop.knows([], [{ ...item, kind: 'goods' }]);
+    const ids = [randomUUID(), randomUUID()].toSorted();
+    for (const [index, shelf] of [first, second].entries()) {
+      await shelf.shop.open([[item, '10', '100']], 300);
+      await shelf.count([[item, '9']], 60, undefined, { id: ids[index] ?? '' });
+    }
+    return [first.openOf(item), second.openOf(item)];
+  };
+  for (let round = 1; round <= ROUNDS; round += 1) {
+    const [there, back] = [await pairOf(one, other), await pairOf(other, one)];
+    const salt = await one.shop.goods();
+    other.shop.knows([], [{ ...salt, kind: 'goods' }]);
+    for (const { shop } of [one, other]) await shop.open([[salt, '10', '10']], 300);
+
+    // Both warehouses are busy with a count for a moment, so everybody else has to stand in line.
+    const held = queryInBackground(trade.container, `begin; lock table rms.stock_balances in exclusive mode; select pg_sleep(${HELD_SECONDS}); commit`);
+    await waitFor('the balances are held', 5_000, () => (query(trade.container, `select count(*) from pg_locks where relation = 'rms.stock_balances'::regclass and mode = 'ExclusiveLock' and granted`) === '1' ? true : undefined));
+    const counts = [one, other].map(({ shop }) => countOf(shop.warehouse, [counted(salt, '8')], { happenedAt: shop.iso(30) }));
+    const counting = counts.map((body) => new CountsApi(stock.api).send(body, petr));
+    await sleep(QUEUE_MS);
+    const reviewing = [one.api.send(reviewOf(there), anna), one.api.send(reviewOf(back), olga), one.api.send(reviewOf([...there, ...back]), petr)];
+    const answers = await Promise.all([...counting, ...reviewing]);
+    await held;
+
+    const statuses = answers.map(({ status }) => status);
+    expect(statuses.filter((status) => ![200, 201, 409].includes(status)), `round ${round}: ${statuses.join(', ')}`).toEqual([]);
+    expect(statuses.slice(0, 2), 'both counts').toEqual([201, 201]);
+    for (const [index, shelf] of [one, other].entries()) {
+      const body = counts[index];
+      if (body) shelf.remember(body, petr);
+    }
+    // Either the two pairs, or all of it by the third person, or one pair before the others.
+    for (const [index, chosen, user] of [[2, there, anna], [3, back, olga], [4, [...there, ...back], petr]] as const) {
+      if (statuses[index] !== 201) continue;
+      for (const shelf of [one, other]) {
+        const own = new Set(shelf.open().map(({ countId, stockItemId }) => `${countId} ${stockItemId}`));
+        shelf.rememberReview(chosen.filter(({ countId, stockItemId }) => own.has(`${countId} ${stockItemId}`)), user.name);
+      }
+    }
+    expect(statuses.slice(2).filter((status) => status === 201).length, 'somebody was first').toBeGreaterThan(0);
+    await one.check(`round ${round}, one warehouse`);
+    await other.check(`round ${round}, the other one`);
   }
 });
 
