@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 
-import { ArrivalPages, IN_OPENING_BALANCE, MOSCOW, NOT_MORE, OPENED_LATELY, TWICE } from '../../support/arrival-pages.js';
+import { ArrivalPages, BEFORE_COUNT, CHOOSE_EARLIER, IN_OPENING_BALANCE, MOSCOW, NOT_MORE, OPENED_LATELY } from '../../support/arrival-pages.js';
 import { giveOwnClock } from '../../support/phone-clock.js';
 import { answersWith, CHICKEN, countedItem, EGG, LONG, NOW, recordedWith, SALT, USER, WAREHOUSE_NAME } from '../../support/prepared-arrivals.js';
 import { findNeedlessWraps, measureCardRows, measureEdges, measureWidth } from '../../support/readability.js';
@@ -36,7 +36,9 @@ const COUNTED = ITEMS.map((item) =>
   countedItem(item, item === CHICKEN || item === SALT ? { openedAt: '2026-12-27T09:00:00.000Z' } : { openedAt: '2026-12-24T07:00:00.000Z', lastCountedAt: '2026-12-27T11:00:00.000Z' }),
 );
 const VIEWS: Readonly<Record<string, { readonly landmark: RegExp; readonly act?: (pages: ArrivalPages) => Promise<void> }>> = {
-  'counted already or opened lately': { landmark: TWICE, act: (pages) => pages.expectText(OPENED_LATELY) },
+  'counted already or opened lately': { landmark: CHOOSE_EARLIER, act: (pages) => pages.expectText(OPENED_LATELY) },
+  // After the opening balances of today.
+  'a moment before the count': { landmark: BEFORE_COUNT, act: (pages) => pages.cameAt('2026-12-27T13:00') },
   'there before RMS': {
     landmark: IN_OPENING_BALANCE,
     async act(pages) {
