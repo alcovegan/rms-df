@@ -50,6 +50,8 @@ const venueSchema = figuresSchema.extend({
   brandNames: z.array(z.string()),
   hasTill: z.boolean(),
   target: targetSchema,
+  /** Whether a target begins before yesterday. A page that is newer than its server does without. */
+  hasEarlierTarget: z.boolean().optional(),
   causes: z.array(causeSchema),
   unknownCosts: z.array(unknownCostSchema),
   days: z.array(chartDaySchema),

@@ -32,17 +32,30 @@ export async function readVenues(transaction: NodePgDatabase, day: string): Prom
   return rows.map((venue) => ({ ...venue, brandNames: (brandsOf.get(venue.id) ?? []).map(({ name }) => name), hasTill: withTill.has(venue.id) }));
 }
 
-/** Tells which target a venue has on a day. */
-export type TargetOn = (venueId: string, day: string) => Decimal | undefined;
+export interface Targets {
+  /** Which one a venue has on a day. */
+  readonly on: (venueId: string, day: string) => Decimal | undefined;
+  /** Whether one of them begins before the day. Without it a target that begins on the day counts for all days before too. */
+  readonly beginsBefore: (venueId: string, day: string) => boolean;
+}
 
-export async function readTargets(transaction: NodePgDatabase, venueId?: string): Promise<TargetOn> {
+type TargetFacts = Pick<typeof foodCostTargets.$inferSelect, 'venueId' | 'percent' | 'validFrom' | 'recordingOrder'>;
+
+export function targetsOf(rows: readonly TargetFacts[]): Targets {
+  const byVenue = Map.groupBy(rows, ({ venueId }) => venueId);
+  return {
+    on(venueId, day) {
+      const target = foodCostTargetOn(byVenue.get(venueId) ?? [], day);
+      return target && decimal(target.percent);
+    },
+    beginsBefore: (venueId, day) => (byVenue.get(venueId) ?? []).some(({ validFrom }) => validFrom < day),
+  };
+}
+
+export async function readTargets(transaction: NodePgDatabase, venueId?: string): Promise<Targets> {
   const rows = await transaction
     .select()
     .from(foodCostTargets)
     .where(venueId === undefined ? undefined : eq(foodCostTargets.venueId, venueId));
-  const byVenue = Map.groupBy(rows, (row) => row.venueId);
-  return (id, day) => {
-    const target = foodCostTargetOn(byVenue.get(id) ?? [], day);
-    return target && decimal(target.percent);
-  };
+  return targetsOf(rows);
 }

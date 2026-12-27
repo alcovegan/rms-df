@@ -17,6 +17,7 @@ const DAYS_OF_WEEK = 7;
 
 export interface MorningVenue extends Venue, ShownFigures {
   readonly target: string | null;
+  readonly hasEarlierTarget: boolean;
   readonly causes: ShownCause[];
   readonly unknownCosts: UnknownCost[];
   readonly days: ShownChartDay[];
@@ -50,14 +51,14 @@ async function readAll(transaction: NodePgDatabase, { dayOf, startOf }: MorningR
   const comparedDay = addDays(day, -DAYS_OF_WEEK);
   const days = Array.from({ length: SHOWN_DAYS }, (_, index) => addDays(day, index + 1 - SHOWN_DAYS));
   const venues = await readVenues(transaction, day);
-  const targetOn = await readTargets(transaction);
+  const targets = await readTargets(transaction);
   const shifts = await readDayShifts(transaction, days);
   const [exchange] = await transaction.select({ lastSuccessAt: tillExchange.lastSuccessAt }).from(tillExchange);
 
   const byVenue = Map.groupBy(shifts, ({ venueId }) => venueId);
   const seen = venues.map((venue) => {
     const byDay = Map.groupBy(byVenue.get(venue.id) ?? [], ({ accountingDay }) => accountingDay);
-    const lookOn = (one: string) => lookAtVenue((byDay.get(one) ?? []).map(({ shift }) => shift), targetOn(venue.id, one));
+    const lookOn = (one: string) => lookAtVenue((byDay.get(one) ?? []).map(({ shift }) => shift), targets.on(venue.id, one));
     const ofDays = new Map(days.map((one) => [one, lookOn(one)] as const));
     const now = ofDays.get(day) ?? lookOn(day);
     return { venue, shifts: byDay.get(day) ?? [], ofDays, now, compared: ofDays.get(comparedDay) ?? lookOn(comparedDay), overspend: overspendOfDay(now) };
@@ -83,6 +84,7 @@ async function readAll(transaction: NodePgDatabase, { dayOf, startOf }: MorningR
     venues: seen.toSorted(compareOverspends).map(({ venue, now, compared, ofDays }) => ({
       ...venue,
       target: textOf(now.target),
+      hasEarlierTarget: targets.beginsBefore(venue.id, day),
       ...describeFigures(now, compared),
       causes: causes.get(venue.id) ?? [],
       unknownCosts: unknownCosts.get(venue.id) ?? [],

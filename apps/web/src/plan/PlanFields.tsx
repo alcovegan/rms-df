@@ -12,6 +12,7 @@ import type { MorningVenue } from '@/morning/ask-morning.ts';
 import type { Choices } from '@/stock/ask-stock.ts';
 import { describePeople } from '@/stock/people.ts';
 
+import { describeEarlierDays } from './earlier-days.ts';
 import { findPlanMistakes } from './entered-plan.ts';
 import type { PlanForm, PlanFormState } from './plan-form.ts';
 import { percentMistakes, planFate, planRefusals, planTexts as texts } from './texts.ts';
@@ -79,7 +80,7 @@ export function PlanFields({ form, formState: { entered, phase }, users, venue, 
             )}
           </p>
           <p>
-            {texts.since} <span className="num">{formatCalendarDay(yesterday, yesterday)}</span>. {venue.target === null ? texts.daysBeforeFirst : texts.daysBefore} {texts.mistyped}
+            {texts.since} <span className="num">{formatCalendarDay(yesterday, yesterday)}</span>. {describeEarlierDays(venue)} {texts.mistyped}
           </p>
         </div>
       </InfoCard>

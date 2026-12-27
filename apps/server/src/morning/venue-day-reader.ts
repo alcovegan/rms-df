@@ -124,7 +124,7 @@ async function readDay(transaction: NodePgDatabase, options: MorningReaderOption
   const found = await findDay(transaction, options, venueId, day);
   if (typeof found === 'string') return found;
   const comparedDay = addDays(day, -DAYS_OF_WEEK);
-  const target = (await readTargets(transaction, venueId))(venueId, day);
+  const target = (await readTargets(transaction, venueId)).on(venueId, day);
   const shifts = await readDayShifts(transaction, [day, comparedDay], venueId);
   const [own, compared] = [day, comparedDay].map((one) => shifts.filter(({ accountingDay }) => accountingDay === one)) as [DayShift[], DayShift[]];
   const seen = lookAtVenue(own.map(({ shift }) => shift), target);

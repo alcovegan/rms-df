@@ -55,6 +55,7 @@ export const morningSchema = z
           brandNames: z.array(z.string()),
           hasTill: z.boolean().describe('Whether a till takes from one of its warehouses'),
           target: targetSchema,
+          hasEarlierTarget: z.boolean().describe('Whether a target begins before the day. If not, one that is set now counts for all earlier days too'),
           causes: causesSchema,
           unknownCosts: z.array(
             z.object({
