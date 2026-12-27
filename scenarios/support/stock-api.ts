@@ -109,14 +109,15 @@ export function documentLine(item: Named, quantity: string, price: string): Docu
   return { stockItemId: item.id, quantity, price };
 }
 
-/** They are not about a document, see `kitchen-api.ts`, `sales-api.ts`, `purchases-api.ts`, `morning-api.ts` and `shortages-api.ts`. */
+/** They are not about a document, see `kitchen-api.ts`, `sales-api.ts`, `purchases-api.ts`, `morning-api.ts`, `shortages-api.ts` and `to-deal-with-api.ts`. */
 export const RECIPE_RECORDED = 'recipe_recorded';
 export const SHIFT_CORRECTED = 'shift_corrected';
 export const AGREED_PRICE_RECORDED = 'agreed_price_recorded';
 export const PURCHASE_ORDER_RECORDED = 'purchase_order_recorded';
 export const TARGET_RECORDED = 'food_cost_target_recorded';
 export const SHORTAGE_REVIEWED = 'shortage_reviewed';
-const WITHOUT_DOCUMENT: readonly unknown[] = [RECIPE_RECORDED, SHIFT_CORRECTED, AGREED_PRICE_RECORDED, PURCHASE_ORDER_RECORDED, TARGET_RECORDED, SHORTAGE_REVIEWED];
+export const PRICE_RISE_REVIEWED = 'price_rise_reviewed';
+const WITHOUT_DOCUMENT: readonly unknown[] = [RECIPE_RECORDED, SHIFT_CORRECTED, AGREED_PRICE_RECORDED, PURCHASE_ORDER_RECORDED, TARGET_RECORDED, SHORTAGE_REVIEWED, PRICE_RISE_REVIEWED];
 export const STOCK_COUNT_RECORDED = 'stock_count_recorded';
 const WITHOUT_PRICES: readonly string[] = ['cooking_recorded', STOCK_COUNT_RECORDED];
 
