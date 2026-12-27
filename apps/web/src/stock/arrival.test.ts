@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
-import { findArrivalMistakes, findRecent, itemsInLines, readMoment } from './arrival.ts';
+import { findArrivalMistakes, findRecent, findSides, itemsInLines, readMoment } from './arrival.ts';
 import type { CountedItem } from './ask-counted-items.ts';
 import type { EnteredLine } from './entered-document.ts';
 
@@ -107,6 +107,36 @@ describe('what was in the opening balance already', () => {
   test('nobody asks about it while the moment itself is wrong, or for goods that come now', () => {
     expect(openedLater('0026-12-24T10:00', 'chicken')).toEqual([]);
     expect(findArrivalMistakes({ cameAt: '2026-12-24T10:00', lines: [lineOf('chicken')] }, items, NOW)).toEqual({ openedLater: [] });
+  });
+});
+
+describe('on which side of the last count the typed moment is', () => {
+  /** Counted at 14:00 in Moscow, some of them days ago. */
+  const items = [item('chicken', null, '2026-12-27T11:00:00.000Z'), item('egg', null, '2026-12-27T06:00:00.000Z'), item('salt', null, '2026-12-20T11:00:00.000Z'), item('oil', '2026-12-26T07:00:00.000Z', '2026-12-27T11:00:00.000Z'), item('flour', '2026-12-20T07:00:00.000Z')];
+  const sidesAt = (cameAt: string, ...itemIds: readonly string[]) => findSides({ isEarlier: true, cameAt, lines: itemIds.map(lineOf) }, items, NOW);
+
+  test('every item on its own side', () => {
+    expect(sidesAt('2026-12-27T12:00', 'chicken', 'egg', 'flour')).toEqual({
+      before: { itemIds: ['chicken'], at: '2026-12-27T11:00:00.000Z' },
+      after: { itemIds: ['egg'], at: '2026-12-27T06:00:00.000Z' },
+    });
+  });
+
+  test('exactly at the count is after it: the receipt is recorded later', () => {
+    expect(sidesAt('2026-12-27T14:00', 'chicken')).toEqual({ after: { itemIds: ['chicken'], at: '2026-12-27T11:00:00.000Z' } });
+    expect(sidesAt('2026-12-27T13:59', 'chicken')).toEqual({ before: { itemIds: ['chicken'], at: '2026-12-27T11:00:00.000Z' } });
+  });
+
+  test('an old count matters only to what came before it', () => {
+    expect(sidesAt('2026-12-20T13:00', 'salt')).toEqual({ before: { itemIds: ['salt'], at: '2026-12-20T11:00:00.000Z' } });
+    expect(sidesAt('2026-12-20T15:00', 'salt')).toEqual({});
+  });
+
+  test('nothing is said of a moment that cannot be sent, of an item that was not there yet, or of now', () => {
+    expect(sidesAt('2026-12-27T21:00', 'chicken')).toEqual({});
+    expect(sidesAt('', 'chicken')).toEqual({});
+    expect(sidesAt('2026-12-26T09:00', 'oil')).toEqual({});
+    expect(findSides({ cameAt: '2026-12-27T12:00', lines: [lineOf('chicken')] }, items, NOW)).toEqual({});
   });
 });
 

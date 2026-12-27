@@ -10,7 +10,7 @@ import { formatMoney } from '@/lib/format.ts';
 import { describeOrder, findOfferedOrders } from '@/purchases/order-choices.ts';
 import { orderChoiceTexts } from '@/purchases/texts.ts';
 
-import { findArrivalMistakes, findRecent, itemsInLines } from './arrival.ts';
+import { findArrivalMistakes, findRecent, findSides, itemsInLines } from './arrival.ts';
 import { ArrivalFields } from './ArrivalFields.tsx';
 import { type CountedItems, serverTime } from './ask-counted-items.ts';
 import type { Choices } from './ask-stock.ts';
@@ -29,7 +29,7 @@ import { findNewReceipts, findNotCome, findOrderLine } from './order-lines.ts';
 import { AlreadyReceived, NotCome, OrderHint, PostponedOrder, type ReceivableOrders, UnknownOrder } from './OrderOfReceipt.tsx';
 import { ForeignDraft } from './ForeignDraft.tsx';
 import { describePeople } from './people.ts';
-import { arrivalTexts, choiceMistakes, describeTooLong, documentTexts, formTexts, refusalTexts } from './texts.ts';
+import { arrivalTexts, choiceMistakes, describeTooLong, documentTexts, formTexts, refusalTexts, whichIsOpenedTexts } from './texts.ts';
 import { useChosenWarehouse } from './use-chosen-warehouse.ts';
 
 interface DocumentFieldsProps {
@@ -65,7 +65,9 @@ export function DocumentFields({ kind, form, formState: { entered, phase }, choi
   const countedItems = phase.name === 'unknown' || !counted ? [] : counted.items;
   // One that is gone from the list has no name, and its line says so.
   const itemIds = itemsInLines(entered).filter((id) => stockItems.some((item) => item.id === id));
-  const recent = !entered.isEarlier && serverNow ? findRecent(itemIds, countedItems, serverNow) : {};
+  const recent = serverNow ? findRecent(itemIds, countedItems, serverNow) : {};
+  const arrivalMistakes = findArrivalMistakes(entered, countedItems, arrivalNow);
+  const isOpenedToldBelow = entered.isEarlier ? arrivalMistakes.openedLater.length > 0 : recent.opened !== undefined;
   const orderId = entered.purchaseOrderId ?? '';
   const order = receivable?.orders.find(({ id }) => id === orderId);
   const offered = receivable ? findOfferedOrders(receivable.orders, entered.warehouseId, orderId) : [];
@@ -128,7 +130,9 @@ export function DocumentFields({ kind, form, formState: { entered, phase }, choi
 
   return (
     <>
-      <PhaseNotice phase={phase} fate={texts} refusals={refusalTexts} onClear={clear} />
+      <PhaseNotice phase={phase} fate={texts} refusals={refusalTexts} onClear={clear}>
+        {isEditing && phase.refusal === 'before_first_stocktake' && <p>{isOpenedToldBelow ? whichIsOpenedTexts.below : whichIsOpenedTexts.journal}</p>}
+      </PhaseNotice>
       {foreignWarehouse && phase.name !== 'unknown' && <ForeignDraft warehouse={foreignWarehouse} />}
       {isOrderUnknown && isEditing && orderId === '' && <UnknownOrder />}
       {newReceipts.length > 0 && receivable && (
@@ -178,9 +182,11 @@ export function DocumentFields({ kind, form, formState: { entered, phase }, choi
               entered={entered}
               itemIds={itemIds}
               stockItems={choices.stockItems}
+              hasOrder={orderId !== ''}
               recent={recent}
+              sides={arrivalNow ? findSides(entered, countedItems, arrivalNow) : {}}
               now={arrivalNow}
-              mistakes={findArrivalMistakes(entered, countedItems, arrivalNow)}
+              mistakes={arrivalMistakes}
               isChecked={isChecked}
               onChange={form.choose}
             />
@@ -215,7 +221,7 @@ export function DocumentFields({ kind, form, formState: { entered, phase }, choi
       <ActionBar
         summary={<Sum amount={formatMoney(toExactNumber(sumOfDocument(kind, entered.lines)))} />}
         warning={isTooLong && isEditing ? describeTooLong(entered.lines.length) : isChecked && isWrong(arrivalNow) ? formTexts.mistakes : undefined}
-        note={entered.lines.length > 1 && (recent.counted ?? recent.opened) ? arrivalTexts.lookAtHint : undefined}
+        note={!entered.isEarlier && entered.lines.length > 1 && (recent.counted ?? recent.opened) ? arrivalTexts.lookAtHint : undefined}
       >
         <MainButton phase={phase} name={texts.send} onSend={send} onAnother={form.startAnother} />
       </ActionBar>

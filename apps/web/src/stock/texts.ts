@@ -69,21 +69,44 @@ export const arrivalTexts = {
   andMore: 'и\u00A0ещё',
   /** After the names of the items and a colon, before a moment. The words fit every item, whatever its gender is. */
   counted: 'считали',
-  countedLast: 'последний раз считали',
-  chooseEarlier: 'Если привезли раньше, выберите «Раньше» и укажите время: иначе товар посчитается дважды.',
+  /** Of several items some may have been counted earlier. */
+  countedLast: 'последний подсчёт\u00A0—',
+  /** A count takes an hour. What was brought meanwhile may not be in it, so the time alone decides nothing. */
+  isItCounted: 'Этот привоз вошёл в подсчёт? Тогда выберите «Раньше» и укажите время до подсчёта. Если не вошёл, оставьте «Сейчас».',
   opened: 'начальный остаток ввели',
-  inOpening: 'Если привезли раньше, товар в нём уже есть: уберите его из приёмки.',
+  openedLast: 'начальный остаток вводили, последний раз',
+  /** After it stands what to do then. */
+  ifInOpening: 'Если этот привоз в него вошёл,',
+  ifNotKeepNow: 'Если не вошёл, оставьте «Сейчас».',
   begun: 'начали учитывать',
-  beforeOpening: 'Если привезли раньше, товар уже в начальном остатке: уберите его из приёмки.',
-  /** There is nothing in the receipt besides these items. */
-  nothingElse: 'Других товаров здесь нет, тогда приёмка не нужна.',
+  cameBefore: 'время привоза раньше',
+  ifInThatOpening: 'Если привоз вошёл в начальный остаток,',
+  ifNotChooseNow: 'Если не вошёл, выберите «Сейчас».',
+  /** With «Раньше» and a complete moment. */
+  beforeCount: 'это до подсчёта',
+  afterCount: 'это после подсчёта',
+  last: 'последний\u00A0—',
+  staysSame: 'остаток не изменится',
+  addsUp: 'привоз прибавится к посчитанному',
+  /** Below the empty field: nobody has to remember the minute. */
+  whatMatters: 'Точное время не важно. Важно, до подсчёта или после.',
   /** Beside the button of a receipt with several lines: the hint itself stands above all of them. */
   lookAtHint: 'Посмотрите наверху «Когда привезли»',
   /** Before the moment, in the recorded receipt. */
   came: 'Привезли',
   countedSince: 'Потом товар считали',
-  notIncreased: 'Остаток на складе\u00A0— по этому подсчёту, приёмка его не увеличила.',
+  notIncreased: 'Остаток считается от этого подсчёта, приёмка его не увеличила. Если этот привоз тогда не посчитали, посчитайте товар ещё раз.',
 } as const;
+
+/** What a receipt loses if the goods were in the opening balance: some of its items, all of them, or all that came for an order. */
+export type Removal = 'some' | 'all' | 'order';
+
+export const removalTexts: Readonly<Record<Removal, string>> = {
+  some: 'уберите товар из приёмки.',
+  all: 'уберите товар: приёмка не нужна.',
+  // Nobody can close an order, and it waits until something comes for it.
+  order: 'уберите товар. Заказ останется в списке «Ждём».',
+};
 
 export const momentMistakes = {
   missing: 'Введите день и время, когда привезли товар',
@@ -153,7 +176,7 @@ export const refusalTexts = {
   before_first_stocktake: {
     heading: 'Приёмка раньше начального остатка',
     explanation:
-      'Ничего не записано. Какой-то товар начали учитывать позже, чем привезли, и в начальном остатке он уже есть. Какой, видно ниже или в журнале. Уберите его из приёмки, а если других нет, нажмите «Очистить форму». Если время неверное, исправьте его.',
+      'Ничего не записано. Какой-то товар начали учитывать позже, чем привезли. Если этот привоз уже вошёл в начальный остаток, уберите товар из приёмки, а если других нет, нажмите «Очистить форму». Если не вошёл, выберите «Сейчас».',
   },
   not_found: {
     heading: 'Склада, товара или заказа больше нет',
@@ -164,6 +187,9 @@ export const refusalTexts = {
     explanation: 'Ничего не записано. Выберите склад, на который заказывали, или примите товар без заказа.',
   },
 } as const satisfies RefusalTexts;
+
+/** After `before_first_stocktake`: which item it is. The page may not know it itself. */
+export const whichIsOpenedTexts = { below: 'Какой это товар, сказано ниже.', journal: 'Какой это товар, видно в журнале.' } as const;
 
 export const choiceMistakes = {
   user: userMistake,

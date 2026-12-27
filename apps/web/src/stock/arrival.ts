@@ -89,6 +89,33 @@ export function findArrivalMistakes(
   return { moment: mistake, openedLater: moment === undefined ? [] : findOpenedLater(itemsInLines(entered), items, moment) };
 }
 
+/** Counted items by the side of their last count on which the typed moment is. */
+export interface CountSides {
+  readonly before?: TouchedItems;
+  readonly after?: TouchedItems;
+}
+
+/**
+ * Whatever happened before a count is in the counted quantity, and whatever happened after it is added. An old count matters
+ * only to goods from before it. Nothing is told as long as the moment is wrong, or of an item that was opened later.
+ */
+export function findSides(entered: Pick<EnteredDocument, 'isEarlier' | 'cameAt' | 'lines'>, items: readonly CountedItem[], now: Date): CountSides {
+  const mistakes = findArrivalMistakes(entered, items, now);
+  const moment = entered.isEarlier && mistakes.moment === undefined ? readMoment(entered.cameAt) : undefined;
+  if (moment === undefined) return {};
+  const countedAt = new Map(items.map((item) => [item.stockItemId, item.lastCountedAt]));
+  const openedLater = new Set(mistakes.openedLater.flatMap(({ itemIds }) => itemIds));
+  const counted = itemsInLines(entered).flatMap((itemId): [string, string][] => {
+    const at = countedAt.get(itemId);
+    return at && !openedLater.has(itemId) ? [[itemId, at]] : [];
+  });
+  const isBefore = (at: string): boolean => Date.parse(moment) < Date.parse(at);
+  const before = together(counted.filter(([, at]) => isBefore(at)));
+  // Of the same moment the receipt comes last: it is recorded only now.
+  const after = together(counted.filter(([, at]) => !isBefore(at) && now.getTime() - Date.parse(at) <= RECENT_MS));
+  return { ...(before && { before }), ...(after && { after }) };
+}
+
 /** Everything that somebody has chosen, once, also if it stands in two lines. */
 export function itemsInLines({ lines }: Pick<EnteredDocument, 'lines'>): string[] {
   return [...new Set(lines.map(({ stockItemId }) => stockItemId).filter((id) => id !== ''))];

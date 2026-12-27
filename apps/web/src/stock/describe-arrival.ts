@@ -1,5 +1,5 @@
 import { formatCalendarDay, formatDayAndTime, formatTime, localDayOf } from '../lib/format.ts';
-import { arrivalTexts as texts } from './texts.ts';
+import { arrivalTexts as texts, type Removal, removalTexts } from './texts.ts';
 
 const NO_BREAK_SPACE = '\u00A0';
 const [MINUTE_MS, HOUR_MS, DAY_MS] = [60_000, 3_600_000, 86_400_000];
@@ -54,17 +54,24 @@ function describeNames(names: readonly string[]): string {
 
 /** While the time of now is chosen: the goods may have been counted already. */
 export function describeRecentCount(names: readonly string[], at: string, now: Date): string {
-  return `${describeNames(names)}: ${names.length > 1 ? texts.countedLast : texts.counted} ${describeWhen(at, now)}. ${texts.chooseEarlier}`;
+  return `${describeNames(names)}: ${names.length > 1 ? texts.countedLast : texts.counted} ${describeWhen(at, now)}. ${texts.isItCounted}`;
 }
 
 /** The same if there was no count since the opening balance. */
-export function describeRecentOpening(names: readonly string[], at: string, now: Date): string {
-  return `${describeNames(names)}: ${texts.opened} ${describeWhen(at, now)}. ${texts.inOpening}`;
+export function describeRecentOpening(names: readonly string[], at: string, now: Date, removal: Removal): string {
+  return `${describeNames(names)}: ${names.length > 1 ? texts.openedLast : texts.opened} ${describeWhen(at, now)}. ${texts.ifInOpening} ${removalTexts[removal]} ${texts.ifNotKeepNow}`;
 }
 
-/** The goods came before RMS began to count the item. */
-export function describeOpenedLater(names: readonly string[], at: string, now: Date): string {
-  return `${describeNames(names)}: ${texts.begun} ${describeWhen(at, now)}. ${texts.beforeOpening}`;
+/** The typed moment is one from before RMS began to count the items. */
+export function describeOpenedLater(groups: readonly { readonly names: readonly string[]; readonly at: string }[], now: Date, removal: Removal): string {
+  const begun = groups.map(({ names, at }) => `${describeNames(names)}: ${texts.begun} ${describeWhen(at, now)}, ${texts.cameBefore}.`);
+  return `${begun.join(' ')} ${texts.ifInThatOpening} ${removalTexts[removal]} ${texts.ifNotChooseNow}`;
+}
+
+/** What the typed moment means for items that were counted: the side of the count decides, and not the minute. */
+export function describeSide(side: 'before' | 'after', names: readonly string[], at: string, now: Date): string {
+  const [place, result] = side === 'before' ? [texts.beforeCount, texts.staysSame] : [texts.afterCount, texts.addsUp];
+  return `${describeNames(names)}: ${place}${names.length > 1 ? `, ${texts.last}` : ''} ${describeWhen(at, now)}, ${result}.`;
 }
 
 /** After the recording. Without «сегодня»: the clock of the phone may be wrong. */
