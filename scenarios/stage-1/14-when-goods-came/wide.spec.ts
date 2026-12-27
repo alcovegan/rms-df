@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 
-import { ArrivalPages, IN_OPENING_BALANCE, MOSCOW, NOT_MORE, TWICE } from '../../support/arrival-pages.js';
+import { ArrivalPages, IN_OPENING_BALANCE, MOSCOW, NOT_MORE, OPENED_LATELY, TWICE } from '../../support/arrival-pages.js';
 import { giveOwnClock } from '../../support/phone-clock.js';
 import { answersWith, CHICKEN, countedItem, EGG, LONG, NOW, recordedWith, SALT, USER, WAREHOUSE_NAME } from '../../support/prepared-arrivals.js';
 import { findNeedlessWraps, measureCardRows, measureEdges, measureWidth } from '../../support/readability.js';
@@ -32,9 +32,11 @@ async function expectInPlace(page: Page, what: string): Promise<void> {
 }
 
 const ITEMS = [LONG, EGG, CHICKEN, SALT];
-const COUNTED = ITEMS.map((item) => countedItem(item, { openedAt: '2026-12-24T07:00:00.000Z', lastCountedAt: '2026-12-27T11:00:00.000Z' }));
+const COUNTED = ITEMS.map((item) =>
+  countedItem(item, item === CHICKEN || item === SALT ? { openedAt: '2026-12-27T09:00:00.000Z' } : { openedAt: '2026-12-24T07:00:00.000Z', lastCountedAt: '2026-12-27T11:00:00.000Z' }),
+);
 const VIEWS: Readonly<Record<string, { readonly landmark: RegExp; readonly act?: (pages: ArrivalPages) => Promise<void> }>> = {
-  'counted already': { landmark: TWICE },
+  'counted already or opened lately': { landmark: TWICE, act: (pages) => pages.expectText(OPENED_LATELY) },
   'there before RMS': {
     landmark: IN_OPENING_BALANCE,
     async act(pages) {
@@ -49,7 +51,8 @@ const VIEWS: Readonly<Record<string, { readonly landmark: RegExp; readonly act?:
   'recorded and counted since': {
     landmark: NOT_MORE,
     async act(pages) {
-      await pages.cameAt('2026-12-26T08:30');
+      // After the opening balances of today.
+      await pages.cameAt('2026-12-27T13:00');
       await pages.mainButton.click();
     },
   },
@@ -61,7 +64,7 @@ for (const width of WIDTHS) {
 
     for (const [name, { landmark, act }] of Object.entries(VIEWS)) {
       test(`everything is in its place: ${name}`, async ({ page, pageLine, stock }) => {
-        const answer = recordedWith(...ITEMS.map((item) => ({ item, quantity: '13.5', countedAfter: '2026-12-26T11:00:00.000Z' })));
+        const answer = recordedWith(...ITEMS.map((item) => ({ item, quantity: '13.5', countedAfter: '2026-12-27T11:00:00.000Z' })));
         pageLine.answerWith({ ...answersWith(...COUNTED), 'POST /api/goods-receipts': answer });
         await giveOwnClock(page, Date.parse(NOW) - Date.now());
         const pages = new ArrivalPages(page, stock.system.webUrl);

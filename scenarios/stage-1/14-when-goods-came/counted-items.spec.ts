@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
-import { askCountedItems, type CountedItem, countedItemsAddress } from '../../support/counted-items-api.js';
+import { askCountedItems, type CountedItem, countedItemsAddress, countedItemsOf } from '../../support/counted-items-api.js';
+import { databaseClock } from '../../support/database.js';
 import { recipeOf, take } from '../../support/kitchen-api.js';
 import { answerText } from '../../support/kitchen-system.js';
 import { counted, countOf } from '../../support/stock-counts-api.js';
@@ -70,6 +71,17 @@ test('no quantity, cost or price is in the answer: whoever counts next must not 
   expect(JSON.stringify(body)).not.toMatch(/4[.,]137|13[.,]731|9[.,]594|761[.,]83|quantity|cost|price|counted"/i);
   // Reads only what the contract names and throws at anything else.
   expect(await askCountedItems(stock.api, shop.warehouse)).toHaveLength(1);
+});
+
+test('it says what time it is, by the clock of the database and not by that of the server', async ({ shop, stock }) => {
+  // The clock of the server is three hours fast.
+  const before = databaseClock(stock.container);
+  const { now, items } = countedItemsOf(await stock.api.ask(countedItemsAddress(shop.warehouse)));
+  const after = databaseClock(stock.container);
+
+  expect(now).toBeGreaterThanOrEqual(before - 1);
+  expect(now).toBeLessThanOrEqual(after + 1);
+  expect(items, 'nothing has happened here').toEqual([]);
 });
 
 test('a warehouse that nobody knows is not found, and something that is no id is a mistake', async ({ stock }) => {

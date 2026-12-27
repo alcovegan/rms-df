@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 
-import { ANY_COUNT, ArrivalPages, COUNTED, IN_OPENING_BALANCE, MOSCOW, NOT_MORE, shownMoment, together, TWICE, typed, wholeMinute } from '../../support/arrival-pages.js';
+import { ANY_COUNT, ArrivalPages, BEFORE_AND_AFTER, COUNTED, IN_OPENING_BALANCE, MOSCOW, NOT_MORE, shownMoment, together, TWICE, typed, wholeMinute } from '../../support/arrival-pages.js';
 import { AGREES, CountPages, shownSurplus } from '../../support/count-pages.js';
 import { named } from '../../support/kitchen-pages.js';
 import type { PageLine } from '../../support/page-line.js';
@@ -69,6 +69,8 @@ test('the page warns, the person says when the goods came, and the stock stays a
     const row = await pages.waitForBlock([named(chicken), shownQuantity('13.5'), COUNTED, NOT_MORE]);
     expect(row.text).toMatch(together(COUNTED, shownMoment(shop.iso(COUNTED_AT))));
     expect(row.text).toMatch(shownAverage('357.04'));
+    expect(row.text).toMatch(/на складе/i);
+    expect(row.text).not.toMatch(BEFORE_AND_AFTER);
     await pages.expectText(together(/привезли/i, shownMoment(shop.iso(CAME))));
     await test.info().attach('recorded', { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
   });
@@ -146,8 +148,7 @@ test('a late receipt changes a shortage: the list says how much is missing now a
   await pages.mainButton.tap();
 
   const row = await pages.waitForBlock([named(chicken), shownQuantity('3.2'), NOT_MORE]);
-  // 3.2 kg now less 1 kg received: there have never been 2.2 kg.
-  expect(row.text).not.toMatch(shownQuantity('2.2'));
+  expect(row.text).not.toMatch(BEFORE_AND_AFTER);
   rememberSent(shop, pageLine);
   await shelf.check('1.8 kg are missing');
   const shortages = new ShortagesPages(page, stock.system.webUrl);
@@ -168,6 +169,7 @@ test('two items, and only one of them was counted since: each row says what is t
   const [meat, litres] = [await pages.waitForBlock([named(chicken), shownQuantity('12'), NOT_MORE]), await pages.waitForBlock([named(oil), shownQuantity('5', 'l')])];
   // 12 - 9.5: a number that nobody has ever counted or recorded.
   expect(meat.text).not.toMatch(shownQuantity('2.5'));
+  expect(meat.text).not.toMatch(BEFORE_AND_AFTER);
   expect(litres.text).toMatch(shownChange('2', { quantity: '5', cost: '530', averagePrice: '106.00' }, 'l'));
   expect(litres.text).not.toMatch(NOT_MORE);
   await pages.expectNoText(IN_OPENING_BALANCE);

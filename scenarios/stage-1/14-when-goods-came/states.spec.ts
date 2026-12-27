@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 
-import { ANY_COUNT, ArrivalPages, COUNTED, IN_OPENING_BALANCE, MOSCOW, NOT_MORE, TIME_OF_ARRIVAL, together, TWICE } from '../../support/arrival-pages.js';
+import { ANY_COUNT, ArrivalPages, BEFORE_AND_AFTER, COUNTED, IN_OPENING_BALANCE, MOSCOW, NOT_MORE, OPENED_LATELY, TIME_OF_ARRIVAL, together, TWICE } from '../../support/arrival-pages.js';
 import { BELOW_ZERO, COOKING, CountPages, MISTYPED, NOT_FOR_PEOPLE, RECEIPT } from '../../support/count-pages.js';
 import type { CountedItem } from '../../support/counted-items-api.js';
 import type { PageLine } from '../../support/page-line.js';
@@ -55,6 +55,8 @@ test('counted since: the day and the time of that count, the stock by it, and no
   expect(row.text).toMatch(together(COUNTED, /(26 декабря|вчера)[^.\d]{0,5}14:00/i));
   // 12 - 9.5: a number that nobody has ever counted or recorded.
   expect(row.text).not.toMatch(shownQuantity('2.5'));
+  expect(row.text).toMatch(/на складе[^.\d]{0,10}12 кг/i);
+  expect(row.text).not.toMatch(BEFORE_AND_AFTER);
   const eggs = await pages.waitForBlock([/Яйцо/, shownQuantity('39.5', 'piece')]);
   expect(eggs.text).toMatch(shownChange('30', { quantity: '39.5', cost: '0', averagePrice: null }, 'piece'));
   expect(eggs.text).not.toMatch(NOT_MORE);
@@ -98,7 +100,17 @@ test.describe('what the pages of a count say about a forgotten receipt', () => {
   });
 });
 
+test('the stock below zero: a forgotten receipt is recorded with the time when the goods came', async ({ page, pageLine, stock }) => {
+  const { id: stockItemId, ...chicken } = CHICKEN;
+  pageLine.answerWith({ ...answersWith(), '/api/warehouses/*': { items: [{ stockItemId, ...chicken, quantity: '-2', cost: '-700', averagePrice: '350.00' }] } });
+  const pages = new ArrivalPages(page, stock.system.webUrl);
+  await pages.open('stock');
+
+  await pages.waitForBlock([/прода[а-яё]+ больше/i, RECEIPT, COOKING, TIME_OF_ARRIVAL]);
+});
+
 test.describe('S51: phone, contrast and themes', () => {
+  const opened = (item: Item) => countedItem(item, { openedAt: '2026-12-27T09:00:00.000Z' });
   const recent = (item: Item) => countedItem(item, { openedAt: '2026-12-24T07:00:00.000Z', lastCountedAt: '2026-12-27T11:00:00.000Z' });
   interface View {
     readonly items: readonly Item[];
@@ -108,6 +120,7 @@ test.describe('S51: phone, contrast and themes', () => {
   }
   const VIEWS: Readonly<Record<string, View>> = {
     'counted already, with long names': { items: [LONG, EGG, CHICKEN, SALT], counted: [LONG, EGG, CHICKEN, SALT].map(recent), landmark: TWICE },
+    'opened lately, with long names': { items: [LONG, EGG, CHICKEN, SALT], counted: [LONG, EGG, CHICKEN, SALT].map(opened), landmark: OPENED_LATELY },
     'a moment and how long ago it was': { items: [CHICKEN], act: (pages) => pages.cameAt('2026-12-24T19:00'), landmark: /3 дня назад/i },
     'no moment': {
       items: [CHICKEN],

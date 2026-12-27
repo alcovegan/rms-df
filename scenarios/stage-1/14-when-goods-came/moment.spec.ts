@@ -130,6 +130,26 @@ test('«Раньше» without a moment is a mistake beside the field, and the f
   expect(sentMoments(pageLine)).toEqual([]);
 });
 
+test('a year before 2000 is a mistake of the hand: named beside the field, and nothing is sent', async ({ page, pageLine, shop, stock }) => {
+  const pages = await filled(shop, page);
+  await pages.chooseWhen('earlier');
+  const calm = await pages.textsNearMoment();
+  // Whoever types 26 for the year gets the year 26.
+  for (const mistake of ['0026-12-27T08:30', '1999-12-31T12:00']) {
+    await pages.typeMoment(typed(shop.iso(300)));
+    await pages.typeMoment(mistake);
+    await press(pages);
+    const message = async () => (await pages.newsNearMoment(calm)).replaceAll(/[^.]*назад/gi, '');
+    await expect.poll(message, mistake).toMatch(/год|раньше|провер|2000|давно/i);
+    expect(sentMoments(pageLine), mistake).toEqual([]);
+  }
+
+  await pages.typeMoment('2000-01-02T12:00');
+  await pages.mainButton.tap();
+  await expect.poll(() => stock.onlyRow(shop.warehouse)).toMatchObject({ quantity: '9.5' });
+  expect(sentMoments(pageLine)).toEqual(['2000-01-02T09:00:00.000Z']);
+});
+
 /** What the field tells a program: nothing, as if nobody had touched it. */
 function looksEmpty(field: Locator): Promise<boolean> {
   return field.evaluate((element: HTMLInputElement) => element.value === '' && element.validity.badInput);

@@ -24,9 +24,13 @@ export const COUNTED = /счита(ли|н)|подсч[её]т/i;
 export const TWICE = /дважды|второй раз|два раза/i;
 /** Hint 1 as a whole, whatever it is about: a count and its time in one sentence. */
 export const ANY_COUNT = /счита(ли|н)[^.]*\d{1,2}:\d{2}/i;
+/** Hint 1 about an opening balance: it was entered lately, and it may contain the goods already. */
+export const OPENED_LATELY = /начальн[а-яё]+ остат[^.]*\d{1,2}:\d{2}[^]*(убер|убра|удал)/i;
 /** Hint 2, and the words after `before_first_stocktake`. */
 export const IN_OPENING_BALANCE = /начальн[а-яё]+ остат/i;
 export const TAKE_OUT = /убер[а-яё]+|убра(ть|в)|удал[а-яё]+/i;
+/** A stock before the receipt: nobody can tell it for an item that was counted since. */
+export const BEFORE_AND_AFTER = /(?<![а-яё])(было|стало)(?![а-яё])/i;
 /** After recording: what has come was a part of the count already. */
 export const NOT_MORE = /не (увелич|измен|прибав|вырос|стал)[а-яё]*/i;
 /** What to do with a receipt that somebody has forgotten: record it with the time when the goods came. */

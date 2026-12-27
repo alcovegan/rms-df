@@ -35,7 +35,7 @@ export function answersWith(...counted: readonly CountedItem[]): Record<string, 
     '/api/stock-items': { stockItems: [CHICKEN, LONG, EGG, FLOUR, SALT] },
     '/api/clock': { now: NOW },
     '/api/purchase-orders': { orders: [] },
-    [COUNTED_ITEMS]: { items: counted },
+    [COUNTED_ITEMS]: { now: NOW, items: counted },
   };
 }
 

@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 
-import { ANY_COUNT, ArrivalPages, COUNTED, IN_OPENING_BALANCE, MOSCOW, shownMoment, TAKE_OUT, TWICE, typed, wholeMinute } from '../../support/arrival-pages.js';
+import { ANY_COUNT, ArrivalPages, COUNTED, IN_OPENING_BALANCE, MOSCOW, OPENED_LATELY, shownMoment, TAKE_OUT, TWICE, typed, wholeMinute } from '../../support/arrival-pages.js';
 import { countedItemsAddress } from '../../support/counted-items-api.js';
 import { named } from '../../support/kitchen-pages.js';
 import { answersWith, CHICKEN, countedItem, EGG, FLOUR, LONG, NOW, SALT, USER, WAREHOUSE_NAME } from '../../support/prepared-arrivals.js';
@@ -18,6 +18,8 @@ test.use({ viewport: { width: PHONE_WIDTH, height: 740 }, isMobile: true, hasTou
 
 const HOUR = 60;
 const HOUR_MS = 3_600_000;
+/** The page asks every 30 s. */
+const ASKED_AGAIN_TIMEOUT_MS = 45_000;
 const RECEIPT = { quantity: '9,5', price: '360' };
 
 function pagesOf(stock: StockSystem, page: Page): ArrivalPages {
@@ -25,21 +27,22 @@ function pagesOf(stock: StockSystem, page: Page): ArrivalPages {
 }
 
 test.describe('counted already, and «Сейчас» is chosen', () => {
-  test('only what was counted within a day in this very warehouse is named, and never how much of it', async ({ page, shop, stock }) => {
+  test('only what was counted within 72 hours in this very warehouse is named, and never how much of it', async ({ page, shop, stock }) => {
     const [chicken, old, never] = [await shop.goods(), await shop.goods(), await shop.goods()];
-    await shop.open([[chicken, '4', '350'], [old, '2', '100'], [never, '1', '20']], 40 * HOUR);
-    await shop.count([[old, '2']], 25 * HOUR);
-    await shop.count([[chicken, '13.731']], 23 * HOUR);
+    await shop.open([[chicken, '4', '350'], [old, '2', '100'], [never, '1', '20']], 100 * HOUR);
+    await shop.count([[old, '2']], 73 * HOUR);
+    await shop.count([[chicken, '13.731']], 71 * HOUR);
     const other = stock.newWarehouse();
-    await stock.record('stocktake', documentOf(other, [documentLine(chicken, '4', '350')], { happenedAt: shop.iso(40 * HOUR) }));
+    await stock.record('stocktake', documentOf(other, [documentLine(chicken, '4', '350')], { happenedAt: shop.iso(100 * HOUR) }));
     const pages = pagesOf(stock, page);
     await pages.open('stock/receipt');
     await pages.fillReceipt(ANNA, shop.warehouse, { item: chicken, ...RECEIPT }, { item: old, ...RECEIPT }, { item: never, ...RECEIPT });
 
-    const hint = await pages.waitForBlock([named(chicken), COUNTED, shownMoment(shop.iso(23 * HOUR)), TWICE]);
-    expect(hint.text, '25 hours are more than a day').not.toMatch(named(old));
+    const hint = await pages.waitForBlock([named(chicken), COUNTED, shownMoment(shop.iso(71 * HOUR)), TWICE]);
+    expect(hint.text, '73 hours are too long ago').not.toMatch(named(old));
     expect(hint.text).not.toMatch(named(never));
     await pages.expectNoText(/13[.,]7|\b14 кг/);
+    await pages.expectNoText(OPENED_LATELY);
 
     await test.step('it is about the chosen warehouse', async () => {
       await pages.choose(WAREHOUSE, other.name);
@@ -81,12 +84,51 @@ test.describe('counted already, and «Сейчас» is chosen', () => {
     await pages.expectText(ANY_COUNT);
   });
 
+  for (const [what, days] of [['five days fast', 5], ['five days slow', -5]] as const) {
+    test(`a phone that is ${what}: the 72 hours are those of the server`, async ({ page, shop, stock }) => {
+      await giveOwnClock(page, days * 24 * HOUR_MS);
+      const [recent, old] = [await shop.goods(), await shop.goods()];
+      await shop.open([[recent, '4', '350'], [old, '2', '100']], 200 * HOUR);
+      await shop.count([[old, '2']], 100 * HOUR);
+      await shop.count([[recent, '13.5']], 10 * HOUR);
+      const pages = pagesOf(stock, page);
+      await pages.open('stock/receipt');
+      await pages.fillReceipt(ANNA, shop.warehouse, { item: recent, ...RECEIPT }, { item: old, ...RECEIPT });
+
+      const hint = await pages.waitForBlock([named(recent), COUNTED, shownMoment(shop.iso(10 * HOUR)), TWICE]);
+      expect(hint.text).not.toMatch(named(old));
+    });
+  }
+
+  test('somebody counts while the form is open: the page hears of it when the person comes back, and every half a minute', async ({ page, pageLine, shop, stock }) => {
+    test.setTimeout(120_000);
+    const [chicken, oil] = [await shop.goods(), await shop.goods('l')];
+    await shop.open([[chicken, '4', '350'], [oil, '2', '100']], 100 * HOUR);
+    const pages = pagesOf(stock, page);
+    await pages.open('stock/receipt');
+    await pages.fillReceipt(ANNA, shop.warehouse, { item: chicken, ...RECEIPT }, { item: oil, ...RECEIPT });
+    const questions = () => pageLine.asked.filter((path) => path === countedItemsAddress(shop.warehouse)).length;
+    await expect.poll(questions).toBeGreaterThan(0);
+
+    await shop.count([[chicken, '13.5']], 20);
+    await pages.lookAgain();
+    await pages.waitForBlock([named(chicken), COUNTED, shownMoment(shop.iso(20)), TWICE]);
+
+    // Nobody touches the phone now.
+    const asked = questions();
+    await shop.count([[oil, '3']], 10);
+    await pages.expectText(new RegExp(`${named(oil).source}[^.]*счита[^.]*\\d{1,2}:\\d{2}`, 'i'), ASKED_AGAIN_TIMEOUT_MS);
+    expect(questions() - asked, 'not every few seconds').toBeLessThanOrEqual(2);
+    await expect(pages.quantity()).toHaveValue('9,5');
+  });
+
   test.describe('at seven in the evening', () => {
     const at = (iso: string) => ({ lastCountedAt: iso });
     const [NOON, MORNING, YESTERDAY] = ['2026-12-27T11:00:00.000Z', '2026-12-27T06:30:00.000Z', '2026-12-26T19:05:00.000Z'];
+    const OPENED_TODAY = '2026-12-27T09:00:00.000Z';
 
-    async function openWith(stock: StockSystem, page: Page, items: readonly (typeof CHICKEN)[]): Promise<ArrivalPages> {
-      await giveOwnClock(page, Date.parse(NOW) - Date.now());
+    async function openWith(stock: StockSystem, page: Page, items: readonly (typeof CHICKEN)[], phoneIsAheadMs = 0): Promise<ArrivalPages> {
+      await giveOwnClock(page, Date.parse(NOW) - Date.now() + phoneIsAheadMs);
       const pages = pagesOf(stock, page);
       await pages.open('stock/receipt');
       await pages.fillReceipt(USER.name, { name: WAREHOUSE_NAME }, ...items.map((item) => ({ item, ...RECEIPT })));
@@ -107,6 +149,45 @@ test.describe('counted already, and «Сейчас» is chosen', () => {
       const { text } = await pages.waitForBlock([/Куриное филе/, ANY_COUNT]);
       expect(text).toMatch(/(вчера|26 декабря)[^.]{0,5}22:05/i);
       expect(text).not.toMatch(/сегодня/i);
+    });
+
+    test('a phone that is a day ahead does not make yesterday out of today', async ({ page, pageLine, stock }) => {
+      pageLine.answerWith(answersWith(countedItem(CHICKEN, at(NOON))));
+      const pages = await openWith(stock, page, [CHICKEN], 24 * HOUR_MS);
+      const { text } = await pages.waitForBlock([/Куриное филе/, ANY_COUNT, TWICE]);
+      expect(text).toMatch(/(сегодня|27 декабря)[^.]{0,5}14:00/i);
+      expect(text).not.toMatch(/вчера/i);
+
+      await pages.cameAt('2026-12-27T17:00');
+      await expect.poll(async () => (await pages.textsNearMoment()).join(' ')).toMatch(/2\s+часа назад/i);
+    });
+
+    test('«начальный остаток ввели сегодня в 12:00»: take it out, and not a word about a count', async ({ page, pageLine, stock }) => {
+      pageLine.answerWith(answersWith(countedItem(CHICKEN, { openedAt: OPENED_TODAY })));
+      const pages = await openWith(stock, page, [CHICKEN]);
+      const { text } = await pages.waitForBlock([/Куриное филе/, OPENED_LATELY]);
+      expect(text).toMatch(/(сегодня|27 декабря)[^.]{0,5}12:00/i);
+      expect(text).not.toMatch(ANY_COUNT);
+      await pages.expectNoText(ANY_COUNT);
+      await pages.chooseWhen('earlier');
+      await expect.poll(async () => IN_OPENING_BALANCE.test(await pages.text()), 'nothing is typed yet').toBe(false);
+    });
+
+    test('what happened last counts, for every item: one was counted after its opening balance, one was only opened, one was opened 73 hours ago', async ({ page, pageLine, stock }) => {
+      pageLine.answerWith(
+        answersWith(countedItem(CHICKEN, { openedAt: MORNING, lastCountedAt: NOON }), countedItem(EGG, { openedAt: OPENED_TODAY }), countedItem(FLOUR, { openedAt: '2026-12-24T15:00:00.000Z' }), countedItem(SALT, { openedAt: '2026-12-24T17:00:00.000Z' })),
+      );
+      const pages = await openWith(stock, page, [CHICKEN, EGG, FLOUR, SALT]);
+      const count = await pages.waitForBlock([/Куриное филе/, ANY_COUNT, TWICE]);
+      const opening = await pages.waitForBlock([/Яйцо/, /Соль/, OPENED_LATELY]);
+
+      expect(count.text, 'only the chicken was counted').not.toMatch(/Яйцо|Мука|Соль/);
+      expect(count.text).toMatch(/14:00/);
+      const sentence = opening.text.match(/[^.]*начальн[а-яё]+ остат[^.]*\d{1,2}:\d{2}/i)?.[0] ?? '';
+      expect(sentence, 'the eggs, and the salt of 71 hours ago').toMatch(/Яйцо/);
+      expect(sentence).toMatch(/Соль/);
+      expect(sentence, 'the last of the two').toMatch(/12:00/);
+      expect(sentence).not.toMatch(/Куриное филе|Мука/);
     });
 
     test('three items one after the other, each once, with the time of the last count', async ({ page, pageLine, stock }) => {
@@ -139,8 +220,6 @@ test.describe('there before RMS, and «Раньше» is chosen', () => {
     const pages = pagesOf(stock, page);
     await pages.open('stock/receipt');
     await pages.fillReceipt(ANNA, shop.warehouse, { item: chicken, ...RECEIPT }, { item: oil, quantity: '3', price: '110' });
-    await pages.expectNoText(IN_OPENING_BALANCE);
-
     await pages.cameAt(typed(shop.iso(7 * HOUR)));
     const hint = await pages.waitForBlock([named(chicken), shownMoment(shop.iso(5 * HOUR)), IN_OPENING_BALANCE, TAKE_OUT]);
     expect(hint.text, 'the oil was there earlier').not.toMatch(named(oil));
