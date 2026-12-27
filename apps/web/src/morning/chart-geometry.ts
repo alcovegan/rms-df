@@ -50,6 +50,25 @@ export function columnPath(centre: number, width: number, foot: number, end: num
   return `M${left},${foot}V${inner}Q${left},${end} ${left + corner},${end}H${right - corner}Q${right},${end} ${right},${inner}V${foot}Z`;
 }
 
+const NAME_GAP = 6;
+/** From the line to the baseline of a name of 12 points: in the middle of its letters, or below them. */
+const [NAME_BESIDE, NAME_BELOW] = [4, 16];
+
+export interface NamePlace {
+  readonly x: number;
+  readonly y: number;
+  readonly anchor: 'start' | 'end';
+}
+
+/**
+ * Where the name of a level line stands. A line that begins late, because there was nothing before, has room for it on its left,
+ * so the name is never cut at the right edge. One that begins at the left edge has the name below its beginning.
+ */
+export function placeName(lineStart: number, lineHeight: number, nameWidth: number): NamePlace {
+  if (lineStart >= nameWidth + NAME_GAP) return { x: lineStart - NAME_GAP, y: lineHeight + NAME_BESIDE, anchor: 'end' };
+  return { x: lineStart, y: lineHeight + NAME_BELOW, anchor: 'start' };
+}
+
 /** Days one after the other that a line may join. */
 export interface Stretch {
   /** Places of the days among all of them. */
