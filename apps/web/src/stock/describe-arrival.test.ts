@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 
 import { describeAgo, describeCountedAfter, describeOpenedLater, describeRecentCount, describeRecentOpening } from './describe-arrival.ts';
 
@@ -8,7 +8,8 @@ const NOON = '2026-12-27T11:00:00.000Z';
 /** What a person sees, with ordinary spaces. */
 const plain = (text: string | undefined) => text?.replaceAll(/\s/g, ' ');
 
-beforeEach(() => vi.stubEnv('TZ', 'Europe/Moscow'));
+// Before the imports: a format of Intl keeps the time zone in which it was made.
+vi.hoisted(() => vi.stubEnv('TZ', 'Europe/Moscow'));
 
 test.each([
   ['2026-12-27T15:59:30.000Z', '27 декабря, 18:59, только что'],
