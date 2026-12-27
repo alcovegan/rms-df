@@ -38,7 +38,7 @@ export function FoodCostCard({ morning, now }: { readonly morning: Morning; read
       chart={hasValues('foodCost', days) && <DailyChart kind="foodCost" days={days} height={CHART_HEIGHT} now={now} />}
     >
       {why !== undefined && <p className="text-muted-foreground">{why}</p>}
-      {foodCost !== null && (
+      {(foodCost !== null || target !== null) && (
         <p className="text-muted-foreground">
           {target === null ? (
             isAnyPlanned ? (

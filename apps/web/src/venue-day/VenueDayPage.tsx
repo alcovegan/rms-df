@@ -8,6 +8,7 @@ import { EmptyCard } from '@/components/EmptyCard.tsx';
 import { LoadingCard } from '@/components/LoadingCard.tsx';
 import { mainButton, secondButton } from '@/lib/button-look.ts';
 import { decodeId } from '@/lib/decode-id.ts';
+import { formatPlainPercent } from '@/lib/format.ts';
 import { type Memory, useQuestion } from '@/lib/use-question.ts';
 import { cn } from '@/lib/utils.ts';
 import { countReceipts, formatDay, formatMoney, formatTime } from '@/shifts/format.ts';
@@ -44,7 +45,17 @@ function OneDay({ venueId, day }: { readonly venueId: string; readonly day: stri
         <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
           <div className="flex min-w-0 flex-col gap-1">
             <h1 className="text-3xl leading-tight font-medium tracking-tight wrap-anywhere">{data?.venue.name ?? texts.venue}</h1>
-            {data && <p className="text-[15px] text-muted-foreground">{formatDay(data.day, now)}</p>}
+            {data && (
+              <p className="text-[15px] text-muted-foreground">
+                {formatDay(data.day, now)}
+                {/* Beside a deviation the target stands anyway. */}
+                {data.target !== null && data.deviation === null && (
+                  <>
+                    . {texts.targetOfDay} <span className="num">{formatPlainPercent(data.target)}</span>
+                  </>
+                )}
+              </p>
+            )}
           </div>
           {data && (
             <AppLink href={planAddress(data.venue.id)} className={cn(secondButton, 'min-h-11 text-[15px]')}>
