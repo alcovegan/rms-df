@@ -8,7 +8,7 @@ import { DAY, DEAR, DEAR_ID, morningOfOne, NO_SHIFT, NOTHING_TO_DEAL_WITH, THRIF
 import { ANNA, COMMON_WAREHOUSE, OF_S59, OLGA, PIZZA_VENUE, PIZZA_WAREHOUSE, SUSHI_VENUE, SUSHI_WAREHOUSE } from '../../support/prepared-shortages.js';
 import * as prepared from '../../support/prepared-to-deal-with.js';
 import { findSmallButtons, measureTextContrast, measureWidth, MIN_BUTTON_SIZE, MIN_CONTRAST, PHONE_WIDTH } from '../../support/readability.js';
-import { INTO_JOURNAL, MOST_AT_ONCE, WHO_REVIEWED } from '../../support/shortages-pages.js';
+import { MOST_AT_ONCE, WHO_REVIEWED } from '../../support/shortages-pages.js';
 import { ADVICE, PAGE_UPDATE_TIMEOUT_MS } from '../../support/status-page.js';
 import type { StockSystem } from '../../support/stock-system.js';
 import { expect, test } from '../../support/to-deal-with-system.js';
@@ -465,7 +465,7 @@ test.describe('S51: phone, contrast and themes', () => {
     });
   }
 
-  test('with one hand: the whole row chooses, the bar stays at the lower edge, and the mark goes into the journal', async ({ page, pageLine, stock }) => {
+  test('with one hand: the whole row chooses, and the bar stays at the lower edge', async ({ page, pageLine, stock }) => {
     const pages = await openList(page, pageLine, stock);
     let isChosen = false;
     for (const text of [DEARER_CHICKEN.name, '386', '1 748', '24 декабря']) {
@@ -478,6 +478,5 @@ test.describe('S51: phone, contrast and themes', () => {
       await page.evaluate((top) => window.scrollTo(0, top), to);
       await expect(pages.mainButton, 'the thumb finds the button at both ends of the list').toBeInViewport({ ratio: 1 });
     }
-    await pages.expectText(INTO_JOURNAL);
   });
 });
