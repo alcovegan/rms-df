@@ -19,7 +19,14 @@ import { venuesTexts as texts } from './texts.ts';
 /** The same for the names of the columns and for every row. The last days need the most room and tell the least. */
 const COLUMNS = 'md:grid md:grid-cols-[minmax(0,1fr)_8rem_10.5rem_8.5rem] md:items-center md:gap-x-5 lg:grid-cols-[minmax(0,1fr)_8rem_7rem_10.5rem_8.5rem]';
 
-export function VenuesCard({ venues, day }: { readonly venues: readonly MorningVenue[]; readonly day: string }) {
+interface VenuesCardProps {
+  readonly venues: readonly MorningVenue[];
+  readonly day: string;
+  /** All sales of the day belong to no venue. */
+  readonly hasLostSales: boolean;
+}
+
+export function VenuesCard({ venues, day, hasLostSales }: VenuesCardProps) {
   const largest = Math.max(...venues.map(({ overspend }) => Math.abs(Number(overspend ?? 0))));
   return (
     <Card className="gap-0 px-2 py-5 text-[15px] leading-snug shadow-card ring-0 sm:px-4 sm:py-6">
@@ -34,21 +41,20 @@ export function VenuesCard({ venues, day }: { readonly venues: readonly MorningV
       </div>
       <ul className="max-md:mt-2">
         {venues.map((venue) => (
-          <VenueRow key={venue.id} venue={venue} day={day} largest={largest} />
+          <VenueRow key={venue.id} venue={venue} day={day} hasLostSales={hasLostSales} largest={largest} />
         ))}
       </ul>
     </Card>
   );
 }
 
-interface VenueRowProps {
+interface VenueRowProps extends Pick<VenuesCardProps, 'day' | 'hasLostSales'> {
   readonly venue: MorningVenue;
-  readonly day: string;
   /** The bars of all rows are drawn against it. */
   readonly largest: number;
 }
 
-function VenueRow({ venue, day, largest }: VenueRowProps) {
+function VenueRow({ venue, day, hasLostSales, largest }: VenueRowProps) {
   const { id, name, city, brandNames, hasTill, shiftCount, openShiftCount, revenue, target, days } = venue;
   const isAbove = venue.deviation !== null && signOfPercent(venue.deviation) > 0;
   // Also before there is anything to compare: nobody has to wait for the first costs to decide.
@@ -67,7 +73,7 @@ function VenueRow({ venue, day, largest }: VenueRowProps) {
           </div>
         </div>
         {shiftCount === 0 ? (
-          <p className="text-muted-foreground max-md:order-2 max-md:w-full md:col-span-3 md:text-right lg:col-span-4">{hasTill ? texts.noShift : texts.noTill}</p>
+          <p className="text-muted-foreground max-md:order-2 max-md:w-full md:col-span-3 md:text-right lg:col-span-4">{hasTill ? (hasLostSales ? texts.noSales : texts.noShift) : texts.noTill}</p>
         ) : (
           <>
             <Labelled name={texts.revenue} className="md:text-right">

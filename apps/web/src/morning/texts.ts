@@ -96,6 +96,8 @@ export const venuesTexts = {
   overspend: 'Переплата',
   noTill: 'Касса не подключена',
   noShift: 'Вчера смен не было',
+  /** The till has sold something that belongs to no venue, and it may be this one. */
+  noSales: 'Вчерашних продаж не видно',
   open: 'смена ещё открыта',
   calculating: 'Считаем себестоимость…',
   unknownCost: 'Себестоимость неизвестна',

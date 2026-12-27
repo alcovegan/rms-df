@@ -59,7 +59,7 @@ function Yesterday({ morning, now }: { readonly morning: Morning; readonly now: 
           <RevenueCard morning={morning} now={now} />
         </div>
       )}
-      <VenuesCard venues={venues} day={day} />
+      <VenuesCard venues={venues} day={day} hasLostSales={group.shiftCount === 0 && unassigned.shiftCount > 0} />
       {/* Without any other sale the bright card says it. */}
       {group.shiftCount > 0 && unassigned.shiftCount > 0 && unassigned.revenue !== null && (
         <InfoCard Icon={CircleHelp}>
