@@ -12,6 +12,7 @@ import {
   CARD_FAILS,
   INTO_JOURNAL,
   LOOK_AT_ALL,
+  MOST_AT_ONCE,
   NEVER_COUNTED,
   NO_SHORTAGES,
   NOT_IN_OVERSPEND,
@@ -40,7 +41,7 @@ import type { StockSystem } from '../../support/stock-system.js';
 test.describe.configure({ mode: 'default', timeout: 60_000 });
 test.use({ timezoneId: 'Europe/Moscow' });
 
-const { CHICKEN_SHORTAGE, COMMON_WAREHOUSE, EGGS, FLOUR, FULL, NAPKINS, NEVER_COUNTED: NOBODY_COUNTED, NOTHING_OPEN, OF_S59, OIL, only, PIZZA_VENUE, PIZZA_WAREHOUSE, SAFFRON, SAUCE, SEVEN, SUSHI_VENUE, SUSHI_WAREHOUSE } = prepared;
+const { CHICKEN_SHORTAGE, COMMON_WAREHOUSE, EGGS, FLOUR, FREE, FULL, NAPKINS, NEVER_COUNTED: NOBODY_COUNTED, NOTHING_OPEN, OF_S59, OIL, only, PIZZA_VENUE, PIZZA_WAREHOUSE, SAFFRON, SAUCE, SEVEN, SUSHI_VENUE, SUSHI_WAREHOUSE, TOO_MANY } = prepared;
 const SHORTAGES = '/api/shortages';
 const COLOR_SCHEMES = ['light', 'dark'] as const;
 
@@ -179,6 +180,20 @@ test.describe('the card «Недостача» on the morning screen', () => {
     for (const claim of [NO_SHORTAGES, NEVER_COUNTED, ZERO, CARD_FAILS]) await pages.expectNoText(claim);
   });
 
+  test('worth nothing: the quantity without money, no sum of nothing, and beside others only their sum', async ({ page, pageLine, stock }) => {
+    const pages = await openMorning(page, pageLine, stock, only(FREE));
+    await expect(pages.cardHeading).toBeVisible();
+    const alone = (await pages.card()).text;
+    expect(alone).toMatch(name(FREE.name));
+    expect(alone).toMatch(shownQuantity('3', 'piece'));
+    expect(alone, 'nothing has money, so there is none').not.toMatch(/₽|копе/i);
+    pageLine.answerWith({ [SHORTAGES]: only(CHICKEN_SHORTAGE, FREE) });
+    await pages.expectText(shownFound('282.48'), PAGE_UPDATE_TIMEOUT_MS);
+    const row = await pages.waitForBlock([name(FREE.name), shownQuantity('3', 'piece')]);
+    expect(row.text).not.toMatch(/₽|копе/i);
+    await pages.expectNoText(ZERO);
+  });
+
   test('it follows the server without a new load', async ({ page, pageLine, stock }) => {
     const pages = await openMorning(page, pageLine, stock, NOTHING_OPEN);
     await pages.expectText(NO_SHORTAGES);
@@ -302,6 +317,36 @@ test.describe('all shortages', () => {
     const pages = await openList(page, pageLine, stock, only(SAFFRON));
     const row = await pages.waitForBlock([/Шафран/, /меньше 0,001 кг/, /меньше копейки/i]);
     expect(row.text).not.toMatch(ZERO);
+  });
+
+  test('worth nothing: the quantity without money, and no sum of a warehouse in which nothing has any', async ({ page, pageLine, stock }) => {
+    const pages = await openList(page, pageLine, stock, { ...SEVEN, warehouses: [...only(CHICKEN_SHORTAGE).warehouses, { ...only(FREE).warehouses[0], warehouseId: NAPKINS.stockItemId, warehouseName: COMMON_WAREHOUSE, venueName: null }] });
+    const row = await pages.waitForBlock([name(FREE.name), shownMissing('3', 'piece')]);
+    expect(row.text).not.toMatch(/₽|копе/i);
+    await pages.expectText(shownFound('282.48'));
+    await expect(pages.checkbox(FREE), 'it can be reviewed like any other').toBeEnabled();
+    await pages.expectNoText(ZERO);
+  });
+
+  test('more than 200 chosen: said in words, nothing is sent, and the choice stays; with one less it goes', async ({ page, pageLine, stock }) => {
+    const [first] = TOO_MANY.warehouses[0]?.items ?? [];
+    if (!first) throw new Error('There are 201');
+    pageLine.answerWith({ 'POST /api/shortage-reviews': { id: first.stockItemId } });
+    const pages = await openList(page, pageLine, stock, TOO_MANY);
+    await pages.choose(WHO_REVIEWED, prepared.ANNA);
+    await pages.expectNoText(MOST_AT_ONCE);
+    await pages.chooseAll.click();
+    await pages.expectText(shownChosen(201, '201.00'));
+    if (await pages.mainButton.isEnabled()) await pages.mainButton.click();
+    await pages.expectText(MOST_AT_ONCE);
+    expect(pageLine.sent).toEqual([]);
+    await pages.expectText(shownChosen(201, '201.00'));
+
+    await pages.checkbox(first).click();
+    await pages.expectText(shownChosen(200, '200.00'));
+    await pages.mainButton.click();
+    await expect.poll(() => pageLine.sent.length).toBe(1);
+    expect(pageLine.sent[0]?.body['shortages']).toHaveLength(200);
   });
 
   test('one, several, all of a warehouse, and none again: the bar says how many and how much', async ({ page, pageLine, stock }) => {

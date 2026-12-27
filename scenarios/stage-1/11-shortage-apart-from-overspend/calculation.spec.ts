@@ -1,5 +1,5 @@
 import { calculate } from '../../support/calculations.js';
-import { answerOfShortages, CLOSE_MS, type FoundLine } from '../../support/exact-shortages.js';
+import { answerOfShortages, type FoundLine, LONGEST_RUN_MS } from '../../support/exact-shortages.js';
 import { createRandom } from '../../support/exact-stock.js';
 import { expect, test } from '../../support/stock-system.js';
 
@@ -50,14 +50,24 @@ const CASES: readonly { readonly what: string; readonly counts: readonly FoundLi
     shortages: [missing(1, 1, '28.8', '10169.38', '28')],
   },
   {
-    what: 'a chain goes on: every count is close to the one before it, the last one a day after the first',
-    counts: [found(0, '-1', '-10'), found(12, '-2', '-20'), found(24, '-3', '-30')],
+    what: 'three within twelve hours are one, the last one exactly twelve hours after the first',
+    counts: [found(0, '-1', '-10'), found(6, '-2', '-20'), found(12, '-3', '-30')],
     shortages: [missing(0, 2, '6', '60.00')],
   },
   {
-    what: 'a chain that breaks: two shortages, the oldest first',
-    counts: [found(0, '-1', '-10'), found(12, '-2', '-20'), found(25, '-3', '-30')],
+    what: 'twelve hours are counted from the first count and not from the one before: a millisecond more begins another run, the oldest first',
+    counts: [found(0, '-1', '-10'), found(11, '-2', '-20'), { ...found(12, '-3', '-30'), at: '2026-12-27T06:00:00.001Z' }],
     shortages: [missing(0, 1, '3', '30.00'), missing(2, 2, '3', '30.00')],
+  },
+  {
+    what: 'the next run has twelve hours of its own, from its own first count',
+    counts: [found(0, '-1', '-10'), found(8, '-1', '-10'), found(16, '-2', '-20'), found(24, '-2', '-20'), found(28, '-2', '-20'), found(29, '-4', '-40')],
+    shortages: [missing(0, 1, '2', '20.00'), missing(2, 4, '6', '60.00'), missing(5, 5, '4', '40.00')],
+  },
+  {
+    what: 'counted at 10 and at 22 every day: a surplus of three days ago hides nothing of today',
+    counts: [found(0, '5', '500'), found(12, '0', '0'), found(24, '0', '0'), found(36, '0', '0'), found(48, '0', '0'), found(60, '0', '0'), found(72, '0', '0'), found(84, '-1', '-100')],
+    shortages: [missing(6, 7, '1', '100.00')],
   },
   { what: 'missing in the morning and in the evening is added up', counts: [found(0, '-0.3', '-90'), found(10, '-0.2', '-60.5')], shortages: [missing(0, 1, '0.5', '150.50')] },
   { what: 'found again: the run ends in nothing', counts: [found(0, '-2', '-200'), found(1, '2', '200')], shortages: [] },
@@ -122,7 +132,7 @@ test('two thousand random histories agree with fractions', async ({ checkout, st
   expect(stock.system.hasExited).toBe(false);
   const random = createRandom(11);
   /** Often right at the border of twelve hours. */
-  const pauses = [0, 1, 60_000, HOUR_MS, CLOSE_MS - 1, CLOSE_MS, CLOSE_MS + 1, 30 * HOUR_MS];
+  const pauses = [0, 1, 60_000, HOUR_MS, LONGEST_RUN_MS - 1, LONGEST_RUN_MS, LONGEST_RUN_MS + 1, 5 * HOUR_MS, 30 * HOUR_MS];
   const difference = (units: number, places: number): string => {
     const whole = `${Math.trunc(units / 10 ** places)}.${String(units % 10 ** places).padStart(places, '0')}`.replace(/\.?0+$/, '');
     return whole === '' ? '0' : whole;

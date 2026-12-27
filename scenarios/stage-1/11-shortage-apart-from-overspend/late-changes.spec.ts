@@ -138,6 +138,68 @@ test('a reviewed count keeps the one before it and the one after it apart, altho
   await shelf.check('two shortages and a reviewed one between them');
 });
 
+test.describe('32 typed, then 3.2, and reviewed at 0.8 kg: what was reviewed together opens together', () => {
+  test('a sale of 0.15 kg from between them comes late: 0.65 kg are open, and never 28.65', async ({ shelf }) => {
+    const { shop } = shelf;
+    const { chicken } = await fourKilograms(shop);
+    await shelf.count([[chicken, '32']], 60);
+    const last = await shelf.count([[chicken, '3.2']], 40);
+    await shelf.review([chicken]);
+    const dish = await shop.dish([take(chicken, '0.15')]);
+    await shop.sell(shop.shift([shop.receipt(50, shop.line(dish, '1'))]));
+
+    // By the books 4 kg, 0.15 of them were sold: + 28 and - 28.65, 0.65 kg at 353.10…
+    const again = await shelf.shown(chicken);
+    expect(again).toMatchObject({ countId: last, quantity: '0.65', since: { isFirst: true }, previousSurplus: null, reviewedBefore: { quantity: '0.8' } });
+    expect(Number(again.cost)).toBeCloseTo(229.52, 2);
+    await shelf.check('the sale has arrived');
+    await shelf.review([chicken]);
+    await shelf.expectNothing('reviewed as it is now');
+  });
+
+  test('a delivery of 1 kg from before both comes late: 1.8 kg are open, although the second count has found the same as before', async ({ shelf }) => {
+    const { shop } = shelf;
+    const { chicken } = await fourKilograms(shop);
+    await shelf.count([[chicken, '32']], 60);
+    const last = await shelf.count([[chicken, '3.2']], 40);
+    await shelf.review([chicken]);
+    await shop.receive([[chicken, '1', '360']], 100);
+
+    const again = await shelf.shown(chicken);
+    expect(again).toMatchObject({ countId: last, quantity: '1.8', since: { isFirst: true }, previousSurplus: null, reviewedBefore: { quantity: '0.8' } });
+    expect(Number(again.cost)).toBeCloseTo(638.07, 2);
+    await shelf.check('the delivery is recorded');
+  });
+
+  test('another item of the same review stays reviewed', async ({ shelf }) => {
+    const { shop } = shelf;
+    const [oil, salt] = [await shop.goods('l'), await shop.goods()];
+    await shop.open([[oil, '10', '100'], [salt, '10', '10']], 300);
+    await shelf.count([[oil, '9'], [salt, '8']], 60);
+    await shelf.review([oil, salt]);
+    await shop.receive([[oil, '1', '100']], 200);
+    expect((await shelf.api.of(shop.warehouse))?.items.map(({ name }) => name)).toEqual([oil.name]);
+    await shelf.check('only the oil');
+  });
+});
+
+test('only the last review counts: back at the quantity of an earlier one, the shortage is open', async ({ shelf }) => {
+  const { shop } = shelf;
+  const oil = await shop.goods('l');
+  const dish = await shop.dish([take(oil, '0.25')]);
+  await shop.open([[oil, '10', '100']], 300);
+  await shelf.count([[oil, '8']], 60);
+  await shelf.review([oil]);
+  await shop.sell(shop.shift([shop.receipt(200, shop.line(dish, '2'))]));
+  await shelf.review([oil]);
+  await shelf.expectNothing('reviewed at 2 litres and then at 1.5');
+
+  await shop.receive([[oil, '0.5', '100']], 250);
+
+  expect(await shelf.shown(oil)).toMatchObject({ quantity: '2', cost: '200', reviewedBefore: { quantity: '1.5' } });
+  await shelf.check('two litres once more');
+});
+
 test('calculated anew, everything is as it was: what is open, what was reviewed, and what has changed since', async ({ shelf, trade }) => {
   const { shop } = shelf;
   const [oil, salt, rice] = [await shop.goods('l'), await shop.goods(), await shop.goods()];

@@ -84,11 +84,13 @@ export class Shelf {
   #openOf(itemId: string): OpenShortage[] {
     const { counts } = this.shop.exact();
     const own = this.#countsOf(itemId);
+    /** What was reviewed together opens together: as soon as one of the counts has found another quantity. */
+    const holds = (review: Reviewed | undefined) => review !== undefined && [...review.differences].every(([countId, quantity]) => counts.get(countId)?.get(itemId)?.quantityDifference === quantity);
     const lines = own.map(({ body }): FoundLine => {
       const difference = counts.get(body.id)?.get(itemId);
       if (!difference) throw new Error('Every count has a difference');
       const { quantityDifference, costDifference } = difference;
-      return { at: body.happenedAt, quantityDifference, costDifference, isReviewed: this.#reviewOf(body.id, itemId)?.differences.get(body.id) === quantityDifference };
+      return { at: body.happenedAt, quantityDifference, costDifference, isReviewed: holds(this.#reviewOf(body.id, itemId)) };
     });
     const { name, unit, kind } = this.shop.itemOf(itemId);
     return exactShortages(lines).map(({ first, last, quantity, cost, previousSurplus }) => {

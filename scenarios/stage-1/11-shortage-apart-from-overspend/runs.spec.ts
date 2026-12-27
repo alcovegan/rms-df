@@ -1,4 +1,6 @@
-import { CLOSE_MS } from '../../support/exact-shortages.js';
+import { LONGEST_RUN_MS } from '../../support/exact-shortages.js';
+import { dayAfter } from '../../support/kitchen-api.js';
+import { minutesTo } from '../../support/morning-system.js';
 import { Shop } from '../../support/sales-system.js';
 import { expect, hours, Shelf, test } from '../../support/shortages-system.js';
 import { fourKilograms, S4 } from '../../support/stock-counts-system.js';
@@ -25,8 +27,8 @@ test('32 typed instead of 3.2, and counted again: 0.8 kg for 282.48 ₽ are miss
 });
 
 for (const [what, pause, expected] of [
-  ['exactly twelve hours apart: one shortage of 0.8', CLOSE_MS, { quantity: '0.8', cost: '80', isFirst: true, previousSurplus: null }],
-  ['a millisecond more: nothing is set off, and the surplus before is told', CLOSE_MS + 1, { quantity: '28.8', cost: '2880', isFirst: false, previousSurplus: { quantity: '28' } }],
+  ['exactly twelve hours apart: one shortage of 0.8', LONGEST_RUN_MS, { quantity: '0.8', cost: '80', isFirst: true, previousSurplus: null }],
+  ['a millisecond more: nothing is set off, and the surplus before is told', LONGEST_RUN_MS + 1, { quantity: '28.8', cost: '2880', isFirst: false, previousSurplus: { quantity: '28' } }],
 ] as const) {
   test(what, async ({ shelf }) => {
     const { shop } = shelf;
@@ -44,20 +46,38 @@ for (const [what, pause, expected] of [
   });
 }
 
-test('a chain goes on as long as every count is close to the one before it', async ({ shelf }) => {
+test('twelve hours are counted from the first count of the run, however close the others are to each other', async ({ shelf }) => {
   const { shop } = shelf;
   const oil = await shop.goods('l');
   await shop.open([[oil, '10', '100']], hours(80));
   await shelf.count([[oil, '9']], hours(60));
-  await shelf.count([[oil, '7']], hours(48));
-  const last = await shelf.count([[oil, '6.5']], hours(36));
+  await shelf.count([[oil, '7']], hours(54));
+  const last = await shelf.count([[oil, '6.5']], hours(48));
   expect(await shelf.shown(oil)).toMatchObject({ countId: last, quantity: '3.5', cost: '350', since: { at: shop.iso(hours(80)), isFirst: true } });
-  await shelf.count([[oil, '6']], hours(23));
-  expect((await shelf.api.of(shop.warehouse))?.items.map(({ quantity, since }) => [quantity, since.at]), 'thirteen hours later another one begins').toEqual([
+  await shelf.count([[oil, '6']], hours(47));
+  expect((await shelf.api.of(shop.warehouse))?.items.map(({ quantity, since }) => [quantity, since.at]), 'one hour later, thirteen after the first').toEqual([
     ['3.5', shop.iso(hours(80))],
-    ['0.5', shop.iso(hours(36))],
+    ['0.5', shop.iso(hours(48))],
   ]);
-  await shelf.check('a chain of three and one more');
+  await shelf.check('a run of three and one more');
+});
+
+test('counted at 10 and at 22 every day: an old surplus hides nothing of today, and every day is a shortage of its own', async ({ shelf, day }) => {
+  const { shop } = shelf;
+  const oil = await shop.goods('l');
+  const at = (back: number, time: string) => minutesTo(shop, `${dayAfter(day, -back)}T${time}:00:00`);
+  await shop.open([[oil, '10', '100']], at(5, '08'));
+  // Five litres too much on the first day, then everything agrees, and yesterday something is missing twice.
+  for (const [back, morning, evening] of [[4, '15', '15'], [3, '15', '15'], [2, '15', '14.5'], [1, '14.5', '14.5'], [0, '14', '13']] as const) {
+    await shelf.count([[oil, morning]], at(back, '10'));
+    await shelf.count([[oil, evening]], at(back, '22'));
+  }
+  const items = (await shelf.api.of(shop.warehouse))?.items ?? [];
+  expect(items.map(({ quantity, cost, since, previousSurplus }) => [quantity, cost, since.at, previousSurplus])).toEqual([
+    ['1.5', '150', shop.iso(at(1, '22')), null],
+    ['0.5', '50', shop.iso(at(3, '22')), null],
+  ]);
+  await shelf.check('five days, twice a day');
 });
 
 test('missing in the morning and in the evening is one shortage, and found again is none', async ({ shelf }) => {
@@ -94,20 +114,21 @@ test('the order of happening counts and not the order of recording', async ({ sh
   const { shop } = shelf;
   const oil = await shop.goods('l');
   await shop.open([[oil, '10', '100']], hours(90));
-  await shelf.count([[oil, '8']], hours(20));
-  expect(await shelf.shown(oil)).toMatchObject({ quantity: '2', since: { isFirst: true } });
+  await shelf.count([[oil, '7.5']], hours(20));
+  expect(await shelf.shown(oil)).toMatchObject({ quantity: '2.5', since: { isFirst: true } });
 
   // A phone without a connection sends an earlier count only now.
   await shelf.count([[oil, '11']], hours(50));
 
-  expect(await shelf.shown(oil)).toMatchObject({ quantity: '3', since: { at: shop.iso(hours(50)), isFirst: false }, previousSurplus: { quantity: '1', at: shop.iso(hours(50)) } });
+  expect(await shelf.shown(oil)).toMatchObject({ quantity: '3.5', since: { at: shop.iso(hours(50)), isFirst: false }, previousSurplus: { quantity: '1', at: shop.iso(hours(50)) } });
   await shelf.check('the earlier count has come');
-  // And one that joins both of them to one run.
+  // One that joins the last count, and one that joins the first and ends its surplus.
   await shelf.count([[oil, '9']], hours(30));
   await shelf.check('one between them');
   await shelf.count([[oil, '9']], hours(40));
-  expect(await shelf.shown(oil)).toMatchObject({ quantity: '2', cost: '200', since: { at: shop.iso(hours(90)), isFirst: true }, previousSurplus: null });
-  await shelf.check('a chain of four');
+  const items = (await shelf.api.of(shop.warehouse))?.items ?? [];
+  expect(items.map(({ quantity, since, previousSurplus }) => [quantity, since.at, previousSurplus])).toEqual([['1.5', shop.iso(hours(40)), null], ['1', shop.iso(hours(90)), null]]);
+  await shelf.check('two runs of two');
 });
 
 test('two counts at one moment: the one recorded later is the later one', async ({ shelf }) => {

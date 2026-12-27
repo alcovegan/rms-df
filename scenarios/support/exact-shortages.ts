@@ -24,8 +24,8 @@ export interface ExactShortage {
   readonly previousSurplus: string | null;
 }
 
-/** Counts that are not further apart than this belong together. */
-export const CLOSE_MS = 12 * 3_600_000;
+/** A run is at most so long: what happens later than that after its first count begins another one. */
+export const LONGEST_RUN_MS = 12 * 3_600_000;
 const NOTHING = fraction('0');
 
 /** Neighbouring counts, by their places. */
@@ -43,8 +43,8 @@ function runsOf(lines: readonly FoundLine[]): Run[] {
     const before = lines[place - 1];
     const isAfterReview = before?.isReviewed ?? false;
     const last = runs.at(-1);
-    const isClose = before !== undefined && Date.parse(line.at) - Date.parse(before.at) <= CLOSE_MS;
-    if (last && !isAfterReview && isClose) runs[runs.length - 1] = { ...last, last: place };
+    const begun = last && lines[last.first];
+    if (last && begun && !isAfterReview && Date.parse(line.at) - Date.parse(begun.at) <= LONGEST_RUN_MS) runs[runs.length - 1] = { ...last, last: place };
     else runs.push({ first: place, last: place, isAfterReview });
   }
   return runs;

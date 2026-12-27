@@ -37,6 +37,8 @@ export const NOTHING_CHANGES = /(остат|склад|количеств)[^.]{0
 export const DONE = /отмечен|отметили|записали|записано|готово|все недостачи разобраны/i;
 /** Somebody else was faster, or something from before the count came late. */
 export const CHANGED_MEANWHILE = /измени|уже (разобра|отмет|отмеч)|друг(ой|ая|ие|им) |обновил/i;
+/** So many shortages go in one review. */
+export const MOST_AT_ONCE = /(не больше|не более|максимум|самое большее|только|до|по|первые) 200(?!\d)|200(?!\d)[^.]{0,30}за (один )?раз/i;
 export const NOTHING_CHOSEN = /выберите|отметьте|ничего не выбра|не выбран/i;
 
 /** Reasons that nobody has calculated, and somebody whom nobody knows. */

@@ -58,6 +58,9 @@ export const NAPKINS = shortage(COUNTS.common, 27, 'Салфетки', 'piece', 
 
 const warehouse = (number: number, warehouseName: string, venueName: string | null, cost: string, items: readonly ShownShortage[]): WarehouseShortages => ({ warehouseId: id(number), warehouseName, venueName, cost, items });
 
+/** Came for nothing, so nothing is lost but the thing itself. */
+export const FREE = shortage(COUNTS.common, 28, 'Пробники соуса', 'piece', '3', '0');
+
 /** 1036.8 + 540 + 282.4827586207 + 144 + 812.5 + 0.0036 + 30 */
 export const SEVEN: Shortages = {
   cost: '2845.7863586207',
@@ -73,6 +76,9 @@ export function only(...items: readonly ShownShortage[]): Shortages {
   const cost = exactSum(items.map((one) => one.cost));
   return { cost, lastCountAt: COUNTED_AT, warehouses: [warehouse(31, PIZZA_WAREHOUSE, PIZZA_VENUE, cost, items)] };
 }
+
+/** One more than goes at once, a rouble each. */
+export const TOO_MANY = only(...Array.from({ length: 201 }, (_item, index) => ({ ...EGGS, stockItemId: `01990000-0000-7000-8000-000000011${String(index).padStart(3, '0')}`, name: `Специя ${String(index + 1).padStart(3, '0')}, пакет`, quantity: '3', cost: '1' })));
 
 /** S59: nobody has counted the chicken since the opening balance. */
 export const OF_S59 = only({ ...CHICKEN_SHORTAGE, since: { at: '2026-11-15T07:00:00.000Z', isFirst: true } });
