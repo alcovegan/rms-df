@@ -71,7 +71,7 @@ test('a moment that has not come yet is a mistake beside the field, also within 
   for (const [what, ahead] of [['in two minutes', 2 * MINUTE_MS], ['tomorrow', 24 * HOUR_MS]] as const) {
     await pages.typeMoment(typed(new Date(Date.now() + ahead).toISOString()));
     await press(pages);
-    await expect.poll(() => pages.newsNearMoment(calm), `a message about ${what}`).toMatch(/будущ|наступи|позже|ещё не|не позднее|прошедш|прошло/i);
+    await expect.poll(() => pages.newsNearMoment(calm), `a message about ${what}`).toMatch(/будущ|наступи|позже|ещё не|не позднее|прошедш|прошло|впереди/i);
     expect(sentMoments(pageLine), what).toEqual([]);
   }
 

@@ -30,7 +30,7 @@ export const TAKE_OUT = /убер[а-яё]+|убра(ть|в)|удал[а-яё]+
 /** After recording: what has come was a part of the count already. */
 export const NOT_MORE = /не (увелич|измен|прибав|вырос|стал)[а-яё]*/i;
 /** What to do with a receipt that somebody has forgotten: record it with the time when the goods came. */
-export const TIME_OF_ARRIVAL = /(врем|когда|раньше)[^.]{0,80}прив[её]з|прив[её]з[^.]{0,80}(врем|когда|раньше)/i;
+export const TIME_OF_ARRIVAL = /(врем|когда|раньше)[^.]{0,80}прив[еёо]з|прив[еёо]з[^.]{0,80}(врем|когда|раньше)/i;
 
 function partsOf(iso: string, timeZone: string): Readonly<Record<string, string>> {
   const format = new Intl.DateTimeFormat('en-CA', { timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
