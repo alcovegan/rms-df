@@ -121,6 +121,23 @@ test('a count right after a reviewed one is a shortage of its own, however close
   await shelf.check('half an hour later');
 });
 
+test('a reviewed count keeps the one before it and the one after it apart, although all three are close', async ({ shelf }) => {
+  const { shop } = shelf;
+  const oil = await shop.goods('l');
+  await shop.open([[oil, '10', '100']], hours(20));
+  await shelf.count([[oil, '9']], 180);
+  await shelf.review([oil]);
+  await shelf.count([[oil, '7']], 120);
+  await shelf.review([oil]);
+  await shelf.count([[oil, '6.5']], 60);
+  // Each of the first two was reviewed on its own, and only the first one changes.
+  await shop.receive([[oil, '3', '100']], 240);
+
+  const items = (await shelf.api.of(shop.warehouse))?.items ?? [];
+  expect(items.map(({ quantity, since, reviewedBefore }) => [quantity, since.isFirst, reviewedBefore?.quantity ?? null])).toEqual([['4', true, '1'], ['0.5', false, null]]);
+  await shelf.check('two shortages and a reviewed one between them');
+});
+
 test('calculated anew, everything is as it was: what is open, what was reviewed, and what has changed since', async ({ shelf, trade }) => {
   const { shop } = shelf;
   const [oil, salt, rice] = [await shop.goods('l'), await shop.goods(), await shop.goods()];

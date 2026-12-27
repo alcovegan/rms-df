@@ -74,6 +74,19 @@ test('every count of the run is reviewed, a surplus in it too: 32, 3.2, and then
   await shelf.check('a minute later');
 });
 
+test('a surplus from before a reviewed count is not told any more', async ({ shelf }) => {
+  const { shop } = shelf;
+  const oil = await shop.goods('l');
+  await shop.open([[oil, '10', '100']], hours(90));
+  await shelf.count([[oil, '12']], hours(60));
+  await shelf.count([[oil, '9']], hours(40));
+  expect(await shelf.shown(oil)).toMatchObject({ quantity: '3', previousSurplus: { quantity: '2' } });
+  await shelf.review([oil]);
+  await shelf.count([[oil, '8']], hours(20));
+  expect(await shelf.shown(oil)).toMatchObject({ quantity: '1', since: { at: shop.iso(hours(40)), isFirst: false }, previousSurplus: null });
+  await shelf.check('the reviewed count stands between them');
+});
+
 test('a review writes itself and its entry of the journal and touches no other table', async ({ shelf, trade, stock }) => {
   const { shop } = shelf;
   const { chicken, shift } = await fourKilograms(shop);
