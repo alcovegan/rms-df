@@ -64,7 +64,7 @@ export const listTexts = {
   nothingChosen: 'Выберите хотя бы одну недостачу',
   tooMany: 'За один раз можно отметить не больше 200 недостач. Снимите выбор с остальных.',
   /** The number follows. */
-  done: 'Отмечено разобранными:',
+  done: 'Отмечено:',
   inJournal: 'Запись в журнале.',
   openJournal: 'Открыть журнал',
   countGoods: 'Посчитать товар',

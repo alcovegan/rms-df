@@ -88,7 +88,8 @@ function ShortageRow({ shortage, isChosen, now, onChoose }: ShortageRowProps) {
             <span>
               {shortageTexts.missing} <span className="num font-medium">{formatQuantity(quantity, unit)}</span>
             </span>
-            {worth !== undefined && <span className="num font-medium md:min-w-28 md:text-right">{worth}</span>}
+            {/* On a wide screen the quantities stay in their column, also beside something that is worth nothing. */}
+            <span className="num font-medium empty:max-md:hidden md:min-w-28 md:text-right">{worth}</span>
           </span>
           <span className="flex flex-col gap-0.5 text-sm text-muted-foreground md:col-span-2">
             <span>{describePeriod(shortage, now)}</span>

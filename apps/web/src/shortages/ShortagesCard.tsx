@@ -97,7 +97,8 @@ function Row({ shortage, warehouseName, now }: PlacedShortage & { readonly now: 
         <span>
           {shortageTexts.missing} <span className="num font-medium">{formatQuantity(quantity, unit)}</span>
         </span>
-        {worth !== undefined && <span className="num font-medium md:min-w-28 md:text-right">{worth}</span>}
+        {/* On a wide screen the quantities stay in their column, also beside something that is worth nothing. */}
+        <span className="num font-medium empty:max-md:hidden md:min-w-28 md:text-right">{worth}</span>
       </p>
       <p className="text-sm text-muted-foreground wrap-anywhere md:col-span-2">
         {warehouseName}, {describePeriod(shortage, now)}
