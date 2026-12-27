@@ -28,7 +28,7 @@ const ERROR_CODES = [
   /** Another agreed price is in force than the one that the person has seen, or none at all. */
   'agreed_price_changed',
   'order_of_another_warehouse',
-  /** Somebody has corrected the document since the person has looked at it. */
+  /** Somebody has corrected the document since the person has looked at it, or a shortage is not open any more as they have seen it. */
   'changed_meanwhile',
 ] as const;
 

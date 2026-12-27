@@ -78,6 +78,13 @@
       "when": 1798320290329,
       "tag": "0010_food_cost_targets",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798345661196,
+      "tag": "0011_shortage_reviews",
+      "breakpoints": true
     }
   ]
 }

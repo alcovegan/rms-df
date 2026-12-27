@@ -3,6 +3,7 @@ import type { TargetRefusal } from './morning/target-store.ts';
 import type { OrderRefusal } from './purchases/order-store.ts';
 import type { PriceRefusal } from './purchases/price-store.ts';
 import type { RecipeRefusal } from './recipes/recipe-store.ts';
+import type { ReviewRefusal } from './shortages/review-store.ts';
 import type { CookingRefusal } from './stock/cooking-store.ts';
 import type { CorrectionRefusal } from './stock/correction-store.ts';
 import type { DocumentRefusal } from './stock/document-store.ts';
@@ -10,7 +11,7 @@ import type { DocumentRefusal } from './stock/document-store.ts';
 export const CREATED = 201;
 export const REPEATED = 200;
 
-export type Refusal = DocumentRefusal | CookingRefusal | CorrectionRefusal | RecipeRefusal | PriceRefusal | OrderRefusal | TargetRefusal;
+export type Refusal = DocumentRefusal | CookingRefusal | CorrectionRefusal | RecipeRefusal | PriceRefusal | OrderRefusal | TargetRefusal | ReviewRefusal;
 
 interface RefusalAnswer {
   readonly status: 400 | 404 | 409;

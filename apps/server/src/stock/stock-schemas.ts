@@ -201,10 +201,22 @@ const targetEntrySchema = entrySchema.extend({
   lines: z.array(z.never()),
 });
 
+const shortageReviewEntrySchema = entrySchema.extend({
+  action: z.literal('shortage_reviewed'),
+  lines: z.array(
+    amountSchema.extend({
+      stockItemId: z.uuid(),
+      cost: exactNumberSchema.describe('Roubles, exact, as it was when somebody has reviewed it'),
+      warehouseName: z.string(),
+      countedAt: z.iso.datetime(),
+    }),
+  ),
+});
+
 export const auditLogSchema = z
   .object({
     entries: z
-      .array(z.discriminatedUnion('action', [documentEntrySchema, recipeEntrySchema, shiftEntrySchema, agreedPriceEntrySchema, orderEntrySchema, targetEntrySchema]))
+      .array(z.discriminatedUnion('action', [documentEntrySchema, recipeEntrySchema, shiftEntrySchema, agreedPriceEntrySchema, orderEntrySchema, targetEntrySchema, shortageReviewEntrySchema]))
       .describe('The last recorded first'),
     hasOlder: z.boolean().describe('Whether there are entries before the last one here'),
   })

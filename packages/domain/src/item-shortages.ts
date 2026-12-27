@@ -3,6 +3,8 @@ import { sumOf } from './sums.ts';
 
 /** What is counted later than that after the first count of a run begins another one. */
 export const LONGEST_RUN_MS = 12 * 3_600_000;
+/** So many shortages go into one review: a person looks at them, and the server records all of them or none. */
+export const MOST_REVIEWED_AT_ONCE = 200;
 const NOTHING = decimal('0');
 
 /** What a count has found of one item in one warehouse. */

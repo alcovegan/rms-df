@@ -1,0 +1,99 @@
+import { sumOf } from '@rms/domain';
+import { asc, eq, inArray, max } from 'drizzle-orm';
+import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
+
+import type { Database } from '../database/database.ts';
+import { documents, documentVersions, type stockItems, users, venues, warehouses } from '../database/schema.ts';
+import { readItems } from '../stock/document-versions.ts';
+import { type OpenShortage, readOpenShortages } from './open-shortages.ts';
+
+type StockItem = typeof stockItems.$inferSelect;
+
+export interface ShownShortage extends Pick<OpenShortage, 'countId' | 'stockItemId' | 'countedAt' | 'since' | 'previousSurplus' | 'reviewedBefore'> {
+  readonly name: string;
+  readonly unit: StockItem['unit'];
+  readonly kind: StockItem['kind'];
+  readonly quantity: string;
+  readonly cost: string;
+  readonly userName: string;
+}
+
+export interface WarehouseShortages {
+  readonly warehouseId: string;
+  readonly warehouseName: string;
+  /** Null for a warehouse of the whole group. */
+  readonly venueName: string | null;
+  readonly cost: string;
+  readonly items: ShownShortage[];
+}
+
+export interface Shortages {
+  readonly cost: string;
+  /** Null if nobody has ever counted anything. */
+  readonly lastCountAt: string | null;
+  readonly warehouses: WarehouseShortages[];
+}
+
+/** Everything that is missing now, read at one moment. */
+export type ReadShortages = () => Promise<Shortages>;
+
+/** The largest money first. */
+function compareCosts({ cost: one }: Pick<OpenShortage, 'cost'>, { cost: other }: Pick<OpenShortage, 'cost'>): number {
+  if (one.isMoreThan(other)) return -1;
+  return other.isMoreThan(one) ? 1 : 0;
+}
+
+function describe({ countId, stockItemId, quantity, cost, countedAt, since, previousSurplus, reviewedBefore }: OpenShortage, { name, unit, kind }: StockItem, userName: string): ShownShortage {
+  return { countId, stockItemId, name, unit, kind, quantity: quantity.toString(), cost: cost.toString(), countedAt, userName, since, previousSurplus, reviewedBefore };
+}
+
+async function readAll(transaction: NodePgDatabase): Promise<Shortages> {
+  const [counted] = await transaction
+    .select({ lastAt: max(documentVersions.happenedAt) })
+    .from(documentVersions)
+    .innerJoin(documents, eq(documents.id, documentVersions.documentId))
+    .where(eq(documents.kind, 'stock_count'));
+  const lastCountAt = counted?.lastAt?.toISOString() ?? null;
+  const open = await readOpenShortages(transaction);
+  if (open.length === 0) return { cost: '0', lastCountAt, warehouses: [] };
+
+  // By name: of the same money the name decides.
+  const items = await readItems(transaction, [...new Set(open.map(({ stockItemId }) => stockItemId))]);
+  const placeOf = new Map(items.map(({ id }, place) => [id, place]));
+  const authors = await transaction.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, [...new Set(open.map(({ authorId }) => authorId))]));
+  const nameOfAuthor = new Map(authors.map(({ id, name }) => [id, name]));
+  const byWarehouse = Map.groupBy(open, ({ warehouseId }) => warehouseId);
+  const places = await transaction
+    .select({ id: warehouses.id, name: warehouses.name, venueName: venues.name })
+    .from(warehouses)
+    .leftJoin(venues, eq(venues.id, warehouses.venueId))
+    .where(inArray(warehouses.id, [...byWarehouse.keys()]))
+    .orderBy(asc(warehouses.name), asc(warehouses.id));
+
+  const inWarehouses = places.map(({ id, name, venueName }) => {
+    const own = byWarehouse.get(id) ?? [];
+    const inOrder = own
+      .flatMap((shortage) => {
+        const place = placeOf.get(shortage.stockItemId) ?? 0;
+        const item = items[place];
+        return item ? [{ shortage, item, place }] : [];
+      })
+      .toSorted(({ shortage: one, place }, { shortage: other, place: otherPlace }) => compareCosts(one, other) || place - otherPlace || Date.parse(other.countedAt) - Date.parse(one.countedAt));
+    return {
+      warehouseId: id,
+      warehouseName: name,
+      venueName,
+      cost: sumOf(own.map(({ cost }) => cost)),
+      items: inOrder.map(({ shortage, item }) => describe(shortage, item, nameOfAuthor.get(shortage.authorId) ?? '')),
+    };
+  });
+  return {
+    cost: sumOf(inWarehouses.map(({ cost }) => cost)).toString(),
+    lastCountAt,
+    warehouses: inWarehouses.toSorted(compareCosts).map((one) => ({ ...one, cost: one.cost.toString() })),
+  };
+}
+
+export function createShortageReader({ inSnapshot }: Pick<Database, 'inSnapshot'>): ReadShortages {
+  return () => inSnapshot(readAll);
+}
