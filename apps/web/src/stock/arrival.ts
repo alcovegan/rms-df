@@ -5,7 +5,7 @@ import type { EnteredDocument } from './entered-document.ts';
 /* When the goods of a receipt came, and whether they were counted already. */
 
 const HOUR_MS = 3_600_000;
-/** Whoever counts on Friday and records on Monday is still warned. */
+/** Whoever counts on Friday evening and records on Monday morning is still warned. */
 const RECENT_MS = 72 * HOUR_MS;
 const DAY_LENGTH = 'YYYY-MM-DD'.length;
 
