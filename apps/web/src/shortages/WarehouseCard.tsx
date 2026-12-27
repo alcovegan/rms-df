@@ -10,7 +10,7 @@ import { formatQuantity } from '@/stock/format.ts';
 
 import type { Shortage, WarehouseShortages } from './ask-shortages.ts';
 import { keyOf } from './chosen-shortages.ts';
-import { describeHints, describePeriod, describeWorth } from './describe-shortage.ts';
+import { describeCounts, describeHints, describePeriod, describeWorth } from './describe-shortage.ts';
 import { listTexts as texts, shortageTexts } from './texts.ts';
 
 const CHECKBOX = 'size-6 shrink-0 cursor-pointer accent-foreground disabled:cursor-default';
@@ -77,7 +77,7 @@ function ShortageRow({ shortage, isChosen, now, onChoose }: ShortageRowProps) {
   const id = useId();
   const { countId, name, unit, quantity, cost, countedAt, userName } = shortage;
   const worth = describeWorth(cost);
-  const hints = describeHints(shortage, now);
+  const hints = [describeCounts(shortage) ?? [], describeHints(shortage, now)].flat();
   return (
     <li className="flex flex-col py-1 md:flex-row md:items-start md:gap-2">
       <label className="flex min-h-11 min-w-0 grow cursor-pointer gap-3 rounded-2xl px-3 py-3 hover:bg-muted has-checked:bg-muted has-disabled:cursor-default">

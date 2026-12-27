@@ -13,7 +13,7 @@ import { formatQuantity } from '@/stock/format.ts';
 
 import { askShortages, pauseOfShortages, type Shortages, shortagesMemory } from './ask-shortages.ts';
 import { keysOf } from './chosen-shortages.ts';
-import { describePeriod, describeWorth, largestOf, type PlacedShortage } from './describe-shortage.ts';
+import { describePeriod, describeTogether, describeWorth, largestOf, type PlacedShortage } from './describe-shortage.ts';
 import { cardTexts as texts, cardTroubles, shortageTexts } from './texts.ts';
 
 const SHOWN = 3;
@@ -90,6 +90,7 @@ function Missing({ shortages, now, isOlder }: { readonly shortages: Shortages; r
 function Row({ shortage, warehouseName, now }: PlacedShortage & { readonly now: Date }) {
   const { name, quantity, unit, cost } = shortage;
   const worth = describeWorth(cost);
+  const together = describeTogether(shortage);
   return (
     <li className="grid gap-x-8 gap-y-1 py-3.5 last:pb-0 md:grid-cols-[minmax(0,1fr)_auto]">
       <p className="text-base leading-snug font-medium tracking-tight wrap-anywhere">{name}</p>
@@ -103,6 +104,7 @@ function Row({ shortage, warehouseName, now }: PlacedShortage & { readonly now: 
       <p className="text-sm text-muted-foreground wrap-anywhere md:col-span-2">
         {warehouseName}, {describePeriod(shortage, now)}
       </p>
+      {together !== undefined && <p className="text-sm leading-snug md:col-span-2">{together}</p>}
     </li>
   );
 }

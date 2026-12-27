@@ -1,6 +1,7 @@
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
-import { describeHints, describePeriod, describeWorth, largestOf } from './describe-shortage.ts';
+import type { Shortage } from './ask-shortages.ts';
+import { describeCounts, describeHints, describePeriod, describeTogether, describeWorth, largestOf } from './describe-shortage.ts';
 import { shortageOf, shortagesIn } from './test-support/shortages.ts';
 
 const NOW = new Date('2026-12-26T12:00:00.000Z');
@@ -55,13 +56,60 @@ test('without anything to hint at there is no hint', () => {
   expect(describeHints(shortageOf(), NOW)).toEqual([]);
 });
 
-test('too much at the count before', () => {
-  expect(plain(describeHints(shortageOf({ previousSurplus: { quantity: '28', at: '2026-12-12T18:00:00.000Z' } }), NOW))).toEqual([
-    'При прошлом подсчёте было на 28 кг больше, чем по учёту. Возможно, тогда ошиблись числом.',
-  ]);
+const reviewedBefore = { quantity: '0.8', userName: 'Ольга Соколова', at: '2026-12-26T10:15:00.000Z' } as const;
+const before = (quantity: Shortage['quantity']) => ({ quantity, at: '2026-12-24T18:00:00.000Z' });
+const after = (quantity: Shortage['quantity']) => ({ quantity, at: '2026-12-28T18:00:00.000Z' });
+const MAYBE = 'Возможно, ошиблись числом или поздно записали приёмку.';
+
+describe('a surplus right before or right after', () => {
+  test('before: when, how much, and what is missing together', () => {
+    const shortage = shortageOf({ quantity: '28.8', previousSurplus: before('28') });
+    expect(plain(describeHints(shortage, NOW))).toEqual([`При прошлом подсчёте, 24 декабря, было на 28 кг больше, чем по учёту. Вместе не хватает 0,8 кг. ${MAYBE}`]);
+    expect(describeTogether(shortage)?.replaceAll(/\s/g, ' ')).toBe('Вместе с прошлым подсчётом не хватает 0,8 кг.');
+  });
+
+  test('after: the goods were found again', () => {
+    const shortage = shortageOf({ quantity: '3.68', nextSurplus: after('2.88') });
+    expect(plain(describeHints(shortage, NOW))).toEqual([`При следующем подсчёте, 28 декабря, было на 2,88 кг больше, чем по учёту. Вместе не хватает 0,8 кг. ${MAYBE}`]);
+    expect(describeTogether(shortage)?.replaceAll(/\s/g, ' ')).toBe('Вместе со следующим подсчётом не хватает 0,8 кг.');
+  });
+
+  test('on both sides, and nothing is missing together', () => {
+    const shortage = shortageOf({ quantity: '3', previousSurplus: before('1'), nextSurplus: after('2') });
+    expect(plain(describeHints(shortage, NOW))).toEqual([
+      `При прошлом подсчёте, 24 декабря, было на 1 кг больше, чем по учёту. При следующем подсчёте, 28 декабря, было на 2 кг больше, чем по учёту. Вместе недостачи нет. ${MAYBE}`,
+    ]);
+    expect(describeTogether(shortage)?.replaceAll(/\s/g, ' ')).toBe('Вместе с прошлым и следующим подсчётом недостачи нет.');
+    expect(plain(describeHints(shortageOf({ quantity: '1', nextSurplus: after('2') }), NOW))[0]).toContain('Вместе недостачи нет.');
+  });
+
+  test('only from a tenth of the shortage on, and what is told is what is set off', () => {
+    const [enough, little] = [shortageOf({ quantity: '5', previousSurplus: before('0.5') }), shortageOf({ quantity: '5', previousSurplus: before('0.4999999999') })];
+    expect(describeHints(enough, NOW)).toHaveLength(1);
+    expect([describeHints(little, NOW), describeTogether(little)]).toEqual([[], undefined]);
+    expect(plain(describeHints(shortageOf({ quantity: '5', previousSurplus: before('0.4'), nextSurplus: after('3') }), NOW))).toEqual([
+      `При следующем подсчёте, 28 декабря, было на 3 кг больше, чем по учёту. Вместе не хватает 2 кг. ${MAYBE}`,
+    ]);
+  });
+
+  test('less than can be shown is not told', () => {
+    expect(describeHints(shortageOf({ quantity: '0.003', previousSurplus: before('0.0004') }), NOW)).toEqual([]);
+  });
+
+  test('it stands beside what has changed after a review', () => {
+    expect(describeHints(shortageOf({ quantity: '28.8', previousSurplus: before('28'), reviewedBefore }), NOW)).toHaveLength(2);
+  });
 });
 
-const reviewedBefore = { quantity: '0.8', userName: 'Ольга Соколова', at: '2026-12-26T10:15:00.000Z' } as const;
+test.each([
+  [1, undefined],
+  [undefined, undefined],
+  [2, 'Сложили 2 подсчёта, сделанных в пределах 12 часов. В итоге каждого число своё.'],
+  [5, 'Сложили 5 подсчётов, сделанных в пределах 12 часов. В итоге каждого число своё.'],
+  [21, 'Сложили 21 подсчёт, сделанный в пределах 12 часов. В итоге каждого число своё.'],
+])('%s counts put together', (countsTogether, words) => {
+  expect(describeCounts({ countsTogether })).toBe(words);
+});
 
 test('another quantity than the reviewed one', () => {
   // The hour is that of the machine: its formats are made before a test can choose another time zone.

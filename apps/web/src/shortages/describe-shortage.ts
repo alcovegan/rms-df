@@ -40,13 +40,59 @@ export function largestOf({ warehouses }: Pick<Shortages, 'warehouses'>, count: 
   return all.toSorted(compare).slice(0, count);
 }
 
-/** The only two things that RMS knows beside the numbers. Neither is a guess at a reason. */
-export function describeHints({ previousSurplus, reviewedBefore, unit }: Shortage, now: Date): string[] {
-  const hints: string[] = [];
-  if (previousSurplus) hints.push(`${texts.surplusBefore} ${formatQuantity(previousSurplus.quantity, unit)} ${texts.thanBooks}`);
-  if (reviewedBefore) {
-    const who = `${texts.reviewed} ${formatDayAndTime(reviewedBefore.at, now)}, ${reviewedBefore.userName}.`;
-    hints.push(`${texts.changed} ${formatQuantity(reviewedBefore.quantity, unit)}. ${who}`);
-  }
-  return hints;
+/** A smaller surplus explains nothing, a tenth of the shortage may. */
+const LEAST_PART = '10';
+const SHOWN_PLACES = 3;
+
+function isTold({ quantity }: Pick<Shortage, 'quantity'>, surplus: Shortage['previousSurplus'] | undefined): surplus is NonNullable<Shortage['previousSurplus']> {
+  if (!surplus) return false;
+  const exact = decimal(surplus.quantity);
+  return !decimal(quantity).isMoreThan(exact.times(LEAST_PART)) && exact.roundedTo(SHOWN_PLACES).isMoreThan('0');
+}
+
+/** «не хватает 0,8 кг»: what is left of the shortage after the surpluses that the page tells. */
+function describeRest({ quantity, unit }: Shortage, surpluses: readonly { readonly quantity: ExactNumber }[]): string {
+  const rest = surpluses.reduce((left, surplus) => left.minus(surplus.quantity), decimal(quantity));
+  return rest.isMoreThan('0') ? `${texts.missing} ${formatQuantity(rest.toString() as ExactNumber, unit)}` : texts.nothingMissing;
+}
+
+/** Beside the quantity on the morning screen: it may be much less, or nothing, together with the counts around it. */
+export function describeTogether(shortage: Shortage): string | undefined {
+  const { previousSurplus, nextSurplus } = shortage;
+  const [previous, next] = [isTold(shortage, previousSurplus), isTold(shortage, nextSurplus)];
+  if (!previous && !next) return undefined;
+  const others = previous && next ? texts.withBoth : previous ? texts.withPrevious : texts.withNext;
+  return `${texts.together} ${others} ${describeRest(shortage, [previousSurplus, nextSurplus].filter((one) => isTold(shortage, one)))}.`;
+}
+
+function describeSurpluses(shortage: Shortage, now: Date): string | undefined {
+  const { previousSurplus, nextSurplus, unit } = shortage;
+  const told = [
+    { count: texts.previousCount, surplus: previousSurplus },
+    { count: texts.nextCount, surplus: nextSurplus },
+  ].flatMap(({ count, surplus }) => (isTold(shortage, surplus) ? [{ count, ...surplus }] : []));
+  if (told.length === 0) return undefined;
+  const today = localDayOf(now.toISOString());
+  const each = told.map(({ count, at, quantity }) => `${count} ${formatCalendarDay(localDayOf(at), today)}, ${texts.wasMore} ${formatQuantity(quantity, unit)} ${texts.thanBooks}`);
+  return `${each.join(' ')} ${texts.together} ${describeRest(shortage, told)}. ${texts.maybe}`;
+}
+
+/** What RMS knows beside the numbers: counts around it that have found too much, and an earlier review. */
+export function describeHints(shortage: Shortage, now: Date): string[] {
+  const { reviewedBefore, unit } = shortage;
+  const surpluses = describeSurpluses(shortage, now);
+  const reviewed =
+    reviewedBefore &&
+    `${texts.changed} ${formatQuantity(reviewedBefore.quantity, unit)}. ${texts.reviewed} ${formatDayAndTime(reviewedBefore.at, now)}, ${reviewedBefore.userName}.`;
+  return [surpluses, reviewed].flatMap((hint) => hint ?? []);
+}
+
+const plurals = new Intl.PluralRules('ru-RU');
+
+/** Why the result of the last count says something else. Undefined if it is the only one. */
+export function describeCounts({ countsTogether = 1 }: Pick<Shortage, 'countsTogether'>): string | undefined {
+  if (countsTogether < 2) return undefined;
+  const form = plurals.select(countsTogether);
+  const words = form === 'one' ? 'подсчёт, сделанный' : form === 'few' ? 'подсчёта, сделанных' : 'подсчётов, сделанных';
+  return `Сложили ${countsTogether} ${words} в пределах 12 часов. В итоге каждого число своё.`;
 }

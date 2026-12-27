@@ -13,6 +13,8 @@ export function shortageOf(changes: Partial<Shortage> = {}): Shortage {
     userName: 'Анна Волкова',
     since: { at: '2026-12-12T18:00:00.000Z', isFirst: false },
     previousSurplus: null,
+    nextSurplus: null,
+    countsTogether: 1,
     reviewedBefore: null,
     ...changes,
   };

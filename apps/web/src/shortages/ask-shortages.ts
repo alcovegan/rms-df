@@ -5,6 +5,8 @@ import { exactNumberSchema } from '../lib/exact-number.ts';
 import { type Memory, PAUSE_MS } from '../lib/use-question.ts';
 import { unitSchema } from '../stock/units.ts';
 
+const surplusSchema = z.object({ quantity: exactNumberSchema, at: z.iso.datetime() }).nullable();
+
 const shortageSchema = z.object({
   /** The last count that it was found by. */
   countId: z.string(),
@@ -18,7 +20,11 @@ const shortageSchema = z.object({
   userName: z.string(),
   /** `isFirst`: nobody had counted the item before. */
   since: z.object({ at: z.iso.datetime(), isFirst: z.boolean() }),
-  previousSurplus: z.object({ quantity: exactNumberSchema, at: z.iso.datetime() }).nullable(),
+  previousSurplus: surplusSchema,
+  /** Of the counts right after it. A page that is newer than its server does without this and the next one. */
+  nextSurplus: surplusSchema.optional(),
+  /** How many counts were put together. */
+  countsTogether: z.int().optional(),
   /** Somebody has reviewed it, and then something came late. */
   reviewedBefore: z.object({ quantity: exactNumberSchema, userName: z.string(), at: z.iso.datetime() }).nullable(),
 });

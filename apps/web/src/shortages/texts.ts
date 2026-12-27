@@ -31,9 +31,18 @@ export const shortageTexts = {
   onDay: 'за',
   fromBeginning: 'с начала учёта,',
   lessThanKopeck: 'меньше\u00A0копейки',
-  /** The quantity stands between them. */
-  surplusBefore: 'При прошлом подсчёте было на',
-  thanBooks: 'больше, чем по учёту. Возможно, тогда ошиблись числом.',
+  /** The day and the quantity stand between them. */
+  previousCount: 'При прошлом подсчёте,',
+  nextCount: 'При следующем подсчёте,',
+  wasMore: 'было на',
+  thanBooks: 'больше, чем по учёту.',
+  /** What is left of the shortage after these surpluses follows. */
+  together: 'Вместе',
+  withPrevious: 'с прошлым подсчётом',
+  withNext: 'со следующим подсчётом',
+  withBoth: 'с прошлым и следующим подсчётом',
+  nothingMissing: 'недостачи нет',
+  maybe: 'Возможно, ошиблись числом или поздно записали приёмку.',
   changed: 'После разбора изменилась, была',
   reviewed: 'Разбирали',
 } as const;
