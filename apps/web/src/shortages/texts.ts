@@ -36,8 +36,6 @@ export const shortageTexts = {
   thanBooks: 'больше, чем по учёту. Возможно, тогда ошиблись числом.',
   changed: 'После разбора изменилась, была',
   reviewed: 'Разбирали',
-  /** Reviewed together with another shortage of the same item, and only that one has changed. */
-  backWithAnother: 'Уже разбирали вместе с другой недостачей этого товара. Та изменилась, поэтому в списке снова обе.',
 } as const;
 
 export const listTexts = {

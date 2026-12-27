@@ -68,8 +68,6 @@ test('another quantity than the reviewed one', () => {
   expect(plain(describeHints(shortageOf({ quantity: '1.8', reviewedBefore }), NOW))).toEqual([expect.stringMatching(/^После разбора изменилась, была 0,8 кг\. Разбирали 26 декабря, \d\d:15, Ольга Соколова\.$/)]);
 });
 
-test('back together with another one: nobody is told that this one has changed', () => {
-  const [hint = ''] = plain(describeHints(shortageOf({ reviewedBefore }), NOW));
-  expect(hint).toContain('Уже разбирали');
-  expect(hint).not.toMatch(/изменилась, была/);
+test('nothing is said about another shortage of the item: each one is open for its own sake', () => {
+  expect(plain(describeHints(shortageOf({ reviewedBefore }), NOW)).join(' ')).not.toMatch(/друг|обе/);
 });

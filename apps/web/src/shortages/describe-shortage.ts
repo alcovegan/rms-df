@@ -41,13 +41,12 @@ export function largestOf({ warehouses }: Pick<Shortages, 'warehouses'>, count: 
 }
 
 /** The only two things that RMS knows beside the numbers. Neither is a guess at a reason. */
-export function describeHints({ previousSurplus, reviewedBefore, quantity, unit }: Shortage, now: Date): string[] {
+export function describeHints({ previousSurplus, reviewedBefore, unit }: Shortage, now: Date): string[] {
   const hints: string[] = [];
   if (previousSurplus) hints.push(`${texts.surplusBefore} ${formatQuantity(previousSurplus.quantity, unit)} ${texts.thanBooks}`);
   if (reviewedBefore) {
-    const isSame = decimal(reviewedBefore.quantity).toString() === decimal(quantity).toString();
     const who = `${texts.reviewed} ${formatDayAndTime(reviewedBefore.at, now)}, ${reviewedBefore.userName}.`;
-    hints.push(isSame ? `${texts.backWithAnother} ${who}` : `${texts.changed} ${formatQuantity(reviewedBefore.quantity, unit)}. ${who}`);
+    hints.push(`${texts.changed} ${formatQuantity(reviewedBefore.quantity, unit)}. ${who}`);
   }
   return hints;
 }

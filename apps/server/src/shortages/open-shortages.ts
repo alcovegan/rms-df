@@ -68,8 +68,8 @@ function isoOf(moment: SQL | typeof documentVersions.happenedAt | typeof shortag
  * those in which something is missing that nobody has reviewed, and the one before, for its surplus and for the beginning of the
  * period. Years of counts that have agreed or were reviewed stay in the database.
  *
- * A count is reviewed as long as all counts that its last review has covered of the same item in the same warehouse have still
- * found the same: what was reviewed together opens together.
+ * A count is reviewed as long as all counts of the shortage that its last review has covered have still found the same: what was
+ * reviewed as one shortage opens as one. Another shortage of the same review stays reviewed.
  */
 async function readFound(transaction: NodePgDatabase, wanted: Wanted | undefined): Promise<FoundRow[]> {
   const [differences, reviewLines] = [stockCountDifferences, shortageReviewLines];
@@ -82,7 +82,7 @@ async function readFound(transaction: NodePgDatabase, wanted: Wanted | undefined
       order by ${reviewLines.documentId}, ${reviewLines.lineNumber}, ${shortageReviews.recordingOrder} desc
     ),
     changed as (
-      select distinct ${reviewLines.reviewId} as review_id, ${documentVersions.warehouseId} as warehouse_id, ${documentLines.stockItemId} as stock_item_id
+      select distinct ${reviewLines.reviewId} as review_id, ${documentVersions.warehouseId} as warehouse_id, ${documentLines.stockItemId} as stock_item_id, ${reviewLines.shortageNumber} as shortage_number
       from ${reviewLines}
         join ${differences} on ${differences.documentId} = ${reviewLines.documentId} and ${differences.lineNumber} = ${reviewLines.lineNumber}
           and ${differences.quantityDifference} <> ${reviewLines.quantityDifference}
@@ -103,7 +103,7 @@ async function readFound(transaction: NodePgDatabase, wanted: Wanted | undefined
     ),
     judged as (
       select found.*, found.review_id is not null and changed.review_id is null as is_reviewed
-      from found left join changed using (review_id, warehouse_id, stock_item_id)
+      from found left join changed using (review_id, warehouse_id, stock_item_id, shortage_number)
     ),
     cut as (
       select judged.*, is_reviewed or lag(is_reviewed) over history or happened_at - lag(happened_at) over history > ${`${LONGEST_RUN_MS} milliseconds`}::interval as is_beginning
