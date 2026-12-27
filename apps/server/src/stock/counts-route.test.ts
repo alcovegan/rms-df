@@ -118,6 +118,27 @@ describe('the sheet', () => {
   });
 });
 
+describe('when the items were opened and counted last', () => {
+  const url = `/api/warehouses/${WAREHOUSE}/counted-items`;
+  const NOW = '2026-12-27T16:00:00.000Z';
+  const COUNTED = { stockItemId: CHICKEN, openedAt: '2026-12-24T07:00:00.000Z', lastCountedAt: null };
+
+  test('comes with the time of the database, and whatever else is known about an item stays in the server', async () => {
+    const answer = await ask(url, { readCountedItems: async () => ({ now: NOW, items: [{ ...COUNTED, ...FOUND, quantity: '4' }] }) });
+
+    expect(answer).toEqual({ status: 200, cache: 'no-store', body: { now: NOW, items: [COUNTED] } });
+  });
+
+  test('of an unknown warehouse nobody knows it', async () => {
+    expect(await ask(url, { readCountedItems: async () => undefined })).toMatchObject({ status: 404, body: { error: 'not_found' } });
+    expect(await ask('/api/warehouses/1/counted-items', {})).toMatchObject({ status: 400 });
+  });
+
+  test('without a database that is no answer about the warehouse', async () => {
+    expect(await ask(url, { readCountedItems: () => Promise.reject(new Error('Query read timeout')) })).toMatchObject({ status: 503, body: { error: 'database_unavailable' } });
+  });
+});
+
 describe('a recorded count', () => {
   const SHOWN: ShownCount = {
     id: COUNT.id,

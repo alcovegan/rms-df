@@ -467,6 +467,11 @@ export interface AnsweredBalance extends StoredBalance {
   readonly averagePriceBefore?: string | null;
   /** After a count: what it had found then. */
   readonly found?: FoundDifference;
+  /**
+   * After a goods receipt: when the item was counted last since the goods came, ISO 8601 in UTC. Null if it was not. Answers
+   * from before the receipts had a moment of their own do not have it.
+   */
+  readonly countedAfter?: string | null;
 }
 
 /** What the books said right before a count, and by how much the count is more. Exact numbers as text. */

@@ -39,6 +39,22 @@ export const recordedSchema = z
   .object({ id: z.uuid(), items: z.array(stockRowSchema).describe('The items of the document as they were right after it') })
   .meta({ id: 'RecordedDocument' });
 
+export const receivedSchema = recordedSchema
+  .extend({
+    items: z
+      .array(
+        stockRowSchema.extend({
+          countedAfter: z.iso
+            .datetime()
+            .nullable()
+            .optional()
+            .describe('When the item was counted last since the goods came: the stock is that of the count then. Null if it was not. Not there if a receipt from an earlier version is repeated'),
+        }),
+      )
+      .describe('The items of the receipt as they are right after its recording'),
+  })
+  .meta({ id: 'RecordedReceipt' });
+
 const amountSchema = z.object({ name: z.string(), unit: unitSchema, quantity: exactNumberSchema });
 const priceSchema = exactNumberSchema.describe('Roubles for a unit. Not there for a cooking and a count: nobody has written a price');
 
@@ -52,6 +68,20 @@ const sheetItemSchema = z.object({ stockItemId: z.uuid(), name: z.string(), unit
 
 /** Whatever else the server knows of an item is left out of the answer: the person who counts must not learn it. */
 export const countSheetSchema = z.object({ items: z.array(sheetItemSchema).describe('By name') }).meta({ id: 'CountSheet' });
+
+/** Whoever counts next may see this answer too, so it says when and never how much. */
+export const countedItemsSchema = z
+  .object({
+    now: z.iso.datetime().describe('The time by which RMS records documents'),
+    items: z.array(
+      z.object({
+        stockItemId: z.uuid(),
+        openedAt: z.iso.datetime().nullable().describe('The moment of the opening balance. Null: the item has none'),
+        lastCountedAt: z.iso.datetime().nullable().describe('The moment of the last stock count. Null: nobody has counted the item'),
+      }),
+    ),
+  })
+  .meta({ id: 'CountedItems' });
 
 export const recordedCountSchema = z
   .object({

@@ -7,13 +7,13 @@ import { type FindUser, requireUser, userOf } from '../users/identify-user.ts';
 import type { CountReader } from './count-reader.ts';
 import type { RecordCount } from './count-store.ts';
 import { idSchema, stockCountSchema, toCount } from './document-body.ts';
-import { countSheetSchema, recordedCountSchema, shownCountSchema } from './stock-schemas.ts';
+import { countedItemsSchema, countSheetSchema, recordedCountSchema, shownCountSchema } from './stock-schemas.ts';
 
 const SEES_STOCK = { section: 'stock', level: 'sees' } as const;
 const READING_ERRORS = { 400: apiErrorSchema, 404: apiErrorSchema, 503: apiErrorSchema } as const;
 
-/** What there is to be counted, and what the counts have found. The first one never tells anything of the second. */
-export const countsRoute: FastifyPluginAsyncZod<CountReader> = async (app, { readCountSheet, readCount }) => {
+/** What there is to be counted, when that was done last, and what the counts have found. Only the last one tells quantities. */
+export const countsRoute: FastifyPluginAsyncZod<CountReader> = async (app, { readCountSheet, readCountedItems, readCount }) => {
   app.get(
     '/api/warehouses/:id/count-sheet',
     {
@@ -29,6 +29,26 @@ export const countsRoute: FastifyPluginAsyncZod<CountReader> = async (app, { rea
       try {
         const items = await readCountSheet(request.params.id);
         return items ? { items } : await reply.code(404).send({ error: 'not_found' });
+      } catch (error) {
+        return answerDatabaseFailure(request, reply, error);
+      }
+    },
+  );
+
+  app.get(
+    '/api/warehouses/:id/counted-items',
+    {
+      config: { access: SEES_STOCK },
+      schema: {
+        summary: 'When the items of the warehouse were opened and counted last. Says nothing about how much there was',
+        params: z.object({ id: idSchema }),
+        response: { 200: countedItemsSchema, ...READING_ERRORS },
+      },
+    },
+    async (request, reply) => {
+      reply.header('cache-control', 'no-store');
+      try {
+        return (await readCountedItems(request.params.id)) ?? (await reply.code(404).send({ error: 'not_found' }));
       } catch (error) {
         return answerDatabaseFailure(request, reply, error);
       }
