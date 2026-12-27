@@ -10,7 +10,7 @@ export const cardTexts = {
   lookAtAll: 'Посмотреть все',
   loading: 'Загружаем недостачи…',
   /** The day of the last count follows. */
-  nothing: 'Недостач нет, последний раз считали',
+  nothing: 'Неразобранных недостач нет, последний раз считали',
   neverCounted: 'Товар ещё не считали. Посчитайте, и RMS покажет, чего не хватает.',
   count: 'Посчитать товар',
   tryAgain: 'Страница спросит ещё раз сама.',
@@ -84,7 +84,7 @@ export const allReviewedText: NoticeText = {
 };
 
 export const nothingMissingText = {
-  heading: 'Недостач нет',
+  heading: 'Неразобранных недостач нет',
   /** The day follows. */
   lastCount: 'Последний раз считали',
 } as const;
