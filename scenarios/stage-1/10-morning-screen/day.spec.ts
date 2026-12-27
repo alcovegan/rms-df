@@ -1,5 +1,6 @@
 import { query } from '../../support/database.js';
 import { dayAfter, take } from '../../support/kitchen-api.js';
+import { addRows } from '../../support/old-database.js';
 import { expect, inShownKopecks, minutesTo, simpleShop, test, Venue } from '../../support/morning-system.js';
 
 /** Which sales belong to yesterday, and what one venue has sold on several shifts, tills and warehouses. */
@@ -164,6 +165,25 @@ test('any day up to today can be opened, also one long ago, and nothing else', a
     for (const wrong of ['2026-02-30', 'yesterday', '2026-1-1', '20261225']) expect(await ask(venue.id, wrong), wrong).toMatchObject({ status: 400, body: { error: 'invalid_request' } });
     expect((await ask('7', day)).status, 'no id').toBe(400);
   }
-  const { status } = await morning.askDay(venue.id, dayAfter(day, 2));
-  expect([400, 404], 'nobody knows anything about tomorrow').toContain(status);
+});
+
+test('the days from the year 2000 to today have a page, all others are refused like a day that is none', async ({ venue, morning, day }) => {
+  const { dish } = await simpleShop(venue, day);
+  for (const ask of [(on: string) => morning.askDay(venue.id, on), (on: string) => morning.askSales(venue.id, on, dish)]) {
+    for (const first of ['2000-01-01', dayAfter(day, 1)]) expect((await ask(first)).status, first).toBe(200);
+    for (const outside of ['1999-12-31', '0001-01-02', '0001-01-01', dayAfter(day, 2), '9999-12-31']) {
+      expect.soft(await ask(outside), outside).toMatchObject({ status: 400, body: { error: 'invalid_request' } });
+    }
+  }
+  expect(await morning.venueDay(venue.id, '2000-01-01')).toMatchObject({ shiftCount: 0, revenue: null, comparedRevenue: null });
+});
+
+test('the brands of a venue are those that work there: neither one that has ended nor one that begins later', async ({ venue, day, trade }) => {
+  const works = (brandName: string, startsOn: string, endsOn: string | null) =>
+    addRows(trade.container, 'rms.venue_brands', [{ venue_id: venue.id, brand_id: query(trade.container, `select id from rms.brands where name = '${brandName}'`), starts_on: startsOn, ends_on: endsOn }]);
+  works('Лукошко Суши', dayAfter(day, -300), dayAfter(day, -10));
+  works('Лукошко Кофе', dayAfter(day, 30), null);
+  expect((await venue.shown()).brandNames).toEqual(['Лукошко Пицца']);
+  works('Лукошко Кофе', dayAfter(day, -300), dayAfter(day, 20));
+  expect((await venue.shown()).brandNames, 'its end is known, but it still works').toEqual(['Лукошко Кофе', 'Лукошко Пицца']);
 });

@@ -9,7 +9,7 @@ import { dayAfter, type Ingredient, LONG_AGO, take } from './kitchen-api.js';
 import type { Checkout } from './checkout.js';
 import { connectTill } from './exchange.js';
 import { answerText, Kitchen } from './kitchen-system.js';
-import { type ChartDay, type DayDish, type Figures, type Morning, MorningApi, type MorningVenue, type ShownCause, type ShownSale, SHOWN_DAYS, targetOf, type UnknownCost, type VenueDay } from './morning-api.js';
+import { type ChartDay, type DayDish, type Figures, type MissingItem, type Morning, MorningApi, type MorningVenue, type ShownCause, type ShownSale, SHOWN_DAYS, targetOf, type UnknownCost, type VenueDay } from './morning-api.js';
 import { addRows } from './old-database.js';
 import { type ExpectedDelivery, type ExpectedSale, Shop, type ShopOptions, test as base, Trade, type TradeDish } from './sales-system.js';
 import type { DishProblem, ShiftDetails } from './sales-api.js';
@@ -237,10 +237,11 @@ export class Venue implements Named {
     const exact = exactDay(this.inputOf(day));
     const unknown = this.#salesOn(day).flatMap(([shop, sales]) => {
       const rows = [...shop.exact().shifts.values()].flatMap(({ dishes }) => dishes);
-      return sales.flatMap(({ cost, sum, dishCode, dishName }) => {
+      return sales.flatMap(({ cost, sum, dishCode, dishName, missing }) => {
         if (cost !== null) return [];
         const problem: DishProblem = rows.find((row) => row.dishCode === dishCode && row.dishName === dishName && row.problem !== null)?.problem ?? 'no_price_yet';
-        return [{ problem, sum, dishName }];
+        const lacking = problem !== 'no_price_yet' ? [] : missing.map((id): MissingItem => ({ stockItemId: id, name: this.#itemOf(id).name, warehouseName: shop.warehouse.name }));
+        return [{ problem, sum, dishName, lacking }];
       });
     });
     return {
@@ -252,6 +253,7 @@ export class Venue implements Named {
         problem,
         revenue: allDigits(sumOf(own.map(({ sum }) => fraction(sum)))),
         dishNames: [...new Set(own.map(({ dishName }) => dishName))].toSorted(),
+        missing: [...new Map(own.flatMap(({ lacking }) => lacking).map((one) => [`${one.warehouseName} ${one.stockItemId}`, one])).values()],
       })),
     };
   }
@@ -315,6 +317,7 @@ export class Venue implements Named {
     const expected = this.expected(day);
     expect(morning.comparedDay, `${message}: the same weekday a week before`).toBe(dayAfter(day, -7));
     expect(shown.target, `${message}: the target`).toBe(expected.target);
+    expect(shown.hasEarlierTarget, `${message}: whether a target begins before yesterday`).toBe(this.#targets.some(({ validFrom }) => validFrom < day));
     expect(figuresIn(shown), `${message}: the venue`).toEqual(expected.figures);
     expectCauses(shown.causes, expected.causes, message);
     expect(byProblem(shown.unknownCosts), `${message}: what has no cost`).toEqual(byProblem(expected.unknownCosts));
@@ -336,16 +339,15 @@ export class Venue implements Named {
     expect(shown.shifts.map(({ number }) => openings.get(number)), `${what}: in the order of opening`).toEqual([...openings.values()].toSorted());
     const byCode = (dishes: readonly DayDish[]) => dishes.toSorted((one, other) => (`${one.dishCode} ${one.dishName}` < `${other.dishCode} ${other.dishName}` ? -1 : 1));
     expect(byCode(shown.dishes), `${what}: the dishes`).toEqual(byCode(this.expectedDishes(day)));
-    if (!shown.dishes.some(({ cost }) => cost === null)) {
-      const { items } = this.inputOf(day);
-      const taken = [...Map.groupBy(items, ({ item }) => item)].map(([item, own]) => ({
-        stockItemId: item,
-        quantity: allDigits(sumOf(own.map(({ quantity }) => fraction(quantity)))),
-        cost: allDigits(sumOf(own.map(({ cost }) => fraction(cost)))),
-      }));
-      const byId = <T extends { readonly stockItemId: string }>(all: readonly T[]) => all.toSorted((one, other) => (one.stockItemId < other.stockItemId ? -1 : 1));
-      expect(byId(shown.items.map(({ stockItemId, quantity, cost }) => ({ stockItemId, quantity, cost }))), `${what}: what was taken`).toEqual(byId(taken));
-    }
+    // Only what sales with a known cost have taken, so the items add up to the cost of the day.
+    const { items } = this.inputOf(day);
+    const taken = [...Map.groupBy(items, ({ item }) => item)].map(([item, own]) => ({
+      stockItemId: item,
+      quantity: allDigits(sumOf(own.map(({ quantity }) => fraction(quantity)))),
+      cost: allDigits(sumOf(own.map(({ cost }) => fraction(cost)))),
+    }));
+    const byId = <T extends { readonly stockItemId: string }>(all: readonly T[]) => all.toSorted((one, other) => (one.stockItemId < other.stockItemId ? -1 : 1));
+    expect(byId(shown.items.map(({ stockItemId, quantity, cost }) => ({ stockItemId, quantity, cost }))), `${what}: what was taken`).toEqual(byId(taken));
     return shown;
   }
 }
@@ -363,7 +365,8 @@ export function figuresIn(source: Figures): Figures {
 }
 
 function byProblem(all: readonly UnknownCost[]): object[] {
-  return all.map(({ problem, revenue, dishNames }) => ({ problem, revenue, dishNames: dishNames.toSorted() })).toSorted((one, other) => (one.problem < other.problem ? -1 : 1));
+  const byWarehouse = (one: MissingItem, other: MissingItem) => (`${one.warehouseName} ${one.name}` < `${other.warehouseName} ${other.name}` ? -1 : 1);
+  return all.map(({ problem, revenue, dishNames, missing = [] }) => ({ problem, revenue, dishNames: dishNames.toSorted(), missing: missing.toSorted(byWarehouse) })).toSorted((one, other) => (one.problem < other.problem ? -1 : 1));
 }
 
 /** Nobody has said to how many places a contribution is told, so it is compared in kopecks. */
