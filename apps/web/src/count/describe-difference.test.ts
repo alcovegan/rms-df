@@ -51,6 +51,10 @@ describe('books below zero', () => {
     expect(explainBelowZero(below(kind))).toMatch(/не записана приёмка/);
   });
 
+  test('goods whose receipt was recorded after the count: only another count helps', () => {
+    expect(explainBelowZero(below('goods'))).toContain('Если вы её уже записали после подсчёта, посчитайте товар ещё раз.');
+  });
+
   test('a preparation is made and never received', () => {
     const text = explainBelowZero(below('preparation'));
     expect(text).toMatch(/не записано приготовление\..*посчитайте .* ещё раз/);
