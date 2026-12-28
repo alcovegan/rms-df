@@ -7,6 +7,7 @@ import { askOrdersWith, type OrdersReport, pauseOfOrders } from '@/purchases/ask
 
 import { isComplete } from './ask-stock.ts';
 import { ChoicesTrouble } from './ChoicesTrouble.tsx';
+import type { CountedItems } from './ask-counted-items.ts';
 import type { DocumentForm, FormState } from './document-form.ts';
 import { documentForms } from './document-forms.ts';
 import { DocumentFields } from './DocumentFields.tsx';
@@ -15,6 +16,7 @@ import { rememberWarehouse } from './remembered-warehouse.ts';
 import { RecordedDocument } from './RecordedDocument.tsx';
 import { documentTexts } from './texts.ts';
 import { useChoices } from './use-choices.ts';
+import { useCountedItems } from './use-counted-items.ts';
 import { useSuggestedWarehouse } from './use-suggested-warehouse.ts';
 
 const ordersMemory: Memory<OrdersReport> = { data: undefined };
@@ -42,7 +44,7 @@ function DocumentPage({ kind }: { readonly kind: DocumentKind }) {
     <>
       <PageHeading explanation={formState.phase.name === 'editing' && explanation}>{heading}</PageHeading>
       {formState.phase.name === 'recorded' ? (
-        <RecordedDocument kind={kind} {...formState.phase} onNext={startNext} />
+        <RecordedDocument kind={kind} {...formState.phase} isEarlier={formState.entered.isEarlier ?? false} onNext={startNext} />
       ) : kind === 'goods_receipt' ? (
         <OpenReceipt kind={kind} form={form} formState={formState} />
       ) : (
@@ -60,13 +62,15 @@ interface OpenDocumentProps {
   readonly orders?: QuestionView<OrdersReport>;
   /** The address has named an order that nobody knows. */
   readonly isOrderUnknown?: boolean;
+  /** Only for a receipt, and not there as long as nobody has told it. */
+  readonly counted?: CountedItems | undefined;
 }
 
 /**
  * Whoever receives goods first tells for which order they have come. The page keeps asking: somebody else may receive a part of
  * the same order meanwhile.
  */
-function OpenReceipt(props: Omit<OpenDocumentProps, 'orders' | 'isOrderUnknown'>) {
+function OpenReceipt(props: Omit<OpenDocumentProps, 'orders' | 'isOrderUnknown' | 'counted'>) {
   const { form, formState } = props;
   const [wantedId, setWantedId] = useState(() => orderInAddress(window.location.search));
   const [isOrderUnknown, setOrderUnknown] = useState(false);
@@ -85,12 +89,14 @@ function OpenReceipt(props: Omit<OpenDocumentProps, 'orders' | 'isOrderUnknown'>
     return answer;
   }, [orderId, wantedId, form]);
   const orders = useQuestion(ordersMemory, ask, pauseOfOrders);
+  const { phase, entered } = formState;
+  const counted = useCountedItems(entered.warehouseId, phase.name === 'editing' && phase.refusal !== undefined);
   // Until then the form is not about the right order yet.
-  return <OpenDocument {...props} orders={wantedId === '' ? orders : { ...orders, data: undefined }} isOrderUnknown={isOrderUnknown} />;
+  return <OpenDocument {...props} orders={wantedId === '' ? orders : { ...orders, data: undefined }} isOrderUnknown={isOrderUnknown} counted={counted} />;
 }
 
 /** The form itself, as soon as there is something to choose from. */
-function OpenDocument({ kind, form, formState, orders, isOrderUnknown = false }: OpenDocumentProps) {
+function OpenDocument({ kind, form, formState, orders, isOrderUnknown = false, counted }: OpenDocumentProps) {
   const { phase } = formState;
   const refusal = phase.name === 'editing' ? phase.refusal : undefined;
   const { state, choices } = useChoices(refusal === 'user_unknown' || refusal === 'not_found');
@@ -98,7 +104,7 @@ function OpenDocument({ kind, form, formState, orders, isOrderUnknown = false }:
 
   if (choices && isComplete(choices) && (!orders || orders.data)) {
     const receivable = orders?.data && { orders: orders.data.orders, now: orders.now };
-    return <DocumentFields kind={kind} form={form} formState={formState} choices={choices} receivable={receivable} isOrderUnknown={isOrderUnknown} />;
+    return <DocumentFields kind={kind} form={form} formState={formState} choices={choices} receivable={receivable} isOrderUnknown={isOrderUnknown} counted={counted} />;
   }
   return (
     <ChoicesTrouble state={state === 'answered' && orders ? orders.state : state} isGroupMissing={choices !== undefined && !isComplete(choices)}>

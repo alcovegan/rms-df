@@ -19,6 +19,12 @@ export interface StockRow extends StoredBalance {
   readonly averagePrice: string | null;
 }
 
+/** What has become of an item after a receipt or an opening balance. */
+export interface RecordedRow extends StockRow {
+  /** Only after a receipt, see `AnsweredBalance`. */
+  readonly countedAfter?: string | null;
+}
+
 /** What has become of an item after a correction. */
 export interface CorrectedRow extends StockRow {
   readonly averagePriceBefore: string | null;
@@ -67,6 +73,15 @@ export function describeStock(items: readonly NamedItem[], balances: readonly St
   return items.flatMap((item) => {
     const balance = byItem.get(item.id);
     return balance ? [describeBalance(item, balance)] : [];
+  });
+}
+
+/** The rows of `describeStock`, each with the count that has come after the receipt, if the answer knows about it. */
+export function describeRecorded(items: readonly NamedItem[], balances: readonly AnsweredBalance[]): RecordedRow[] {
+  const counted = new Map(balances.map(({ stockItemId, countedAfter }) => [stockItemId, countedAfter]));
+  return describeStock(items, balances).map((row) => {
+    const countedAfter = counted.get(row.stockItemId);
+    return countedAfter === undefined ? row : { ...row, countedAfter };
   });
 }
 

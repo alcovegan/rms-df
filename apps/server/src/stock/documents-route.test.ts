@@ -51,6 +51,12 @@ describe('answers', () => {
     expect(second.json()).toEqual(first.json());
   });
 
+  test.each(['2026-12-27T11:00:00.000Z', null])('a receipt also tells when the item was counted since: %s', async (countedAfter) => {
+    const response = await send(recorder({ state: 'recorded', items: [{ ...ROW, countedAfter }] }), RECEIPT);
+
+    expect(response.json()).toEqual({ id: RECEIPT.id, items: [{ ...ROW, countedAfter }] });
+  });
+
   test.each<[DocumentRefusal, number, string]>([
     ['happens_later', 400, 'invalid_request'],
     ['not_found', 404, 'not_found'],

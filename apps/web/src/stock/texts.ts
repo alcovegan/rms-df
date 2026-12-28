@@ -20,7 +20,7 @@ export const stockTexts = {
 export const belowZeroText: NoticeText = {
   heading: 'Продано больше, чем записано',
   explanation:
-    'Касса продала блюда, на которые по записям не хватило продуктов. Скорее всего, приёмку или приготовление ещё не записали. Запишите их, и остаток исправится сам.',
+    'Касса продала блюда, на которые по записям не хватило продуктов. Скорее всего, приёмку или приготовление ещё не записали. Запишите их, а в приёмке укажите, когда привезли товар: остаток исправится сам.',
 };
 
 export const emptyStockText: NoticeText = {
@@ -54,6 +54,71 @@ export const formTexts = {
   average: 'Средняя',
   openStock: 'Открыть склад',
 } as const;
+
+/** When the goods of a receipt came. */
+export const arrivalTexts = {
+  question: 'Когда привезли',
+  now: 'Сейчас',
+  earlier: 'Раньше',
+  moment: 'День и время',
+  today: 'сегодня',
+  yesterday: 'вчера',
+  justNow: 'только что',
+  /** «сегодня в 14:00» */
+  at: 'в',
+  andMore: 'и\u00A0ещё',
+  /** After the names of the items and a colon, before a moment. The words fit every item, whatever its gender is. */
+  counted: 'считали',
+  /** Of several items some may have been counted earlier. */
+  countedLast: 'последний подсчёт\u00A0—',
+  /** A count takes an hour. What was brought meanwhile may not be in it, so the time alone decides nothing. */
+  isItCounted: 'Этот привоз вошёл в подсчёт? Тогда выберите «Раньше» и укажите время до подсчёта. Если не вошёл, оставьте «Сейчас».',
+  opened: 'начальный остаток ввели',
+  openedLast: 'начальный остаток вводили, последний раз',
+  /** After it stands what to do then. */
+  ifInOpening: 'Если этот привоз в него вошёл,',
+  ifNotKeepNow: 'Если не вошёл, оставьте «Сейчас».',
+  begun: 'начали учитывать',
+  cameBefore: 'время привоза раньше',
+  ifInThatOpening: 'Если привоз вошёл в начальный остаток,',
+  ifNotChooseNow: 'Если не вошёл, выберите «Сейчас».',
+  /** With «Раньше» and a complete moment. */
+  beforeCount: 'это до подсчёта',
+  afterCount: 'это после подсчёта',
+  last: 'последний\u00A0—',
+  staysSame: 'остаток не изменится',
+  addsUp: 'привоз прибавится к посчитанному',
+  /** Below the empty field: nobody has to remember the minute. */
+  whatMatters: 'Точное время не важно. Важно, до подсчёта или после.',
+  /** Beside the button of a receipt with several lines: the hint itself stands above all of them. */
+  lookAtHint: 'Посмотрите наверху «Когда привезли»',
+  /** Before the moment, in the recorded receipt. */
+  came: 'Привезли',
+  countedSince: 'Потом товар считали',
+  notIncreased: 'Остаток считается от этого подсчёта, приёмка его не увеличила. Если этот привоз тогда не посчитали, посчитайте товар ещё раз.',
+} as const;
+
+/** What a receipt loses if the goods were in the opening balance: some of its items, all of them, or all that came for an order. */
+export type Removal = 'some' | 'all' | 'order';
+
+export const removalTexts: Readonly<Record<Removal, string>> = {
+  some: 'уберите товар из приёмки.',
+  all: 'уберите товар: приёмка не нужна.',
+  // Nobody can close an order, and it waits until something comes for it.
+  order: 'уберите товар. Заказ останется в списке «Ждём».',
+};
+
+export const momentMistakes = {
+  missing: 'Введите день и время, когда привезли товар',
+  /** The browser tells no more about a day that is only half typed or that no month has. */
+  incomplete: 'Такого дня нет, или время введено не целиком',
+  old: 'Проверьте год',
+} as const;
+
+/** `now`: the day and the time of the server. The clock of the phone may say something else. */
+export function describeAhead(now: string): string {
+  return `Это время ещё не наступило: сейчас ${now}`;
+}
 
 /** The lines of an order may come on top of what has been typed. */
 export function describeTooLong(lines: number): string {
@@ -111,7 +176,7 @@ export const refusalTexts = {
   before_first_stocktake: {
     heading: 'Приёмка раньше начального остатка',
     explanation:
-      'Ничего не записано. Начальный остаток одного из товаров посчитали после того, как вы отправили приёмку. Скорее всего, привезённое в нём уже есть. Какой это товар, видно в журнале. Удалите его отсюда, а если других нет, нажмите «Очистить форму». Отправляйте ещё раз, только если товар привезли после подсчёта.',
+      'Ничего не записано. Какой-то товар начали учитывать позже, чем привезли. Если этот привоз уже вошёл в начальный остаток, уберите товар из приёмки, а если других нет, нажмите «Очистить форму». Если не вошёл, выберите «Сейчас».',
   },
   not_found: {
     heading: 'Склада, товара или заказа больше нет',
@@ -122,6 +187,9 @@ export const refusalTexts = {
     explanation: 'Ничего не записано. Выберите склад, на который заказывали, или примите товар без заказа.',
   },
 } as const satisfies RefusalTexts;
+
+/** After `before_first_stocktake`: which item it is. The page may not know it itself. */
+export const whichIsOpenedTexts = { below: 'Какой это товар, сказано ниже.', journal: 'Какой это товар, видно в журнале.' } as const;
 
 export const choiceMistakes = {
   user: userMistake,

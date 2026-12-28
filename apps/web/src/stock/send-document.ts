@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { type SendingOutcome as Outcome, sendToServer } from '../forms/send.ts';
-import { type StockRow, stockRowSchema } from './ask-stock.ts';
+import { type RecordedRow, recordedRowSchema } from './ask-stock.ts';
 import { documentBodySchema, type DocumentKind } from './entered-document.ts';
 
 export type { Refusal, Trouble } from '../forms/send.ts';
@@ -17,11 +17,11 @@ export type SentDocument = z.infer<typeof sentDocumentSchema>;
 
 /** What has become of the items of the document. */
 export interface RecordedItems {
-  readonly items: readonly StockRow[];
+  readonly items: readonly RecordedRow[];
 }
 export type SendingOutcome = Outcome<RecordedItems>;
 
-const recordedSchema = z.object({ items: z.array(stockRowSchema) });
+const recordedSchema = z.object({ items: z.array(recordedRowSchema) });
 
 /** Never rejects. */
 export function sendDocument(

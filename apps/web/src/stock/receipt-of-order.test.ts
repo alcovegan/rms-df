@@ -203,6 +203,26 @@ describe('«Принять» beside an order', () => {
     expect(entered()).toMatchObject({ warehouseId: 'pizza', purchaseOrderId: 'farm-order', lines: [{ stockItemId: 'chicken' }, {}, {}] });
   });
 
+  test('begins with «Сейчас»: a moment that was chosen before was not meant for this order', () => {
+    const { form, entered } = openForm();
+    form.choose({ isEarlier: true, cameAt: '2026-12-26T21:46' });
+
+    expect(form.beginOrder(FARM)).toBe(true);
+
+    expect(entered().isEarlier ?? false).toBe(false);
+    expect(entered().cameAt ?? '').toBe('');
+  });
+
+  test('goes on with a draft of the same order and its moment', () => {
+    const { form, entered } = openForm();
+    form.beginOrder(FARM);
+    form.choose({ isEarlier: true, cameAt: '2026-12-26T21:46' });
+
+    expect(form.beginOrder(FARM)).toBe(true);
+
+    expect(entered()).toMatchObject({ isEarlier: true, cameAt: '2026-12-26T21:46' });
+  });
+
   test('goes on with a draft of the same order', () => {
     const { form, entered } = openForm();
     form.beginOrder(FARM);

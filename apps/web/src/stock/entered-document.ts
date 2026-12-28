@@ -28,6 +28,10 @@ export const enteredDocumentSchema = z.object({
   purchaseOrderId: z.string().optional(),
   /** The receipts of the order that were there when it was chosen. Only for this page. */
   knownReceiptIds: z.array(z.string()).optional(),
+  /** Only of a receipt: the goods came before now. Left out in a draft from before this question. */
+  isEarlier: z.boolean().optional(),
+  /** `2026-12-27T08:30` by the clock of the reader, empty while it is not complete. Stays when `isEarlier` is taken back. */
+  cameAt: z.string().optional(),
   lines: z.array(enteredLineSchema).min(1),
 });
 

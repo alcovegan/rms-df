@@ -11,7 +11,6 @@ const portions = new Intl.NumberFormat(RUSSIAN, { maximumFractionDigits: 3 });
 const plurals = new Intl.PluralRules(RUSSIAN, { maximumFractionDigits: 3 });
 // Moments are shown by the clock of the reader.
 const localTime = new Intl.DateTimeFormat(RUSSIAN, { hour: '2-digit', minute: '2-digit' });
-const localDay = new Intl.DateTimeFormat(RUSSIAN, { day: 'numeric', month: 'long' });
 
 // A day of the calendar has no time, so no time zone may move it.
 const calendarDay = new Intl.DateTimeFormat(RUSSIAN, { day: 'numeric', month: 'long', timeZone: 'UTC' });
@@ -55,9 +54,10 @@ export function formatTime(iso: string): string {
   return localTime.format(new Date(iso));
 }
 
+/** «14:05», «24 декабря, 14:05», «24 декабря 2025, 14:05» */
 export function formatMoment(iso: string, now: Date): string {
   const isToday = localDayOf(iso) === localDayOf(now.toISOString());
-  return isToday ? formatTime(iso) : `${localDay.format(new Date(iso))}, ${formatTime(iso)}`;
+  return isToday ? formatTime(iso) : formatDayAndTime(iso, now);
 }
 
 /** `2026-02-01` as «1 февраля», with the year if it is not the one of `today`. */

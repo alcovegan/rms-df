@@ -10,6 +10,9 @@ import { formatMoney } from '@/lib/format.ts';
 import { describeOrder, findOfferedOrders } from '@/purchases/order-choices.ts';
 import { orderChoiceTexts } from '@/purchases/texts.ts';
 
+import { findArrivalMistakes, findRecent, findSides, itemsInLines } from './arrival.ts';
+import { ArrivalFields } from './ArrivalFields.tsx';
+import { type CountedItems, serverTime } from './ask-counted-items.ts';
 import type { Choices } from './ask-stock.ts';
 import type { DocumentForm, FormState } from './document-form.ts';
 import { DocumentLine } from './DocumentLine.tsx';
@@ -26,7 +29,7 @@ import { findNewReceipts, findNotCome, findOrderLine } from './order-lines.ts';
 import { AlreadyReceived, NotCome, OrderHint, PostponedOrder, type ReceivableOrders, UnknownOrder } from './OrderOfReceipt.tsx';
 import { ForeignDraft } from './ForeignDraft.tsx';
 import { describePeople } from './people.ts';
-import { choiceMistakes, describeTooLong, documentTexts, formTexts, refusalTexts } from './texts.ts';
+import { arrivalTexts, choiceMistakes, describeTooLong, documentTexts, formTexts, refusalTexts, whichIsOpenedTexts } from './texts.ts';
 import { useChosenWarehouse } from './use-chosen-warehouse.ts';
 
 interface DocumentFieldsProps {
@@ -37,12 +40,14 @@ interface DocumentFieldsProps {
   /** Only for a receipt. */
   readonly receivable?: ReceivableOrders | undefined;
   readonly isOrderUnknown?: boolean;
+  /** When the items were counted last. Undefined if nobody has told it. */
+  readonly counted?: CountedItems | undefined;
 }
 
 /** An order has an id of another kind, so this one is nobody's. */
 const WITHOUT_ORDER = 'none';
 
-export function DocumentFields({ kind, form, formState: { entered, phase }, choices, receivable, isOrderUnknown = false }: DocumentFieldsProps) {
+export function DocumentFields({ kind, form, formState: { entered, phase }, choices, receivable, isOrderUnknown = false, counted }: DocumentFieldsProps) {
   const { fields, isChecked, showMistakes, forget } = useChecking();
   const [chosenWarehouseId, rememberChoice] = useChosenWarehouse();
 
@@ -52,6 +57,17 @@ export function DocumentFields({ kind, form, formState: { entered, phase }, choi
   const stockItems = findOfferedItems(kind, choices.stockItems);
 
   const isEditing = phase.name === 'editing';
+  // New with every change of the form: this very minute must not become the future because the last answer is half a minute old.
+  const serverNow = counted && serverTime(counted);
+  /** The clock of the server had the last word, and it stays until something is changed. */
+  const arrivalNow = isEditing && phase.aheadOf !== undefined ? new Date(phase.aheadOf) : serverNow;
+  // Nobody can follow a hint while the form is closed.
+  const countedItems = phase.name === 'unknown' || !counted ? [] : counted.items;
+  // One that is gone from the list has no name, and its line says so.
+  const itemIds = itemsInLines(entered).filter((id) => stockItems.some((item) => item.id === id));
+  const recent = serverNow ? findRecent(itemIds, countedItems, serverNow) : {};
+  const arrivalMistakes = findArrivalMistakes(entered, countedItems, arrivalNow);
+  const isOpenedToldBelow = entered.isEarlier ? arrivalMistakes.openedLater.length > 0 : recent.opened !== undefined;
   const orderId = entered.purchaseOrderId ?? '';
   const order = receivable?.orders.find(({ id }) => id === orderId);
   const offered = receivable ? findOfferedOrders(receivable.orders, entered.warehouseId, orderId) : [];
@@ -68,8 +84,18 @@ export function DocumentFields({ kind, form, formState: { entered, phase }, choi
   }, [returnedLines, fields]);
   const postponedOrder = isEditing ? form.getPostponedOrder() : undefined;
 
+  const isWrong = (now: Date | undefined): boolean => {
+    const { moment, openedLater } = findArrivalMistakes(entered, countedItems, now);
+    return mistakes.count > 0 || moment !== undefined || openedLater.length > 0;
+  };
+  const sendOrShow = async (): Promise<void> => {
+    await form.send();
+    const { phase: next } = form.getState();
+    if (next.name === 'editing' && next.aheadOf !== undefined) showMistakes();
+  };
   const send = (): void => {
-    if (phase.name !== 'unknown' && mistakes.count > 0) {
+    // What was ahead when the server was asked last may have come since.
+    if (phase.name !== 'unknown' && isWrong(counted && serverTime(counted))) {
       showMistakes();
       return;
     }
@@ -81,7 +107,7 @@ export function DocumentFields({ kind, form, formState: { entered, phase }, choi
       return;
     }
     forget();
-    void form.send();
+    void sendOrShow();
   };
   const clear = (): void => {
     forget();
@@ -104,7 +130,9 @@ export function DocumentFields({ kind, form, formState: { entered, phase }, choi
 
   return (
     <>
-      <PhaseNotice phase={phase} fate={texts} refusals={refusalTexts} onClear={clear} />
+      <PhaseNotice phase={phase} fate={texts} refusals={refusalTexts} onClear={clear}>
+        {isEditing && phase.refusal === 'before_first_stocktake' && <p>{isOpenedToldBelow ? whichIsOpenedTexts.below : whichIsOpenedTexts.journal}</p>}
+      </PhaseNotice>
       {foreignWarehouse && phase.name !== 'unknown' && <ForeignDraft warehouse={foreignWarehouse} />}
       {isOrderUnknown && isEditing && orderId === '' && <UnknownOrder />}
       {newReceipts.length > 0 && receivable && (
@@ -149,6 +177,20 @@ export function DocumentFields({ kind, form, formState: { entered, phase }, choi
               {isEditing && <OrderHint order={order} now={receivable.now} isOrderOffered={offered.length > 0} />}
             </>
           )}
+          {kind === 'goods_receipt' && (
+            <ArrivalFields
+              entered={entered}
+              itemIds={itemIds}
+              stockItems={choices.stockItems}
+              hasOrder={orderId !== ''}
+              recent={recent}
+              sides={arrivalNow ? findSides(entered, countedItems, arrivalNow) : {}}
+              now={arrivalNow}
+              mistakes={arrivalMistakes}
+              isChecked={isChecked}
+              onChange={form.choose}
+            />
+          )}
         </Card>
         {entered.lines.map((line, index) => (
           <DocumentLine
@@ -178,7 +220,8 @@ export function DocumentFields({ kind, form, formState: { entered, phase }, choi
       </fieldset>
       <ActionBar
         summary={<Sum amount={formatMoney(toExactNumber(sumOfDocument(kind, entered.lines)))} />}
-        warning={isTooLong && isEditing ? describeTooLong(entered.lines.length) : isChecked && mistakes.count > 0 ? formTexts.mistakes : undefined}
+        warning={isTooLong && isEditing ? describeTooLong(entered.lines.length) : isChecked && isWrong(arrivalNow) ? formTexts.mistakes : undefined}
+        note={!entered.isEarlier && entered.lines.length > 1 && (recent.counted ?? recent.opened) ? arrivalTexts.lookAtHint : undefined}
       >
         <MainButton phase={phase} name={texts.send} onSend={send} onAnother={form.startAnother} />
       </ActionBar>

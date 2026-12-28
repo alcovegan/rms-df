@@ -67,6 +67,7 @@ export function NumberInput({ id, isWrong, value, onValue, onLeave, ...props }: 
   );
 }
 
+/** For a mistake that has no room below its field. `fieldId` says which one is meant. */
 export function MistakeText({ fieldId, className, children }: { readonly fieldId: string; readonly className?: string; readonly children: string }) {
   return (
     <p id={mistakeId(fieldId)} className={cn('flex gap-1.5 px-1 text-sm leading-snug text-bad', className)}>
@@ -93,7 +94,7 @@ interface DayFieldProps extends FieldProps {
   readonly value: string;
   readonly onValue: (day: string) => void;
   /** What an empty field means, or another short advice. */
-  readonly hint?: string;
+  readonly hint?: string | undefined;
   /** Tells whether only a part of the day is filled in: the value is empty then, as if nobody had touched the field. */
   readonly onLeave?: (isIncomplete: boolean) => void;
   /** For a form that has to know it before `onLeave` tells: a press on its button comes first. */
@@ -101,22 +102,43 @@ interface DayFieldProps extends FieldProps {
 }
 
 /** The calendar of the phone itself. */
-export function DayField({ label, mistake, value, onValue, hint, onLeave, ref }: DayFieldProps) {
+export function DayField(props: DayFieldProps) {
   const id = useId();
+  return <CalendarField id={id} type="date" {...props} />;
+}
+
+interface MomentFieldProps extends DayFieldProps {
+  readonly id: string;
+  /** Its mistake stands somewhere else, in a `MistakeText`. */
+  readonly isWrong: boolean;
+}
+
+/** A day and a time, `YYYY-MM-DDTHH:MM` by the clock of the reader. */
+export function MomentField(props: MomentFieldProps) {
+  // Without a last day a browser takes years of six digits.
+  return <CalendarField type="datetime-local" max="9999-12-31T23:59" {...props} />;
+}
+
+interface CalendarFieldProps extends DayFieldProps, Pick<MomentFieldProps, 'id'>, Partial<Pick<MomentFieldProps, 'isWrong'>>, Pick<ComponentProps<'input'>, 'max'> {
+  readonly type: 'date' | 'datetime-local';
+}
+
+function CalendarField({ id, type, max, label, mistake, isWrong = mistake !== undefined, value, onValue, hint, onLeave, ref }: CalendarFieldProps) {
   return (
     <FieldFrame id={id} label={label} mistake={mistake}>
       <input
         ref={ref}
         id={id}
-        type="date"
+        type={type}
+        max={max}
         value={value}
         onChange={(event) => onValue(event.target.value)}
         onBlur={({ target }) => {
           const { badInput } = target.validity;
           if (onLeave) afterPress(() => onLeave(badInput));
         }}
-        {...describeMistake(id, mistake !== undefined)}
-        className={cn(FIELD, 'num appearance-none', mistake !== undefined && 'border-bad')}
+        {...describeMistake(id, isWrong)}
+        className={cn(FIELD, 'num appearance-none', isWrong && 'border-bad')}
       />
       {hint !== undefined && <p className="px-1 text-sm text-pretty text-muted-foreground">{hint}</p>}
     </FieldFrame>
@@ -126,6 +148,39 @@ export function DayField({ label, mistake, value, onValue, hint, onLeave, ref }:
 export interface Choice {
   readonly id: string;
   readonly name: string;
+}
+
+interface SwitchFieldProps {
+  readonly label: string;
+  /** One of the choices. */
+  readonly value: string;
+  /** Two or three short names. */
+  readonly choices: readonly Choice[];
+  readonly onValue: (id: string) => void;
+  readonly className?: string;
+}
+
+/** All choices side by side, one of them is always chosen. On a phone it is one row together with its name. */
+export function SwitchField({ label, value, choices, onValue, className }: SwitchFieldProps) {
+  const id = useId();
+  return (
+    <div role="radiogroup" aria-labelledby={id} className={cn('flex min-w-0 items-center justify-between gap-2 md:flex-col md:items-stretch md:justify-start md:gap-1.5', className)}>
+      <p id={id} className="pl-1 text-sm text-muted-foreground">
+        {label}
+      </p>
+      <div className="flex h-13 shrink-0 rounded-2xl border bg-background p-[3px] has-disabled:border-transparent has-disabled:bg-transparent">
+        {choices.map((choice) => (
+          <label
+            key={choice.id}
+            className="relative flex min-w-11 grow basis-0 cursor-pointer items-center justify-center rounded-[13px] px-3 text-base font-medium text-muted-foreground transition-colors has-checked:bg-foreground has-checked:text-background has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring has-disabled:cursor-default"
+          >
+            <input type="radio" name={id} value={choice.id} checked={choice.id === value} onChange={() => onValue(choice.id)} className="sr-only" />
+            {choice.name}
+          </label>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 /** Choices of one kind under a name of their own. */
