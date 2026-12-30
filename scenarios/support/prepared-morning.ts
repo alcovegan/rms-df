@@ -283,10 +283,13 @@ export const TARGET_ENTRY = {
 
 /** What ticket 11 asks for: nobody has counted anything. Whatever has no answer here goes on to the running system. */
 const NO_SHORTAGES = { cost: '0', lastCountAt: null, warehouses: [] };
+/** And ticket 15: there is nothing to deal with. */
+export const NOTHING_TO_DEAL_WITH = { priceRises: [], belowZero: [], unknownDishes: [] };
 
 /** Every address that these pages ask answers something. */
 export const FULL = {
   '/api/shortages': NO_SHORTAGES,
+  '/api/to-deal-with': NOTHING_TO_DEAL_WITH,
   '/api/morning': THREE,
   [`/api/venues/${DEAR_ID}/days/${DAY}`]: S5_DAY,
   [`/api/venues/${DEAR_ID}/days/${DAY}/sales`]: TEN_SALES,

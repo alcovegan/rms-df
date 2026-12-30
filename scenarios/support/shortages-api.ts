@@ -65,12 +65,12 @@ export interface ReviewBody {
 }
 
 /** The value of a field that has to be there, also if it is null. */
-function has(source: Mapping, name: string): unknown {
+export function has(source: Mapping, name: string): unknown {
   if (!(name in source)) throw new Error(`Expected "${name}" in ${JSON.stringify(source)}`);
   return source[name];
 }
 
-function textOrNull(source: Mapping, name: string): string | null {
+export function textOrNull(source: Mapping, name: string): string | null {
   return has(source, name) === null ? null : text(source, name);
 }
 
@@ -78,12 +78,12 @@ function partOrNull<T>(source: Mapping, name: string, read: (part: Mapping) => T
   return has(source, name) === null ? null : read(mappingOf(source[name]));
 }
 
-function objects(source: Mapping, name: string): Mapping[] {
+export function objects(source: Mapping, name: string): Mapping[] {
   return parseObjects(JSON.stringify(source[name] ?? null));
 }
 
 /** The server writes every moment in UTC. */
-function moment(source: Mapping, name: string): string {
+export function moment(source: Mapping, name: string): string {
   const value = text(source, name);
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/.test(value)) throw new Error(`Expected a moment in UTC in "${name}", got ${value}`);
   return new Date(value).toISOString();
