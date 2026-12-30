@@ -215,6 +215,17 @@ test.describe('28 days: today and the 27 days before it', () => {
     await desk.expectNothing('and it can be reviewed');
   });
 
+  test('of two receipts at one moment before the 28 days the one recorded later is the last one', async ({ desk }) => {
+    const { shop } = desk;
+    const [oil, salt] = [await shop.goods('l'), await shop.goods()];
+    const longAgo = await desk.at(35);
+    await shop.receive([[oil, '10', '100'], [salt, '10', '120']], longAgo);
+    await shop.receive([[oil, '10', '120'], [salt, '10', '100']], longAgo);
+    await shop.receive([[oil, '10', '140'], [salt, '10', '125']], await desk.at(3));
+    expect((await desk.shown()).priceRises.map(({ stockItemId, earlierPrice, percent }) => [stockItemId, Number(earlierPrice), percent])).toEqual([[salt.id, 100, '25'], [oil.id, 120, '16.7']]);
+    await desk.check('140 after 120, and 125 after 100');
+  });
+
   test('the comparison begins with the very last receipt before the 28 days, also with one that comes late, and without any with the first one inside', async ({ desk }) => {
     const { shop } = desk;
     const [border, late, young] = [await shop.goods('l'), await shop.goods('l'), await shop.goods('l')];

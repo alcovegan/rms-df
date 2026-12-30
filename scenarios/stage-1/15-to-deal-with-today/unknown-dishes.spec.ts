@@ -64,6 +64,18 @@ test('a dish that RMS knows is not among them, whatever else it lacks', async ({
   await desk.expectNothing('without a recipe, and without a price');
 });
 
+test('a dish that was given away for nothing is unknown all the same, and stands behind those with money', async ({ desk }) => {
+  const { shop } = desk;
+  const [present, tea] = [strangeDish('Комплимент'), strangeDish('Чай')];
+  const line = ({ code, name }: typeof tea, quantity: string, sum: string) => ({ dishCode: code, dishName: name, quantity, sum });
+  await shop.sell(shop.shift([shop.receipt(300, line(present, '3', '0'))]));
+  expect((await desk.shown()).unknownDishes).toMatchObject([{ sum: '0', dishes: [{ dishCode: present.code, quantity: '3', sum: '0' }] }]);
+  await desk.check('three portions for nothing');
+  await shop.sell(shop.shift([shop.receipt(200, line(tea, '1', '120'))]));
+  await desk.check('and a tea');
+  expect((await desk.shown()).unknownDishes[0]?.dishes.map(({ dishCode }) => dishCode)).toEqual([tea.code, present.code]);
+});
+
 test('two tills of one venue have a row each', async ({ venue }) => {
   const desks = [new Desk(venue.shop()), new Desk(venue.shop())];
   const dish = strangeDish();
