@@ -5,7 +5,7 @@ import { leaveMark, query, readRows } from '../../support/database.js';
 import { docker, inspectContainers, projectContainers } from '../../support/docker.js';
 import { type Mapping, mappingOf, textOf } from '../../support/json.js';
 import { isPortFree } from '../../support/ports.js';
-import { type AskOptions, expect, LOGIN, PASSWORD, SERVICES, type Stand, test } from '../../support/staging.js';
+import { type AskOptions, expect, LOGIN, PASSWORD, SERVICES, type SharedStand, type Stand, test } from '../../support/staging.js';
 import { DECOY } from '../../support/staging-images.js';
 import { expectTimeInEveryLine } from '../../support/staging-log.js';
 import { StatusPage } from '../../support/status-page.js';
@@ -15,7 +15,8 @@ import { waitFor } from '../../support/waiting.js';
  * The real image, the real `staging.sh` and a registry on this machine. Everything that goes right is here, everything
  * that goes wrong is in `broken-versions.spec.ts`.
  *
- * The scenarios share one stand, but none of them needs another one to have run before it.
+ * Scenarios that only look share one stand. A scenario that changes a version or the data gets a new one, so none of them
+ * depends on what another one has left.
  */
 const MIGRATIONS = 'drizzle.__drizzle_migrations';
 const GIB = 1024 ** 3;
@@ -40,7 +41,7 @@ function databases(stand: Stand): string {
   return query(stand.databaseContainer, 'select datname from pg_database order by 1');
 }
 
-test('the first call in an empty folder brings up everything: the database, the training group and the till', async ({ stand }) => {
+test('the first call in an empty folder brings up everything: the database, the training group and the till', async ({ sharedStand: stand }) => {
   const { exitCode, output } = stand.installation;
   expect(exitCode, output).toBe(0);
   expectTimeInEveryLine(stand.installation);
@@ -63,7 +64,7 @@ test.describe('the common password', () => {
   const paths = ['/', '/stock', '/index.html', '/api/system/status', '/api/system/version', '/api/nothing', '/nothing', '/robots.txt', '/.env'];
 
   for (const [what, options] of Object.entries(closed)) {
-    test(`${what}: nothing opens`, async ({ stand }) => {
+    test(`${what}: nothing opens`, async ({ sharedStand: stand }) => {
       // Every wrong password costs the machine a while, so two addresses have to do for those.
       for (const path of options.isAnonymous ? [...paths, await assetPath(stand)] : ['/', '/api/system/status']) {
         const { status, headers, text } = await stand.ask(path, options);
@@ -75,11 +76,11 @@ test.describe('the common password', () => {
     });
   }
 
-  test('nothing can be written without it', async ({ stand }) => {
+  test('nothing can be written without it', async ({ sharedStand: stand }) => {
     expect((await stand.ask('/api/goods-receipts', { method: 'POST', isAnonymous: true })).status).toBe(401);
   });
 
-  test('with it everything opens, and no search engine may remember it', async ({ stand }) => {
+  test('with it everything opens, and no search engine may remember it', async ({ sharedStand: stand }) => {
     for (const path of ['/', '/stock', '/api/system/status', await assetPath(stand)]) {
       const { status, headers } = await stand.ask(path);
       expect(status, path).toBe(200);
@@ -90,7 +91,7 @@ test.describe('the common password', () => {
   test.describe('in a browser', () => {
     test.use({ httpCredentials: { username: LOGIN, password: PASSWORD }, timezoneId: 'Europe/Moscow' });
 
-    test('a person sees the page, and on it the number of the version', async ({ page, stand }) => {
+    test('a person sees the page, and on it the number of the version', async ({ page, sharedStand: stand }) => {
       const statusPage = new StatusPage(page);
       await statusPage.open(`${stand.url}/system`);
 
@@ -102,14 +103,14 @@ test.describe('the common password', () => {
 });
 
 /** One of the files whose name has a hash in it. */
-async function assetPath(stand: Stand): Promise<string> {
+async function assetPath(stand: Pick<SharedStand, 'ask'>): Promise<string> {
   const [, path] = /(?:src|href)="(\/assets\/[^"]+)"/.exec((await stand.ask('/')).text) ?? [];
   if (!path) throw new Error('The page names no file in /assets/');
   return path;
 }
 
 test.describe('addresses', () => {
-  test('a page opens at its own address, and the browser asks for it anew every time', async ({ stand }) => {
+  test('a page opens at its own address, and the browser asks for it anew every time', async ({ sharedStand: stand }) => {
     for (const path of ['/', '/stock', '/purchases/new']) {
       const { status, headers, text } = await stand.ask(path);
       expect(status, path).toBe(200);
@@ -119,21 +120,21 @@ test.describe('addresses', () => {
     }
   });
 
-  test('files with a hash in the name are kept for a year', async ({ stand }) => {
+  test('files with a hash in the name are kept for a year', async ({ sharedStand: stand }) => {
     const { headers } = await stand.ask(await assetPath(stand));
 
     const [, seconds] = /max-age=(\d+)/.exec(headers.get('cache-control') ?? '') ?? [];
     expect(Number(seconds)).toBeGreaterThanOrEqual(A_YEAR_IN_SECONDS);
   });
 
-  test('a file of an older version is not replaced by a page that would then be kept for a year', async ({ stand }) => {
+  test('a file of an older version is not replaced by a page that would then be kept for a year', async ({ sharedStand: stand }) => {
     const { status, headers } = await stand.ask('/assets/index-0ld0ld0l.js');
 
     const isKept = /max-age=[1-9]/.test(headers.get('cache-control') ?? '');
     expect({ status, isKept }).not.toEqual({ status: 200, isKept: true });
   });
 
-  test('an unknown address of the API stays an answer of the API', async ({ stand }) => {
+  test('an unknown address of the API stays an answer of the API', async ({ sharedStand: stand }) => {
     const { status, headers, text } = await stand.ask('/api/nothing/here');
 
     expect(status).toBe(404);
@@ -149,14 +150,14 @@ test.describe('containers', () => {
   const list = (value: unknown): string[] => (Array.isArray(value) ? value.map(String) : []);
   const environmentOf = (config: Mapping): string[] => list(config['Env']);
 
-  test('only the web part can be reached, and only from this machine', async ({ stand }) => {
+  test('only the web part can be reached, and only from this machine', async ({ sharedStand: stand }) => {
     const published = projectContainers(stand.project).flatMap((container) => lines(docker('port', container)));
 
     expect(published.map((line) => line.replace(/^.* -> /, ''))).toEqual([`127.0.0.1:${stand.port}`]);
     expect(docker('port', textOf(stand.inspect('web')['Id']))).not.toBe('');
   });
 
-  test('every container has its limits', async ({ stand }) => {
+  test('every container has its limits', async ({ sharedStand: stand }) => {
     const containers = inspectContainers(projectContainers(stand.project)).map(configOf);
     expect(containers.length).toBeGreaterThanOrEqual(SERVICES.length);
 
@@ -182,7 +183,7 @@ test.describe('containers', () => {
     }
   });
 
-  test('no program works as root', async ({ stand }) => {
+  test('no program works as root', async ({ sharedStand: stand }) => {
     for (const service of SERVICES) {
       const processes = lines(docker('top', textOf(stand.inspect(service)['Id']), '-eo', 'pid,uid,comm')).slice(1);
       // The health check of the database begins a process of its own from time to time.
@@ -192,7 +193,7 @@ test.describe('containers', () => {
     }
   });
 
-  test('each program knows only what it needs', async ({ stand }) => {
+  test('each program knows only what it needs', async ({ sharedStand: stand }) => {
     const { owner, app, hash } = stand.secrets;
     const environments = Object.fromEntries(SERVICES.map((service) => [service, environmentOf(configOf(stand.inspect(service)).config)]));
     const knows = (secret: string) =>
@@ -205,7 +206,7 @@ test.describe('containers', () => {
     expect(environments['web']?.filter((line) => /^(DATABASE|POSTGRES|PG|TILL|TRAINING_TILL)/.test(line))).toEqual([]);
   });
 
-  test('the image holds no secrets and no tools of a developer', async ({ stand }) => {
+  test('the image holds no secrets and no tools of a developer', async ({ sharedStand: stand }) => {
     const { imageFiles, image } = stand.workshop;
 
     expect(imageFiles.filter((file) => file.includes(DECOY) || /(^|\/)\.env(\.local)?$/.test(file))).toEqual([]);
@@ -214,7 +215,7 @@ test.describe('containers', () => {
     expect(docker('image', 'inspect', '--format', '{{.Config.User}}', image)).not.toMatch(/^(|0|root)(:.*)?$/);
   });
 
-  test('a program that ends comes back by itself', async ({ stand }) => {
+  test('a program that ends comes back by itself', async ({ sharedStand: stand }) => {
     const server = textOf(stand.inspect('server')['Id']);
     const startedAt = () => docker('inspect', '--format', '{{.State.StartedAt}}', server);
     const before = startedAt();
@@ -229,7 +230,7 @@ test.describe('containers', () => {
 });
 
 test.describe('settings and usage', () => {
-  test('nothing new: one line at most, and no container is touched', async ({ stand }) => {
+  test('nothing new: one line at most, and no container is touched', async ({ sharedStand: stand }) => {
     const before = stand.containers();
 
     const { exitCode, output } = await stand.run('update');
@@ -239,7 +240,7 @@ test.describe('settings and usage', () => {
     expect(stand.containers()).toEqual(before);
   });
 
-  test('settings that others can read are refused', async ({ stand }) => {
+  test('settings that others can read are refused', async ({ sharedStand: stand }) => {
     const before = stand.containers();
     try {
       chmodSync(stand.settingsFile, 0o604);
@@ -254,7 +255,7 @@ test.describe('settings and usage', () => {
   });
 
   for (const name of ['STAGING_PASSWORD_HASH', 'DATABASE_OWNER_PASSWORD', 'DATABASE_APP_PASSWORD']) {
-    test(`without ${name} it does nothing and names the setting`, async ({ stand }) => {
+    test(`without ${name} it does nothing and names the setting`, async ({ sharedStand: stand }) => {
       const before = stand.containers();
 
       const { exitCode, output } = await stand.withSettings({ [name]: undefined }, () => stand.run('update'));
@@ -265,7 +266,7 @@ test.describe('settings and usage', () => {
     });
   }
 
-  test('an unknown command gets the usage in Russian and exit code 2', async ({ stand }) => {
+  test('an unknown command gets the usage in Russian and exit code 2', async ({ sharedStand: stand }) => {
     const before = stand.containers();
 
     for (const args of [[], ['deploy'], ['update', '--force']]) {
@@ -286,7 +287,7 @@ test('a new version comes with its migrations and its files, and what people hav
   // As if the group had been made by a version that did not know this price yet.
   const prices = readRows(stand.databaseContainer, 'rms.agreed_prices').length;
   query(stand.databaseContainer, 'delete from rms.agreed_prices where id = (select max(id::text) from rms.agreed_prices)::uuid');
-  const version = await stand.workshop.publish({ migration: ['create table rms.scenario_new (id int)', 'insert into rms.scenario_new values (1)'] });
+  const version = await stand.publish({ migration: ['create table rms.scenario_new (id int)', 'insert into rms.scenario_new values (1)'] });
 
   const result = await stand.run('update');
 
@@ -311,11 +312,11 @@ test('a new version comes with its migrations and its files, and what people hav
 });
 
 test('with a full disk or a silent registry the old version works on, and later the new one comes all the same', async ({ stand }) => {
-  const foreign = await stand.workshop.leaveForeignImages();
+  const foreign = await stand.workshop.leaveForeignImages(stand.repository);
   // Two versions more than the first one, so that there is an image to throw away.
-  await stand.update(await stand.workshop.publish());
+  await stand.update(await stand.publish());
   const previous = stand.current;
-  const version = await stand.workshop.publish();
+  const version = await stand.publish();
   const before = stand.containers();
 
   const withFullDisk = await stand.withSettings({ STAGING_MIN_FREE_GB: NEVER_ENOUGH_GB }, () => stand.run('update'));

@@ -107,6 +107,7 @@ export class ImageWorkshop {
   readonly #paths: Readonly<Record<FileName, string>>;
   readonly #number: string;
   #made = 0;
+  #repositories = 0;
 
   private constructor(options: {
     image: string;
@@ -162,8 +163,10 @@ export class ImageWorkshop {
     }
   }
 
-  get repository(): string {
-    return `${this.#registry.address}/${REPOSITORY}`;
+  /** The name of a place in the registry that nobody else uses, so that every stand has a tag `staging` of its own. */
+  newRepository(): string {
+    this.#repositories += 1;
+    return `${this.#registry.address}/stand-${this.#repositories}/${REPOSITORY}`;
   }
 
   /** The image on this machine under a name that has nothing to do with staging. */
@@ -172,12 +175,13 @@ export class ImageWorkshop {
   }
 
   /** The image as it was built. Only its label is new, so that no other image has the same id. */
-  publishFirst(): Promise<StagingVersion> {
-    return this.#publish({ number: this.#number, time: new Date(FIRST_VERSION_TIME).toISOString(), label: '', files: new Map(), variables: {} });
+  publishFirst(repository: string): Promise<StagingVersion> {
+    this.#made += 1;
+    return this.#publish({ repository, number: this.#number, time: new Date(FIRST_VERSION_TIME).toISOString(), label: '', files: new Map(), variables: {} });
   }
 
   /** The next version, and the tag `staging` already names it. */
-  publish({ migration, server, serverVariables }: VersionChanges = {}): Promise<StagingVersion> {
+  publish(repository: string, { migration, server, serverVariables }: VersionChanges = {}): Promise<StagingVersion> {
     this.#made += 1;
     const label = `v${this.#made}`;
     const number = randomBytes(20).toString('hex');
@@ -192,7 +196,7 @@ export class ImageWorkshop {
       const { file, text, journal } = this.#nextMigration(migration);
       files.set(this.#paths.journal, journal).set(file, text);
     }
-    return this.#publish({ number, time, label, files, variables: { RMS_VERSION: number, RMS_VERSION_TIME: time } });
+    return this.#publish({ repository, number, time, label, files, variables: { RMS_VERSION: number, RMS_VERSION_TIME: time } });
   }
 
   whileRegistryIsSilent<T>(action: () => Promise<T>): Promise<T> {
@@ -200,8 +204,8 @@ export class ImageWorkshop {
   }
 
   /** Images on this machine that are not of staging, although their names look like it. Returns their names. */
-  async leaveForeignImages(): Promise<string[]> {
-    const names = FOREIGN_REPOSITORIES.map((repository) => `${this.#registry.address}/${repository}:kept`);
+  async leaveForeignImages(repository: string): Promise<string[]> {
+    const names = FOREIGN_REPOSITORIES.map((foreign) => `${dirname(repository)}/${foreign}:kept`);
     for (const name of names) await this.#build(name, [`FROM ${this.#image}`, `LABEL scenario.foreign=${name}`], new Map());
     return names;
   }
@@ -247,24 +251,25 @@ export class ImageWorkshop {
   }
 
   async #publish(version: {
+    readonly repository: string;
     readonly number: string;
     readonly time: string;
     readonly label: string;
     readonly files: ReadonlyMap<string, string>;
     readonly variables: Readonly<Record<string, string>>;
   }): Promise<StagingVersion> {
-    const { number, time, label, files, variables } = version;
+    const { repository, number, time, label, files, variables } = version;
     const tag = `made-${this.#made}`;
-    const name = `${this.repository}:${tag}`;
+    const name = `${repository}:${tag}`;
     const instructions = [
       `FROM ${this.#image}`,
-      `LABEL ${REVISION_LABEL}=${number} scenario.project=${this.#project}`,
+      `LABEL ${REVISION_LABEL}=${number} scenario.repository=${repository}`,
       ...Object.entries(variables).map(([variable, value]) => `ENV ${variable}=${value}`),
     ];
     await this.#build(name, instructions, files);
     await dockerSlowly(SMALL_BUILD_TIMEOUT_MS, 'push', '--quiet', name);
     docker('image', 'rm', name);
-    const digest = await this.#registry.moveTag(REPOSITORY, tag, STAGING_TAG);
+    const digest = await this.#registry.moveTag(repository.slice(this.#registry.address.length + 1), tag, STAGING_TAG);
     const textOfFile = (path: string, source: string) => files.get(path) ?? this.#read(source);
     return {
       number,
