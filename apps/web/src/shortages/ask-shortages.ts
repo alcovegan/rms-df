@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { askServer, type ServerAnswer } from '../lib/ask-server.ts';
 import { exactNumberSchema } from '../lib/exact-number.ts';
-import { type Memory, pauseOfList } from '../lib/use-question.ts';
+import { type Memory, pauseOfList, type QuestionView } from '../lib/use-question.ts';
 import { unitSchema } from '../stock/units.ts';
 
 const surplusSchema = z.object({ quantity: exactNumberSchema, at: z.iso.datetime() }).nullable();
@@ -55,6 +55,11 @@ export interface Shortages extends z.infer<typeof shortagesSchema> {
 export async function askShortages(request: typeof fetch, askedAfter?: string): Promise<ServerAnswer<Shortages>> {
   const answer = await askServer(request, '/api/shortages', shortagesSchema);
   return answer.state === 'answered' ? { state: 'answered', data: { ...answer.data, askedAfter } } : answer;
+}
+
+/** Whether RMS has said that nothing is missing, or that everything was reviewed. An answer that may be outdated says nothing. */
+export function isNothingMissing({ state, data }: Pick<QuestionView<Pick<Shortages, 'warehouses'>>, 'state' | 'data'>): boolean {
+  return data !== undefined && data.warehouses.length === 0 && state !== 'server-down' && state !== 'database-down';
 }
 
 /** The card of the morning screen and the list show the same. */

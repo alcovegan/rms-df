@@ -17,8 +17,13 @@ import { cardTexts as texts, cardTroubles } from './texts.ts';
 const SHOWN = 5;
 const ask = () => askToDealWith(fetch);
 
+interface ToDealWithCardProps {
+  /** The card above it has no shortage either, so there is really nothing left. */
+  readonly isNothingMissing: boolean;
+}
+
 /** A question of its own: without an answer to it the rest of the morning stands. */
-export function ToDealWithCard() {
+export function ToDealWithCard({ isNothingMissing }: ToDealWithCardProps) {
   const { state, data } = useQuestion(toDealWithMemory, ask, pauseOfToDealWith);
   const rows = data && toRows(data);
   if (state === 'server-down' || state === 'database-down') {
@@ -31,7 +36,7 @@ export function ToDealWithCard() {
     );
   }
   if (!rows) return <InfoCard Icon={Hourglass}>{texts.loading}</InfoCard>;
-  return rows.length === 0 ? <InfoCard Icon={CircleCheck}>{texts.nothing}</InfoCard> : <Rows rows={rows} isOlder={false} />;
+  return rows.length === 0 ? <InfoCard Icon={CircleCheck}>{isNothingMissing ? texts.nothing : texts.nothingElse}</InfoCard> : <Rows rows={rows} isOlder={false} />;
 }
 
 function Rows({ rows, isOlder }: { readonly rows: readonly Row[]; readonly isOlder: boolean }) {

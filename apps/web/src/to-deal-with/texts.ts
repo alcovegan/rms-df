@@ -5,6 +5,8 @@ export const cardTexts = {
   heading: 'Разобрать сегодня',
   loading: 'Загружаем список «Разобрать сегодня»…',
   nothing: 'Разбирать нечего.',
+  /** Beside an open shortage, or if nobody knows of one: that is told in a card of its own. */
+  nothingElse: 'Больше разбирать нечего.',
   tryAgain: 'Страница спросит ещё раз сама.',
   olderData: 'Список не обновился, здесь то, что загружено раньше.',
   /** The number follows. */
