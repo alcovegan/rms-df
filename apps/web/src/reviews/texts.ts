@@ -29,7 +29,7 @@ export const worthTexts = {
 /** What a page says about the things that are reviewed on it. */
 export interface ReviewPageTexts {
   readonly heading: string;
-  readonly explanation: string;
+  readonly explanation?: string;
   readonly loading: string;
   /** What it means to mark something. */
   readonly meaning: string;
