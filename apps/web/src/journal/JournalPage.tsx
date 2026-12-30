@@ -20,6 +20,7 @@ import { countReceipts } from '@/shifts/format.ts';
 import { hasSameNumbers } from '@/shifts/same-numbers.ts';
 import { shiftTexts } from '@/shifts/texts.ts';
 import { formatPrice, formatQuantity } from '@/stock/format.ts';
+import { describePrices } from '@/to-deal-with/describe-rise.ts';
 
 import { askJournal, type JournalEntry, type JournalLine, type JournalPart } from './ask-journal.ts';
 import { createJournalList, type JournalList } from './journal-list.ts';
@@ -133,8 +134,8 @@ type DocumentEntry = Extract<JournalEntry, { readonly documentId: string }>;
 
 /** When it counts, or where it has happened. */
 function About({ entry, now }: { readonly entry: JournalEntry; readonly now: Date }) {
-  // Every shortage names its own warehouse.
-  if (entry.action === 'shortage_reviewed') return undefined;
+  // Every line of a review names its own warehouse.
+  if (entry.action === 'shortage_reviewed' || entry.action === 'price_rise_reviewed') return undefined;
   const today = localDayOf(now.toISOString());
   if (entry.action === 'recipe_recorded') {
     return (
@@ -326,28 +327,55 @@ function LineList({ lines, now }: LinesProps) {
         // The same item may come twice, and entries never change, so the place is enough.
         <li key={place} className="flex flex-wrap items-baseline justify-between gap-x-4 text-[15px]">
           <span className="min-w-0 wrap-anywhere">{line.name}</span>
-          <span className="ml-auto flex flex-wrap justify-end gap-x-3">
-            <span className="num font-medium">{formatQuantity(line.quantity, line.unit)}</span>
-            {'countedAt' in line && describeWorth(line.cost) !== undefined && <span className="num font-medium">{describeWorth(line.cost)}</span>}
-            {'price' in line && <span className="num text-muted-foreground">{formatPrice(line.price, line.unit)}</span>}
-            {'previousPrice' in line && (
-              <span className="text-muted-foreground">
-                {journalTexts.previousPrice} <span className="num">{formatPrice(line.previousPrice, line.unit)}</span>
-              </span>
-            )}
-          </span>
-          {'countedAt' in line && (
-            <p className="w-full text-sm text-muted-foreground wrap-anywhere">
-              {line.warehouseName}, {journalTexts.counted} <span className="num">{formatMoment(line.countedAt, now)}</span>
-            </p>
-          )}
-          {'quantityDifference' in line && (
-            <div className="w-full">
-              <DifferenceText difference={line} unit={line.unit} />
-            </div>
-          )}
+          {'earlierPrice' in line ? <ReviewedRise line={line} /> : <Amount line={line} now={now} />}
         </li>
       ))}
     </ul>
+  );
+}
+
+/** From which price to which, and what that has cost. */
+function ReviewedRise({ line }: { readonly line: Extract<JournalLine, { readonly earlierPrice: unknown }> }) {
+  return (
+    <>
+      <span className="ml-auto">
+        {journalTexts.extraCost} <span className="num font-medium">{describeWorth(line.extraCost)}</span>
+      </span>
+      <p className="w-full">{describePrices(line)}</p>
+      <p className="w-full text-sm text-muted-foreground wrap-anywhere">{line.warehouseName}</p>
+    </>
+  );
+}
+
+interface AmountProps {
+  readonly line: Exclude<JournalLine, { readonly earlierPrice: unknown }>;
+  readonly now: Date;
+}
+
+/** How much of it, at which price, and what a count has found. */
+function Amount({ line, now }: AmountProps) {
+  return (
+    <>
+      <span className="ml-auto flex flex-wrap justify-end gap-x-3">
+        <span className="num font-medium">{formatQuantity(line.quantity, line.unit)}</span>
+        {'countedAt' in line && describeWorth(line.cost) !== undefined && <span className="num font-medium">{describeWorth(line.cost)}</span>}
+        {'price' in line && <span className="num text-muted-foreground">{formatPrice(line.price, line.unit)}</span>}
+        {'previousPrice' in line && (
+          <span className="text-muted-foreground">
+            {journalTexts.previousPrice} <span className="num">{formatPrice(line.previousPrice, line.unit)}</span>
+          </span>
+        )}
+      </span>
+      {'countedAt' in line && (
+        <p className="w-full text-sm text-muted-foreground wrap-anywhere">
+          {line.warehouseName}, {journalTexts.counted} <span className="num">{formatMoment(line.countedAt, now)}</span>
+        </p>
+      )}
+      {'quantityDifference' in line && (
+        <div className="w-full">
+          <DifferenceText difference={line} unit={line.unit} />
+        </div>
+      )}
+    </>
   );
 }

@@ -9,6 +9,7 @@ import { useQuestion } from '@/lib/use-question.ts';
 import { TillNotice } from '@/shifts/TillNotice.tsx';
 import { ShortagesCard } from '@/shortages/ShortagesCard.tsx';
 import { NoGroup } from '@/stock/NoGroup.tsx';
+import { ToDealWithCard } from '@/to-deal-with/ToDealWithCard.tsx';
 
 import { askMorning, type Morning, morningMemory, pauseOfMorning } from './ask-morning.ts';
 import { BrightCard } from './BrightCard.tsx';
@@ -61,6 +62,7 @@ function Yesterday({ morning, now }: { readonly morning: Morning; readonly now: 
         </div>
       )}
       <ShortagesCard />
+      <ToDealWithCard />
       <VenuesCard venues={venues} day={day} hasLostSales={group.shiftCount === 0 && unassigned.shiftCount > 0} />
       {/* Without any other sale the bright card says it. */}
       {group.shiftCount > 0 && unassigned.shiftCount > 0 && unassigned.revenue !== null && (

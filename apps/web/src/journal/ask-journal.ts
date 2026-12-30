@@ -74,6 +74,11 @@ const entrySchema = z.discriminatedUnion('action', [
     action: z.literal('shortage_reviewed'),
     lines: z.array(amountSchema.extend({ cost: exactNumberSchema, warehouseName: z.string(), countedAt: z.iso.datetime() })),
   }),
+  /** Changes neither prices nor the stock. Every line is a rise as it was then. */
+  factsSchema.extend({
+    action: z.literal('price_rise_reviewed'),
+    lines: z.array(amountSchema.omit({ quantity: true }).extend({ warehouseName: z.string(), earlierPrice: exactNumberSchema, price: exactNumberSchema, extraCost: exactNumberSchema })),
+  }),
   /** The till has changed a shift that was closed. No person has done it. */
   factsSchema.extend({
     action: z.literal('shift_corrected'),

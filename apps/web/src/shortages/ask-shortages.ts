@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { askServer, type ServerAnswer } from '../lib/ask-server.ts';
 import { exactNumberSchema } from '../lib/exact-number.ts';
-import { type Memory, PAUSE_MS } from '../lib/use-question.ts';
+import { type Memory, pauseOfList } from '../lib/use-question.ts';
 import { unitSchema } from '../stock/units.ts';
 
 const surplusSchema = z.object({ quantity: exactNumberSchema, at: z.iso.datetime() }).nullable();
@@ -60,10 +60,6 @@ export async function askShortages(request: typeof fetch, askedAfter?: string): 
 /** The card of the morning screen and the list show the same. */
 export const shortagesMemory: Memory<Shortages> = { data: undefined };
 
-const MANY = 100;
-const PAUSE_OF_MANY_MS = 15_000;
-
-/** A long list is a lot for the mobile internet. */
 export function pauseOfShortages({ warehouses }: Pick<Shortages, 'warehouses'>): number {
-  return warehouses.reduce((count, { items }) => count + items.length, 0) > MANY ? PAUSE_OF_MANY_MS : PAUSE_MS;
+  return pauseOfList(warehouses.reduce((count, { items }) => count + items.length, 0));
 }

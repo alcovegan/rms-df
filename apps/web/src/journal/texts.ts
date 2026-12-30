@@ -25,6 +25,7 @@ export const journalTexts = {
   correct: 'Исправить цену',
   openCount: 'Открыть итог',
   counted: 'считали',
+  extraCost: 'дороже на',
   target: 'План фудкоста:',
   previousTarget: 'было',
   showOlder: 'Показать более ранние',
@@ -50,6 +51,7 @@ export const actionNames: Readonly<Record<JournalEntry['action'], string>> = {
   purchase_order_recorded: 'Заказ поставщику',
   food_cost_target_recorded: 'Новый план',
   shortage_reviewed: 'Разобрали недостачу',
+  price_rise_reviewed: 'Разобрали подорожание',
 };
 
 export const emptyJournalText = {

@@ -25,7 +25,7 @@ function sumOfCosts(all: readonly { readonly cost: ExactNumber }[]): ExactNumber
 }
 
 /** «Выбрано 2 на 312,48 ₽». Undefined if nothing is. */
-export function describeChoice(chosen: readonly Shortage[]): string | undefined {
+export function describeChoice(chosen: readonly Pick<Shortage, 'cost'>[]): string | undefined {
   if (chosen.length === 0) return undefined;
   const count = `${texts.chosen} ${chosen.length}`;
   const worth = describeWorth(sumOfCosts(chosen));

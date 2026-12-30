@@ -5,6 +5,8 @@ export const VENUES_ADDRESS = '/venues';
 const PLAN = 'plan';
 /** What the counts have found missing. */
 export const SHORTAGES_ADDRESS = '/shortages';
+/** Goods that have become dearer. */
+export const PRICE_RISES_ADDRESS = '/price-rises';
 /** Shows whether the parts of the system work together. */
 export const SYSTEM_ADDRESS = '/system';
 export const SHIFTS_ADDRESS = '/shifts';
