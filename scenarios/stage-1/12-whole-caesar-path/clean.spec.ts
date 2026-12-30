@@ -1,3 +1,5 @@
+import { setTimeout as sleep } from 'node:timers/promises';
+
 import { BookWatch, findFigures } from '../../support/book-watch.js';
 import { COUNT_HEADING, CountPages, shownShortage } from '../../support/count-pages.js';
 import { attachOutputOnFailure, expect, test } from '../../support/fixtures.js';
@@ -15,6 +17,9 @@ test.use(PHONE);
 
 /** What the books say about the chicken: 4 kg at 353.10. */
 const BOOKS = ['4', '353.1', '1412.4'] as const;
+
+/** «Склад» asks every three seconds. If it goes on asking after it was left, that is seen in this time. */
+const LONGER_THAN_A_PAUSE_MS = 4_000;
 
 let own: StockSystem | undefined;
 test.beforeAll(async ({ checkout }) => {
@@ -58,6 +63,7 @@ test('S4: 3.2 kg are counted instead of 4, and nobody is told of the 4 before th
     await pages.begin(PETR, warehouse, chicken);
     await pages.field(chicken).fill('3,2');
     await pages.lookAgain();
+    await sleep(LONGER_THAN_A_PAUSE_MS);
     await takePicture(page, 'S4, the count');
     expect(await watch.answered(), 'the page has asked what there is to be counted').toContain(sheetAddress(warehouse));
     expect(await watch.leaks()).toEqual([]);
