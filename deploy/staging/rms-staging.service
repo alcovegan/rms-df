@@ -11,3 +11,7 @@ ExecStart=%h/rms-staging/staging.sh update
 # An update takes minutes. Whoever hangs for longer is ended, and the next call goes back to the earlier version.
 TimeoutStartSec=90min
 SyslogIdentifier=rms-staging
+# systemd itself would write three lines every minute that something was started and has ended. They are "info", so everything
+# from "notice" on stays, and what the script says counts as that.
+SyslogLevel=notice
+LogLevelMax=notice

@@ -16,7 +16,8 @@ x-limits: &limits
       max-size: 10m
       max-file: "3"
 
-# Everything of RMS is in one image. All of it together, also with the migration, stays below 2 GB of memory.
+# Everything of RMS is in one image. All of it together, also with the migration, stays below 2 GB of memory. memswap_limit counts
+# memory and swap together, so equal numbers mean no swap: otherwise Docker would allow as much again on the disk of everybody.
 x-program: &program
   <<: *limits
   image: ${STAGING_RELEASE_IMAGE:?}
@@ -45,6 +46,7 @@ services:
       - /tmp
       - /var/run/postgresql:mode=1777
     mem_limit: 512m
+    memswap_limit: 512m
     pids_limit: 200
     # Enough to write everything down.
     stop_grace_period: 60s
@@ -71,6 +73,7 @@ services:
       DATABASE_APP_PASSWORD: ${DATABASE_APP_PASSWORD:?}
     networks: [inside]
     mem_limit: 384m
+    memswap_limit: 384m
 
   # Keeps its sales only in memory: a new container is a new till.
   till:
@@ -84,6 +87,7 @@ services:
       TRAINING_TILL_PASSWORD: training
     networks: [inside]
     mem_limit: 192m
+    memswap_limit: 192m
 
   server:
     <<: *program
@@ -101,6 +105,7 @@ services:
       TILL_RETRY_SECONDS: "15"
     networks: [inside, outside]
     mem_limit: 512m
+    memswap_limit: 512m
     stop_grace_period: 10s
     depends_on:
       database:
@@ -115,6 +120,8 @@ services:
     environment:
       STAGING_LOGIN: ${STAGING_LOGIN:?}
       STAGING_PASSWORD_HASH: ${STAGING_PASSWORD_HASH:?}
+      # A wrong password costs the processor a while. On one core at a time nobody can take the whole server with them.
+      GOMAXPROCS: "1"
       # The only places Caddy could want to write to.
       XDG_CONFIG_HOME: /tmp
       XDG_DATA_HOME: /tmp
@@ -122,6 +129,7 @@ services:
     ports:
       - 127.0.0.1:${STAGING_PORT:?}:8080
     mem_limit: 256m
+    memswap_limit: 256m
 
 networks:
   # Nothing here can get out to the internet or be reached from it.

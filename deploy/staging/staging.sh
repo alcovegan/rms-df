@@ -2,6 +2,7 @@
 # Script: the only command of staging on the server: brings up new versions, goes back from bad ones, resets the data.
 #
 # Created: 2026-12-30
+# Last updated: 2026-12-30
 # Status: active
 #
 # Purpose: keeps the stand with training data at the version that the tag "staging" of the image names.
@@ -12,7 +13,8 @@
 # When to use: on the server, by the timer or by hand. The commands are listed in usage() below.
 # When not to use: for real data. The stand has no backups, and "reset" throws everything away.
 # Inputs: staging.env (settings and passwords, only for its owner), the registry of images.
-# Outputs: lines with a time for the journal. Exit code 0 all right, 1 something is wrong, 2 wrong usage.
+# Outputs: lines with a time for the journal, none if nothing has happened. Exit code 0 all right, 1 something is wrong, 2 wrong
+#   usage.
 # Side effects: containers, networks and one volume of the Compose project STAGING_PROJECT, images of the repository in
 #   STAGING_IMAGE, and in its folder: state, releases/, this file itself. Nothing else on the machine is touched.
 # Safety: secrets go only through variables of the environment, never through arguments, and are cut out of every printed line.
@@ -41,6 +43,7 @@ unset "${!COMPOSE_@}"
 readonly REGISTRY_SECONDS=15       # one question to the registry, and there are three at most
 readonly PULL_SECONDS=1200         # a slow line, but not a dead one
 readonly DOCKER_SECONDS=120        # one short command of Docker
+readonly PROBE_SECONDS=10          # is Docker there at all
 readonly DATABASE_START_SECONDS=180
 readonly SQL_SECONDS=900           # a copy of the database
 readonly MIGRATION_SECONDS=900
@@ -100,20 +103,16 @@ TEXT
 
 say_lines() {
   local line
+  # Through pipes everywhere: a here-string may need a file, and the disk may be full.
   while IFS= read -r line; do
     line=${line//$'\r'/}
     if [[ -n ${line//[[:space:]]/} ]]; then say "  | $line"; fi
   done
 }
 
-# Runs a command and prints what it says, line by line and with the time. It stays in OUTPUT.
+# Runs a command and keeps what it says in OUTPUT. Only the first failure of a version prints that.
 run() {
-  local status
   OUTPUT=$("$@" 2>&1)
-  status=$?
-  # Through a pipe: a here-string may need a file, and the disk may be full.
-  printf '%s\n' "$OUTPUT" | say_lines
-  return "$status"
 }
 
 # Why the last command of run() has failed: one line. Our own programs begin it with "Ошибка:", others say it at the end.
@@ -226,31 +225,35 @@ read_settings() {
 # --- State -------------------------------------------------------------------------------------------------------------------
 
 # TASK is what has been begun and not finished:
-#   installing  the first version comes up, there was no database before it
+#   installing  a version comes up with new data, there is nothing to put back
 #   copying     the programs are stopped, the database is being copied, the new version has not touched it yet
 #   changing    the copy is complete, the new version may have changed the database
-#   finishing   the new version has won, the copy and old files are not removed yet
-#   start       the current version has to come up with the data that are there
+#   start       the current version has to come up with the data that are there, then what is left of an update is removed
 #   reset       the data have to be made anew
+# Whoever is stuck in "start" or "reset" is helped by a newer version, and "reset" helps in every state.
 readonly STATE_FIELDS=(
   CURRENT_VERSION CURRENT_DIGEST CURRENT_SINCE PREVIOUS_VERSION PREVIOUS_DIGEST
   FAILED_VERSION FAILED_DIGEST FAILED_AT FAILED_REASON
   STOPPED TASK NEXT_VERSION NEXT_DIGEST
 )
 readonly STATE_END='END=yes'
+readonly VERSION_PATTERN='^[0-9a-f]{40}$' DIGEST_PATTERN='^sha256:[0-9a-f]{64}$'
 
 load_state() {
-  local name line is_whole=''
+  local name line
   for name in "${STATE_FIELDS[@]}"; do printf -v "$name" '%s' ''; done
+  IS_DAMAGED=''
   [[ -e $STATE_FILE ]] || return 0
+  IS_DAMAGED=yes
   while IFS= read -r line; do
-    if [[ $line == "$STATE_END" ]]; then is_whole=yes; fi
+    if [[ $line == "$STATE_END" ]]; then IS_DAMAGED=''; fi
     for name in "${STATE_FIELDS[@]}"; do
       if [[ $line == "$name="* ]]; then printf -v "$name" '%s' "${line#*=}"; fi
     done
   done < "$STATE_FILE"
-  # Without it nobody knows whose database that is, and guessing could cost the data.
-  [[ $is_whole == yes ]] || die "файл $STATE_FILE повреждён. Что делать, написано в docs/staging.md"
+  # Half of a version is none.
+  [[ $CURRENT_VERSION =~ $VERSION_PATTERN && $CURRENT_DIGEST =~ $DIGEST_PATTERN ]] || CURRENT_VERSION='' CURRENT_DIGEST=''
+  [[ $PREVIOUS_VERSION =~ $VERSION_PATTERN && $PREVIOUS_DIGEST =~ $DIGEST_PATTERN ]] || PREVIOUS_VERSION='' PREVIOUS_DIGEST=''
 }
 
 # Whole or not at all, also if the power fails right now. Fails on a full disk and leaves the file as it was.
@@ -264,6 +267,8 @@ save_state() {
     sync "$HOME_DIR" || say "Не удалось дописать папку $HOME_DIR на диск."
     return 0
   fi
+  REASON="не удалось записать $STATE_FILE"
+  HAS_MACHINE_FAILED=yes
   say "Не удалось записать $STATE_FILE. Есть ли место на диске?"
   return 1
 }
@@ -274,13 +279,36 @@ now() {
 
 # --- Docker ------------------------------------------------------------------------------------------------------------------
 
-# In the foreground: otherwise Ctrl+C would not reach the command.
-limited() {
-  timeout --foreground --kill-after=10 "$@"
+# call_docker SECONDS ARGUMENTS...
+call_docker() {
+  local status
+  # In the foreground: otherwise Ctrl+C would not reach the command.
+  timeout --foreground --kill-after=10 "$1" docker "${@:2}"
+  status=$?
+  # A file and no variable: this may run in a subshell.
+  if ((status != 0)) && ! timeout --foreground --kill-after=5 "$PROBE_SECONDS" docker version < /dev/null > /dev/null 2>&1; then
+    { : > "$DOCKER_AWAY"; } 2> /dev/null
+  fi
+  return "$status"
 }
 
 dock() {
-  limited "$DOCKER_SECONDS" docker "$@"
+  call_docker "$DOCKER_SECONDS" "$@"
+}
+
+# For questions whose answer is used here. What goes wrong with them is told in our own words.
+ask_docker() {
+  dock "$@" 2> /dev/null
+}
+
+forget_trouble() {
+  REASON='' HAS_MACHINE_FAILED=''
+  rm -f -- "$DOCKER_AWAY"
+}
+
+# After a failure: Docker has been away, or the disk is full. Then it says nothing about the version.
+is_machine_to_blame() {
+  [[ -n $HAS_MACHINE_FAILED || -e $DOCKER_AWAY ]] || ! has_space
 }
 
 # compose VERSION DIGEST SECONDS ARGUMENTS...: every version runs with its own files.
@@ -291,79 +319,74 @@ compose() {
     # Not as arguments: everybody on the machine can read those.
     for name in "${!SETTINGS[@]}"; do export "$name=${SETTINGS[$name]}"; done
     export STAGING_RELEASE_IMAGE="$REPOSITORY@$digest" STAGING_SERVER_DATABASE_URL="$SERVER_DATABASE_URL"
-    limited "$seconds" docker compose --progress plain --env-file /dev/null --project-name "$PROJECT" \
+    call_docker "$seconds" compose --progress plain --env-file /dev/null --project-name "$PROJECT" \
       --project-directory "$folder" --file "$folder/compose.yaml" "$@"
   )
 }
 
-# Containers of the stand as lines "id|service|state|name".
-list_containers() {
-  dock ps --all --no-trunc --filter "label=$PROJECT_LABEL=$PROJECT" \
-    --format "{{.ID}}|{{.Label \"$SERVICE_LABEL\"}}|{{.State}}|{{.Names}}"
+# find_containers OPTIONS...: containers of the stand in any state.
+find_containers() {
+  ask_docker ps --all --no-trunc --filter "label=$PROJECT_LABEL=$PROJECT" "$@"
+}
+
+# Prints "id|service".
+list_services() {
+  find_containers --format "{{.ID}}|{{.Label \"$SERVICE_LABEL\"}}"
 }
 
 running_container() {
-  local id service state rest
-  while IFS='|' read -r id service state rest; do
-    if [[ $service == "$1" && $state == running ]]; then
-      printf '%s' "$id"
-      return 0
-    fi
-  done < <(list_containers)
-  return 1
+  local id
+  id=$(find_containers --quiet --filter "label=$SERVICE_LABEL=$1" --filter status=running) && [[ -n $id ]] && printf '%s' "${id%%$'\n'*}"
 }
 
 # Stops the programs that work with the database. The page stays, and so does the database.
 stop_programs() {
-  local id service state rest list
+  local id service list
   local -a ids=()
-  list=$(list_containers) || return 1
-  while IFS='|' read -r id service state rest; do
-    case $service in
-      '' | database | web) ;;
-      *) if [[ $state != exited && $state != created ]]; then ids+=("$id"); fi ;;
-    esac
+  list=$(list_services) || return 1
+  while IFS='|' read -r id service; do
+    if [[ -n $id && $service != database && $service != web ]]; then ids+=("$id"); fi
   done < <(printf '%s\n' "$list")
   ((${#ids[@]} == 0)) || run dock stop "${ids[@]}"
 }
 
-# Removes the containers, whatever state a killed call has left them in: also a migration that is still at work, and a psql in
-# the container of the database. The data are in the volume. Without "all" the page stays, if there is exactly one and it is whole.
+# Removes all containers, whatever state a killed call has left them in: also a migration that is still at work, and a psql in
+# the container of the database. The data are in the volume.
 remove_containers() {
-  local mode=${1:-} attempt id service state name list webs
+  local list
   local -a ids
-  for attempt in 1 2 3; do
-    ids=()
-    webs=0
-    list=$(list_containers) || return 1
-    while IFS='|' read -r id service state name; do
-      if [[ $service == web ]]; then webs=$((webs + 1)); fi
-    done < <(printf '%s\n' "$list")
-    while IFS='|' read -r id service state name; do
-      [[ -n $id ]] || continue
-      # Compose gives a container another name for as long as it takes the place of an older one.
-      if [[ $mode != all && $service == web && $webs == 1 && $name == "$PROJECT-web-1" ]]; then continue; fi
-      ids+=("$id")
-    done < <(printf '%s\n' "$list")
-    ((${#ids[@]} > 0)) || return 0
-    # First in peace: the database writes everything down. What it says is of no interest, the next look counts.
+  REASON='не удалось убрать контейнеры стенда'
+  for _ in 1 2 3; do
+    list=$(find_containers --quiet) || return 1
+    [[ -n $list ]] || return 0
+    mapfile -t ids < <(printf '%s\n' "$list")
+    # First in peace: the database writes everything down. What Docker says is of no interest, the next look counts.
     dock stop "${ids[@]}" > /dev/null 2>&1
     dock rm --force "${ids[@]}" > /dev/null 2>&1
   done
-  say "Не удалось убрать контейнеры стенда (попыток: $attempt)."
   return 1
 }
 
 # Puts the name of the volume with the database into VOLUME, or nothing if there is none. "I do not know" is a failure and not
-# "there is none": the script may take a new volume away again, but never one that was there before.
+# "there is none": nobody may take a volume for a new one that was there before.
 find_volume() {
   local list
-  list=$(dock volume ls --format '{{.Name}}') || {
-    say 'Docker не отвечает.'
+  REASON='Docker не отвечает'
+  list=$(ask_docker volume ls --format '{{.Name}}') || {
+    HAS_MACHINE_FAILED=yes
     return 1
   }
   VOLUME=''
   if [[ $'\n'$list$'\n' == *$'\n'"${PROJECT}_$DATABASE_VOLUME"$'\n'* ]]; then VOLUME="${PROJECT}_$DATABASE_VOLUME"; fi
+}
+
+# Everything that people have recorded, and PostgreSQL itself with it.
+remove_data() {
+  remove_containers && find_volume || return 1
+  [[ -n $VOLUME ]] || return 0
+  run dock volume rm "$VOLUME" && return 0
+  reason_of_output 'не удалось удалить том базы'
+  return 1
 }
 
 # What a killed call may have left besides the containers of Compose.
@@ -371,7 +394,7 @@ remove_file_holders() {
   local id
   while read -r id; do
     if [[ -n $id ]]; then dock rm --force "$id" > /dev/null 2>&1; fi
-  done < <(dock ps --all --quiet --filter "label=$FILES_LABEL=$PROJECT")
+  done < <(ask_docker ps --all --quiet --filter "label=$FILES_LABEL=$PROJECT")
 }
 
 # --- Database ----------------------------------------------------------------------------------------------------------------
@@ -379,11 +402,21 @@ remove_file_holders() {
 # rms is the database of the stand, rms_before its copy from before the update. Settings of the database itself (alter database
 # ... set) would not get into a copy, so migrations must not use them.
 
-readonly SQL_COPY="
+# If only the copy is there, it is the database: a way back was cut off, and "state" does not know about it any more.
+readonly SQL_KEEP_LAST="
 set client_min_messages = warning;
+select not exists (select from pg_database where datname = 'rms') as is_lost \\gset
+\\if :is_lost
+alter database rms_before rename to rms;
+\\endif
+"
+readonly SQL_COPY="$SQL_KEEP_LAST
 select pg_terminate_backend(pid) from pg_stat_activity where datname = 'rms' and pid <> pg_backend_pid();
 drop database if exists rms_before with (force);
 create database rms_before template rms;
+"
+readonly SQL_DROP_COPY="$SQL_KEEP_LAST
+drop database if exists rms_before with (force);
 "
 # Two steps, and a call may be killed between them. Then there is only the copy, and the second try goes on with that. Without
 # a copy everything has been put back already.
@@ -394,16 +427,6 @@ select exists (select from pg_database where datname = 'rms_before') as has_copy
 drop database if exists rms with (force);
 alter database rms_before rename to rms;
 \\endif
-"
-readonly SQL_DROP_COPY="
-set client_min_messages = warning;
-drop database if exists rms_before with (force);
-"
-readonly SQL_MAKE_ANEW="
-set client_min_messages = warning;
-drop database if exists rms_before with (force);
-drop database if exists rms with (force);
-create database rms;
 "
 # The container knows the password already, so it does not have to be passed on. A failed statement must not get it into the log.
 readonly SQL_SET_PASSWORD="
@@ -419,7 +442,7 @@ sql() {
     printf 'база данных не запущена\n'
     return 1
   fi
-  printf '%s' "$1" | limited "$SQL_SECONDS" docker exec --interactive "$container" \
+  printf '%s' "$1" | call_docker "$SQL_SECONDS" exec --interactive "$container" \
     psql --no-psqlrc --quiet --tuples-only --no-align --set ON_ERROR_STOP=1 --username rms --dbname postgres --output /dev/null
 }
 
@@ -431,6 +454,7 @@ change_databases() {
 }
 
 start_database() {
+  if [[ ! -s $RELEASES/$1/compose.yaml ]]; then take_files "$1" "$2" || return 1; fi
   run compose "$1" "$2" $((DATABASE_START_SECONDS + 30)) up --wait --wait-timeout "$DATABASE_START_SECONDS" database && return 0
   reason_of_output 'база данных не запустилась'
   return 1
@@ -453,24 +477,24 @@ find_problem() {
 
 # How often Docker has started programs of the stand again after they had ended.
 count_restarts() {
-  local id rest count sum=0
-  local -a ids=()
-  while IFS='|' read -r id rest; do
-    if [[ -n $id ]]; then ids+=("$id"); fi
-  done < <(list_containers)
+  local count sum=0
+  local -a ids
+  mapfile -t ids < <(find_containers --quiet)
   if ((${#ids[@]} > 0)); then
-    while read -r count; do sum=$((sum + count)); done < <(dock inspect --format '{{.RestartCount}}' "${ids[@]}" 2> /dev/null)
+    while read -r count; do sum=$((sum + count)); done < <(ask_docker inspect --format '{{.RestartCount}}' "${ids[@]}")
   fi
   printf '%s' "$sum"
 }
 
-show_logs() {
-  local id service rest
-  while IFS='|' read -r id service rest; do
+# Once for every version that has failed: soon there will be no containers to ask.
+show_details() {
+  local id service
+  printf '%s\n' "$OUTPUT" | say_lines
+  while IFS='|' read -r id service; do
     [[ -n $id ]] || continue
     say "Последние строки программы $service:"
     dock logs --tail "$LOG_LINES" "$id" 2>&1 | say_lines
-  done < <(list_containers)
+  done < <(list_services)
 }
 
 wait_until_healthy() {
@@ -504,18 +528,10 @@ bring_up() {
   fi
   if ! run compose "$version" "$digest" $((DOCKER_SECONDS + SETTINGS[STAGING_START_SECONDS])) up --detach --remove-orphans; then
     reason_of_output 'не удалось запустить программы'
-    show_logs
     return 1
   fi
-  wait_until_healthy "$version" && return 0
-  show_logs
-  return 1
-}
-
-# With the data as they are: nothing is added to them. The structure is already the one of this version, so only the password
-# of the server is set.
-bring_up_current() {
-  bring_up "$CURRENT_VERSION" "$CURRENT_DIGEST" node scripts/migrate.ts
+  OUTPUT=''
+  wait_until_healthy "$version"
 }
 
 # --- What has been begun gets finished ---------------------------------------------------------------------------------------
@@ -538,7 +554,7 @@ clean_images() {
 }
 
 list_images() {
-  dock image ls --all --no-trunc --digests --format '{{.Repository}} {{.Digest}} {{.ID}}'
+  ask_docker image ls --all --no-trunc --digests --format '{{.Repository}} {{.Digest}} {{.ID}}'
 }
 
 clean_releases() {
@@ -550,6 +566,7 @@ clean_releases() {
 }
 
 clean_up() {
+  remove_file_holders
   clean_images
   clean_releases
 }
@@ -563,160 +580,121 @@ install_script() {
   return 1
 }
 
-finish_update() {
-  if ! find_problem "$CURRENT_VERSION" > /dev/null; then
-    bring_up_current || return 1
-  fi
+# The data stay as they are. Their structure is already the one of this version, so the migration only sets the password of the
+# server.
+finish_start() {
+  find_problem "$CURRENT_VERSION" > /dev/null || bring_up "$CURRENT_VERSION" "$CURRENT_DIGEST" node scripts/migrate.ts || return 1
   install_script || return 1
   change_databases 'не удалось удалить копию базы' "$SQL_DROP_COPY" || return 1
+  if [[ $FAILED_DIGEST == "$CURRENT_DIGEST" ]]; then FAILED_VERSION='' FAILED_DIGEST='' FAILED_AT='' FAILED_REASON=''; fi
   clean_up
   TASK=''
   save_state
 }
 
-finish_start() {
-  bring_up_current || return 1
-  # It may be the end of a way back, and then the version that has failed is still here.
-  clean_up
-  TASK=''
-  save_state
-}
-
-# Everything from the beginning, so it does not matter how far an earlier try has come.
+# Everything from the beginning, so it does not matter what is broken and how far an earlier try has come.
 finish_reset() {
-  remove_containers || return 1
-  start_database "$CURRENT_VERSION" "$CURRENT_DIGEST" || return 1
-  change_databases 'не удалось создать базу заново' "$SQL_MAKE_ANEW" || return 1
-  bring_up "$CURRENT_VERSION" "$CURRENT_DIGEST" || return 1
-  TASK=''
-  save_state
-}
-
-# There was nothing before, so nothing is left.
-undo_install() {
-  remove_containers all || return 1
-  find_volume || return 1
-  if [[ -n $VOLUME ]]; then run dock volume rm "$VOLUME" || return 1; fi
-  clean_up
-  TASK='' NEXT_VERSION='' NEXT_DIGEST=''
-  save_state
+  remove_data || return 1
+  # Which version it was is not known. The next one that comes is a first one.
+  if [[ -z $CURRENT_VERSION ]]; then
+    TASK=''
+    save_state
+    return
+  fi
+  if ! bring_up "$CURRENT_VERSION" "$CURRENT_DIGEST"; then
+    if [[ -z $PREVIOUS_VERSION ]] || is_machine_to_blame; then return 1; fi
+    remember_failure "$CURRENT_VERSION" "$CURRENT_DIGEST"
+    say "Пробую прежнюю, $PREVIOUS_VERSION."
+    remove_data && bring_up "$PREVIOUS_VERSION" "$PREVIOUS_DIGEST" || return 1
+    CURRENT_VERSION=$PREVIOUS_VERSION CURRENT_DIGEST=$PREVIOUS_DIGEST CURRENT_SINCE=$(now)
+    PREVIOUS_VERSION='' PREVIOUS_DIGEST=''
+  fi
+  TASK=start
+  save_state && finish_start
 }
 
 # Puts the database back and starts the version from before the update with its own files.
 go_back() {
-  local version=${CURRENT_VERSION:-$NEXT_VERSION} digest=${CURRENT_DIGEST:-$NEXT_DIGEST}
   if [[ $TASK == installing ]]; then
-    say 'Убираю то, что успело появиться: стенда до этого не было.'
-    undo_install
+    remove_data || return 1
+    # There may be a version whose data were to be made anew. That is still to be done.
+    TASK=${CURRENT_VERSION:+reset} NEXT_VERSION='' NEXT_DIGEST=''
+    clean_up
+    save_state
     return
   fi
   say 'Возвращаю прежнюю версию и данные.'
   remove_containers || return 1
-  start_database "$version" "$digest" || return 1
+  start_database "${CURRENT_VERSION:-$NEXT_VERSION}" "${CURRENT_DIGEST:-$NEXT_DIGEST}" || return 1
   if [[ $TASK == changing ]]; then
     change_databases 'не удалось вернуть базу из копии' "$SQL_PUT_BACK" || return 1
   else
     change_databases 'не удалось удалить копию базы' "$SQL_DROP_COPY" || return 1
   fi
-  TASK=start NEXT_VERSION='' NEXT_DIGEST=''
-  # Somebody else's database without a version: it is as it was, and there is nothing to start.
-  if [[ -z $CURRENT_VERSION ]]; then
-    remove_containers all || return 1
-    TASK=''
-    save_state
-    return
-  fi
+  TASK=${CURRENT_VERSION:+start} NEXT_VERSION='' NEXT_DIGEST=''
   # If the disk is full, the next call does the same once more. There is no copy any more, so the data stay as they are.
   save_state
-  finish_start || return 1
-  say "Снова работает версия $CURRENT_VERSION."
+  # A database without a known version is as it was, and there is nothing to start.
+  if [[ -z $CURRENT_VERSION ]]; then
+    remove_containers
+    return
+  fi
+  finish_start && say "Снова работает версия $CURRENT_VERSION."
 }
 
 # Finishes what an earlier call has begun. Success: nothing is left to do.
 recover() {
-  local task=$TASK
-  REASON=''
-  case $task in
+  forget_trouble
+  case $TASK in
     '') return 0 ;;
-    installing | copying | changing)
-      say 'Прошлое обновление прервано.'
-      go_back
-      ;;
-    finishing)
-      say "Версия $CURRENT_VERSION уже работает, осталось убрать лишнее."
-      finish_update
-      ;;
-    start)
-      say "Запускаю версию $CURRENT_VERSION."
-      finish_start
-      ;;
-    reset)
-      say 'Создаю данные стенда заново.'
-      finish_reset
-      ;;
-    *) die "в $STATE_FILE неизвестное состояние $task" ;;
+    installing | copying | changing) go_back ;;
+    start) finish_start ;;
+    reset) finish_reset ;;
+    *) die "в $STATE_FILE неизвестное состояние $TASK. Поможет staging.sh reset, но он удалит данные" ;;
   esac && return 0
-  say "Не получилось: ${REASON:-причина строками выше}."
+  say "Не удалось закончить начатое ($TASK): ${REASON:-причина неизвестна}"
   return 1
 }
 
 # --- A new version -----------------------------------------------------------------------------------------------------------
 
+# Puts the answer into ANSWER, the code of HTTP at its end.
 ask_registry() {
-  curl --disable --silent --show-error --max-time "$REGISTRY_SECONDS" --write-out '\nstatus: %{http_code}\n' "$@" 2>&1
+  ANSWER=$(curl --disable --silent --show-error --max-time "$REGISTRY_SECONDS" --write-out '\nstatus: %{http_code}\n' "$@" 2>&1) && return 0
+  say "Реестр образов не отвечает: ${ANSWER//$'\n'/ }"
+  return 1
 }
 
 # Asks which image the tag names now and puts its digest into DIGEST. Without a key: the images are open to everybody.
 resolve_digest() {
-  local path=${REPOSITORY#*/} host=${REPOSITORY%%/*} tag=${SETTINGS[STAGING_IMAGE]##*:} scheme=https
-  local url answer realm service scope token
+  local path=${REPOSITORY#*/} host=${REPOSITORY%%/*} scheme=https challenge realm='' service='' scope=''
   # Docker does not ask for encryption either as long as the registry is on this machine.
   if [[ $host =~ ^(127\.[0-9.]+|localhost)(:[0-9]+)?$ ]]; then scheme=http; fi
-  url="$scheme://$host/v2/$path/manifests/$tag"
-  answer=$(ask_registry --proto "=$scheme" --head --header "Accept: $MANIFESTS" "$url") || {
-    registry_is_away "$answer"
-    return 1
-  }
-  shopt -s nocasematch
-  if [[ $answer == *'status: 401'* && $answer =~ www-authenticate:\ *bearer\ ([^$'\r\n']+) ]]; then
-    local challenge=${BASH_REMATCH[1]}
-    [[ $challenge =~ realm=\"([^\"]+)\" ]] && realm=${BASH_REMATCH[1]}
-    [[ $challenge =~ service=\"([^\"]+)\" ]] && service=${BASH_REMATCH[1]}
-    [[ $challenge =~ scope=\"([^\"]+)\" ]] && scope=${BASH_REMATCH[1]}
-    answer=$(ask_registry --proto "=$scheme" --get --data-urlencode "service=${service:-}" \
-      --data-urlencode "scope=${scope:-repository:$path:pull}" "${realm:-}") || {
-      shopt -u nocasematch
-      registry_is_away "$answer"
-      return 1
-    }
-    if [[ $answer =~ \"(access_)?token\":\ *\"([^\"]+)\" ]]; then
-      token=${BASH_REMATCH[2]}
+  local -a question=(--proto "=$scheme" --head --header "Accept: $MANIFESTS" "$scheme://$host/v2/$path/manifests/${SETTINGS[STAGING_IMAGE]##*:}")
+  ask_registry "${question[@]}" || return 1
+  if [[ $ANSWER == *'status: 401'* && $ANSWER =~ [Ww][Ww][Ww]-[Aa]uthenticate:\ *[Bb]earer\ ([^$'\r\n']+) ]]; then
+    challenge=${BASH_REMATCH[1]}
+    if [[ $challenge =~ realm=\"([^\"]+)\" ]]; then realm=${BASH_REMATCH[1]}; fi
+    if [[ $challenge =~ service=\"([^\"]+)\" ]]; then service=${BASH_REMATCH[1]}; fi
+    if [[ $challenge =~ scope=\"([^\"]+)\" ]]; then scope=${BASH_REMATCH[1]}; fi
+    ask_registry --proto "=$scheme" --get --data-urlencode "service=$service" --data-urlencode "scope=$scope" "$realm" || return 1
+    if [[ $ANSWER =~ \"(access_)?token\":\ *\"([^\"]+)\" ]]; then
       # Everybody gets such a token, but even so it is not for the list of processes.
-      answer=$(printf 'header = "Authorization: Bearer %s"\n' "$token" |
-        ask_registry --proto "=$scheme" --config - --head --header "Accept: $MANIFESTS" "$url") || {
-        shopt -u nocasematch
-        registry_is_away "$answer"
-        return 1
-      }
+      ask_registry --config - "${question[@]}" < <(printf 'header = "Authorization: Bearer %s"\n' "${BASH_REMATCH[2]}") || return 1
     fi
   fi
-  DIGEST=''
-  if [[ $answer == *'status: 200'* && $answer =~ docker-content-digest:\ *(sha256:[0-9a-f]{64}) ]]; then DIGEST=${BASH_REMATCH[1]}; fi
-  shopt -u nocasematch
-  [[ -n $DIGEST ]] && return 0
-  say "Реестр не отдаёт ${SETTINGS[STAGING_IMAGE]} (ответ ${answer##*status: }). Есть ли там такая метка и открыт ли пакет для всех?"
+  if [[ $ANSWER == *'status: 200'* && $ANSWER =~ [Dd]ocker-[Cc]ontent-[Dd]igest:\ *(sha256:[0-9a-f]{64}) ]]; then
+    DIGEST=${BASH_REMATCH[1]}
+    return 0
+  fi
+  say "Реестр не отдаёт ${SETTINGS[STAGING_IMAGE]} (ответ ${ANSWER##*status: }). Есть ли там такая метка и открыт ли пакет для всех?"
   return 1
-}
-
-registry_is_away() {
-  local answer=${1%$'\n'status:*}
-  say "Реестр образов не отвечает: ${answer//$'\n'/ }"
 }
 
 # The smaller one of two places: where Docker keeps images and where this folder is.
 has_space() {
   local root folder kilobytes free=''
-  root=$(dock info --format '{{.DockerRootDir}}' 2> /dev/null) || {
+  root=$(ask_docker info --format '{{.DockerRootDir}}') || {
     say 'Docker не отвечает.'
     return 1
   }
@@ -736,43 +714,41 @@ has_space() {
 
 fetch_image() {
   dock image inspect "$1" > /dev/null 2>&1 && return 0
-  run limited "$PULL_SECONDS" docker pull --quiet "$1" && return 0
-  say "Не удалось скачать $1. Попробую ещё раз в следующий раз."
+  run call_docker "$PULL_SECONDS" pull --quiet "$1" && return 0
+  reason_of_output "не удалось скачать $1"
+  HAS_MACHINE_FAILED=yes
   return 1
 }
 
-# Puts the version of the image into NEXT_VERSION. Here and in take_files a REASON is only what is wrong with the version. Without
-# it the machine is to blame, and the version is tried again.
+# Puts the version of the image into NEXT_VERSION.
 read_version() {
   local line variables
   NEXT_VERSION=''
-  variables=$(dock image inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$REPOSITORY@$NEXT_DIGEST") || return 1
+  REASON='не удалось открыть образ'
+  variables=$(ask_docker image inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$REPOSITORY@$NEXT_DIGEST") || return 1
   while IFS= read -r line; do
     if [[ $line == RMS_VERSION=* ]]; then NEXT_VERSION=${line#*=}; fi
   done < <(printf '%s\n' "$variables")
-  [[ $NEXT_VERSION =~ ^[0-9a-f]{40}$ ]] && return 0
+  [[ $NEXT_VERSION =~ $VERSION_PATTERN ]] && return 0
   NEXT_VERSION=''
   REASON='в образе нет номера версии'
   return 1
 }
 
-# Copies the files of the version out of its image.
+# take_files VERSION DIGEST: copies the files of the version out of its image.
 take_files() {
-  local folder="$RELEASES/$NEXT_VERSION" fresh="$RELEASES/.new" container file status
-  # The same commit once more, in another image. The stand works with these files, and they are the same.
-  if [[ $NEXT_VERSION == "$CURRENT_VERSION" && -d $folder ]]; then return 0; fi
+  local folder="$RELEASES/$1" fresh="$RELEASES/.new" container file
   rm -rf -- "$fresh"
+  REASON='не удалось достать файлы из образа'
   mkdir -p -- "$fresh" || return 1
   # It is never started.
-  container=$(dock create --label "$FILES_LABEL=$PROJECT" --network none "$REPOSITORY@$NEXT_DIGEST" true) || return 1
-  run dock cp --quiet "$container:$FILES_IN_IMAGE/." "$fresh"
-  status=$?
-  dock rm --force "$container" > /dev/null 2>&1
-  if ((status != 0)); then
-    # Either the folder is not there, or it could not be copied. A folder that is not there will not appear.
-    if [[ $OUTPUT == *'Could not find the file'* ]]; then REASON="в образе нет папки $FILES_IN_IMAGE"; fi
+  container=$(ask_docker create --label "$FILES_LABEL=$PROJECT" --network none "$REPOSITORY@$2" true) || return 1
+  run dock cp --quiet "$container:$FILES_IN_IMAGE/." "$fresh" || {
+    reason_of_output "$REASON"
+    dock rm --force "$container" > /dev/null 2>&1
     return 1
-  fi
+  }
+  dock rm --force "$container" > /dev/null 2>&1
   for file in compose.yaml Caddyfile staging.sh; do
     [[ -s $fresh/$file ]] && continue
     REASON="в образе нет файла $FILES_IN_IMAGE/$file"
@@ -782,13 +758,35 @@ take_files() {
     reason_of_output 'в staging.sh ошибка'
     return 1
   fi
-  rm -rf -- "$folder" && mv -- "$fresh" "$folder" && sync "$RELEASES"
+  # A folder counts from the moment it has its name, so by then the files are really on the disk.
+  sync "$fresh"/* "$fresh" && rm -rf -- "$folder" && mv -- "$fresh" "$folder" && sync "$RELEASES" && return 0
+  REASON='не удалось сохранить файлы версии' HAS_MACHINE_FAILED=yes
+  return 1
+}
+
+# Everything that needs the network: once the programs are stopped, nothing may depend on it any more.
+prepare_version() {
+  local image images
+  fetch_image "$REPOSITORY@$NEXT_DIGEST" || return 1
+  read_version || return 1
+  # The same commit once more, in another image: the stand works with these files, and they are the same.
+  if [[ $NEXT_VERSION != "$CURRENT_VERSION" ]]; then take_files "$NEXT_VERSION" "$NEXT_DIGEST" || return 1; fi
+  if ! images=$(compose "$NEXT_VERSION" "$NEXT_DIGEST" "$DOCKER_SECONDS" config --images 2> /dev/null); then
+    run compose "$NEXT_VERSION" "$NEXT_DIGEST" "$DOCKER_SECONDS" config --quiet
+    reason_of_output 'compose.yaml не читается'
+    return 1
+  fi
+  while read -r image; do
+    if [[ -n $image ]]; then fetch_image "$image" || return 1; fi
+  done < <(printf '%s\n' "$images")
+  find_volume
 }
 
 # The new version takes the place of the current one. After a failure REASON says why, and TASK how far it has come.
 replace_version() {
-  if [[ $TASK == copying ]]; then
-    say 'Останавливаю сервер и кассу, копирую базу.'
+  if [[ $TASK == installing ]]; then
+    remove_data || return 1
+  else
     REASON='не удалось остановить программы'
     stop_programs || return 1
     start_database "${CURRENT_VERSION:-$NEXT_VERSION}" "${CURRENT_DIGEST:-$NEXT_DIGEST}" || return 1
@@ -796,11 +794,10 @@ replace_version() {
     TASK=changing
     if ! save_state; then
       # The new version has not begun, so there is nothing to put back.
-      TASK=copying REASON='не удалось записать состояние стенда'
+      TASK=copying
       return 1
     fi
   fi
-  say "Запускаю версию $NEXT_VERSION."
   bring_up "$NEXT_VERSION" "$NEXT_DIGEST"
 }
 
@@ -808,15 +805,13 @@ replace_version() {
 declare_winner() {
   PREVIOUS_VERSION=$CURRENT_VERSION PREVIOUS_DIGEST=$CURRENT_DIGEST
   CURRENT_VERSION=$NEXT_VERSION CURRENT_DIGEST=$NEXT_DIGEST CURRENT_SINCE=$(now)
-  if [[ $FAILED_DIGEST == "$CURRENT_DIGEST" ]]; then FAILED_VERSION='' FAILED_DIGEST='' FAILED_AT='' FAILED_REASON=''; fi
-  NEXT_VERSION='' NEXT_DIGEST='' TASK=finishing
+  NEXT_VERSION='' NEXT_DIGEST='' TASK=start
   save_state && return 0
   load_state
-  REASON='не удалось записать состояние стенда'
   return 1
 }
 
-# In one line, short enough for "status" and without secrets.
+# remember_failure VERSION DIGEST: the REASON in one line, short enough for "status" and without secrets.
 remember_failure() {
   local reason
   mask "$REASON"
@@ -827,54 +822,44 @@ remember_failure() {
     while [[ $reason == *[!\ -~] ]]; do reason=${reason%?}; done
     reason+='...'
   fi
-  FAILED_VERSION=${NEXT_VERSION:-неизвестная} FAILED_DIGEST=$NEXT_DIGEST FAILED_AT=$(now) FAILED_REASON=$reason
+  FAILED_VERSION=${1:-неизвестная} FAILED_DIGEST=$2 FAILED_AT=$(now) FAILED_REASON=$reason
   say "Версия ${FAILED_VERSION} не запустилась: $reason"
   save_state
 }
 
 update_to() {
-  local image others
+  forget_trouble
   NEXT_DIGEST=$1
-  REASON=''
   has_space || return 1
-  say "Есть новая версия: $NEXT_DIGEST"
-  fetch_image "$REPOSITORY@$NEXT_DIGEST" || return 1
-  remove_file_holders
-  if ! read_version || ! take_files; then
-    if [[ -z $REASON ]]; then
-      say 'Не удалось достать файлы из образа. Попробую ещё раз в следующий раз.'
-      return 1
+  if ! prepare_version; then
+    if is_machine_to_blame; then
+      say "Новая версия подождёт: $REASON"
+    else
+      remember_failure "$NEXT_VERSION" "$NEXT_DIGEST"
+      clean_up
     fi
-    remember_failure
-    clean_up
     return 1
   fi
-  # Also the image of the database: once the programs are stopped, nothing may depend on the network any more.
-  if ! others=$(compose "$NEXT_VERSION" "$NEXT_DIGEST" "$DOCKER_SECONDS" config --images 2> /dev/null); then
-    run compose "$NEXT_VERSION" "$NEXT_DIGEST" "$DOCKER_SECONDS" config --quiet
-    reason_of_output 'compose.yaml не читается'
-    remember_failure
-    clean_up
-    return 1
-  fi
-  while read -r image; do
-    if [[ -n $image ]]; then fetch_image "$image" || return 1; fi
-  done < <(printf '%s\n' "$others")
-
-  find_volume || return 1
-  if [[ -z $CURRENT_VERSION && -z $VOLUME ]]; then TASK=installing; else TASK=copying; fi
+  if [[ $TASK == reset || (-z $CURRENT_VERSION && -z $VOLUME) ]]; then TASK=installing; else TASK=copying; fi
   if ! save_state; then
-    # Nothing has happened yet, and it is not the fault of the version.
+    # Nothing has happened yet.
     load_state
     return 1
   fi
+  say "Ставлю новую версию $NEXT_VERSION."
   if replace_version && declare_winner; then
     say "Версия $CURRENT_VERSION работает."
-    finish_update
-    return
+    finish_start && return 0
+    say "Не удалось убрать лишнее после обновления: $REASON"
+    return 1
   fi
-  remember_failure
-  go_back || say "Прежняя версия не вернулась: ${REASON:-причина строками выше}. Следующий вызов попробует ещё раз."
+  if is_machine_to_blame; then
+    say "Версия $NEXT_VERSION подождёт, помешал сервер: $REASON"
+  else
+    remember_failure "$NEXT_VERSION" "$NEXT_DIGEST"
+    show_details
+  fi
+  go_back || say "Прежняя версия не вернулась: $REASON. Следующий вызов попробует ещё раз."
   return 1
 }
 
@@ -910,31 +895,28 @@ require_installed() {
   [[ -n $CURRENT_VERSION ]] || die 'стенд ещё не установлен. Установить: staging.sh update'
 }
 
+# In every state, also if the stand is stopped or nobody knows any more what works here.
 reset() {
-  [[ -z $STOPPED ]] || die 'стенд остановлен. Сначала: staging.sh start'
-  # An update that was interrupted leads back first. A version that only does not start may be helped by new data.
-  case $TASK in
-    '' | start | reset) ;;
-    *) recover || return 1 ;;
-  esac
-  require_installed
-  TASK=reset
+  TASK=reset STOPPED='' NEXT_VERSION='' NEXT_DIGEST=''
   save_state || return 1
+  say 'Создаю данные стенда заново.'
   recover || return 1
-  say 'Данные созданы заново, стенд работает.'
+  if [[ -z $CURRENT_VERSION ]]; then
+    update --again
+    return
+  fi
+  say "Данные созданы заново, работает версия $CURRENT_VERSION."
 }
 
 stop() {
-  local id service state rest list
-  local -a ids=()
+  local list
+  local -a ids
   if [[ -z $TASK ]]; then require_installed; fi
   STOPPED=yes
   save_state || return 1
-  list=$(list_containers) || die 'Docker не отвечает'
-  while IFS='|' read -r id service state rest; do
-    if [[ -n $id && $state != exited && $state != created ]]; then ids+=("$id"); fi
-  done < <(printf '%s\n' "$list")
-  if ((${#ids[@]} > 0)); then run dock stop "${ids[@]}" || return 1; fi
+  list=$(find_containers --quiet) || die 'Docker не отвечает'
+  mapfile -t ids < <(printf '%s\n' "$list")
+  if [[ -n $list ]] && ! run dock stop "${ids[@]}"; then die 'не удалось остановить контейнеры'; fi
   say 'Стенд остановлен, данные сохранены. Запустить: staging.sh start'
 }
 
@@ -1002,7 +984,9 @@ main() {
   HOME_DIR=$(cd -- "$HOME_DIR" && pwd -P) || die 'нет папки стенда'
   STATE_FILE="$HOME_DIR/state"
   RELEASES="$HOME_DIR/releases"
-  readonly HOME_DIR STATE_FILE RELEASES
+  # Is there after Docker has not answered, see call_docker.
+  DOCKER_AWAY="$HOME_DIR/docker-away"
+  readonly HOME_DIR STATE_FILE RELEASES DOCKER_AWAY
   read_settings
   if [[ $1 != status ]]; then
     take_lock "$1"
@@ -1011,6 +995,10 @@ main() {
     trap 'say "Прервано. Следующий вызов закончит начатое."; exit 130' INT
   fi
   load_state
+  if [[ -n $IS_DAMAGED && $1 != reset ]]; then
+    # Nobody knows whose database that is, and guessing could cost the data.
+    die "файл $STATE_FILE повреждён. Что делать, написано в docs/staging.md"
+  fi
   "$@"
 }
 

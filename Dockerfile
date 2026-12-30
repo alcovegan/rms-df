@@ -39,7 +39,8 @@ COPY --from=programs /rms/scripts ./scripts
 COPY --from=programs /rms/deploy ./deploy
 COPY --from=page /rms/apps/web/dist ./apps/web/dist
 
-# Last: another version must not mean another copy of everything above.
+# Last, so a second build on the same machine with another number takes everything above from its cache. GitHub begins every build
+# without a cache, so there each version brings layers of its own.
 ARG RMS_VERSION=
 ARG RMS_VERSION_TIME=
 ENV NODE_ENV=production RMS_VERSION=${RMS_VERSION} RMS_VERSION_TIME=${RMS_VERSION_TIME}
