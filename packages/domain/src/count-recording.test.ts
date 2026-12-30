@@ -142,3 +142,35 @@ test('another price of a delivery changes the money that is missing, and no quan
   expect(shownCounts(calculateWarehouse(withPrices(recorded, 1, new Map([[1, decimal('200')]]))).counts)).toEqual(['oil 10 -1 -200']);
   expect(withPrices(recorded, 2, new Map([[1, decimal('200')]])), 'a count has no price').toEqual(recorded);
 });
+
+describe('a count takes and brings money to the last digit', () => {
+  /** 3 for 200, an average without an end. The first sale of 1 takes 66.6666666667 and leaves 133.3333333333, the second one leaves 66.6666666666. */
+  const THREE = [bring('goods_receipt', 'oil', '1', '100', 1, 1), bring('goods_receipt', 'oil', '2', '50', 1, 2)];
+  const ONE_LEFT = [...THREE, sell('oil', '1', 2), sell('oil', '1', 3)];
+
+  test('if nothing is left, exactly the money that was there is missing', () => {
+    const { balances, counts } = record(ONE_LEFT, count('oil', '0', 5));
+
+    expect(shownCounts(counts)).toEqual(['oil 1 -1 -66.6666666666']);
+    expect(shown(balances)).toEqual({ oil: '0 for 0' });
+  });
+
+  test('only the surplus comes at the last average price, and the rest keeps its money', () => {
+    const { balances, counts } = record(ONE_LEFT, count('oil', '1.5', 5));
+
+    expect(shownCounts(counts)).toEqual(['oil 1 0.5 33.3333333333']);
+    expect(shown(balances)).toEqual({ oil: '1.5 for 99.9999999999' });
+  });
+
+  test('a minus out of several sales is closed with exactly their money', () => {
+    // Two times 66.6666666667 are lacking, and two at the average price would be 133.3333333333.
+    const { balances, counts } = record([...THREE, sell('oil', '3', 2), sell('oil', '1', 3), sell('oil', '1', 4)], count('oil', '0', 5));
+
+    expect(shownCounts(counts)).toEqual(['oil -2 2 133.3333333334']);
+    expect(shown(balances)).toEqual({ oil: '0 for 0' });
+  });
+});
+
+test('less than nothing cannot be counted', () => {
+  expect(() => record([OPENING], count('oil', '-1', 5))).toThrow(/less than nothing/);
+});

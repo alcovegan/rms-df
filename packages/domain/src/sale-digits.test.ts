@@ -66,3 +66,29 @@ test('another price of a line leaves the sales alone and changes only the docume
 test('a sale that would bring something is a mistake of the program', () => {
   expect(() => calculateWarehouse([bring('1', '1'), sell('-1')])).toThrow(/sale cannot take less/);
 });
+
+describe('what comes into a minus', () => {
+  const LATER = new Date(NOON.getTime() + 1);
+  const balanceOf = (entries: readonly LedgerEntry[]) => {
+    const { balances, difference } = calculateWarehouse(entries);
+    const oil = balances.get('oil');
+    return `${oil?.quantity.toString()} for ${oil?.cost.toString()}, difference ${difference.toString()}`;
+  };
+
+  test('closes nothing if it is nothing', () => {
+    expect(balanceOf([bring('1', '100'), sell('2'), bring('0', '50', { happenedAt: LATER })])).toBe('-1 for -100, difference 0');
+  });
+
+  test('leaves no money behind if it closes the minus exactly, however many digits its price has', () => {
+    expect(balanceOf([bring('1', '100'), sell('2'), bring('1', '0.00000000001', { happenedAt: LATER })])).toBe('0 for 0, difference -99.99999999999');
+  });
+
+  test('closes it line by line in the order of the receipt, in whatever order the database returns them', () => {
+    // One is lacking for 50. The first line closes that for 100, the second one stays.
+    const before = [bring('1', '50'), sell('2')];
+    const [first, second] = [bring('1', '100', { happenedAt: LATER }), bring('1', '200', { happenedAt: LATER, lineNumber: 2 })];
+
+    expect(balanceOf([...before, first, second])).toBe('1 for 200, difference 50');
+    expect(balanceOf([...before, second, first])).toBe('1 for 200, difference 50');
+  });
+});

@@ -100,3 +100,18 @@ test('the earlier calculations do not know a count', () => {
   const documents = [receipt(line('oil', '1', '100')), count({ oil: '1' })];
   for (const name of ['warehouse-stock', 'warehouse-sales']) expect(() => calculations[name]?.({ documents })).toThrow(/"kind"|"price"/);
 });
+
+test('every count tells only what it has found itself, also if the same item was counted twice', () => {
+  const goods = opening(line('oil', '10', '100'), line('salt', '5', '20'));
+
+  expect(calculate(goods, count({ oil: '9', salt: '4' }), count({ oil: '7' }))).toMatchObject({
+    counts: [{ oil: found('10', '-1', '-100.00'), salt: found('5', '-1', '-20.00') }, { oil: found('9', '-2', '-200.00') }],
+  });
+});
+
+test('what a count has found on top may be cooked, although a sale has taken a part of it since', () => {
+  // 12 for 1200 are found and 5 sold. The cooking takes the 7 that are there and 4 more at 100.
+  const documents = [opening(line('oil', '10', '100')), count({ oil: '12' }), sale('5', { oil: '1' }), cooking('sauce', '11', { oil: '1' })];
+
+  expect(calculate(...documents)).toMatchObject({ items: { oil: { quantity: '-4', cost: '-400.00' }, sauce: { quantity: '11', cost: '1100.00' } } });
+});

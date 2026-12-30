@@ -163,3 +163,46 @@ test('venue-day by its name: money with two places, percentages without zeros at
   expect(calculations['venue-day']?.({ target: null, sales: [], items: [] })).toEqual({ revenue: '0.00', cost: null, revenueWithoutCost: '0.00', foodCost: null, deviation: null, overspend: null, causes: [] });
   expect(() => calculations['venue-day']?.({ target: 13, sales: [], items: [] })).toThrow(/"target"/);
 });
+
+test('the target of a group is rounded, exactly half goes up', () => {
+  const venues = ['20', '5.5'].map((percent) => ({ target: target(percent), figures: figuresOfDay(day('1000', '150'), target(percent)) }));
+  // (1000 x 20 + 1000 x 5.5) / 2000 = 12.75, and the food cost is 15.
+  expect(read(figuresOfGroup(venues))).toMatchObject({ target: '12.8', deviation: '2.2' });
+});
+
+test('a group in which no venue has a target has no overspend, and that is not 0', () => {
+  const bare = { target: undefined, figures: figuresOfDay(day('400', '100'), undefined) };
+  expect(figuresOfGroup([bare, bare]).overspend).toBeUndefined();
+});
+
+test.each([[['less', 'most', 'same a', 'same b']], [['same b', 'same a', 'most', 'less']], [['same a', 'most', 'less', 'same b']], [['most', 'same b', 'less', 'same a']]])(
+  'the causes stand in the same order, whatever came first: %j',
+  (items) => {
+    const costs: Readonly<Record<string, string>> = { most: '60', 'same a': '50', 'same b': '50', less: '40' };
+    const causes = findCauses(decimal('100'), items.map((item) => taken(item, '1', costs[item] ?? '0', ['10', '1'])));
+    expect(causes.map(({ stockItemId }) => stockItemId)).toEqual(['most', 'same a', 'same b', 'less']);
+  },
+);
+
+test('the prices of a cause are rounded in the last place, not cut', () => {
+  // 5 for 3 now, and 2 for 3 then.
+  const [cause] = findCauses(decimal('10'), [taken('oil', '3', '5', ['2', '3'])]);
+  expect(read(cause ?? {})).toEqual({ stockItemId: 'oil', contribution: '3', averagePrice: '1.6666666667', earlierAveragePrice: '0.6666666667' });
+});
+
+test('the last digit of a contribution is right also if the price of then is a fraction right above a half of it', () => {
+  // 0.000000005 / 0.9999999999 = 0.00000000500000000050000000005…, and 2 without it is 1.99999999499999999949999999994…
+  const [cause] = findCauses(decimal('1'), [taken('oil', '1', '2', ['0.000000005', '0.9999999999'])]);
+  expect(cause?.contribution.toString()).toBe('1.999999994999999999');
+});
+
+test.each([
+  ['5', '3', '66.7'],
+  ['1', '3', '-66.7'],
+])('a change from %s before %s is rounded to %s percent, not cut', (now, before, change) => {
+  expect(changeInPercent(decimal(now), decimal(before))?.toString()).toBe(change);
+});
+
+test('two thirds of a kopeck in an average receipt are a whole one', () => {
+  expect(averageReceipt(decimal('200'), 3)?.toString()).toBe('66.67');
+});

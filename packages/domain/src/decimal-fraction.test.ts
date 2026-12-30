@@ -47,3 +47,11 @@ test('it agrees with whole numbers', async () => {
     }),
   );
 });
+
+test.each([
+  ['1', '-0.6666666666', '-0.6666666667'],
+  ['-1', '0.6666666666', '0.6666666667'],
+])('%s x 2 / -3: a denominator below zero is rounded away from zero too', (value, cut, rounded) => {
+  expect(decimal(value).timesFraction('2', '-3', PLACES, 'cut').toString()).toBe(cut);
+  expect(decimal(value).timesFraction('2', '-3', PLACES, 'half_away_from_zero').toString()).toBe(rounded);
+});
