@@ -20,7 +20,7 @@ import { countReceipts } from '@/shifts/format.ts';
 import { hasSameNumbers } from '@/shifts/same-numbers.ts';
 import { shiftTexts } from '@/shifts/texts.ts';
 import { formatPrice, formatQuantity } from '@/stock/format.ts';
-import { describePrices } from '@/to-deal-with/describe-rise.ts';
+import { describeExtraCost, describePrices } from '@/to-deal-with/describe-rise.ts';
 
 import { askJournal, type JournalEntry, type JournalLine, type JournalPart } from './ask-journal.ts';
 import { createJournalList, type JournalList } from './journal-list.ts';
@@ -336,10 +336,11 @@ function LineList({ lines, now }: LinesProps) {
 
 /** From which price to which, and what that has cost. */
 function ReviewedRise({ line }: { readonly line: Extract<JournalLine, { readonly earlierPrice: unknown }> }) {
+  const { words, amount } = describeExtraCost(line.extraCost);
   return (
     <>
       <span className="ml-auto">
-        {journalTexts.extraCost} <span className="num font-medium">{describeWorth(line.extraCost)}</span>
+        {words} <span className="num font-medium">{amount}</span>
       </span>
       <p className="w-full">{describePrices(line)}</p>
       <p className="w-full text-sm text-muted-foreground wrap-anywhere">{line.warehouseName}</p>

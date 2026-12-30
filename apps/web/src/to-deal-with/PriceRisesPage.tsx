@@ -1,13 +1,15 @@
 import { PackageCheck } from 'lucide-react';
 
+import { correctionAddress } from '@/addresses.ts';
+import { AppLink } from '@/components/AppLink.tsx';
 import { EmptyCard } from '@/components/EmptyCard.tsx';
 import { ChoiceRow } from '@/reviews/ChoiceRow.tsx';
 import type { ReviewedThings, RowProps } from '@/reviews/reviewed-things.ts';
 import { ReviewPage } from '@/reviews/ReviewPage.tsx';
-import { describeChoice, describeWorth } from '@/reviews/worth.ts';
+import { describeChoice } from '@/reviews/worth.ts';
 
 import { askToDealWith, pauseOfToDealWith, type PriceRise, type ToDealWith, toDealWithMemory } from './ask-to-deal-with.ts';
-import { describeGrowth, describeReceipts, groupByWarehouse, keyOfRise } from './describe-rise.ts';
+import { describeExtraCost, describeGrowth, describeReceipts, groupByWarehouse, keyOfRise } from './describe-rise.ts';
 import { type RiseReviewBody, riseReviewForm, type SeenRise } from './rise-review-form.ts';
 import { listTexts as texts, nothingDearerText, riseTexts } from './texts.ts';
 
@@ -38,14 +40,15 @@ export function PriceRisesPage() {
 }
 
 function RiseRow({ one: rise, isChosen, hasChanged, now, onChoose }: RowProps<PriceRise>) {
-  const { name, extraCost, supplierName } = rise;
+  const { name, extraCost, supplierName, lastReceiptId } = rise;
+  const { words, amount } = describeExtraCost(extraCost);
   return (
     <ChoiceRow
       name={name}
       isChosen={isChosen}
       onChoose={onChoose}
-      figure={riseTexts.dearerBy}
-      worth={describeWorth(extraCost)}
+      figure={`${riseTexts.cameOut} ${words}`}
+      worth={amount}
       changedText={hasChanged ? texts.changed : undefined}
       details={
         <>
@@ -57,6 +60,11 @@ function RiseRow({ one: rise, isChosen, hasChanged, now, onChoose }: RowProps<Pr
             </span>
           )}
         </>
+      }
+      beside={
+        <AppLink href={correctionAddress(lastReceiptId)} className="ml-12 inline-flex min-h-11 shrink-0 items-center self-start font-medium underline underline-offset-4 md:mx-3">
+          {riseTexts.correct}
+        </AppLink>
       }
     />
   );

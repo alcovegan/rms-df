@@ -40,8 +40,8 @@ const unknownDishesSchema = z.object({
   pointOfSaleName: z.string().nullable(),
   venueId: z.string().nullable(),
   venueName: z.string().nullable(),
-  /** The largest revenue first. A name is empty if the till has told none. */
-  dishes: z.array(z.object({ dishName: z.string(), quantity: exactNumberSchema })),
+  /** The largest revenue first. A code or a name is empty if the till has told none. */
+  dishes: z.array(z.object({ dishCode: z.string(), dishName: z.string(), quantity: exactNumberSchema })),
   sum: exactNumberSchema,
   /** The last day with such a sale. */
   lastDay: z.iso.date(),

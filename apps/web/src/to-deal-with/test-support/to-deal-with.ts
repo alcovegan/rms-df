@@ -27,5 +27,5 @@ export function belowZeroOf(changes: Partial<BelowZero> = {}): BelowZero {
 
 /** 14 portions of one dish. */
 export function unknownOf(changes: Partial<UnknownDishes> = {}): UnknownDishes {
-  return { pointOfSaleName: 'Касса на Пушкина', venueId: 'venue', venueName: 'Лукошко на Пушкина', dishes: [{ dishName: 'Том-ям новогодний', quantity: '14' }], sum: '6860', lastDay: '2026-12-25', ...changes };
+  return { pointOfSaleName: 'Касса на Пушкина', venueId: 'venue', venueName: 'Лукошко на Пушкина', dishes: [{ dishCode: '00031', dishName: 'Том-ям новогодний', quantity: '14' }], sum: '6860', lastDay: '2026-12-25', ...changes };
 }

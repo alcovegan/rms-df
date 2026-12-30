@@ -25,7 +25,6 @@ export const journalTexts = {
   correct: 'Исправить цену',
   openCount: 'Открыть итог',
   counted: 'считали',
-  extraCost: 'дороже на',
   target: 'План фудкоста:',
   previousTarget: 'было',
   showOlder: 'Показать более ранние',

@@ -6,6 +6,8 @@ import { belowZeroOf, riseOf, unknownOf } from './test-support/to-deal-with.ts';
 
 const plain = (text: string): string => text.replaceAll(/\s/g, ' ');
 
+const TELL = 'Сообщите тому, кто настраивает систему.';
+
 function rowsOf(changes: Partial<ToDealWith>): Row[] {
   return toRows({ priceRises: [], belowZero: [], unknownDishes: [], ...changes }).map((row) => ({ ...row, heading: plain(row.heading), text: plain(row.text) }));
 }
@@ -29,11 +31,11 @@ test('below zero: what was probably forgotten, and never any money', () => {
 
 test('one unknown dish: its name and portions, and the way to the last day with such a sale', () => {
   expect(rowsOf({ unknownDishes: [unknownOf()] })).toMatchObject([
-    { heading: 'RMS не знает блюдо «Том-ям новогодний»', text: 'За 28 дней продали 14 порций на 6 860 ₽, себестоимость не посчитана.', place: 'Лукошко на Пушкина', address: '/venues/venue/2026-12-25' },
+    { heading: 'RMS не знает блюдо «Том-ям новогодний», код 00031', text: `За 28 дней продали 14 порций на 6 860,00 ₽, себестоимость не посчитана. ${TELL}`, place: 'Лукошко на Пушкина', address: '/venues/venue/2026-12-25' },
   ]);
 });
 
-const dishes = (...names: readonly string[]) => names.map((dishName) => ({ dishName, quantity: '1' as const }));
+const dishes = (...names: readonly string[]) => names.map((dishName) => ({ dishCode: '', dishName, quantity: '1' as const }));
 
 test.each([
   [dishes('Плов', 'Лагман'), 'RMS не знает 2 блюда из кассы', 'Плов, Лагман.'],
@@ -47,15 +49,15 @@ test.each([
 });
 
 test('what has brought in nothing has no sum and no zero, and stands at the end', () => {
-  const free = unknownOf({ sum: '0', dishes: [{ dishName: 'Комплимент', quantity: '3' }] });
-  const returned = unknownOf({ sum: '-450', dishes: [{ dishName: 'Плов', quantity: '-1' }] });
+  const free = unknownOf({ sum: '0', dishes: [{ dishCode: '', dishName: 'Комплимент', quantity: '3' }] });
+  const returned = unknownOf({ sum: '-450', dishes: [{ dishCode: '7', dishName: 'Плов', quantity: '-1' }] });
   const several = unknownOf({ sum: '0', dishes: dishes('Чай', 'Морс') });
   const rows = rowsOf({ unknownDishes: [free, returned, several, unknownOf({ sum: '100' })] });
   expect(rows.map(({ money, text }) => [money, text])).toEqual([
-    ['100', 'За 28 дней продали 14 порций на 100 ₽, себестоимость не посчитана.'],
-    [undefined, 'За 28 дней продали 3 порции, себестоимость не посчитана.'],
-    [undefined, 'Есть в продажах за 28 дней, себестоимость не посчитана.'],
-    [undefined, 'Чай, Морс. Есть в продажах за 28 дней, себестоимость не посчитана.'],
+    ['100', `За 28 дней продали 14 порций на 100,00 ₽, себестоимость не посчитана. ${TELL}`],
+    [undefined, `За 28 дней продали 3 порции, себестоимость не посчитана. ${TELL}`],
+    [undefined, `Есть в продажах за 28 дней, себестоимость не посчитана. ${TELL}`],
+    [undefined, `Чай, Морс. Есть в продажах за 28 дней, себестоимость не посчитана. ${TELL}`],
   ]);
 });
 
@@ -73,4 +75,16 @@ test('the largest money first, whatever it is, and what has none at the end by n
     unknownDishes: [unknownOf({ sum: '1000' }), unknownOf({ sum: '900.4' })],
   });
   expect(rows.map(({ money, heading }) => money ?? heading.split(':')[0])).toEqual(['1000', '900.5', '900.4', '30', 'Анис', 'Уксус']);
+});
+
+test('the code is told only of a single dish, also if it has no name', () => {
+  const headings = (sold: ReturnType<typeof unknownOf>['dishes']) => rowsOf({ unknownDishes: [unknownOf({ dishes: sold })] }).map(({ heading }) => heading);
+  expect(headings([{ dishCode: '00032', dishName: '', quantity: '1' }])).toEqual(['RMS не знает блюдо без названия, код 00032']);
+  expect(headings([{ dishCode: '', dishName: 'Чай', quantity: '1' }])).toEqual(['RMS не знает блюдо «Чай»']);
+  expect(headings([{ dishCode: '1', dishName: 'Чай', quantity: '1' }, { dishCode: '2', dishName: 'Морс', quantity: '1' }])).toEqual(['RMS не знает 2 блюда из кассы']);
+});
+
+test('less than a kopeck more is said in words', () => {
+  const texts = rowsOf({ priceRises: [riseOf({ extraCost: '0.004' }), riseOf({ stockItemId: 'salt', extraCost: '0.001', receipts: 2 })] }).map(({ text }) => text.split('. ')[1]);
+  expect(texts).toEqual(['Поставка вышла дороже меньше чем на копейку.', 'Поставки вышли дороже меньше чем на копейку.']);
 });

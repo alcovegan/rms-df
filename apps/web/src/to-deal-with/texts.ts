@@ -23,21 +23,24 @@ export const cardTroubles = {
 export const rowTexts = {
   /** «Подорожало на 13,5 %: Куриное филе» */
   dearer: 'Подорожало на',
-  oneReceipt: 'Поставка вышла дороже на',
-  severalReceipts: 'Поставки вышли дороже на',
+  /** How much dearer follows. */
+  oneReceipt: 'Поставка вышла',
+  severalReceipts: 'Поставки вышли',
   belowZero: 'по учёту меньше нуля',
   forgottenReceipt: 'Скорее всего, не записали приёмку.',
   forgottenCooking: 'Скорее всего, не записали приготовление.',
   notKnown: 'RMS не знает',
   dish: 'блюдо',
   namelessDish: 'блюдо без названия',
+  code: 'код',
   fromTill: 'из кассы',
   /** The portions of the only dish and the sum follow. */
   sold: 'За 28 дней продали',
   /** Instead of it if there is neither a number of portions nor a sum. */
   wasSold: 'Есть в продажах за 28 дней',
-  worth: 'на',
   notCosted: 'себестоимость не посчитана.',
+  /** There is no page for it yet. */
+  tellSomebody: 'Сообщите тому, кто настраивает систему.',
   unknownTill: 'Касса, которой RMS не знает',
 } as const;
 
@@ -45,10 +48,14 @@ export const riseTexts = {
   was: 'Было',
   now: 'стало',
   per: 'за',
-  dearerBy: 'вышло дороже на',
+  cameOut: 'вышло',
+  dearerBy: 'дороже на',
+  dearer: 'дороже',
+  byLessThanKopeck: 'меньше чем на копейку',
   receiptOn: 'Поставка',
   since: 'с',
   supplier: 'Поставщик:',
+  correct: 'Исправить цену',
 } as const;
 
 const refusals = {
@@ -68,12 +75,12 @@ export const listTexts = {
   heading: 'Подорожавшие товары',
   explanation: 'За последние 28 дней поставка стала дороже прежней больше чем на 10 %.',
   loading: 'Загружаем подорожавшие товары…',
-  meaning: 'Отметьте то, что уже посмотрели. Дальше RMS сравнивает с новой ценой. Отметка уйдёт в журнал, снять её нельзя.',
+  meaning: 'Отметьте то, что уже посмотрели. Следующую поставку RMS сравнит уже с новой ценой. Если цена введена с ошибкой, сначала исправьте её. Отметка уйдёт в журнал, снять её нельзя.',
   nothingChosen: 'Выберите хотя бы один товар',
   tooMany: 'За один раз можно отметить не больше 200 товаров. Снимите выбор с остальных.',
   allReviewed: {
     heading: 'Все подорожания разобраны',
-    explanation: 'Запись о разборе — в журнале. Если цена вырастет ещё больше чем на 10 %, товар снова появится здесь.',
+    explanation: 'Запись о разборе — в журнале. Если следующая поставка окажется дороже этой больше чем на 10 %, товар снова появится здесь.',
   },
   refusals,
   /** In the row of one that was chosen until then. */

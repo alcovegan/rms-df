@@ -3,7 +3,7 @@ import { decimal, sumOf } from '@rms/domain';
 import { formatCalendarDay, formatMoney, localDayOf } from '../lib/format.ts';
 import { formatChange } from '../lib/signed-format.ts';
 import type { ReviewedWarehouse } from '../reviews/reviewed-things.ts';
-import { describeWorth } from '../reviews/worth.ts';
+import { describeWorth, isLessThanKopeck } from '../reviews/worth.ts';
 import { toExactNumber } from '../stock/entered-document.ts';
 import { unitNames } from '../stock/units.ts';
 import type { PriceRise } from './ask-to-deal-with.ts';
@@ -17,6 +17,12 @@ export function describePrices({ earlierPrice, price, unit }: Pick<PriceRise, 'e
 /** «Было 340 ₽, стало 386 ₽ за кг, +13,5 %» */
 export function describeGrowth(rise: Pick<PriceRise, 'earlierPrice' | 'price' | 'unit' | 'percent'>): string {
   return `${describePrices(rise)}, ${formatChange(rise.percent)}`;
+}
+
+/** «дороже на» and «1 748,00 ₽», or «дороже» and «меньше чем на копейку»: the page shows the sum in another way than the words before it. */
+export function describeExtraCost(extraCost: PriceRise['extraCost']): { readonly words: string; readonly amount: string } {
+  const amount = isLessThanKopeck(extraCost) ? undefined : describeWorth(extraCost);
+  return amount === undefined ? { words: texts.dearer, amount: texts.byLessThanKopeck } : { words: texts.dearerBy, amount };
 }
 
 const plurals = new Intl.PluralRules('ru-RU');
