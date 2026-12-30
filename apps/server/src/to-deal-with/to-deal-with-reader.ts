@@ -5,8 +5,8 @@ import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { Database } from '../database/database.ts';
 import { purchaseOrders, stockBalances, stockItems, suppliers, venues, warehouses } from '../database/schema.ts';
 import { readItems } from '../stock/document-versions.ts';
-import { type OpenRise, readOpenRises, type VenueClock } from './open-rises.ts';
-import { readFirstShownDay } from './shown-days.ts';
+import { type OpenRise, readOpenRises } from './open-rises.ts';
+import { readFirstShown, type VenueClock } from './shown-days.ts';
 import { readUnknownDishes, type UnknownDishes } from './unknown-dishes.ts';
 
 type StockItem = typeof stockItems.$inferSelect;
@@ -63,8 +63,8 @@ async function readSuppliers(transaction: NodePgDatabase, orderIds: readonly str
   return new Map(rows.map(({ orderId, name }) => [orderId, name]));
 }
 
-async function readRises(transaction: NodePgDatabase, clock: VenueClock): Promise<ShownRise[]> {
-  const rises = Map.groupBy(await readOpenRises(transaction, clock), ({ stockItemId }) => stockItemId);
+async function readRises(transaction: NodePgDatabase, since: Date): Promise<ShownRise[]> {
+  const rises = Map.groupBy(await readOpenRises(transaction, since), ({ stockItemId }) => stockItemId);
   if (rises.size === 0) return [];
   const open = [...rises.values()].flat();
   const supplierOf = await readSuppliers(transaction, [...new Set(open.flatMap(({ lastOrderId }) => lastOrderId ?? []))]);
@@ -109,11 +109,14 @@ async function readBelowZero(transaction: NodePgDatabase): Promise<ShownBelowZer
   return rows.map((row) => ({ ...row, quantity: decimal(row.quantity).toString(), since: null }));
 }
 
-export function createToDealWithReader({ inSnapshot, dayOf, startOf }: ToDealWithReaderOptions): ReadToDealWith {
+export function createToDealWithReader({ inSnapshot, ...clock }: ToDealWithReaderOptions): ReadToDealWith {
   return () =>
-    inSnapshot(async (transaction) => ({
-      priceRises: await readRises(transaction, { dayOf, startOf }),
-      belowZero: await readBelowZero(transaction),
-      unknownDishes: byMoney(await readUnknownDishes(transaction, await readFirstShownDay(transaction, dayOf)), ({ sum }) => sum),
-    }));
+    inSnapshot(async (transaction) => {
+      const first = await readFirstShown(transaction, clock);
+      return {
+        priceRises: await readRises(transaction, first.moment),
+        belowZero: await readBelowZero(transaction),
+        unknownDishes: byMoney(await readUnknownDishes(transaction, first.day), ({ sum }) => sum),
+      };
+    });
 }

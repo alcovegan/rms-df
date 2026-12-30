@@ -2,10 +2,8 @@ import { type Decimal, decimal, findPriceRise, receiptPriceOf } from '@rms/domai
 import { and, eq, gte, inArray, type SQL, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
-import type { DayStart, VenueDay } from '../calendar-day.ts';
 import { documentLines, documents, documentVersions, priceRiseReviewLines } from '../database/schema.ts';
 import { FIRST_VERSION } from '../stock/document-versions.ts';
-import { readFirstShownDay } from './shown-days.ts';
 
 /** An item has become dearer in a warehouse, and nobody has reviewed it. */
 export interface OpenRise {
@@ -116,14 +114,8 @@ export function toOpenRise(receipts: readonly ReceiptRow[], reviewed: ReviewedPr
   return { warehouseId, stockItemId, earlierPrice, price, percent, extraCost, since: first.happenedAt, receipts: receipts.length - rise.first, lastReceiptId: receiptId, lastOrderId: orderId };
 }
 
-export interface VenueClock {
-  readonly dayOf: VenueDay;
-  readonly startOf: DayStart;
-}
-
-/** Everything that has become dearer within the last days and that nobody has reviewed. The caller sees to it that all of it is of one moment. */
-export async function readOpenRises(transaction: NodePgDatabase, { dayOf, startOf }: VenueClock, wanted?: Wanted): Promise<OpenRise[]> {
-  const since = startOf(await readFirstShownDay(transaction, dayOf));
+/** Everything that has become dearer since that moment and that nobody has reviewed. The caller sees to it that all of it is of one moment. */
+export async function readOpenRises(transaction: NodePgDatabase, since: Date, wanted?: Wanted): Promise<OpenRise[]> {
   const receipts = await readReceipts(transaction, since, wanted);
   const reviewed = await readReviewedPrices(transaction, since);
   return [...Map.groupBy(receipts, ({ warehouseId, stockItemId }) => `${warehouseId}/${stockItemId}`).values()].flatMap((own) => toOpenRise(own, reviewed) ?? []);

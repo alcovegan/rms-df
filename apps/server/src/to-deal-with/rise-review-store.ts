@@ -8,8 +8,9 @@ import { waitForDocument, waitForWarehouses } from '../database/turns.ts';
 import type { ReviewOutcome, ReviewRefusal } from '../shortages/review-store.ts';
 import { refuse } from '../stock/document-store.ts';
 import { FIRST_VERSION, nameItems, readItems } from '../stock/document-versions.ts';
-import { type OpenRise, readOpenRises, type VenueClock } from './open-rises.ts';
+import { type OpenRise, readOpenRises } from './open-rises.ts';
 import { isSameRise, isSameRiseReview, keyOf, type RiseReviewContent, type RiseReviewToRecord, type SeenRise } from './rise-review-body.ts';
+import { readFirstShown, type VenueClock } from './shown-days.ts';
 
 /**
  * Records a review of all these rises together with its entry of the audit log or nothing at all. The same one may be sent
@@ -39,7 +40,8 @@ async function isKnown(transaction: NodePgDatabase, seen: readonly SeenRise[]): 
 
 /** All of them as they are now, or nothing if one of them is not what the person has seen. */
 async function findOpen(transaction: NodePgDatabase, clock: VenueClock, seen: readonly SeenRise[], warehouseIds: readonly string[]): Promise<OpenRise[] | undefined> {
-  const open = await readOpenRises(transaction, clock, { warehouseIds, stockItemIds: [...new Set(seen.map(({ stockItemId }) => stockItemId))] });
+  const { moment: since } = await readFirstShown(transaction, clock);
+  const open = await readOpenRises(transaction, since, { warehouseIds, stockItemIds: [...new Set(seen.map(({ stockItemId }) => stockItemId))] });
   const byKey = new Map(open.map((one) => [keyOf(one), one]));
   const found = seen.flatMap((one) => {
     const now = byKey.get(keyOf(one));
