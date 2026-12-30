@@ -1,5 +1,6 @@
 import { type Decimal, decimal } from './decimal.ts';
 import { findShortages, type FoundCount } from './item-shortages.ts';
+import { findPriceRise, type ReceiptOfItem } from './price-rises.ts';
 import { compareWithOrder, type PricedQuantity } from './purchase-orders.ts';
 import { type TakenIngredient, takeForCooking } from './recipes.ts';
 import { KOPECK_DECIMAL_PLACES, roundToKopecks } from './rounding.ts';
@@ -179,12 +180,22 @@ function readTakenItem(input: unknown): TakenItem {
   };
 }
 
+function readIsReviewed(input: unknown): boolean {
+  const isReviewed = readValue(input, 'isReviewed');
+  if (typeof isReviewed !== 'boolean') throw new Error('Expected true or false in "isReviewed"');
+  return isReviewed;
+}
+
 function readFoundCount(input: unknown): FoundCount {
   const at = new Date(readText(input, 'at'));
   if (Number.isNaN(at.getTime())) throw new Error('Expected a moment in "at"');
-  const isReviewed = readValue(input, 'isReviewed');
-  if (typeof isReviewed !== 'boolean') throw new Error('Expected true or false in "isReviewed"');
-  return { at, quantityDifference: decimal(readText(input, 'quantityDifference')), costDifference: decimal(readText(input, 'costDifference')), isReviewed };
+  return { at, quantityDifference: decimal(readText(input, 'quantityDifference')), costDifference: decimal(readText(input, 'costDifference')), isReviewed: readIsReviewed(input) };
+}
+
+function readReceiptOfItem(input: unknown): ReceiptOfItem {
+  const quantity = decimal(readText(input, 'quantity'));
+  if (!quantity.isMoreThan('0')) throw new Error('Expected a "quantity" above 0');
+  return { cost: decimal(readText(input, 'cost')), quantity, isReviewed: readIsReviewed(input) };
 }
 
 /** Nobody has looked at these documents before. */
@@ -315,4 +326,19 @@ export const calculations: Readonly<Record<string, Calculation>> = {
       nextSurplus: nextSurplus?.quantity.toString() ?? null,
     })),
   }),
+  /**
+   * Whether one item has become dearer in one warehouse. Its receipts in the order of happening, the money and not the price: that
+   * need not end. `isReviewed`: somebody has reviewed a rise that ended with this receipt.
+   * `{ "receipts": [{ "cost": "3400", "quantity": "10", "isReviewed": false }, { "cost": "14668", "quantity": "38", "isReviewed": false }] }`
+   * -> `{ "rise": { "first": 1, "earlierPrice": "340.00", "price": "386.00", "percent": "13.5", "extraCost": "1748.00" } }`, or null
+   * if nothing is open. A rise begins with a receipt more than 10 % dearer than the one before it (`first`, its place in the list) and is open as long as
+   * the last one is more than 10 % above that earlier price. `extraCost`: by how much all receipts since then were dearer.
+   */
+  'price-rises': (input) => {
+    const rise = findPriceRise(readList(input, 'receipts').map(readReceiptOfItem));
+    if (!rise) return { rise: null };
+    const { first, earlierPrice, price, percent, extraCost } = rise;
+    const showMoney = (amount: Decimal): string => amount.toFixed(KOPECK_DECIMAL_PLACES);
+    return { rise: { first, earlierPrice: showMoney(earlierPrice), price: showMoney(price), percent: percent.toString(), extraCost: showMoney(extraCost) } };
+  },
 };
