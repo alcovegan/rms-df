@@ -152,6 +152,12 @@ node checks/hidden-cases.ts --dir ~/папка-с-числами
 - `pnpm db:migrate` — обновить структуру работающей базы и пароль роли `rms_app`. `pnpm dev` делает это сам при каждом запуске.
 - `pnpm db:generate` — создать миграцию после изменения `apps/server/src/database/schema.ts`.
 
+Эти команды, кроме `db:generate`, работают с базой этого компьютера. Для другой задайте `DATABASE_HOST`, `DATABASE_PORT` и `DATABASE_OWNER_PASSWORD`. На `pnpm dev` первая и последняя не действуют: у него своя база.
+
+## Стенд
+
+После слияния в `main` новая версия сама появляется на <https://rms.devisfun.ru>. Как это устроено и что делать, если не появилась, — `docs/staging.md`.
+
 ## Если не запускается
 
 | Сообщение | Что делать |
@@ -165,6 +171,7 @@ node checks/hidden-cases.ts --dir ~/папка-с-числами
 
 - `docs/architecture.md` — из чего состоит система и что от чего может зависеть
 - `docs/conventions.md` — правила кода
+- `docs/staging.md` — стенд на сервере: как обновляется, как установить и сбросить
 - `apps/training-till/README.md` — что умеет учебная касса
 - `docs/adr/` — крупные решения
 - `checks/README.md` — проверки и их защита

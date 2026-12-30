@@ -6,6 +6,10 @@ import { expect, type Page, type Request, test } from '@playwright/test';
 export const STATUS_REQUEST = '**/api/system/status*';
 const STATUS_PATH = '/api/system/status';
 
+/** The page asks for the number of the version next to the status. */
+export const VERSION_REQUEST = '**/api/system/version*';
+const VERSION_PATH = '/api/system/version';
+
 /** The question of the page `/shifts`. */
 export const SHIFTS_REQUEST = '**/api/shifts*';
 const SHIFTS_PATH = '/api/shifts';
@@ -17,6 +21,10 @@ const PAUSE_BETWEEN_LOADS_MS = 500;
 
 export function isStatusRequest(request: Request): boolean {
   return new URL(request.url()).pathname === STATUS_PATH;
+}
+
+export function isVersionRequest(request: Request): boolean {
+  return new URL(request.url()).pathname === VERSION_PATH;
 }
 
 export function isShiftsRequest(request: Request): boolean {
@@ -36,7 +44,7 @@ async function load(page: Page, url: string): Promise<string[]> {
   const cut: string[] = [];
   const remember = (request: Request) => {
     // A page repeats its question to the server by itself, a new load is not needed for it.
-    const isQuestion = isStatusRequest(request) || isShiftsRequest(request);
+    const isQuestion = isStatusRequest(request) || isVersionRequest(request) || isShiftsRequest(request);
     if (isCutByNetworkChange(request) && !isQuestion) cut.push(request.url());
   };
   page.on('requestfailed', remember);

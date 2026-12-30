@@ -6,7 +6,7 @@ import { cookings, documentLines, documents, documentVersions } from '../databas
 import { type CostedSale, type Period, readSales, toSaleEntry } from './costed-sales.ts';
 
 /** Of every version there is, only the one in force counts. */
-const IS_IN_FORCE = sql`not exists (
+export const IS_IN_FORCE = sql`not exists (
   select from ${documentVersions} as newer
   where newer.document_id = ${documentVersions.documentId} and newer.version > ${documentVersions.version})`;
 

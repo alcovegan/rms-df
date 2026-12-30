@@ -30,6 +30,10 @@ import { createProcessPart } from './process-part.ts';
 import { openOutputs, watchTerminal } from './terminal.ts';
 
 const MIGRATION_GRACE_MS = 5_000;
+/** All parts of the system talk to each other on this machine, and nobody else can reach them. */
+const HOST = '127.0.0.1';
+/** Empty means the default. "pnpm dev" has a database of its own, whatever `.env` says to the other commands. */
+const OWN_DATABASE = { DATABASE_HOST: '', DATABASE_OWNER_PASSWORD: '' };
 
 const clock = new Intl.DateTimeFormat('ru-RU', { timeStyle: 'medium' });
 
@@ -83,7 +87,7 @@ function createParts(settings: DevSettings): Part[] {
       const log = createLog('миграции');
       const group = startProcessGroup(process.execPath, ['scripts/migrate.ts'], {
         cwd: REPOSITORY_ROOT,
-        env: { ...env, DATABASE_APP_PASSWORD: process.env['DATABASE_APP_PASSWORD'] },
+        env: { ...env, ...OWN_DATABASE, DATABASE_APP_PASSWORD: process.env['DATABASE_APP_PASSWORD'] },
         onLine: log,
       });
       stopping.addEventListener('abort', () => void group.stop({ graceMs: MIGRATION_GRACE_MS }), { once: true });
@@ -99,9 +103,10 @@ function createParts(settings: DevSettings): Part[] {
     env: {
       ...env,
       ...serverTillVariables(process.env, ports.TRAINING_TILL_PORT),
+      HOST,
       DATABASE_URL: serverDatabaseUrl(process.env, ports.DATABASE_PORT),
     },
-    url: `http://127.0.0.1:${ports.PORT}/api/system/status`,
+    url: `http://${HOST}:${ports.PORT}/api/system/status`,
     log: createLog('сервер'),
   });
 
@@ -110,7 +115,7 @@ function createParts(settings: DevSettings): Part[] {
     args: ['dev-server.ts'],
     cwd: join(REPOSITORY_ROOT, 'apps/web'),
     env,
-    url: `http://127.0.0.1:${ports.WEB_PORT}/`,
+    url: `http://${HOST}:${ports.WEB_PORT}/`,
     log: createLog('веб'),
   });
 
@@ -119,8 +124,8 @@ function createParts(settings: DevSettings): Part[] {
     args: ['src/main.ts'],
     cwd: join(REPOSITORY_ROOT, 'apps/training-till'),
     // A stranger to RMS: it gets no address of the database.
-    env: trainingTillEnvironment(withoutDatabaseVariables(process.env), ports.TRAINING_TILL_PORT),
-    url: `http://127.0.0.1:${ports.TRAINING_TILL_PORT}/health`,
+    env: { ...trainingTillEnvironment(withoutDatabaseVariables(process.env), ports.TRAINING_TILL_PORT), TRAINING_TILL_HOST: HOST },
+    url: `http://${HOST}:${ports.TRAINING_TILL_PORT}/health`,
     log: createLog('касса'),
   });
 

@@ -17,6 +17,9 @@ export function namesOf(value: unknown): string[] {
 }
 
 export interface Step {
+  readonly id: string;
+  readonly condition: string;
+  readonly environment: Mapping;
   readonly run: string;
   readonly uses: string;
   readonly with: Mapping;
@@ -40,6 +43,8 @@ export interface Workflow {
   readonly source: string;
   readonly triggers: string[];
   readonly permissions: unknown;
+  readonly concurrency: Mapping;
+  readonly environment: Mapping;
   readonly jobs: Job[];
   trigger(name: string): Mapping;
 }
@@ -47,6 +52,9 @@ export interface Workflow {
 function toStep(value: unknown): Step {
   const step = mappingOf(value);
   return {
+    id: textOf(step['id']),
+    condition: textOf(step['if']),
+    environment: mappingOf(step['env']),
     run: textOf(step['run']),
     uses: textOf(step['uses']),
     with: mappingOf(step['with']),
@@ -80,6 +88,8 @@ export function readWorkflow(repository: string, file: string): Workflow {
     source,
     triggers: namesOf(workflow['on']),
     permissions: workflow['permissions'],
+    concurrency: mappingOf(workflow['concurrency']),
+    environment: mappingOf(workflow['env']),
     jobs: Object.entries(mappingOf(workflow['jobs'])).map(toJob),
     trigger: (name) => mappingOf(mappingOf(workflow['on'])[name]),
   };

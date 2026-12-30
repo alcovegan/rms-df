@@ -48,11 +48,13 @@ interface ActionBarProps {
   /** Beside the button, for example the sum of a document. */
   readonly summary?: ReactNode;
   readonly warning: string | undefined;
+  /** Something to look at before pressing the button. Nothing is wrong, so a warning takes its place. */
+  readonly note?: string | undefined;
   readonly children: ReactNode;
 }
 
 /** Stays at the lower edge of the screen, where the thumb is, however long the form is. */
-export function ActionBar({ summary, warning, children }: ActionBarProps) {
+export function ActionBar({ summary, warning, note, children }: ActionBarProps) {
   return (
     <div
       data-action-bar
@@ -63,6 +65,7 @@ export function ActionBar({ summary, warning, children }: ActionBarProps) {
           {warning}
         </p>
       )}
+      {warning === undefined && note !== undefined && <p className="px-1 text-sm md:text-right">{note}</p>}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 md:justify-end">
         {summary}
         {children}

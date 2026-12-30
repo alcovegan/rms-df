@@ -1,10 +1,11 @@
 import { type Decimal, decimal, sumOf } from '@rms/domain';
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 
-import type { Database } from '../database/database.ts';
-import { type FoundDifference, stockBalances, stockCountDifferences, stockItems, users, warehouses } from '../database/schema.ts';
+import { type Database, readClock } from '../database/database.ts';
+import { documentLines, documents, documentVersions, type FoundDifference, stockBalances, stockCountDifferences, stockItems, users, warehouses } from '../database/schema.ts';
 import type { NamedItem } from './balances.ts';
 import { nameItems, readItems, readLastVersion } from './document-versions.ts';
+import { IS_IN_FORCE } from './warehouse-ledger.ts';
 
 /** An item to be counted. Nothing in it tells what the books say, not even that they say something strange. */
 export interface SheetItem extends Omit<NamedItem, 'id'> {
@@ -31,9 +32,25 @@ export interface ShownCount {
   readonly surplusCost: string;
 }
 
+/** Both are ISO 8601 in UTC, and one of them is always there. */
+export interface CountedItem {
+  readonly stockItemId: string;
+  readonly openedAt: string | null;
+  /** The count that happened last, whenever it was recorded. */
+  readonly lastCountedAt: string | null;
+}
+
+export interface CountedItems {
+  /** The clock of the database, ISO 8601 in UTC. */
+  readonly now: string;
+  readonly items: CountedItem[];
+}
+
 export interface CountReader {
   /** Every item that a document has touched in the warehouse, by name. Undefined if there is no such warehouse. */
   readonly readCountSheet: (warehouseId: string) => Promise<SheetItem[] | undefined>;
+  /** When every item with an opening balance or a count was opened and counted last. Undefined if there is no such warehouse. */
+  readonly readCountedItems: (warehouseId: string) => Promise<CountedItems | undefined>;
   /** Undefined if there is no such count. */
   readonly readCount: (id: string) => Promise<ShownCount | undefined>;
 }
@@ -62,6 +79,23 @@ export function createCountReader({ api, inSnapshot }: Pick<Database, 'api' | 'i
       ]);
       return warehouse && items.map(describeItem);
     },
+
+    readCountedItems: (warehouseId) =>
+      inSnapshot(async (transaction) => {
+        const [warehouse] = await transaction.select({ id: warehouses.id }).from(warehouses).where(eq(warehouses.id, warehouseId));
+        if (!warehouse) return undefined;
+        const lastOf = (kind: 'stocktake' | 'stock_count') =>
+          sql<Date | null>`max(${documentVersions.happenedAt}) filter (where ${documents.kind} = ${kind})`.mapWith(documentVersions.happenedAt);
+        const rows = await transaction
+          .select({ stockItemId: documentLines.stockItemId, openedAt: lastOf('stocktake'), lastCountedAt: lastOf('stock_count') })
+          .from(documentLines)
+          .innerJoin(documentVersions, eq(documentVersions.id, documentLines.documentVersionId))
+          .innerJoin(documents, eq(documents.id, documentVersions.documentId))
+          .where(and(eq(documentVersions.warehouseId, warehouseId), inArray(documents.kind, ['stocktake', 'stock_count']), IS_IN_FORCE))
+          .groupBy(documentLines.stockItemId);
+        const items = rows.map(({ stockItemId, openedAt, lastCountedAt }) => ({ stockItemId, openedAt: openedAt?.toISOString() ?? null, lastCountedAt: lastCountedAt?.toISOString() ?? null }));
+        return { now: await readClock(transaction), items };
+      }),
 
     readCount: (id) =>
       inSnapshot(async (transaction) => {

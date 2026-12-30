@@ -67,7 +67,7 @@ export function allowStarts(count: number): void {
  * Starts one system for all scenarios of the calling file. Every scenario must leave it running and in order.
  * Call at the top level of the file.
  */
-export function shareSystem(options: Pick<OwnLaunchOptions, 'nodeClockOffsetMs'> = {}): () => DevSystem {
+export function shareSystem(options: Pick<OwnLaunchOptions, 'nodeClockOffsetMs' | 'environment'> = {}): () => DevSystem {
   let shared: DevSystem | undefined;
   test.beforeAll(async ({ checkout }) => {
     allowStarts(1);

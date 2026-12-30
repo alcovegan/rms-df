@@ -129,14 +129,17 @@ function readAuditLine(line: Mapping, action: string): AuditLine {
 /** Addresses of ticket 05 of one system. */
 export class StockApi {
   readonly #origin: string;
+  readonly #headers: Readonly<Record<string, string>>;
 
-  constructor(serverPort: number) {
+  /** @param headers Go with every request, for example the common password of staging. */
+  constructor(serverPort: number, headers: Readonly<Record<string, string>> = {}) {
     this.#origin = `http://127.0.0.1:${serverPort}`;
+    this.#headers = headers;
   }
 
   /** Whatever the server says, also a refusal. */
   ask(path: string): Promise<StatusAnswer> {
-    return requestStatus(`${this.#origin}${path}`);
+    return requestStatus(`${this.#origin}${path}`, { headers: this.#headers });
   }
 
   async users(): Promise<User[]> {
@@ -194,7 +197,7 @@ export class StockApi {
   post(path: string, body: unknown, user: Pick<Named, 'id'> | undefined): Promise<StatusAnswer> {
     return requestStatus(`${this.#origin}${path}`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', ...(user === undefined ? {} : { 'x-rms-user': user.id }) },
+      headers: { ...this.#headers, 'content-type': 'application/json', ...(user === undefined ? {} : { 'x-rms-user': user.id }) },
       body: JSON.stringify(body),
     });
   }

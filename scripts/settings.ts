@@ -6,6 +6,12 @@ export const REPOSITORY_ROOT = fileURLToPath(new URL('..', import.meta.url));
 /** The single source of the default ports. `.env.example` shows the same values to a person. */
 const DEFAULT_PORTS = { PORT: 14810, WEB_PORT: 14811, DATABASE_PORT: 14812, TRAINING_TILL_PORT: 14813 } as const;
 const DEFAULT_PROJECT = 'rms';
+/** The database of "pnpm dev": the same password is written in compose.yaml, and only this machine can reach it. */
+const DEFAULT_DATABASE_HOST = '127.0.0.1';
+const DEFAULT_OWNER_PASSWORD = 'rms';
+/** A name or four numbers. Neither a protocol nor a port. */
+const HOST_NAME = /^[a-z0-9]([a-z0-9._-]*[a-z0-9])?$/i;
+const PRINTABLE_ASCII = /^[\x20-\x7e]+$/;
 const MAX_PORT = 65_535;
 
 export type PortName = keyof typeof DEFAULT_PORTS;
@@ -14,7 +20,7 @@ export interface DevSettings {
   readonly ports: Readonly<Record<PortName, number>>;
   /** Name of the Docker Compose project: systems with different names do not touch each other. */
   readonly project: string;
-  /** The same name and password are written in compose.yaml. The database is reachable only from this machine. */
+  /** Of the owner of the database. It has a password in it, so it must not be printed. */
   readonly databaseUrl: string;
 }
 
@@ -26,6 +32,20 @@ function readPort(name: PortName, environment: NodeJS.ProcessEnv): number {
     throw new Error(`${name}=${text}: нужен номер порта от 1 до ${MAX_PORT}.`);
   }
   return port;
+}
+
+function readDatabaseHost(environment: NodeJS.ProcessEnv): string {
+  const host = environment['DATABASE_HOST'] || DEFAULT_DATABASE_HOST;
+  if (!HOST_NAME.test(host)) throw new Error('DATABASE_HOST: нужно имя компьютера или его адрес IPv4, без протокола и порта.');
+  return host;
+}
+
+function readOwnerPassword(environment: NodeJS.ProcessEnv): string {
+  const password = environment['DATABASE_OWNER_PASSWORD'] || DEFAULT_OWNER_PASSWORD;
+  if (!PRINTABLE_ASCII.test(password)) {
+    throw new Error('DATABASE_OWNER_PASSWORD: пароль может состоять только из латинских букв, цифр и знаков.');
+  }
+  return password;
 }
 
 export function readDevSettings(environment: NodeJS.ProcessEnv): DevSettings {
@@ -43,7 +63,7 @@ export function readDevSettings(environment: NodeJS.ProcessEnv): DevSettings {
   return {
     ports,
     project: environment['COMPOSE_PROJECT_NAME'] || DEFAULT_PROJECT,
-    databaseUrl: `postgres://rms:rms@127.0.0.1:${ports.DATABASE_PORT}/rms`,
+    databaseUrl: `postgres://rms:${encodeURIComponent(readOwnerPassword(environment))}@${readDatabaseHost(environment)}:${ports.DATABASE_PORT}/rms`,
   };
 }
 

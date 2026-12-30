@@ -1,9 +1,10 @@
 import { type MovementKind, type MovementRefusal, type RecordedMovement, recordMovements, type Shortage } from '@rms/domain';
 
 import type { Database } from '../database/database.ts';
-import { type DocumentAction, documents } from '../database/schema.ts';
+import { type AnsweredBalance, type DocumentAction, documents } from '../database/schema.ts';
 import { waitForDocument, waitForWarehouse } from '../database/turns.ts';
-import { describeStock, type NamedItem, type StockRow, toStoredBalances } from './balances.ts';
+import { describeRecorded, type NamedItem, type RecordedRow, toStoredBalances } from './balances.ts';
+import { findCountsAfter } from './counted-after.ts';
 import { type DocumentContent, isSameContent, type RecordedDocument } from './document-content.ts';
 import { findOrderedFrom } from '../purchases/order-link.ts';
 import { FIRST_VERSION, isPriced, nameItems, readItems, readVersionNumber } from './document-versions.ts';
@@ -45,7 +46,7 @@ export interface Refused<Reason> {
 
 export type RecordingOutcome =
   /** `repeated`: it had been there already, and this is the answer that was given then. */
-  { readonly state: 'recorded' | 'repeated'; readonly items: readonly StockRow[] } | Refused<DocumentRefusal>;
+  { readonly state: 'recorded' | 'repeated'; readonly items: readonly RecordedRow[] } | Refused<DocumentRefusal>;
 
 /**
  * Records a document together with everything that follows from it, or nothing at all. If it rejects, nobody knows
@@ -84,7 +85,7 @@ export function createDocumentRecorder({ inShortTransaction, onUselessState }: R
       const earlier = await readVersionNumber(transaction, id, FIRST_VERSION);
       if (earlier) {
         if (!isPriced(earlier) || !isSameContent(earlier, document)) return refuse('recorded_differently');
-        return { state: 'repeated', items: describeStock(await readItems(transaction, itemIds), earlier.answeredStock) };
+        return { state: 'repeated', items: describeRecorded(await readItems(transaction, itemIds), earlier.answeredStock) };
       }
 
       await waitForWarehouse(transaction, warehouseId);
@@ -100,7 +101,12 @@ export function createDocumentRecorder({ inShortTransaction, onUselessState }: R
       const result = recordMovements(history.entries, toMovements(document), { start: history.start });
       if (result.refusal !== undefined) return refuse(result.refusal);
 
-      const answeredStock = toStoredBalances(result.balances);
+      // The state from which the history begins is not later than this document, so no count after it is left out.
+      const countedAfter = kind === 'goods_receipt' ? findCountsAfter(itemIds, history.counts.keys(), happenedAt) : undefined;
+      const answeredStock = toStoredBalances(result.balances).map((balance): AnsweredBalance => ({
+        ...balance,
+        ...(countedAfter && { countedAfter: countedAfter[balance.stockItemId] ?? null }),
+      }));
       const itemOf = nameItems(items);
       await transaction.insert(documents).values({ id, kind });
       await writeChange(transaction, {
@@ -116,6 +122,6 @@ export function createDocumentRecorder({ inShortTransaction, onUselessState }: R
           }),
         },
       });
-      return { state: 'recorded', items: describeStock(items, answeredStock) };
+      return { state: 'recorded', items: describeRecorded(items, answeredStock) };
     });
 }

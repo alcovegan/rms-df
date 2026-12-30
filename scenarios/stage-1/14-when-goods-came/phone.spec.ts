@@ -1,7 +1,8 @@
 import type { Page } from '@playwright/test';
 
-import { ANY_COUNT, ArrivalPages, BEFORE_AND_AFTER, COUNTED, IN_OPENING_BALANCE, MOSCOW, NOT_MORE, shownMoment, together, TWICE, typed, wholeMinute } from '../../support/arrival-pages.js';
+import { ANY_COUNT, ArrivalPages, BEFORE_AND_AFTER, BEFORE_COUNT, CHOOSE_EARLIER, COUNTED, IN_OPENING_BALANCE, MOSCOW, NOT_COUNTED_THEN, NOT_MORE, shownMoment, together, typed, wholeMinute } from '../../support/arrival-pages.js';
 import { AGREES, CountPages, shownSurplus } from '../../support/count-pages.js';
+import { databaseClock } from '../../support/database.js';
 import { named } from '../../support/kitchen-pages.js';
 import type { PageLine } from '../../support/page-line.js';
 import { orderLine, orderOf } from '../../support/purchases-api.js';
@@ -22,6 +23,7 @@ test.use({ viewport: { width: PHONE_WIDTH, height: 740 }, isMobile: true, hasTou
 
 /** In minutes ago. */
 const [OPENED, CAME, COUNTED_AT] = [600, 480, 300];
+const MINUTE_MS = 60_000;
 const RECEIPT = { quantity: '9,5', price: '360' };
 
 function pagesOf(shop: Shop, page: Page): ArrivalPages {
@@ -52,15 +54,15 @@ test('the page warns, the person says when the goods came, and the stock stays a
 
   await test.step('«Сейчас» is chosen, and the page says what would happen', async () => {
     expect(await pages.chosenWhen()).toBe('now');
-    const hint = await pages.waitForBlock([named(chicken), COUNTED, shownMoment(shop.iso(COUNTED_AT)), TWICE]);
-    expect(hint.text, 'and what to choose').toMatch(/раньше/i);
+    await pages.waitForBlock([named(chicken), COUNTED, shownMoment(shop.iso(COUNTED_AT)), CHOOSE_EARLIER]);
     await test.info().attach('hint', { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
   });
 
   await test.step('«Раньше» with the time of the morning', async () => {
     await pages.cameAt(typed(shop.iso(CAME)));
     await pages.expectText(/8 часов назад|вчера/i);
-    await pages.expectNoText(ANY_COUNT);
+    await pages.waitForBlock([named(chicken), BEFORE_COUNT, shownMoment(shop.iso(COUNTED_AT))]);
+    await pages.expectNoText(CHOOSE_EARLIER);
     await test.info().attach('earlier', { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
     await pages.mainButton.tap();
   });
@@ -71,6 +73,7 @@ test('the page warns, the person says when the goods came, and the stock stays a
     expect(row.text).toMatch(shownAverage('357.04'));
     expect(row.text).toMatch(/на складе/i);
     expect(row.text).not.toMatch(BEFORE_AND_AFTER);
+    expect(row.text, 'somebody may have been wrong about the count').toMatch(NOT_COUNTED_THEN);
     await pages.expectText(together(/привезли/i, shownMoment(shop.iso(CAME))));
     await test.info().attach('recorded', { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
   });
@@ -121,7 +124,7 @@ test('goods for an order that came yesterday: the hints and the moment are the s
   const order = await purchases.order(orderOf(supplier, shop.warehouse, [orderLine('10', await purchases.agree(supplier, chicken, '360'))]));
   const pages = pagesOf(shop, page);
   await pages.openReceiptOf(order.id);
-  await pages.waitForBlock([named(chicken), COUNTED, shownMoment(shop.iso(COUNTED_AT)), TWICE]);
+  await pages.waitForBlock([named(chicken), COUNTED, shownMoment(shop.iso(COUNTED_AT)), CHOOSE_EARLIER]);
   await pages.choose(WHO, ANNA);
   await pages.quantity().fill('9,5');
   await pages.price().fill('360');
@@ -134,6 +137,26 @@ test('goods for an order that came yesterday: the hints and the moment are the s
   expect(pageLine.sent[0]?.body).toMatchObject({ purchaseOrderId: order.id, happenedAt: wholeMinute(shop.iso(1500)) });
   expect(await purchases.api.order(order)).toMatchObject({ state: 'received', receipts: [{ happenedAt: wholeMinute(shop.iso(1500)) }] });
   expect(await stock.onlyRow(shop.warehouse)).toMatchObject({ quantity: '13.5', cost: '4820' });
+});
+
+test('an order that begins in a form without numbers begins with «Сейчас»: the moment was meant for something else', async ({ page, pageLine, shop, stock, trade }) => {
+  const purchases = new Purchases(trade.kitchen);
+  const [chicken, supplier] = [await shop.goods(), purchases.supplier()];
+  await purchases.order(orderOf(supplier, shop.warehouse, [orderLine('10', await purchases.agree(supplier, chicken, '360'))]));
+  const pages = pagesOf(shop, page);
+  await pages.open('stock/receipt');
+  await pages.choose(WHO, ANNA);
+  await pages.cameAt(typed(shop.iso(1500)));
+  await pages.goToPurchases();
+  await pages.receiveOrder(supplier);
+
+  expect(await pages.chosenWhen()).toBe('now');
+  await expect(pages.shownMomentFields).toHaveCount(0);
+  await pages.quantity().fill('10');
+  await pages.price().fill('360');
+  await pages.mainButton.tap();
+  await expect.poll(() => stock.onlyRow(shop.warehouse)).toMatchObject({ quantity: '10' });
+  expect(Math.abs(Date.parse(String(pageLine.sent[0]?.body['happenedAt'])) - databaseClock(stock.container))).toBeLessThan(MINUTE_MS);
 });
 
 test('a late receipt changes a shortage: the list says how much is missing now and what it was', async ({ page, pageLine, shop, shelf, stock }) => {

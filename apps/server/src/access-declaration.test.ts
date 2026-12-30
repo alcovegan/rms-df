@@ -55,7 +55,7 @@ async function findSystemAddresses(): Promise<string[]> {
 // Everybody will be able to see this section, so data of the group must not hide in it. Add an address only if it tells
 // about the system itself.
 test('only these addresses belong to the technical section "system"', async () => {
-  const allowed = ['/api/clock', '/api/openapi.json', '/api/system/status'];
+  const allowed = ['/api/clock', '/api/openapi.json', '/api/system/status', '/api/system/version'];
 
   expect((await findSystemAddresses()).filter((address) => !allowed.includes(address))).toEqual([]);
 });

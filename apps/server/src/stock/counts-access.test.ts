@@ -29,6 +29,7 @@ test('the addresses of the stock counts need exactly these sections and levels',
 
   const expected: Record<string, AccessDeclaration> = {
     'GET /api/warehouses/:id/count-sheet': { section: 'stock', level: 'sees' },
+    'GET /api/warehouses/:id/counted-items': { section: 'goods_receipts', level: 'sees' },
     'GET /api/stock-counts/:id': { section: 'stock', level: 'sees' },
     'POST /api/stock-counts': { section: 'stock', level: 'decides' },
   };

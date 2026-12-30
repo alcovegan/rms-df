@@ -48,13 +48,16 @@ interface RecordedItemProps {
   readonly name: string;
   /** Pairs of `RecordedValue`. */
   readonly children: ReactNode;
+  /** What the values alone would not tell. */
+  readonly note?: string | undefined;
 }
 
-export function RecordedItem({ name, children }: RecordedItemProps) {
+export function RecordedItem({ name, children, note }: RecordedItemProps) {
   return (
     <li className="flex flex-col gap-2 border-t border-current/15 pt-4">
       <p className="text-base leading-snug font-medium wrap-anywhere">{name}</p>
       <dl className="flex flex-wrap gap-x-6 gap-y-2">{children}</dl>
+      {note !== undefined && <p className="text-[15px] leading-snug text-pretty">{note}</p>}
     </li>
   );
 }

@@ -14,6 +14,8 @@ export type FormPhase<Sent, Answer> =
       /** Only of the refusal `not_enough`. */
       readonly shortages?: readonly Shortage[] | undefined;
       readonly trouble?: Trouble;
+      /** Nor has it been sent if it would have happened later than this, which was the time of the server. */
+      readonly aheadOf?: string;
     }
   | { readonly name: 'sending' }
   /** Nobody knows whether it is recorded. It may only be repeated as it was. */
@@ -26,7 +28,11 @@ export interface FormState<Entered, Sent, Answer> {
 }
 
 /** Ready to leave, or the reason why it cannot. */
-export type Prepared<Sent> = { readonly sent: Sent; readonly trouble?: undefined } | { readonly sent?: undefined; readonly trouble: Trouble };
+export type Prepared<Sent> =
+  | { readonly sent: Sent; readonly trouble?: undefined; readonly aheadOf?: undefined }
+  | { readonly sent?: undefined; readonly trouble: Trouble; readonly aheadOf?: undefined }
+  /** See `aheadOf` of the phase. */
+  | { readonly sent?: undefined; readonly trouble?: undefined; readonly aheadOf: string };
 
 export interface SendingFormOptions<Entered, Sent, Answer, Context> {
   readonly storage: TextStorage | undefined;
@@ -180,6 +186,10 @@ export function createSendingForm<Entered, Sent, Answer extends object, Context>
         const prepared = await options.prepare(draft.id, draft.entered, context);
         if (prepared.trouble !== undefined) {
           show({ name: 'editing', trouble: prepared.trouble });
+          return;
+        }
+        if (prepared.aheadOf !== undefined) {
+          show({ name: 'editing', aheadOf: prepared.aheadOf });
           return;
         }
         ({ sent } = prepared);

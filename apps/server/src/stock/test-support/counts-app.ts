@@ -7,5 +7,5 @@ function notExpected(): Promise<never> {
 
 /** The server with the addresses of the stock counts and without a database. */
 export function buildCountsApp(changes: Partial<CountsOptions> = {}): Promise<App> {
-  return buildStockApp({ counts: { readCountSheet: notExpected, readCount: notExpected, recordCount: notExpected, ...changes } });
+  return buildStockApp({ counts: { readCountSheet: notExpected, readCountedItems: notExpected, readCount: notExpected, recordCount: notExpected, ...changes } });
 }

@@ -1,0 +1,10 @@
+# Once a minute, but never two at a time: while the service works, the timer waits. How to install it: docs/staging.md
+[Unit]
+Description=RMS staging: look for a new version every minute
+
+[Timer]
+OnCalendar=*-*-* *:*:00
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target
