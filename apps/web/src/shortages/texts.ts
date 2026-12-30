@@ -31,7 +31,6 @@ export const shortageTexts = {
   to: 'по',
   onDay: 'за',
   fromBeginning: 'с начала учёта,',
-  lessThanKopeck: 'меньше\u00A0копейки',
   /** The day and the quantity stand between them. */
   previousCount: 'При прошлом подсчёте,',
   nextCount: 'При следующем подсчёте,',
@@ -77,9 +76,6 @@ export const listTexts = {
   /** In the row of one that was chosen until then. */
   quantityChanged: 'Количество изменилось, посмотрите ещё раз',
   openResult: 'Открыть итог',
-  chosen: 'Выбрано',
-  worth: 'на',
-  sum: 'сумму',
   countGoods: 'Посчитать товар',
 } as const satisfies ReviewPageTexts & Readonly<Record<string, unknown>>;
 

@@ -3,7 +3,7 @@ import { decimal, sumOf } from '@rms/domain';
 import { formatCalendarDay, formatMoney, localDayOf } from '../lib/format.ts';
 import { formatChange } from '../lib/signed-format.ts';
 import type { ReviewedWarehouse } from '../reviews/reviewed-things.ts';
-import { describeWorth } from '../shortages/describe-shortage.ts';
+import { describeWorth } from '../reviews/worth.ts';
 import { toExactNumber } from '../stock/entered-document.ts';
 import { unitNames } from '../stock/units.ts';
 import type { PriceRise } from './ask-to-deal-with.ts';

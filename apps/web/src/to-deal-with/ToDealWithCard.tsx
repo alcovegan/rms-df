@@ -7,7 +7,7 @@ import { Card } from '@/components/ui/card.tsx';
 import { secondButton } from '@/lib/button-look.ts';
 import { useQuestion } from '@/lib/use-question.ts';
 import { cn } from '@/lib/utils.ts';
-import { describeWorth } from '@/shortages/describe-shortage.ts';
+import { describeWorth } from '@/reviews/worth.ts';
 import { rememberWarehouse } from '@/stock/remembered-warehouse.ts';
 
 import { askToDealWith, pauseOfToDealWith, toDealWithMemory } from './ask-to-deal-with.ts';

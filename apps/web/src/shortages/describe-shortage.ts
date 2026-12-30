@@ -1,17 +1,13 @@
-import { decimal, KOPECK_DECIMAL_PLACES } from '@rms/domain';
+import { decimal } from '@rms/domain';
 
 import type { ExactNumber } from '../lib/exact-number.ts';
-import { formatCalculatedMoney, formatCalendarDay, formatDayAndTime, localDayOf } from '../lib/format.ts';
+import { formatCalendarDay, formatDayAndTime, localDayOf } from '../lib/format.ts';
 import { formatQuantity } from '../stock/format.ts';
 import type { Shortage, Shortages } from './ask-shortages.ts';
 import { shortageTexts as texts } from './texts.ts';
 
-/** «282,48 ₽». Undefined if it is worth nothing: goods that came for nothing are only a quantity. */
-export function describeWorth(cost: ExactNumber): string | undefined {
-  const exact = decimal(cost);
-  if (!exact.isMoreThan('0')) return undefined;
-  return exact.roundedTo(KOPECK_DECIMAL_PLACES).isMoreThan('0') ? formatCalculatedMoney(cost) : texts.lessThanKopeck;
-}
+// Its earlier test looks for it here.
+export { describeWorth } from '../reviews/worth.ts';
 
 /** Since the count before, by the clock of the reader. What both days have in common is said once. */
 export function describePeriod({ since, countedAt }: Pick<Shortage, 'since' | 'countedAt'>, now: Date): string {

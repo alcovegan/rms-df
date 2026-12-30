@@ -19,6 +19,13 @@ export const reviewTexts = {
   openJournal: 'Открыть журнал',
 } as const;
 
+export const worthTexts = {
+  lessThanKopeck: 'меньше\u00A0копейки',
+  for: 'на',
+  forSum: 'на сумму',
+  chosen: 'Выбрано',
+} as const;
+
 /** What a page says about the things that are reviewed on it. */
 export interface ReviewPageTexts {
   readonly heading: string;

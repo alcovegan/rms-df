@@ -9,11 +9,12 @@ import { formatCalendarDay, localDayOf } from '@/lib/format.ts';
 import { useQuestion } from '@/lib/use-question.ts';
 import { cn } from '@/lib/utils.ts';
 import { BigNumber } from '@/morning/BigNumber.tsx';
+import { describeWorth } from '@/reviews/worth.ts';
 import { formatQuantity } from '@/stock/format.ts';
 
 import { askShortages, pauseOfShortages, type Shortages, shortagesMemory } from './ask-shortages.ts';
 import { keysOf } from './chosen-shortages.ts';
-import { describePeriod, describeTogether, describeWorth, largestOf, type PlacedShortage } from './describe-shortage.ts';
+import { describePeriod, describeTogether, largestOf, type PlacedShortage } from './describe-shortage.ts';
 import { cardTexts as texts, cardTroubles, shortageTexts } from './texts.ts';
 
 const SHOWN = 3;

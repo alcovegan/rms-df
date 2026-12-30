@@ -8,10 +8,10 @@ import { formatCalendarDay, localDayOf } from '@/lib/format.ts';
 import { cn } from '@/lib/utils.ts';
 import type { ReviewedThings } from '@/reviews/reviewed-things.ts';
 import { ReviewPage } from '@/reviews/ReviewPage.tsx';
+import { describeWorth } from '@/reviews/worth.ts';
 
 import { askShortages, pauseOfShortages, type Shortage, type Shortages, shortagesMemory } from './ask-shortages.ts';
 import { describeChoice, keyOf, withoutReviewed } from './chosen-shortages.ts';
-import { describeWorth } from './describe-shortage.ts';
 import { type ReviewBody, reviewForm, type SeenShortage } from './review-form.ts';
 import { ShortageRow } from './ShortageRow.tsx';
 import { listTexts as texts, neverCountedText, nothingMissingText } from './texts.ts';

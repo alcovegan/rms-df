@@ -15,7 +15,7 @@ import { formatCalendarDay, formatMoment, formatMoney, formatPlainPercent, forma
 import { type Memory, useQuestion } from '@/lib/use-question.ts';
 import { cn } from '@/lib/utils.ts';
 import { describeTerm } from '@/purchases/term.ts';
-import { describeWorth } from '@/shortages/describe-shortage.ts';
+import { describeWorth } from '@/reviews/worth.ts';
 import { countReceipts } from '@/shifts/format.ts';
 import { hasSameNumbers } from '@/shifts/same-numbers.ts';
 import { shiftTexts } from '@/shifts/texts.ts';

@@ -5,10 +5,11 @@ import { AppLink } from '@/components/AppLink.tsx';
 import { formatDayAndTime } from '@/lib/format.ts';
 import { ChoiceRow } from '@/reviews/ChoiceRow.tsx';
 import type { RowProps } from '@/reviews/reviewed-things.ts';
+import { describeWorth } from '@/reviews/worth.ts';
 import { formatQuantity } from '@/stock/format.ts';
 
 import type { Shortage } from './ask-shortages.ts';
-import { describeCounts, describeHints, describePeriod, describeWorth } from './describe-shortage.ts';
+import { describeCounts, describeHints, describePeriod } from './describe-shortage.ts';
 import { listTexts as texts, shortageTexts } from './texts.ts';
 
 export function ShortageRow({ one: shortage, inWarehouse, isChosen, hasChanged, now, onChoose }: RowProps<Shortage>) {

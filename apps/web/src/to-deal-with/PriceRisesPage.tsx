@@ -4,8 +4,7 @@ import { EmptyCard } from '@/components/EmptyCard.tsx';
 import { ChoiceRow } from '@/reviews/ChoiceRow.tsx';
 import type { ReviewedThings, RowProps } from '@/reviews/reviewed-things.ts';
 import { ReviewPage } from '@/reviews/ReviewPage.tsx';
-import { describeChoice } from '@/shortages/chosen-shortages.ts';
-import { describeWorth } from '@/shortages/describe-shortage.ts';
+import { describeChoice, describeWorth } from '@/reviews/worth.ts';
 
 import { askToDealWith, pauseOfToDealWith, type PriceRise, type ToDealWith, toDealWithMemory } from './ask-to-deal-with.ts';
 import { describeGrowth, describeReceipts, groupByWarehouse, keyOfRise } from './describe-rise.ts';
@@ -24,7 +23,7 @@ const PRICE_RISES: ReviewedThings<ToDealWith, PriceRise, SeenRise, RiseReviewBod
     return { ...list, priceRises: list.priceRises.filter((rise) => !gone.has(keyOfRise(rise))) };
   },
   countReviewed: ({ priceRises }) => priceRises.length,
-  describeChoice: (chosen) => describeChoice(chosen.map(({ extraCost }) => ({ cost: extraCost }))),
+  describeChoice: (chosen) => describeChoice(chosen.map(({ extraCost }) => extraCost)),
   Row: RiseRow,
   describeNothing: () => (
     <EmptyCard Icon={PackageCheck} heading={nothingDearerText.heading}>

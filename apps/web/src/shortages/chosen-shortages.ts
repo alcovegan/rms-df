@@ -1,9 +1,8 @@
 import { decimal, sumOf } from '@rms/domain';
 
 import type { ExactNumber } from '../lib/exact-number.ts';
+import { describeChoice as describeChoiceOf } from '../reviews/worth.ts';
 import type { Shortage, Shortages, WarehouseShortages } from './ask-shortages.ts';
-import { describeWorth } from './describe-shortage.ts';
-import { listTexts as texts, shortageTexts } from './texts.ts';
 
 /** Stays the same while the quantity changes. Another count of the same evening makes another shortage. */
 export function keyOf({ countId, stockItemId }: Pick<Shortage, 'countId' | 'stockItemId'>): string {
@@ -25,12 +24,8 @@ function sumOfCosts(all: readonly { readonly cost: ExactNumber }[]): ExactNumber
 }
 
 /** «Выбрано 2 на 312,48 ₽». Undefined if nothing is. */
-export function describeChoice(chosen: readonly Pick<Shortage, 'cost'>[]): string | undefined {
-  if (chosen.length === 0) return undefined;
-  const count = `${texts.chosen} ${chosen.length}`;
-  const worth = describeWorth(sumOfCosts(chosen));
-  if (worth === undefined) return count;
-  return `${count} ${texts.worth} ${worth === shortageTexts.lessThanKopeck ? `${texts.sum} ` : ''}${worth}`;
+export function describeChoice(chosen: readonly Shortage[]): string | undefined {
+  return describeChoiceOf(chosen.map(({ cost }) => cost));
 }
 
 /** The list as it is right after these were reviewed, so that nobody has to wait for the next answer. */
