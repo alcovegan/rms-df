@@ -2,6 +2,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 import type { Page } from '@playwright/test';
 
+import { shownFound } from '../../support/count-pages.js';
 import { PHONE_WIDTH } from '../../support/readability.js';
 import { CHANGED_MEANWHILE, LONG_LIST_UPDATE_TIMEOUT_MS, WHO_REVIEWED } from '../../support/shortages-pages.js';
 import { PAGE_UPDATE_TIMEOUT_MS } from '../../support/status-page.js';
@@ -17,6 +18,8 @@ test.use({ viewport: { width: PHONE_WIDTH, height: 740 }, isMobile: true, hasTou
 
 const SECOND_ANSWER_MS = 1_000;
 const SILENT_SERVER_TIMEOUT_MS = 20_000;
+/** Long before a held question is given up. */
+const AT_ONCE_MS = 2_000;
 
 /** 200, 205 and 300 roubles more. */
 async function threeDearer(desk: Desk): Promise<{ readonly oil: StockItem; readonly salt: StockItem; readonly rice: StockItem }> {
@@ -162,6 +165,134 @@ test('it has become dearer still while somebody was choosing: nobody can review 
   expect(pageLine.sent[0]?.body['priceRises']).toEqual([expect.objectContaining({ stockItemId: salt.id })]);
   desk.rememberReview(ofSalt);
   await desk.check('only the salt was reviewed');
+});
+
+/** Of 100, 120 and the receipts between them, so that the last receipt and its price stay what they were. */
+const CHANGES_OF_THE_SUM: readonly { readonly what: string; readonly change: (desk: Desk, oil: StockItem, first: string) => Promise<unknown>; readonly earlier: string; readonly extraCost: string }[] = [
+  { what: 'a receipt from in between is recorded late', change: ({ shop }, oil) => shop.receive([[oil, '100', '900']], 90), earlier: '100', extraCost: '80200' },
+  { what: 'the price before the rise is corrected', change: ({ shop }, _oil, first) => shop.correct('goods_receipt', first, { 1: '50' }), earlier: '50', extraCost: '700' },
+];
+
+/** The oil has become dearer by 200 roubles in all, the salt by 205. */
+async function oilAndSalt(desk: Desk): Promise<{ readonly oil: StockItem; readonly salt: StockItem; readonly first: string }> {
+  const { shop } = desk;
+  const oil = await shop.goods('l');
+  const first = await shop.receive([[oil, '10', '100']], 120);
+  await shop.receive([[oil, '10', '120']], 60);
+  return { oil, first, salt: await desk.item(['100', '120.5']) };
+}
+
+for (const { what, change, earlier, extraCost } of CHANGES_OF_THE_SUM) {
+  test(`${what} while somebody was choosing: the choice is taken off, and nobody signs a sum that they have not seen`, async ({ page, pageLine, desk }) => {
+    const { oil, salt, first } = await oilAndSalt(desk);
+    const ofSalt = await seen(desk, salt);
+    const pages = await choose(page, desk, OLGA, oil, salt);
+    await pages.expectChoice(2, '405.00');
+    await change(desk, oil, first);
+    await pages.waitForBlock([new RegExp(oil.name), shownNewPrice(earlier, '120', 'l'), shownFound(extraCost), SEE_AGAIN], LONG_LIST_UPDATE_TIMEOUT_MS);
+    await expect(pages.checkbox(oil)).not.toBeChecked();
+    await expect(pages.checkbox(salt)).toBeChecked();
+    await pages.expectChoice(1, '205.00');
+    await pages.mainButton.tap();
+    await expect(pages.checkbox(salt)).toHaveCount(0);
+    expect(pageLine.sent.map(({ body }) => body['priceRises'])).toEqual([riseReviewOf(ofSalt).priceRises]);
+    desk.rememberReview(ofSalt);
+    await desk.check('only the salt was reviewed');
+    expect(await desk.api.entriesAbout(oil)).toEqual([]);
+  });
+
+  test(`${what}, and the page does not know it yet: the server refuses the old sum`, async ({ page, pageLine, desk }) => {
+    const { oil, first } = await oilAndSalt(desk);
+    const before = await desk.shownRise(oil);
+    const pages = await choose(page, desk, OLGA, oil);
+    const release = pageLine.holdQuestions('/api/to-deal-with');
+    await change(desk, oil, first);
+    const lines = await pages.lines();
+    await pages.mainButton.tap();
+    await expect.poll(() => pageLine.sent.length).toBe(1);
+    expect(pageLine.sent[0]?.body['priceRises'], 'what the person has seen').toEqual(riseReviewOf([before]).priceRises);
+    release();
+
+    await pages.expectNews(lines, CHANGED_MEANWHILE);
+    await pages.waitForBlock([new RegExp(oil.name), shownFound(extraCost), SEE_AGAIN], PAGE_UPDATE_TIMEOUT_MS);
+    await expect(pages.checkbox(oil)).not.toBeChecked();
+    await desk.check('nothing was reviewed');
+    expect(await desk.api.entriesAbout(oil)).toEqual([]);
+
+    // Whoever has seen it now may mark it.
+    const now = await desk.shownRise(oil);
+    await pages.checkbox(oil).check();
+    await pages.mainButton.tap();
+    await expect(pages.checkbox(oil)).toHaveCount(0);
+    desk.rememberReview([now]);
+    expect((await desk.api.entriesAbout(oil)).map(({ lines }) => lines), 'the journal keeps the sum that was seen').toMatchObject([[{ extraCost: now.extraCost }]]);
+  });
+}
+
+test('what was just reviewed is not in the list any more, although the server has not answered the next question', async ({ page, pageLine, desk }) => {
+  const { oil, salt, rice } = await threeDearer(desk);
+  const open = await seen(desk, oil, salt);
+  const pages = await choose(page, desk, OLGA, oil, salt);
+  const release = pageLine.holdQuestions('/api/to-deal-with');
+  await pages.mainButton.tap();
+  await pages.expectText(RISES_DONE);
+  for (const item of [oil, salt]) await expect(pages.checkbox(item), 'nobody can mark it once more').toHaveCount(0, { timeout: AT_ONCE_MS });
+  await expect(pages.checkbox(rice)).toBeVisible();
+  release();
+  desk.rememberReview(open);
+  await desk.check('two are reviewed');
+});
+
+/** As the page kept its drafts before it asked for the money: the new fields are not there. */
+async function forgetNewFields(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    let forgotten = 0;
+    const without = (value: unknown): unknown => {
+      if (Array.isArray(value)) return value.map(without);
+      if (typeof value !== 'object' || value === null) return value;
+      return Object.fromEntries(Object.entries(value).filter(([name]) => {
+        const isNew = name === 'extraCost' || name === 'earlierPrice';
+        forgotten += Number(isNew);
+        return !isNew;
+      }).map(([name, one]) => [name, without(one)]));
+    };
+    for (const key of Object.keys(sessionStorage)) sessionStorage.setItem(key, JSON.stringify(without(JSON.parse(sessionStorage.getItem(key) ?? 'null'))));
+    return forgotten;
+  });
+}
+
+test('a choice that the page has kept from before the money was asked for: the page works, and what is sent has the money', async ({ page, pageLine, desk }) => {
+  const { oil } = await threeDearer(desk);
+  const open = await seen(desk, oil);
+  const pages = await choose(page, desk, OLGA, oil);
+  expect(await forgetNewFields(page), 'the page keeps what the person has seen').toBeGreaterThan(0);
+  await pages.openRises();
+  await pages.checkbox(oil).check();
+  await pages.choose(WHO_REVIEWED, OLGA);
+  await pages.mainButton.tap();
+  await expect(pages.checkbox(oil)).toHaveCount(0);
+  expect(pageLine.sent.map(({ body }) => body['priceRises'])).toEqual([riseReviewOf(open).priceRises]);
+  desk.rememberReview(open);
+  await desk.check('the oil is reviewed');
+});
+
+test('a review of unknown fate from before the money was asked for is not lost: it can be repeated, and counts once', async ({ page, pageLine, desk }) => {
+  const { oil } = await threeDearer(desk);
+  const open = await seen(desk, oil);
+  const pages = await choose(page, desk, OLGA, oil);
+  pageLine.breakFor('documents', 'answer lost');
+  await pages.mainButton.tap();
+  await expect(pages.mainButton).toHaveText(/повтор/i, { timeout: SILENT_SERVER_TIMEOUT_MS });
+  await forgetNewFields(page);
+  pageLine.repair();
+  await pages.openRises();
+  await expect(pages.mainButton).toHaveText(/повтор/i);
+  await pages.mainButton.tap();
+  await pages.expectText(RISES_DONE);
+  expect(pageLine.sent[1]?.body['id'], 'the same review').toBe(pageLine.sent[0]?.body['id']);
+  expect(await desk.api.entriesAbout(oil)).toHaveLength(1);
+  desk.rememberReview(open);
+  await desk.check('once');
 });
 
 test('an id that is taken by another review: told in words, and it can go under a new one', async ({ page, pageLine, desk, stock }) => {
