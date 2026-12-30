@@ -18,7 +18,7 @@ import type { StockItem } from '../../support/stock-api.js';
 import { WAREHOUSE } from '../../support/stock-pages.js';
 import { OLGA, type StockSystem } from '../../support/stock-system.js';
 import { START_TIMEOUT_MS } from '../../support/system.js';
-import { GREW_DEARER, NO_RISES, NOTHING_TO_DO, RISES_ADDRESS, RISES_DONE, shownExtraCost, shownMinus, shownNewPrice, ToDealWithPages } from '../../support/to-deal-with-pages.js';
+import { BACK_WHEN_DEARER, GREW_DEARER, NO_RISES, NOTHING_TO_DO, PROMISES_TOO_MUCH, RISES_ADDRESS, RISES_DONE, shownExtraCost, shownMinus, shownNewPrice, TELL_WHOM, ToDealWithPages } from '../../support/to-deal-with-pages.js';
 import { Desk, expect, strangeDish, test } from '../../support/to-deal-with-system.js';
 
 /**
@@ -121,6 +121,8 @@ test('the owner marks it, it is gone from the list and the morning, and the jour
   await pages.expectText(RISES_DONE);
   await expect(pages.checkbox(chicken)).toHaveCount(0);
   await pages.expectText(NO_RISES);
+  await pages.expectText(BACK_WHEN_DEARER);
+  await pages.expectNoText(PROMISES_TOO_MUCH);
   desk.rememberReview(priceRises);
   await desk.expectNothing('reviewed');
   await keep(page, 'reviewed');
@@ -172,6 +174,8 @@ test('a dish that RMS does not know: the row opens the day of the venue, and goe
   const row = await pages.rowText(tomYum.name);
   expect.soft(row).toMatch(shownFound('6860'));
   expect.soft(row).toMatch(/(?<!\d)14 порций/);
+  expect.soft(row, 'what to do, and with which code').toMatch(TELL_WHOM);
+  expect.soft(row).toMatch(new RegExp(`код ${tomYum.code}`, 'i'));
   await keep(page, 'an unknown dish');
   await pages.row(tomYum.name).tap();
   await expect(page, 'the day of the last such sale').toHaveURL(`${running().system.webUrl}venues/${venue.id}/${earlier}`);
