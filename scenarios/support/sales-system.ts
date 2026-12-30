@@ -189,6 +189,15 @@ export interface ExpectedDelivery {
   readonly price: string | null;
 }
 
+/** What a goods receipt has brought of one item, all of its lines together. */
+export interface BroughtByReceipt {
+  readonly receiptId: string;
+  readonly itemId: string;
+  readonly at: number;
+  readonly quantity: string;
+  readonly cost: string;
+}
+
 export interface ExpectedShift {
   readonly costing: Costing;
   readonly dishes: readonly SoldDish[];
@@ -226,6 +235,11 @@ export class Shop {
     this.warehouse = trade.stock.newWarehouse();
     this.#isUnknown = isUnknown;
     this.point = isUnknown ? { id: randomUUID(), name: 'неизвестная', warehouse: this.warehouse } : trade.pointOfSale(this.warehouse);
+  }
+
+  /** RMS has never heard of its till. */
+  get isUnknown(): boolean {
+    return this.#isUnknown;
   }
 
   /** The moment so many minutes ago, for a document. */
@@ -455,6 +469,21 @@ export class Shop {
       if (document.kind === 'cooking') return document.item === itemId ? [{ id, at, kind: document.kind, quantity: document.quantity, price: null }] : [];
       const line = document.lines.find(({ item }) => item === itemId);
       return line ? [{ id, at, kind: document.kind, quantity: line.quantity, price: line.price }] : [];
+    });
+    return found.toSorted((one, other) => one.at - other.at);
+  }
+
+  /** What every goods receipt in force has brought, in the order of happening. An opening balance is no receipt. */
+  get receipts(): readonly BroughtByReceipt[] {
+    const found = this.#recorded.flatMap(({ id, at, document }) => {
+      if (document.kind !== 'goods_receipt') return [];
+      return [...Map.groupBy(document.lines, ({ item }) => item)].map(([itemId, lines]) => ({
+        receiptId: id,
+        itemId,
+        at,
+        quantity: exactSum(lines.map(({ quantity }) => quantity)),
+        cost: exactSum(lines.map(({ quantity, price }) => multiplyExact(quantity, price))),
+      }));
     });
     return found.toSorted((one, other) => one.at - other.at);
   }

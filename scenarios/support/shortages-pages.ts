@@ -19,7 +19,7 @@ export const SHORTAGES_ADDRESS = 'shortages';
 const HEADING = /^недостачи$/i;
 /** The heading of the card on the morning screen, and the cards around it. */
 const CARD = /^недостач/i;
-const OTHER_CARDS = '^(фудкост|выручка|заведения)';
+const OTHER_CARDS = '^(фудкост|выручка|заведения|разобрать сегодня)';
 
 /** What a shortage is, and that it is another matter than the overspend. */
 export const WHAT_IT_IS = /посчитали меньше, чем должно быть по уч[её]ту/i;
@@ -109,6 +109,12 @@ export interface Box {
   readonly height: number;
 }
 
+export interface Card {
+  readonly text: string;
+  readonly box: Box;
+  readonly color: readonly number[];
+}
+
 /** Pages of ticket 11 on top of the earlier ones. */
 export class ShortagesPages extends MorningPages {
   /** The browser lives at the moment of the prepared answers. Before the first page is opened. */
@@ -152,13 +158,18 @@ export class ShortagesPages extends MorningPages {
     return this.part(CARD);
   }
 
+  /** The card «Недостача» of the morning screen. */
+  card(): Promise<Card> {
+    return this.cardAround(this.cardHeading, OTHER_CARDS);
+  }
+
   /**
-   * The card «Недостача» of the morning screen: the largest part of the page around its heading that has no other card in it.
+   * A card of the morning screen: the largest part of the page around its heading that has none of the other cards in it.
    * Its text, where it stands, and the colour that is really painted below it.
    */
-  async card(): Promise<{ readonly text: string; readonly box: Box; readonly color: readonly number[] }> {
-    await expect(this.cardHeading).toBeVisible();
-    const card = await this.cardHeading.evaluate((heading, others) => {
+  protected async cardAround(cardHeading: Locator, otherCards: string): Promise<Card> {
+    await expect(cardHeading).toBeVisible();
+    const card = await cardHeading.evaluate((heading, others) => {
       const isOther = new RegExp(others, 'i');
       const hasOther = (element: Element) => [...element.querySelectorAll('h1, h2, h3, h4')].some((one) => one.matches('h1') || isOther.test(one.textContent?.trim() ?? ''));
       let found = heading as HTMLElement;
@@ -174,7 +185,7 @@ export class ShortagesPages extends MorningPages {
       }
       const { x, y, width, height } = found.getBoundingClientRect();
       return { text: found.innerText, box: { x, y: y + window.scrollY, width, height }, color: [...context.getImageData(0, 0, 1, 1).data].slice(0, 3) };
-    }, OTHER_CARDS);
+    }, otherCards);
     return { ...card, text: plainSpaces(card.text) };
   }
 
