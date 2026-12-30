@@ -74,3 +74,7 @@ describe('refuses', () => {
     expect(() => calculate(documents)).toThrow(reason);
   });
 });
+
+test('less than nothing cannot be made, not even out of nothing', () => {
+  expect(() => calculate([cooking('sauce', '-1', '1', {})])).toThrow(/make less than zero/);
+});

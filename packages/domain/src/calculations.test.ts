@@ -13,3 +13,7 @@ test.each([
 test.each([undefined, null, {}, { amount: 176.505 }, { amount: 'a lot' }])('round-money refuses %j', (input) => {
   expect(() => calculations['round-money']?.(input)).toThrow(/"amount"|decimal number/);
 });
+
+test('shift-total refuses a list with a number of JavaScript among the texts', () => {
+  expect(() => calculations['shift-total']?.({ sums: ['450.5', 0.07] })).toThrow(/list of texts in "sums"/);
+});

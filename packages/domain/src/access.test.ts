@@ -35,3 +35,7 @@ describe('declaration of access', () => {
     expect(findAccessProblem(declaration)).toMatch(reason);
   });
 });
+
+test.each([[{ section: 'menu' }], [{ section: 'menu', level: 5 }]])('a level that is missing or no text is called so, not an unknown one: %j', (declaration) => {
+  expect(findAccessProblem(declaration)).toBe('no level is declared');
+});
