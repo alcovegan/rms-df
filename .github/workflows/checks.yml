@@ -48,22 +48,36 @@ jobs:
         run: node checks/build.ts
 
   tests:
-    name: unit tests, earlier tests
+    name: unit tests
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: *change
       - uses: ./.github/actions/prepare
       - name: Unit tests
         run: node checks/unit-tests.ts
-      # The scenarios of main run here only if the change has edited them, otherwise the next job runs the same files.
+
+  # The scenarios of main run here only if the change has edited them or their helpers, otherwise the next job runs the same
+  # files. All of them in one row would take an hour.
+  earlier:
+    name: earlier tests ${{ matrix.part }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1/4, 2/4, 3/4, 4/4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: *change
+      - uses: ./.github/actions/prepare
       - name: Browser for the scenarios
-        if: ${{ !cancelled() }}
         run: pnpm exec playwright install --with-deps chromium
       - name: Tests of main against this code
-        if: ${{ !cancelled() }}
-        run: node checks/earlier-tests.ts --base "$BASE" --only-edited-scenarios
+        env:
+          PART: ${{ matrix.part }}
+        run: node checks/earlier-tests.ts --base "$BASE" --only-edited-scenarios --shard "$PART"
 
   scenarios:
     name: scenarios ${{ matrix.part }}
@@ -72,7 +86,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1/4, 2/4, 3/4, 4/4]
+        part: [1/6, 2/6, 3/6, 4/6, 5/6, 6/6]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: *change
@@ -95,7 +109,7 @@ jobs:
   # A skipped or cancelled job is not a success either.
   all:
     if: ${{ always() }}
-    needs: [code, tests, scenarios]
+    needs: [code, tests, earlier, scenarios]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
