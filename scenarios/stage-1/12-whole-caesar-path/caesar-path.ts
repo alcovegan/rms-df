@@ -21,7 +21,7 @@ import { measureWidth, PHONE_WIDTH } from '../../support/readability.js';
 import { SalesApi } from '../../support/sales-api.js';
 import { PARTIAL, SalesPages, shownCost, shownFoodCost, shownOwnCost, shownSum } from '../../support/sales-pages.js';
 import { CAESAR, PIZZA_WAREHOUSE } from '../../support/sales-system.js';
-import { wholeNumber } from '../../support/shifts-page.js';
+import { shownDay, wholeNumber } from '../../support/shifts-page.js';
 import { ShortagesApi } from '../../support/shortages-api.js';
 import { NEVER_COUNTED, NOT_IN_OVERSPEND, REASONS, sentencesOfBoth, ShortagesPages } from '../../support/shortages-pages.js';
 import { PAGE_UPDATE_TIMEOUT_MS } from '../../support/status-page.js';
@@ -340,9 +340,10 @@ export class CaesarPath {
   /** 8. Everything that a person has done, the last thing first, and nothing else. What the till has sold is no entry. */
   async readJournal(): Promise<void> {
     const pages = this.#purchases;
+    const { day } = await this.#askMorning();
     const entries: readonly (readonly [action: string, userName: string, ...shown: RegExp[]])[] = [
       ['stock_count_recorded', ANNA, /инвентаризац/i, new RegExp(CHICKEN), shownQuantity('12.2'), /недостач/i, shownQuantity('0.8')],
-      ['food_cost_target_recorded', OLGA, shownTarget('13'), new RegExp(VENUE)],
+      ['food_cost_target_recorded', OLGA, shownTarget('13'), new RegExp(VENUE), /действует с/i, shownDay(day)],
       ['cooking_recorded', PETR, /готов/i, named({ name: SAUCE }), shownQuantity('2'), shownQuantity('1.2', 'l')],
       ['goods_receipt_recorded', PETR, /при[её]м/i, new RegExp(CHICKEN_SUPPLIER), new RegExp(CHICKEN), shownQuantity('9.5'), shownPrice('360')],
       ['purchase_order_recorded', ANNA, /заказ/i, new RegExp(CHICKEN_SUPPLIER), new RegExp(CHICKEN), shownQuantity('10'), shownPrice('350')],
