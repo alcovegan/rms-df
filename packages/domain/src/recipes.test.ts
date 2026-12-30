@@ -99,3 +99,26 @@ describe('a circle', () => {
     );
   });
 });
+
+test('of two recipes of the same day the one recorded later is in force, in whatever order the database returns them', () => {
+  const [first, second] = recipesOf([['sauce', '2026-03-10', 'first'], ['sauce', '2026-03-10', 'second']]);
+  if (!first || !second) throw new Error('There are two recipes');
+
+  expect(recipeInForce([first, second], '2026-03-10')).toBe(second);
+  expect(recipeInForce([second, first], '2026-03-10')).toBe(second);
+});
+
+/** Looking at every way anew would take seconds: every level doubles their number. */
+const LEVELS = 24;
+const ONE_LOOK_MS = 1_000;
+
+test('a preparation that is reached by millions of ways is looked at once', { timeout: ONE_LOOK_MS }, () => {
+  const DAY = '2026-03-10';
+  const recorded = recipesOf(
+    Array.from({ length: LEVELS }, (_, level) => level).flatMap((level): Fact[] =>
+      ['left', 'right'].map((side) => [`${side} ${level}`, DAY, `left ${level + 1}`, `right ${level + 1}`]),
+    ),
+  );
+
+  expect(isInCircle(recorded, { preparationId: 'dish', validFrom: DAY, recordingOrder: recorded.length + 1, ingredientIds: ['left 0', 'right 0'] })).toBe(false);
+});
