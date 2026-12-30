@@ -46,6 +46,19 @@ test.each([
   expect(row?.text.startsWith(beginning)).toBe(true);
 });
 
+test('what has brought in nothing has no sum and no zero, and stands at the end', () => {
+  const free = unknownOf({ sum: '0', dishes: [{ dishName: 'Комплимент', quantity: '3' }] });
+  const returned = unknownOf({ sum: '-450', dishes: [{ dishName: 'Плов', quantity: '-1' }] });
+  const several = unknownOf({ sum: '0', dishes: dishes('Чай', 'Морс') });
+  const rows = rowsOf({ unknownDishes: [free, returned, several, unknownOf({ sum: '100' })] });
+  expect(rows.map(({ money, text }) => [money, text])).toEqual([
+    ['100', 'За 28 дней продали 14 порций на 100 ₽, себестоимость не посчитана.'],
+    [undefined, 'За 28 дней продали 3 порции, себестоимость не посчитана.'],
+    [undefined, 'Есть в продажах за 28 дней, себестоимость не посчитана.'],
+    [undefined, 'Чай, Морс. Есть в продажах за 28 дней, себестоимость не посчитана.'],
+  ]);
+});
+
 test('without a venue the row names the till, if RMS knows it, and leads to the shifts', () => {
   const nowhere = { venueId: null, venueName: null };
   const rows = rowsOf({ unknownDishes: [unknownOf(nowhere), unknownOf({ ...nowhere, pointOfSaleName: null }), unknownOf({ ...nowhere, pointOfSaleName: null })] });

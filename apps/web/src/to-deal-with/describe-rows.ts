@@ -61,7 +61,11 @@ function describeUnknown({ pointOfSaleName, venueId, venueName, dishes, sum, las
   const only = dishes.length === 1 ? first : undefined;
   const what = only ? only.dishName === '' ? texts.namelessDish : `${texts.dish} «${only.dishName}»` : `${dishes.length}\u00A0${dishWords[plurals.select(dishes.length)] ?? ''} ${texts.fromTill}`;
   const names = only ? '' : `${listNames(dishes.map(({ dishName }) => dishName || texts.namelessDish))}. `;
-  const sold = [texts.sold, ...(only ? [formatPortions(only.quantity)] : []), texts.worth, formatMoney(sum)].join(' ');
+  const portions = only && decimal(only.quantity).isMoreThan('0') ? [formatPortions(only.quantity)] : [];
+  // What was given away or only returned has brought in nothing: then no sum is told, and no zero.
+  const isWorth = describeWorth(sum) !== undefined;
+  const revenue = isWorth ? [texts.worth, formatMoney(sum)] : [];
+  const sold = portions.length + revenue.length > 0 ? [texts.sold, ...portions, ...revenue].join(' ') : texts.wasSold;
   return {
     // Two tills that RMS does not know have nothing of their own.
     key: `unknown-dishes/${index}`,
@@ -69,7 +73,7 @@ function describeUnknown({ pointOfSaleName, venueId, venueName, dishes, sum, las
     heading: `${texts.notKnown} ${what}`,
     text: `${names}${sold}, ${texts.notCosted}`,
     place: venueName ?? pointOfSaleName ?? texts.unknownTill,
-    money: sum,
+    ...(isWorth && { money: sum }),
     address: venueId === null ? SHIFTS_ADDRESS : venueDayAddress(venueId, lastDay),
   };
 }

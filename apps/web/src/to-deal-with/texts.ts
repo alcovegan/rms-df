@@ -32,6 +32,8 @@ export const rowTexts = {
   fromTill: 'из кассы',
   /** The portions of the only dish and the sum follow. */
   sold: 'За 28 дней продали',
+  /** Instead of it if there is neither a number of portions nor a sum. */
+  wasSold: 'Есть в продажах за 28 дней',
   worth: 'на',
   notCosted: 'себестоимость не посчитана.',
   unknownTill: 'Касса, которой RMS не знает',
