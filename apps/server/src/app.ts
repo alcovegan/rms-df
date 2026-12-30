@@ -31,10 +31,11 @@ import { stockRoute } from './stock/stock-route.ts';
 import type { StockReader } from './stock/stock-store.ts';
 import { clockRoute } from './system/clock-route.ts';
 import { statusRoute, type StatusRouteOptions } from './system/status-route.ts';
+import { versionRoute, type VersionRouteOptions } from './system/version-route.ts';
 import { shiftsRoute, type ShiftsRouteOptions } from './till/shifts-route.ts';
 import { usersRoute, type UsersRouteOptions } from './users/users-route.ts';
 
-export interface AppOptions extends StatusRouteOptions {
+export interface AppOptions extends StatusRouteOptions, VersionRouteOptions {
   readonly logger?: FastifyServerOptions['logger'];
   /** Without them there is no address of the shifts. */
   readonly shifts?: ShiftsRouteOptions;
@@ -94,7 +95,7 @@ const OPENAPI_VERSION = '3.1.0';
 const openapiDescriptionSchema = z.looseObject({ openapi: z.string() });
 
 /** The whole HTTP interface without a port and without a database, so tests can call it directly. */
-export async function buildApp({ logger = false, readDatabaseTime, shifts, shift, menu, stock }: AppOptions) {
+export async function buildApp({ logger = false, readDatabaseTime, version, shifts, shift, menu, stock }: AppOptions) {
   // The page asks for the status every few seconds: a line for each request would bury everything else.
   const logController = new LogController({ disableRequestLogging: true });
   const app = Fastify({ logger, logController, frameworkErrors: answerError }).withTypeProvider<ZodTypeProvider>();
@@ -120,6 +121,7 @@ export async function buildApp({ logger = false, readDatabaseTime, shifts, shift
   );
 
   await app.register(statusRoute, { readDatabaseTime });
+  await app.register(versionRoute, { version });
   await app.register(clockRoute, { readDatabaseTime });
   if (shifts) await app.register(shiftsRoute, shifts);
   if (shift) await app.register(shiftRoute, shift);
