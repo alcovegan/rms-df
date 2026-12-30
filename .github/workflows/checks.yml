@@ -46,7 +46,7 @@ jobs:
       - name: Build
         if: ${{ !cancelled() }}
         run: node checks/build.ts
-      # Runs no scenario. A change of texts alone gets no further, and a ticket has to be in order there too.
+      # Runs no scenario. For a change of texts alone this is all, and a ticket has to be in order there too.
       - name: Tickets
         if: ${{ !cancelled() }}
         run: node checks/scenarios.ts --base "$BASE" --list
@@ -62,7 +62,7 @@ jobs:
       - name: Unit tests
         run: node checks/unit-tests.ts
 
-  # A change of nothing but texts runs no scenarios, see .github/actions/prepare.
+  # A change of nothing but texts runs no scenarios, and neither does main after a merge, see .github/actions/prepare.
   #
   # The scenarios of main run here only if the change has edited them or their helpers, otherwise the next job runs the same
   # files. All of them in one row would take an hour.
@@ -80,10 +80,10 @@ jobs:
       - id: prepare
         uses: ./.github/actions/prepare
       - name: Browser for the scenarios
-        if: ${{ steps.prepare.outputs.texts-only != 'true' }}
+        if: ${{ steps.prepare.outputs.needs-scenarios != 'false' }}
         run: pnpm exec playwright install --with-deps chromium
       - name: Tests of main against this code
-        if: ${{ steps.prepare.outputs.texts-only != 'true' }}
+        if: ${{ steps.prepare.outputs.needs-scenarios != 'false' }}
         env:
           PART: ${{ matrix.part }}
         run: node checks/earlier-tests.ts --base "$BASE" --only-edited-scenarios --shard "$PART"
@@ -102,10 +102,10 @@ jobs:
       - id: prepare
         uses: ./.github/actions/prepare
       - name: Browser for the scenarios
-        if: ${{ steps.prepare.outputs.texts-only != 'true' }}
+        if: ${{ steps.prepare.outputs.needs-scenarios != 'false' }}
         run: pnpm exec playwright install --with-deps chromium
       - name: Scenarios of resolved tickets
-        if: ${{ steps.prepare.outputs.texts-only != 'true' }}
+        if: ${{ steps.prepare.outputs.needs-scenarios != 'false' }}
         env:
           PART: ${{ matrix.part }}
         run: node checks/scenarios.ts --base "$BASE" --shard "$PART"

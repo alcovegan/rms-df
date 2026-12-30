@@ -2,9 +2,9 @@ name: Prepare the change
 description: Puts the change on top of the current main and installs Node, pnpm and the packages.
 
 outputs:
-  texts-only:
-    description: "\"true\" if the change touches nothing but texts (.md), so no scenario can end in another way than on main."
-    value: ${{ steps.kind.outputs.texts-only }}
+  needs-scenarios:
+    description: "\"false\" if no scenario can end in another way than it already has: only texts (.md) have changed, or main has just got what was checked before the merge."
+    value: ${{ steps.kind.outputs.needs-scenarios }}
 
 runs:
   using: composite
@@ -21,16 +21,22 @@ runs:
       run: git merge --quiet --no-edit origin/main
 
     # A ticket that becomes resolved, or no longer is, is a text too, but it decides which scenarios have to pass. BASE comes
-    # from the workflow. In doubt everything runs. Without a pipe: with "pipefail" an early end of grep would look like "no".
+    # from the workflow. Without a pipe: with "pipefail" an early end of grep would look like "no".
+    #
+    # A pull request has to be up to date with main and green before it is merged. So the files after the merge are those that
+    # were checked, and the merge commit has the very same tree as its second parent. In doubt everything runs.
     - id: kind
-      name: Are there only texts in the change
+      name: Can a scenario end in another way than before
       shell: bash
       run: |
         files=$(git -c core.quotePath=false diff --no-renames --name-only "$BASE...HEAD")
         tickets=$(git diff --no-renames --unified=0 "$BASE...HEAD" -- .scratch)
-        texts_only=true
-        if [ -z "$files" ] || grep -qv '\.md$' <<< "$files" || grep -qiE '^[+-].*status.*resolved' <<< "$tickets"; then texts_only=false; fi
-        echo "texts-only=$texts_only" | tee -a "$GITHUB_OUTPUT"
+        needed=false
+        if [ -z "$files" ] || grep -qv '\.md$' <<< "$files" || grep -qiE '^[+-].*status.*resolved' <<< "$tickets"; then needed=true; fi
+        if [ "$GITHUB_EVENT_NAME" = push ] && checked=$(git rev-parse --quiet --verify "$GITHUB_SHA^2^{tree}"); then
+          if [ "$checked" = "$(git rev-parse "$GITHUB_SHA^{tree}")" ]; then needed=false; fi
+        fi
+        echo "needs-scenarios=$needed" | tee -a "$GITHUB_OUTPUT"
 
     # Both versions come from package.json.
     - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
