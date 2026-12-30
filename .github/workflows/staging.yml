@@ -1,0 +1,144 @@
+# Publishes every version of main as an image and tells the staging server which one to take: it follows the tag "staging".
+# GitHub knows nothing about the server, and the server has no key of GitHub.
+#
+# A version gets the tag only after it has come up here, with the same deploy/staging/staging.sh that the server runs. How it
+# all works: docs/staging.md
+name: staging
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  # Two versions take turns. Of those that wait GitHub keeps only the last one, and that is the one to publish.
+  group: staging
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/alcovegan/rms-df
+  REVISION: ${{ github.sha }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The scenarios and this file come before the code.
+      - id: ready
+        name: Is there anything to publish
+        run: |
+          if [ -f Dockerfile ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "There is no Dockerfile yet, nothing to do."
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Without the description of the build: it would turn one image into a list of two.
+      - id: build
+        name: Build the image
+        if: ${{ steps.ready.outputs.exists == 'true' }}
+        run: |
+          time=$(TZ=UTC git show --no-patch --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd "$REVISION")
+          docker build --platform linux/amd64 --provenance=false --sbom=false \
+            --build-arg "RMS_VERSION=$REVISION" --build-arg "RMS_VERSION_TIME=$time" --tag "$IMAGE:$REVISION" .
+
+      - id: push
+        name: Push it under the number of the commit
+        if: ${{ steps.ready.outputs.exists == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$GH_TOKEN"
+          docker push --quiet "$IMAGE:$REVISION"
+
+      # From a registry of this machine: a package that GitHub has just created is private, and the script has no key.
+      - id: check
+        name: Bring it up as the server would
+        if: ${{ steps.ready.outputs.exists == 'true' }}
+        run: |
+          registry=127.0.0.1:25909
+          docker run --detach --publish "$registry:5000" \
+            registry:2@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373
+          curl --silent --show-error --fail --retry 10 --retry-delay 1 --retry-all-errors --output /dev/null "http://$registry/v2/"
+          docker tag "$IMAGE:$REVISION" "$registry/rms-df:staging"
+          docker push --quiet "$registry/rms-df:staging"
+
+          home="$RUNNER_TEMP/staging"
+          mkdir "$home"
+          container=$(docker create "$IMAGE:$REVISION")
+          docker export "$container" | tar --extract --to-stdout --wildcards '*deploy/staging/staging.sh' > "$home/staging.sh"
+          docker rm "$container" > /dev/null
+          chmod u+x "$home/staging.sh"
+
+          password=$(openssl rand -hex 16)
+          hash=$(docker run --rm --network none --entrypoint caddy "$IMAGE:$REVISION" hash-password --plaintext "$password")
+          (
+            umask 077
+            {
+              echo "STAGING_IMAGE='$registry/rms-df:staging'"
+              echo "STAGING_PASSWORD_HASH='$hash'"
+              echo "DATABASE_OWNER_PASSWORD='$(openssl rand -hex 16)'"
+              echo "DATABASE_APP_PASSWORD='$(openssl rand -hex 16)'"
+              echo "STAGING_MIN_FREE_GB='1'"
+            } > "$home/staging.env"
+          )
+          "$home/staging.sh" update
+          "$home/staging.sh" status
+
+          address=http://127.0.0.1:18700
+          version=$(curl --silent --show-error --fail --user "rms:$password" "$address/api/system/version" | jq --raw-output .version)
+          [ "$version" = "$REVISION" ]
+          [ "$(curl --silent --output /dev/null --write-out '%{http_code}' "$address/")" = 401 ]
+
+      - name: What the programs have said
+        if: ${{ failure() && steps.check.outcome == 'failure' }}
+        run: |
+          docker ps --all
+          for container in $(docker ps --all --quiet --filter label=com.docker.compose.project=rms-staging); do
+            docker logs --tail 100 "$container" 2>&1
+          done
+
+      # Somebody may start an old run again: then main is somewhere else, and staging must not go back.
+      - id: move
+        name: Tell the server to take it
+        if: ${{ steps.ready.outputs.exists == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [ "$latest" = "$REVISION" ]; then
+            docker tag "$IMAGE:$REVISION" "$IMAGE:staging"
+            docker push --quiet "$IMAGE:staging"
+          else
+            echo "main is already at $latest, its own run moves the tag."
+          fi
+
+      # The version that staging works with stays, however old it is.
+      - id: clean
+        name: Keep the last ten versions
+        if: ${{ steps.ready.outputs.exists == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSIONS: users/${{ github.repository_owner }}/packages/container/rms-df/versions
+        run: |
+          gh api --paginate "$VERSIONS?per_page=100" > "$RUNNER_TEMP/versions.json"
+          jq --slurp --raw-output '
+            add | sort_by(.created_at) | reverse | .[10:][]
+            | select(.metadata.container.tags | index("staging") | not) | .id
+          ' "$RUNNER_TEMP/versions.json" > "$RUNNER_TEMP/old"
+          while read -r id; do
+            gh api --method DELETE "$VERSIONS/$id" < /dev/null
+          done < "$RUNNER_TEMP/old"

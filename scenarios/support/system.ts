@@ -32,7 +32,7 @@ const QUIET_TILL = { TILL_POLL_SECONDS: '300' };
 
 /** What the outer `pnpm test:scenarios`, Playwright or the developer's shell must not pass on to the system. */
 const FOREIGN_VARIABLE =
-  /^(npm_.*|pnpm_config_.*|pnpm_script_.*|init_cwd|compose_.*|port|.*_port|git_.*|database_.*|postgres_.*|pg[a-z]+|node_options|node_env|till_.*|training_till_.*|test_.*|playwright_.*|pw_?test_.*|force_color|debug.*|vite_.*)$/i;
+  /^(npm_.*|pnpm_config_.*|pnpm_script_.*|init_cwd|compose_.*|port|.*_port|host|rms_.*|staging_.*|git_.*|database_.*|postgres_.*|pg[a-z]+|node_options|node_env|till_.*|training_till_.*|test_.*|playwright_.*|pw_?test_.*|force_color|debug.*|vite_.*)$/i;
 
 /**
  * Every program of `pnpm dev` with a port of its own. The scenarios give each of them a free port, watch that nobody
