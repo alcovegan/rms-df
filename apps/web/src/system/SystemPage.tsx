@@ -1,11 +1,14 @@
 import { CircleCheck, DatabaseZap, LoaderCircle, type LucideIcon, ServerOff } from 'lucide-react';
 
 import { Card } from '@/components/ui/card.tsx';
+import { formatFullMoment } from '@/lib/format.ts';
 import { cn } from '@/lib/utils.ts';
 
+import type { SystemVersion } from './check-version.ts';
 import { type PageState, pageTexts, stateTexts } from './texts.ts';
 import { TextWithCommand } from './TextWithCommand.tsx';
 import { useSystemStatus } from './use-system-status.ts';
+import { useSystemVersion } from './use-system-version.ts';
 
 interface StateLook {
   readonly Icon: LucideIcon;
@@ -22,11 +25,15 @@ const stateLooks: Record<PageState, StateLook> = {
   'server-down': { Icon: ServerOff, ...BAD_LOOK },
 };
 
+/** As git shows it. */
+const SHORT_NUMBER_LENGTH = 7;
+
 const timeFormat = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 const dateFormat = new Intl.DateTimeFormat('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
 
 export function SystemPage() {
   const status = useSystemStatus();
+  const version = useSystemVersion();
   const state = status?.state ?? 'loading';
   const { heading, explanation } = stateTexts[state];
   const { Icon, card, icon } = stateLooks[state];
@@ -50,9 +57,16 @@ export function SystemPage() {
         </div>
         {status?.state === 'working' && <DatabaseTime iso={status.databaseTime} />}
       </Card>
-      <p className="px-2 text-sm text-muted-foreground">{pageTexts.updatesItself}</p>
+      <div className="flex flex-col gap-1 px-2 text-sm text-muted-foreground sm:flex-row sm:justify-between sm:gap-4">
+        <p>{pageTexts.updatesItself}</p>
+        {version && <VersionLine version={version} />}
+      </div>
     </div>
   );
+}
+
+function VersionLine({ version: { number, time } }: { readonly version: SystemVersion }) {
+  return <p title={number}>{pageTexts.version(number.slice(0, SHORT_NUMBER_LENGTH), formatFullMoment(time))}</p>;
 }
 
 function DatabaseTime({ iso }: { readonly iso: string }) {

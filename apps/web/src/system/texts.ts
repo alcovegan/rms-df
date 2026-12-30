@@ -36,4 +36,5 @@ export const stateTexts: Record<PageState, StateText> = {
 export const pageTexts = {
   databaseTime: 'Время в базе данных',
   updatesItself: 'Страница обновляется сама',
+  version: (shortNumber: string, moment: string) => `Версия ${shortNumber} от ${moment}`,
 } as const;
