@@ -9,7 +9,8 @@ const adjustTest = (current: string) => current.replace("toBe('abab')", "toBe('a
 const BROKEN = 'broken\n';
 const SKIP_EVERYTHING = `export default { test: { include: ['no-such-file.ts'], passWithNoTests: true } };\n`;
 
-test.describe.configure({ mode: 'default', timeout: 240_000 });
+/** Every scenario has a repository of its own, so they may run at once. */
+test.describe.configure({ mode: 'parallel', timeout: 240_000 });
 
 function runEarlierTests(sandbox: Sandbox): Promise<CommandResult> {
   return sandbox.run('node', 'checks/earlier-tests.ts', '--base', 'main');

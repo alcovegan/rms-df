@@ -8,6 +8,8 @@ name: staging
 on:
   push:
     branches: [main]
+    # Texts are not in the image. The stand then stays at the last commit that has changed the program.
+    paths-ignore: ['**.md']
 
 permissions:
   contents: read

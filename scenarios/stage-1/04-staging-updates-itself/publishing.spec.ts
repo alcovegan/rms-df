@@ -34,9 +34,9 @@ const test = base.extend<{ readonly workflow: Workflow; readonly publishing: Wor
 test.describe.configure({ mode: 'default' });
 
 test.describe('what the workflow may do', () => {
-  test('it runs after a push to main and never else', async ({ workflow }) => {
+  test('it runs after a push to main and never else, and not for texts alone: they are not in the image', async ({ workflow }) => {
     expect(workflow.triggers).toEqual(['push']);
-    expect(workflow.trigger('push')).toEqual({ branches: ['main'] });
+    expect(workflow.trigger('push')).toEqual({ branches: ['main'], 'paths-ignore': ['**.md'] });
   });
 
   test('it may write packages and nothing else', async ({ workflow }) => {
