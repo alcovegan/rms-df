@@ -22,6 +22,13 @@ export function query(container: string, sql: string): string {
   return inDatabase(container, 'psql', '-X', '-q', '-A', '-t', '-v', 'ON_ERROR_STOP=1', '-c', sql);
 }
 
+/**
+ * The same from the database `postgres`, next to the one of RMS. A connection to that one would keep others from copying it.
+ */
+export function queryFromOutside(container: string, sql: string): string {
+  return inDatabase(container, 'psql', '-X', '-q', '-A', '-t', '-v', 'ON_ERROR_STOP=1', '-d', 'postgres', '-c', sql);
+}
+
 /** Runs the SQL without waiting for it here. The promise ends together with it. */
 export async function queryInBackground(container: string, sql: string): Promise<void> {
   const { exitCode, output } = await run('docker', ['exec', container, 'sh', '-c', AS_IMAGE_USER, 'sh', 'psql', '-X', '-q', '-v', 'ON_ERROR_STOP=1', '-c', sql]);
@@ -77,7 +84,16 @@ export function databaseClock(container: string): number {
 
 /** Structure and data of the database as text, equal for equal contents. */
 export function dumpDatabase(container: string): string {
-  return inDatabase(container, 'pg_dump', `--exclude-schema=${QUEUE_SCHEMA}`)
+  return dump(container);
+}
+
+/** Only the structure, together with the rights of every role. */
+export function dumpStructure(container: string): string {
+  return dump(container, '--schema-only');
+}
+
+function dump(container: string, ...options: string[]): string {
+  return inDatabase(container, 'pg_dump', `--exclude-schema=${QUEUE_SCHEMA}`, ...options)
     .split('\n')
     .filter((line) => !/^\\(un)?restrict /.test(line)) // a random key, new in every dump
     .join('\n');

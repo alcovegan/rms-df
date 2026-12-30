@@ -1,4 +1,5 @@
 import { lines, runSync } from './commands.js';
+import { type Mapping, parseObjects } from './json.js';
 
 const PROJECT_LABEL = 'com.docker.compose.project';
 const SERVICE_LABEL = 'com.docker.compose.service';
@@ -25,14 +26,30 @@ export function projectVolumes(project: string): string[] {
 }
 
 export function databaseContainer(project: string): string {
-  const serviceFilter = ['--filter', `label=${SERVICE_LABEL}=${DATABASE_SERVICE}`];
+  return serviceContainer(project, DATABASE_SERVICE);
+}
+
+/** The only container of the service, whatever state it is in. */
+export function serviceContainer(project: string, service: string): string {
+  const serviceFilter = ['--filter', `label=${SERVICE_LABEL}=${service}`];
   const [id, ...others] = lines(
     docker('ps', '--all', '--quiet', '--no-trunc', ...projectFilter(project), ...serviceFilter),
   );
   if (!id || others.length > 0) {
-    throw new Error(`Expected one container of service "${DATABASE_SERVICE}" in project "${project}"`);
+    throw new Error(`Expected one container of service "${service}" in project "${project}"`);
   }
   return id;
+}
+
+/** Label by which everything of a project is found and removed again, see `removeProject`. */
+export function projectLabel(project: string): string {
+  projectFilter(project);
+  return `${PROJECT_LABEL}=${project}`;
+}
+
+/** Everything Docker knows about the containers. */
+export function inspectContainers(containers: readonly string[]): Mapping[] {
+  return containers.length === 0 ? [] : parseObjects(docker('inspect', '--type', 'container', ...containers));
 }
 
 /** Names of the volumes mounted into the container. */
