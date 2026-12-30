@@ -164,6 +164,24 @@ test('the power fails while a server that hangs is being waited for: the next ca
   await expectRemembered(stand, version);
 });
 
+test('a "reset" that was killed halfway is finished by the next call of the timer', async ({ stand }) => {
+  const { documentId } = await stand.receiveGoods();
+
+  const torn = stand.start('reset');
+  try {
+    await waitDuring(torn, 'the server is stopped', () => !stand.runningServices().includes('server'));
+  } finally {
+    torn.kill();
+  }
+  const next = await stand.run('update');
+
+  expect(next.exitCode, next.output).toBe(0);
+  await stand.expectHealthy();
+  expect(await stand.recordedDocuments()).not.toContain(documentId);
+  // There is a group again, so people can go on.
+  await stand.receiveGoods();
+});
+
 test.describe('during an update', () => {
   test.use({ httpCredentials: { username: LOGIN, password: PASSWORD } });
 
@@ -192,6 +210,8 @@ test.describe('during an update', () => {
         expect(exitCode, `${command}: ${output}`).toBe(1);
       }
       expect(Date.now() - startedAt).toBeLessThan(LOCKED_ANSWER_MS);
+      const status = await stand.run('status');
+      expect(status.output, 'who asks for the state gets it, also now').toContain(stand.current.number.slice(0, 7));
       expect(stand.containers()).toEqual(before);
 
       expect((await stand.ask('/')).status, 'the page itself is there').toBe(200);

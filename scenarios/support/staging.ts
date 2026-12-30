@@ -33,8 +33,9 @@ const EXECUTABLE = 0o755;
 export const LOGIN = 'rms';
 /** New for every run and nowhere in the repository. */
 export const PASSWORD = randomBytes(12).toString('hex');
-/** As `openssl rand -base64` makes them: some of the characters mean something else in an address. */
-const OWNER_PASSWORD = `${randomBytes(9).toString('base64url')}+/owner==`;
+/** Some of the characters mean something else in an address, in a shell or to Compose. */
+const OWNER_PASSWORD = `${randomBytes(9).toString('base64url')}+/@%$#owner==`;
+/** As `openssl rand -base64` makes them. */
 const APP_PASSWORD = `${randomBytes(9).toString('base64url')}+/app==`;
 
 /** Services that work all the time. A migration is over at once. */

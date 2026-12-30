@@ -80,6 +80,7 @@ test.describe('a server started without "pnpm dev"', () => {
     'something that is no number': { values: { RMS_VERSION: VERSION.replace('7', 'x'), RMS_VERSION_TIME: VERSION_TIME }, name: 'RMS_VERSION' },
     'a time that is no time': { values: { RMS_VERSION: VERSION, RMS_VERSION_TIME: 'yesterday' }, name: 'RMS_VERSION_TIME' },
     'a day that does not exist': { values: { RMS_VERSION: VERSION, RMS_VERSION_TIME: '2026-02-31T10:00:00Z' }, name: 'RMS_VERSION_TIME' },
+    'a time that is not in UTC': { values: { RMS_VERSION: VERSION, RMS_VERSION_TIME: '2026-12-31T00:05:00+03:00' }, name: 'RMS_VERSION_TIME' },
     'a number without a time': { values: { RMS_VERSION: VERSION }, name: 'RMS_VERSION' },
     'a time without a number': { values: { RMS_VERSION_TIME: VERSION_TIME }, name: 'RMS_VERSION' },
   };

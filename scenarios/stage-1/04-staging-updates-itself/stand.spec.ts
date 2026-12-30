@@ -358,7 +358,6 @@ test('after "stop" nothing works until "start", and nothing is lost', async ({ s
 
 test('"reset" makes the training data anew and keeps the version', async ({ stand }) => {
   const receipt = await stand.receiveGoods();
-  const migrations = migrationCount(stand);
   const tillBefore = mappingOf(stand.inspect('till')['State'])['StartedAt'];
   leaveMark(stand.databaseContainer, 'from before the reset');
 
@@ -369,7 +368,7 @@ test('"reset" makes the training data anew and keeps the version', async ({ stan
   await stand.expectHealthy();
   expect(await stand.recordedDocuments()).not.toContain(receipt.documentId);
   expect(query(stand.databaseContainer, "select count(*) from pg_namespace where nspname = 'scenario_probe'"), 'the database is a new one').toBe('0');
-  expect(migrationCount(stand)).toBe(migrations);
+  expect(migrationCount(stand), 'all migrations of this version').toBe(stand.current.migrations);
   expect((await stand.api.users()).length).toBeGreaterThan(0);
   expect(mappingOf(stand.inspect('till')['State'])['StartedAt'], 'the till has forgotten its sales too').not.toBe(tillBefore);
 });

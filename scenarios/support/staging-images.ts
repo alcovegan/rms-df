@@ -8,7 +8,7 @@ import { parse, stringify } from 'yaml';
 import { type Checkout, createCheckout } from './checkout.js';
 import { lines, run, runSync } from './commands.js';
 import { docker, projectLabel, removeProject } from './docker.js';
-import { mappingOf, parseObject, parseObjects } from './json.js';
+import { type Mapping, mappingOf, parseObject, parseObjects } from './json.js';
 import type { Registry } from './registry.js';
 import { createProjectName } from './system.js';
 
@@ -58,6 +58,8 @@ export interface StagingVersion {
   readonly digest: string;
   /** What `VERSION_LABEL` says on its containers. The very first version has no label. */
   readonly label: string;
+  /** How many migrations it brings. A version knows nothing about those that another scenario has added before it. */
+  readonly migrations: number;
   /** The files that a version brings for the machine it works on. */
   readonly files: Readonly<Record<'compose.yaml' | 'Caddyfile' | 'staging.sh', string>>;
 }
@@ -224,10 +226,15 @@ export class ImageWorkshop {
     return `/${found[0]}`;
   }
 
+  /** The migrations of the tree under test. */
+  #journal(): { readonly journal: Mapping; readonly entries: readonly Mapping[] } {
+    const journal = parseObject(this.#read('apps/server/migrations/meta/_journal.json'));
+    return { journal, entries: parseObjects(JSON.stringify(journal['entries'])) };
+  }
+
   /** Later than all earlier ones, also than those of versions that have failed. */
   #nextMigration(statements: readonly string[]): { file: string; text: string; journal: string } {
-    const journal = parseObject(this.#read('apps/server/migrations/meta/_journal.json'));
-    const entries = parseObjects(JSON.stringify(journal['entries']));
+    const { journal, entries } = this.#journal();
     const last = entries.at(-1);
     if (!last) throw new Error('There are no migrations yet');
     const tag = `9${String(this.#made).padStart(3, '0')}_scenario`;
@@ -264,6 +271,7 @@ export class ImageWorkshop {
       time,
       digest,
       label,
+      migrations: this.#journal().entries.length + (files.has(this.#paths.journal) ? 1 : 0),
       files: {
         'compose.yaml': textOfFile(this.#paths.compose, 'deploy/staging/compose.yaml'),
         Caddyfile: textOfFile(this.#paths.caddyfile, 'deploy/staging/Caddyfile'),
