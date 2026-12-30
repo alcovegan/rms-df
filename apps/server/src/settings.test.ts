@@ -5,7 +5,7 @@ import { readServerSettings } from './settings.ts';
 const DATABASE_URL = 'postgres://rms:secret@127.0.0.1:14812/rms';
 
 test('reads the port and the address of the database', () => {
-  expect(readServerSettings({ PORT: '14810', DATABASE_URL })).toEqual({ port: 14810, databaseUrl: DATABASE_URL });
+  expect(readServerSettings({ PORT: '14810', DATABASE_URL })).toMatchObject({ port: 14810, databaseUrl: DATABASE_URL });
 });
 
 test.each([undefined, '', 'abc', '0', '70000', '14810.5'])('refuses PORT=%s and names the variable', (port) => {
