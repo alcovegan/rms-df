@@ -3,8 +3,8 @@ import { Info } from 'lucide-react';
 import { countAddress } from '@/addresses.ts';
 import { AppLink } from '@/components/AppLink.tsx';
 import { formatDayAndTime } from '@/lib/format.ts';
+import { ChoiceRow } from '@/reviews/ChoiceRow.tsx';
 import type { RowProps } from '@/reviews/reviewed-things.ts';
-import { ChoiceRow } from '@/reviews/WarehouseCard.tsx';
 import { formatQuantity } from '@/stock/format.ts';
 
 import type { Shortage } from './ask-shortages.ts';

@@ -1,9 +1,9 @@
 import { PackageCheck } from 'lucide-react';
 
 import { EmptyCard } from '@/components/EmptyCard.tsx';
+import { ChoiceRow } from '@/reviews/ChoiceRow.tsx';
 import type { ReviewedThings, RowProps } from '@/reviews/reviewed-things.ts';
 import { ReviewPage } from '@/reviews/ReviewPage.tsx';
-import { ChoiceRow } from '@/reviews/WarehouseCard.tsx';
 import { describeChoice } from '@/shortages/chosen-shortages.ts';
 import { describeWorth } from '@/shortages/describe-shortage.ts';
 
