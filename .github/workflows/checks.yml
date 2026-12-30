@@ -46,6 +46,10 @@ jobs:
       - name: Build
         if: ${{ !cancelled() }}
         run: node checks/build.ts
+      # Runs no scenario. A change of texts alone gets no further, and a ticket has to be in order there too.
+      - name: Tickets
+        if: ${{ !cancelled() }}
+        run: node checks/scenarios.ts --base "$BASE" --list
 
   tests:
     name: unit tests
@@ -58,6 +62,8 @@ jobs:
       - name: Unit tests
         run: node checks/unit-tests.ts
 
+  # A change of nothing but texts runs no scenarios, see .github/actions/prepare.
+  #
   # The scenarios of main run here only if the change has edited them or their helpers, otherwise the next job runs the same
   # files. All of them in one row would take an hour.
   earlier:
@@ -71,10 +77,13 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: *change
-      - uses: ./.github/actions/prepare
+      - id: prepare
+        uses: ./.github/actions/prepare
       - name: Browser for the scenarios
+        if: ${{ steps.prepare.outputs.texts-only != 'true' }}
         run: pnpm exec playwright install --with-deps chromium
       - name: Tests of main against this code
+        if: ${{ steps.prepare.outputs.texts-only != 'true' }}
         env:
           PART: ${{ matrix.part }}
         run: node checks/earlier-tests.ts --base "$BASE" --only-edited-scenarios --shard "$PART"
@@ -90,10 +99,13 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: *change
-      - uses: ./.github/actions/prepare
+      - id: prepare
+        uses: ./.github/actions/prepare
       - name: Browser for the scenarios
+        if: ${{ steps.prepare.outputs.texts-only != 'true' }}
         run: pnpm exec playwright install --with-deps chromium
       - name: Scenarios of resolved tickets
+        if: ${{ steps.prepare.outputs.texts-only != 'true' }}
         env:
           PART: ${{ matrix.part }}
         run: node checks/scenarios.ts --base "$BASE" --shard "$PART"
