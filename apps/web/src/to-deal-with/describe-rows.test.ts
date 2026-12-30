@@ -33,13 +33,13 @@ test('one unknown dish: its name and portions, and the way to the last day with 
   ]);
 });
 
-const dishes = (...names: readonly (string | null)[]) => names.map((dishName) => ({ dishName, quantity: '1' as const }));
+const dishes = (...names: readonly string[]) => names.map((dishName) => ({ dishName, quantity: '1' as const }));
 
 test.each([
   [dishes('Плов', 'Лагман'), 'RMS не знает 2 блюда из кассы', 'Плов, Лагман.'],
   [dishes('Плов', 'Лагман', 'Самса', 'Айран', 'Чай'), 'RMS не знает 5 блюд из кассы', 'Плов, Лагман и ещё 3.'],
-  [dishes('Плов', null), 'RMS не знает 2 блюда из кассы', 'Плов, блюдо без названия.'],
-  [dishes(null), 'RMS не знает блюдо без названия', 'За 28 дней'],
+  [dishes('Плов', ''), 'RMS не знает 2 блюда из кассы', 'Плов, блюдо без названия.'],
+  [dishes(''), 'RMS не знает блюдо без названия', 'За 28 дней'],
 ])('unknown dishes %j', (sold, heading, beginning) => {
   const [row] = rowsOf({ unknownDishes: [unknownOf({ dishes: sold })] });
   expect(row?.heading).toBe(heading);

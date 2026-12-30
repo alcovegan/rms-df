@@ -30,8 +30,8 @@ const unknownDishesSchema = z.object({
   dishes: z
     .array(
       z.object({
-        dishCode: z.string().nullable().describe('Null if the till has told none'),
-        dishName: z.string().nullable(),
+        dishCode: z.string().describe('Empty if the till has told none'),
+        dishName: z.string().describe('Empty if the till has told none'),
         quantity: exactNumberSchema.describe('Portions'),
         sum: exactNumberSchema.describe('What the guests have paid, roubles'),
       }),

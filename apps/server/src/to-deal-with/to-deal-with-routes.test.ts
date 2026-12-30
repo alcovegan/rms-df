@@ -25,11 +25,11 @@ function post(server: App, payload: object, userId = ANNA.id) {
   return server.inject({ method: 'POST', url: '/api/price-rise-reviews', headers: { 'x-rms-user': userId }, payload });
 }
 
-test('nobody keeps the answer, and a dish or a till without a name is told as it is', async () => {
+test('nobody keeps the answer, and a till that RMS does not know is told as it is', async () => {
   const answer: ToDealWith = {
     priceRises: [],
     belowZero: [],
-    unknownDishes: [{ pointOfSaleName: null, venueId: null, venueName: null, dishes: [{ dishCode: null, dishName: null, quantity: '1', sum: '300' }], sum: '300', lastDay: '2026-12-25' }],
+    unknownDishes: [{ pointOfSaleName: null, venueId: null, venueName: null, dishes: [{ dishCode: '', dishName: '', quantity: '1', sum: '300' }], sum: '300', lastDay: '2026-12-25' }],
   };
   const response = await (await start({ readToDealWith: async () => answer })).inject('/api/to-deal-with');
   expect([response.statusCode, response.headers['cache-control'], response.json()]).toEqual([200, 'no-store', answer]);

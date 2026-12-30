@@ -59,9 +59,8 @@ const dishWords: Readonly<Partial<Record<Intl.LDMLPluralRule, string>>> = { one:
 function describeUnknown({ pointOfSaleName, venueId, venueName, dishes, sum, lastDay }: UnknownDishes, index: number): Row {
   const [first] = dishes;
   const only = dishes.length === 1 ? first : undefined;
-  const nameOf = (dishName: string | null | undefined): string => (typeof dishName === 'string' ? `${texts.dish} «${dishName}»` : texts.namelessDish);
-  const what = only ? nameOf(only.dishName) : `${dishes.length}\u00A0${dishWords[plurals.select(dishes.length)] ?? ''} ${texts.fromTill}`;
-  const names = only ? '' : `${listNames(dishes.map(({ dishName }) => dishName ?? texts.namelessDish))}. `;
+  const what = only ? only.dishName === '' ? texts.namelessDish : `${texts.dish} «${only.dishName}»` : `${dishes.length}\u00A0${dishWords[plurals.select(dishes.length)] ?? ''} ${texts.fromTill}`;
+  const names = only ? '' : `${listNames(dishes.map(({ dishName }) => dishName || texts.namelessDish))}. `;
   const sold = [texts.sold, ...(only ? [formatPortions(only.quantity)] : []), texts.worth, formatMoney(sum)].join(' ');
   return {
     // Two tills that RMS does not know have nothing of their own.

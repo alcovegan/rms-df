@@ -5,9 +5,9 @@ import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { dishMatches, pointsOfSale, saleLines, shiftVersions, venues, warehouses } from '../database/schema.ts';
 
 export interface UnknownDish {
-  /** Null if the till has told none. */
-  readonly dishCode: string | null;
-  readonly dishName: string | null;
+  /** Empty if the till has told none. */
+  readonly dishCode: string;
+  readonly dishName: string;
   readonly quantity: string;
   readonly sum: string;
 }
@@ -25,8 +25,10 @@ export interface UnknownDishes {
   readonly lastDay: string;
 }
 
-interface DishRow extends Record<string, unknown>, UnknownDish, Pick<UnknownDishes, 'pointOfSaleName' | 'venueId' | 'venueName' | 'lastDay'> {
+export interface DishRow extends Pick<UnknownDish, 'quantity' | 'sum'>, Pick<UnknownDishes, 'pointOfSaleName' | 'venueId' | 'venueName' | 'lastDay'> {
   readonly pointOfSaleId: string | null;
+  readonly dishCode: string | null;
+  readonly dishName: string | null;
 }
 
 /**
@@ -34,7 +36,7 @@ interface DishRow extends Record<string, unknown>, UnknownDish, Pick<UnknownDish
  * is unknown by the same rule there, `sales/shift-sales.ts`. Sales and their returns may leave nothing of a dish.
  */
 async function readRows(transaction: NodePgDatabase, firstDay: string): Promise<DishRow[]> {
-  const { rows } = await transaction.execute<DishRow>(sql`
+  const { rows } = await transaction.execute<DishRow & Record<string, unknown>>(sql`
     select ${shiftVersions.pointOfSaleId} as "pointOfSaleId", ${pointsOfSale.name} as "pointOfSaleName", ${venues.id} as "venueId", ${venues.name} as "venueName",
       ${saleLines.dishCode} as "dishCode", ${saleLines.dishName} as "dishName", sum(${saleLines.quantity})::text as quantity, sum(${saleLines.sum})::text as sum, max(${shiftVersions.accountingDay})::text as "lastDay"
     from ${shiftVersions}
@@ -51,9 +53,8 @@ async function readRows(transaction: NodePgDatabase, firstDay: string): Promise<
   return rows;
 }
 
-/** One row for each point of sale, in no order. */
-export async function readUnknownDishes(transaction: NodePgDatabase, firstDay: string): Promise<UnknownDishes[]> {
-  const rows = await readRows(transaction, firstDay);
+/** One for each point of sale, also for each of those that RMS does not know. The dishes stay in their order. */
+export function groupByTill(rows: readonly DishRow[]): UnknownDishes[] {
   return [...Map.groupBy(rows, ({ pointOfSaleId }) => pointOfSaleId).values()].flatMap((own) => {
     const [first] = own;
     if (!first) return [];
@@ -63,10 +64,15 @@ export async function readUnknownDishes(transaction: NodePgDatabase, firstDay: s
         pointOfSaleName,
         venueId,
         venueName,
-        dishes: own.map(({ dishCode, dishName, quantity, sum }) => ({ dishCode, dishName, quantity: decimal(quantity).toString(), sum: decimal(sum).toString() })),
+        dishes: own.map(({ dishCode, dishName, quantity, sum }) => ({ dishCode: dishCode ?? '', dishName: dishName ?? '', quantity: decimal(quantity).toString(), sum: decimal(sum).toString() })),
         sum: sumOf(own.map(({ sum }) => decimal(sum))).toString(),
         lastDay: own.reduce((latest, { lastDay }) => (lastDay > latest ? lastDay : latest), first.lastDay),
       },
     ];
   });
+}
+
+/** In no order. */
+export async function readUnknownDishes(transaction: NodePgDatabase, firstDay: string): Promise<UnknownDishes[]> {
+  return groupByTill(await readRows(transaction, firstDay));
 }
