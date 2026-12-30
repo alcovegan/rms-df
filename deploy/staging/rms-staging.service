@@ -1,0 +1,13 @@
+# Brings staging to the newest version. rms-staging.timer starts it. How to install both: docs/staging.md
+[Unit]
+Description=RMS staging: take a new version if there is one
+Documentation=https://github.com/alcovegan/rms-df/blob/main/docs/staging.md
+# Docker of the same user. If there is none, Docker of the whole machine is meant, and that one is up long before.
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=%h/rms-staging/staging.sh update
+# An update takes minutes. Whoever hangs for longer is ended, and the next call goes back to the earlier version.
+TimeoutStartSec=90min
+SyslogIdentifier=rms-staging

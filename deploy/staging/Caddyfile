@@ -1,0 +1,59 @@
+# The web part of staging: the built page, the API and the common password. How staging works: docs/staging.md
+#
+# Encryption is the work of the program in front of it on the server. This one is reached only from the same machine.
+{
+	admin off
+	auto_https off
+	persist_config off
+	# An open page keeps its connection, and a new version must not wait for that.
+	grace_period 3s
+}
+
+(rms) {
+	encode zstd gzip
+
+	@api path /api /api/*
+	handle @api {
+		reverse_proxy server:14810 {
+			# The common password is only for this program.
+			header_up -Authorization
+			transport http {
+				# While a version changes there is no server at all, and the page has to learn that soon.
+				dial_timeout 2s
+				response_header_timeout 30s
+			}
+		}
+	}
+
+	# Every name here has a hash of the content in it. A name that is gone is an error and not the page: the browser would
+	# keep that for a year.
+	handle /assets/* {
+		root * /rms/apps/web/dist
+		@existing file
+		header @existing Cache-Control "private, max-age=31536000, immutable"
+		file_server
+	}
+
+	# Any other address is a page of the interface, and it finds out itself which one.
+	handle {
+		root * /rms/apps/web/dist
+		header Cache-Control no-cache
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+# For everybody.
+:8080 {
+	header X-Robots-Tag noindex
+	basic_auth {
+		{$STAGING_LOGIN} {$STAGING_PASSWORD_HASH}
+	}
+	import rms
+}
+
+# For scripts/staging-health.ts, which runs in this very container. Nobody else can reach it.
+:8081 {
+	bind 127.0.0.1
+	import rms
+}

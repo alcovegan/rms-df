@@ -1,0 +1,133 @@
+# Staging: a stand with training data that follows main. Only staging.sh starts it, it passes all variables and says which image
+# is meant. How it works: docs/staging.md
+#
+# Every version brings this file with it. A version that needs something new changes it here, and the version before it still
+# comes back with its own file.
+
+# Nobody works as root, writes outside of memory and the volume, or gets more rights later.
+x-limits: &limits
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+
+# Everything of RMS is in one image. All of it together, also with the migration, stays below 2 GB of memory.
+x-program: &program
+  <<: *limits
+  image: ${STAGING_RELEASE_IMAGE:?}
+  # Passes signals on. Without it a program that hangs could be ended only by force.
+  init: true
+  tmpfs: [/tmp]
+  pids_limit: 100
+
+services:
+  database:
+    <<: *limits
+    # The same as in the compose.yaml of development, and for the same reason: another ICU may sort names differently.
+    image: postgres:19.0-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
+    # From the very beginning, so it needs no rights at all. Its folder in the image belongs to it, and the volume takes that over.
+    user: postgres
+    environment:
+      POSTGRES_USER: rms
+      # Counts only for a new volume. Later staging.sh sets it in the database.
+      POSTGRES_PASSWORD: ${DATABASE_OWNER_PASSWORD:?}
+      POSTGRES_DB: rms
+      POSTGRES_INITDB_ARGS: --locale-provider=icu --icu-locale=ru-RU
+    networks: [inside]
+    volumes:
+      - database-data:/var/lib/postgresql
+    tmpfs:
+      - /tmp
+      - /var/run/postgresql:mode=1777
+    mem_limit: 512m
+    pids_limit: 200
+    # Enough to write everything down.
+    stop_grace_period: 60s
+    healthcheck:
+      # Over the network on purpose: while the image creates the database, it listens only on a local socket.
+      test: pg_isready --host=127.0.0.1 --username=rms --dbname=postgres
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+      start_interval: 500ms
+
+  # Not a program that stays: staging.sh runs it before every start of a version.
+  migration:
+    <<: *program
+    profiles: [migration]
+    restart: "no"
+    # A group that is whole, or that somebody has changed, is no error.
+    command: [sh, -c, node scripts/migrate.ts && node scripts/create-group.ts M --if-missing]
+    environment:
+      DATABASE_HOST: database
+      DATABASE_PORT: "5432"
+      DATABASE_OWNER_PASSWORD: ${DATABASE_OWNER_PASSWORD:?}
+      DATABASE_APP_PASSWORD: ${DATABASE_APP_PASSWORD:?}
+    networks: [inside]
+    mem_limit: 384m
+
+  # Keeps its sales only in memory: a new container is a new till.
+  till:
+    <<: *program
+    command: [node, apps/training-till/src/main.ts]
+    environment:
+      TRAINING_TILL_HOST: 0.0.0.0
+      TRAINING_TILL_PORT: "14813"
+      # Not a secret: nobody outside of this network can reach the till.
+      TRAINING_TILL_LOGIN: rms
+      TRAINING_TILL_PASSWORD: training
+    networks: [inside]
+    mem_limit: 192m
+
+  server:
+    <<: *program
+    command: [node, apps/server/src/main.ts]
+    environment:
+      HOST: 0.0.0.0
+      PORT: "14810"
+      DATABASE_URL: ${STAGING_SERVER_DATABASE_URL:?}
+      TILL_URL: http://till:14813
+      TILL_LOGIN: rms
+      TILL_PASSWORD: training
+      TILL_TIME_ZONE: Europe/Moscow
+      TILL_POLL_SECONDS: "15"
+      # The till starts together with the server and may be a moment later.
+      TILL_RETRY_SECONDS: "15"
+    networks: [inside, outside]
+    mem_limit: 512m
+    stop_grace_period: 10s
+    depends_on:
+      database:
+        condition: service_healthy
+      till:
+        condition: service_started
+
+  web:
+    <<: *program
+    # The Caddyfile of the image: it always fits the page next to it.
+    command: [caddy, run, --config, /rms/deploy/staging/Caddyfile, --adapter, caddyfile]
+    environment:
+      STAGING_LOGIN: ${STAGING_LOGIN:?}
+      STAGING_PASSWORD_HASH: ${STAGING_PASSWORD_HASH:?}
+      # The only places Caddy could want to write to.
+      XDG_CONFIG_HOME: /tmp
+      XDG_DATA_HOME: /tmp
+    networks: [outside]
+    ports:
+      - 127.0.0.1:${STAGING_PORT:?}:8080
+    mem_limit: 256m
+
+networks:
+  # Nothing here can get out to the internet or be reached from it.
+  inside:
+    internal: true
+  outside:
+
+volumes:
+  database-data:
