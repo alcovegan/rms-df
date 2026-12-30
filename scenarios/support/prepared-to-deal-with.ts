@@ -24,6 +24,9 @@ export const DEARER_NAPKINS = rise(COMMON, 24, 'Салфетки', { earlierPric
 /** 320 / 3 and then 352 / 2.9: neither ends, and the server keeps ten places. */
 export const ENDLESS = rise(PIZZA, 25, 'Томаты', { earlierPrice: '106.6666666666', price: '121.3793103448', percent: '13.8', extraCost: '42.6666666666' });
 
+/** A gram of it, 4 kopecks for a kilogram dearer. */
+export const CHEAP_SPICE = rise(PIZZA, 26, 'Лавровый лист', { earlierPrice: '0.2', price: '0.24', percent: '20', extraCost: '0.00004' });
+
 export const MILK_BELOW: ShownBelowZero = { ...SUSHI, stockItemId: id(31), name: 'Молоко', unit: 'l', kind: 'goods', quantity: '-3.4', since: '2026-12-25T15:00:00.000Z' };
 export const SAUCE_BELOW: ShownBelowZero = { ...PIZZA, stockItemId: id(32), name: 'Соус «Цезарь»', unit: 'kg', kind: 'preparation', quantity: '-0.25', since: null };
 export const SAFFRON_BELOW: ShownBelowZero = { ...COMMON, stockItemId: id(33), name: 'Шафран', unit: 'kg', kind: 'goods', quantity: '-0.0004', since: null };
@@ -41,6 +44,8 @@ export const FIVE_DISHES: ShownUnknownDishes = {
   sum: '1200',
   lastDay: '2026-12-23',
 };
+/** The till has told no code. */
+export const NAMELESS_CODE: ShownUnknownDishes = { ...ONE_DISH, dishes: [dish('', TOM_YUM, '14', '6860')] };
 /** RMS knows the till, but its warehouse belongs to no venue. */
 export const WITHOUT_VENUE: ShownUnknownDishes = { ...ONE_DISH, pointOfSaleName: 'Касса на ярмарке', venueId: null, venueName: null };
 

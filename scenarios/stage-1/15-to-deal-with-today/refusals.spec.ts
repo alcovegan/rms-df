@@ -3,10 +3,13 @@ import { randomUUID } from 'node:crypto';
 import { Shop } from '../../support/sales-system.js';
 import { NOT_FOUND, RECORDED_DIFFERENTLY, refusal, said, USER_UNKNOWN, WRONG } from '../../support/stock-counts-system.js';
 import { ANNA, OLGA } from '../../support/stock-system.js';
-import { type ReviewedRise, riseReviewOf } from '../../support/to-deal-with-api.js';
+import { type ReviewedRise, riseReviewOf, withoutExtraCost } from '../../support/to-deal-with-api.js';
 import { Desk, expect, test } from '../../support/to-deal-with-system.js';
 
-/** Every refusal beside its nearest legal case. After a refusal nothing is there, and the same number can be used again. */
+/**
+ * Every refusal beside its nearest legal case. After a refusal nothing is there, and the same number can be used again. The
+ * reviews here do not tell the money, so each refusal has the reason that it is named after: `signed-sum.spec.ts` is about the money.
+ */
 test.describe.configure({ mode: 'default', timeout: 120_000 });
 
 const CHANGED_MEANWHILE = refusal(409, 'changed_meanwhile');
@@ -14,7 +17,7 @@ const MOST_AT_ONCE = 200;
 
 async function twoDearer(desk: Desk) {
   const [oil, salt] = [await desk.item(['100', '120'], '10', 'l'), await desk.item(['100', '130'])];
-  const [ofOil, ofSalt] = riseReviewOf([await desk.shownRise(oil), await desk.shownRise(salt)]).priceRises;
+  const [ofOil, ofSalt] = withoutExtraCost(riseReviewOf([await desk.shownRise(oil), await desk.shownRise(salt)])).priceRises;
   if (!ofOil || !ofSalt) throw new Error('Two of them');
   return { oil, salt, ofOil, ofSalt };
 }
@@ -39,6 +42,8 @@ test('a review that says something wrong', async ({ desk, trade, stock }) => {
     'a price that is a number of JSON': { ...good, priceRises: [{ ...ofOil, price: 120 }] },
     'a price with a comma': { ...good, priceRises: [{ ...ofOil, price: '120,0' }] },
     'a price in words': { ...good, priceRises: [{ ...ofOil, price: 'дорого' }] },
+    'money that is a number of JSON': { ...good, priceRises: [{ ...ofOil, extraCost: 200 }] },
+    'money with a comma': { ...good, priceRises: [{ ...ofOil, extraCost: '200,0' }] },
     'not a list': { ...good, priceRises: ofOil },
   };
   await trade.kitchen.expectNoTrace(async () => {
@@ -112,7 +117,7 @@ test('what the person has looked at has changed: another receipt at the same pri
   const items = [await shop.goods(), await shop.goods(), await shop.goods()];
   await shop.receive(items.map((item) => [item, '10', '100'] as const), 300);
   const last = await shop.receive(items.map((item) => [item, '10', '120'] as const), 200);
-  const seen = riseReviewOf((await desk.shown()).priceRises).priceRises;
+  const seen = withoutExtraCost(riseReviewOf((await desk.shown()).priceRises)).priceRises;
   const [again, corrected, cheaper] = items;
   if (!again || !corrected || !cheaper) throw new Error('Three of them');
   await shop.receive([[again, '1', '120'], [cheaper, '1', '100']], 100);

@@ -5,7 +5,7 @@ import { shownFound } from '../../support/count-pages.js';
 import { NOT_FOR_PEOPLE, OVERSPENT, shownPercent, ZERO } from '../../support/morning-pages.js';
 import type { PageLine } from '../../support/page-line.js';
 import { DAY, DEAR, DEAR_ID, morningOfOne, NO_SHIFT, NOTHING_TO_DEAL_WITH, THRIFTY, THRIFTY_ID } from '../../support/prepared-morning.js';
-import { ANNA, COMMON_WAREHOUSE, OF_S59, OLGA, PIZZA_VENUE, PIZZA_WAREHOUSE, SUSHI_VENUE, SUSHI_WAREHOUSE } from '../../support/prepared-shortages.js';
+import { ANNA, COMMON_WAREHOUSE, NEVER_COUNTED, NOTHING_OPEN, OF_S59, OLGA, PIZZA_VENUE, PIZZA_WAREHOUSE, SUSHI_VENUE, SUSHI_WAREHOUSE } from '../../support/prepared-shortages.js';
 import * as prepared from '../../support/prepared-to-deal-with.js';
 import { findSmallButtons, measureTextContrast, measureWidth, MIN_BUTTON_SIZE, MIN_CONTRAST, PHONE_WIDTH } from '../../support/readability.js';
 import { MOST_AT_ONCE, WHO_REVIEWED } from '../../support/shortages-pages.js';
@@ -16,6 +16,7 @@ import {
   ABOUT_SHORTAGES,
   BELOW_ZERO_BY_BOOKS,
   BLAMED,
+  CORRECT_IT_FIRST,
   COST_NOT_COUNTED,
   DEARER_DELIVERIES,
   FORGOTTEN_COOKING,
@@ -24,8 +25,11 @@ import {
   GREW_DEARER,
   IN_28_DAYS,
   NO_RISES,
+  NOTHING_AT_ALL,
+  NOTHING_ELSE,
   NOTHING_TO_DO,
   PROBABLY,
+  PROMISES_TOO_MUCH,
   RISES_ADDRESS,
   RMS_DOES_NOT_KNOW,
   SEE_AGAIN,
@@ -34,6 +38,7 @@ import {
   shownMinus,
   shownNewPrice,
   shownRest,
+  TELL_WHOM,
   TO_DO_FAILS,
   ToDealWithPages,
 } from '../../support/to-deal-with-pages.js';
@@ -42,12 +47,14 @@ import {
 test.describe.configure({ mode: 'default', timeout: 60_000 });
 test.use({ timezoneId: 'Europe/Moscow' });
 
-const { DEARER_CHICKEN, DEARER_EGGS, DEARER_NAPKINS, DEARER_OIL, EIGHT, ENDLESS, FARM, FIVE_DISHES, FOUR_RISES, FULL, LARGE, MILK_BELOW, ONE_DISH, SAFFRON_BELOW, SAUCE_BELOW, TOM_YUM, toDealWith, TOO_MANY, TWO_DISHES, WITHOUT_VENUE } = prepared;
+const { CHEAP_SPICE, DEARER_CHICKEN, DEARER_EGGS, DEARER_NAPKINS, DEARER_OIL, EIGHT, ENDLESS, FARM, FIVE_DISHES, FOUR_RISES, FULL, LARGE, MILK_BELOW, NAMELESS_CODE, ONE_DISH, SAFFRON_BELOW, SAUCE_BELOW, TOM_YUM, toDealWith, TOO_MANY, TWO_DISHES, WITHOUT_VENUE } = prepared;
 const TO_DEAL_WITH = '/api/to-deal-with';
 const COLOR_SCHEMES = ['light', 'dark'] as const;
 /** The rows of `EIGHT` by words that only they have, the largest money first. */
 const IN_ORDER = [TOM_YUM, DEARER_CHICKEN.name, 'Плов', DEARER_OIL.name, 'Морс облепиховый', DEARER_NAPKINS.name, MILK_BELOW.name, SAUCE_BELOW.name];
 const SHOWN_AT_FIRST = 5;
+const CORRECT_THE_PRICE_IN_ROW = /исправить цену/i;
+const LESS_THAN_KOPECK = /дороже меньше чем на копейку/i;
 
 const name = (text: string) => new RegExp(text.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`));
 
@@ -118,16 +125,42 @@ test.describe('the card «Разобрать сегодня» on the morning scr
     const text = await pages.rowText(TOM_YUM);
     for (const wanted of [RMS_DOES_NOT_KNOW, /блюдо/i, /(?<!\d)14 порций/, shownFound('6860'), IN_28_DAYS, COST_NOT_COUNTED, name(DEAR)]) expect.soft(text).toMatch(wanted);
     expect(text).not.toMatch(BLAMED);
+    expect(text, 'what to do about it').toMatch(TELL_WHOM);
+    expect(text, 'whoever sets the system up needs the code').toMatch(new RegExp(`${TOM_YUM}.*код ${ONE_DISH.dishes[0]?.dishCode}(?!\\d)`, 'i'));
+    expect(new Set(text.match(/6 860(,\d+)? ₽/g)).size, 'one sum is written in one way').toBe(1);
+  });
+
+  test('a dish of which the till has told no code: nothing stands in its place', async ({ page, pageLine, stock }) => {
+    const pages = await openMorning(page, pageLine, stock, toDealWith({ unknownDishes: [NAMELESS_CODE] }));
+    const text = await pages.rowText(TOM_YUM);
+    expect(text).toMatch(TELL_WHOM);
+    expect(text).not.toMatch(/(?<![а-яё])код(?![а-яё])/i);
+  });
+
+  test('less than a kopeck dearer is told in words that fit, also in the list and in the journal', async ({ page, pageLine, stock }) => {
+    const pages = await openMorning(page, pageLine, stock, toDealWith({ priceRises: [CHEAP_SPICE, { ...CHEAP_SPICE, stockItemId: DEARER_EGGS.stockItemId, name: 'Перец', receipts: 2 }] }));
+    expect.soft(await pages.rowText(CHEAP_SPICE.name)).toMatch(/поставка вышла дороже меньше чем на копейку/i);
+    expect.soft(await pages.rowText('Перец')).toMatch(/поставки вышли дороже меньше чем на копейку/i);
+    await pages.expectNoText(/на меньше/i);
+
+    await pages.openRises();
+    await pages.waitForBlock([name(CHEAP_SPICE.name), LESS_THAN_KOPECK]);
+    await pages.expectNoText(/на меньше/i);
+    pageLine.answerWith({ '/api/audit-log': { hasOlder: false, entries: prepared.JOURNAL.entries.map((entry) => ({ ...entry, lines: entry.lines.slice(0, 1).map((line) => ({ ...line, name: CHEAP_SPICE.name, extraCost: CHEAP_SPICE.extraCost })) })) } });
+    await pages.open('journal');
+    await pages.waitForBlock([name(CHEAP_SPICE.name), LESS_THAN_KOPECK]);
+    await pages.expectNoText(/на меньше/i);
   });
 
   test('several of them: how many, the two with the most revenue, and how many more', async ({ page, pageLine, stock }) => {
     const pages = await openMorning(page, pageLine, stock, toDealWith({ unknownDishes: [FIVE_DISHES, TWO_DISHES] }));
     const five = await pages.rowText('Плов');
-    for (const wanted of [RMS_DOES_NOT_KNOW, /(?<!\d)5 блюд(?![а-яё])/, /Плов.*Лагман/, /и ещ[её] 3(?!\d)/, shownFound('1200'), IN_28_DAYS, COST_NOT_COUNTED]) expect.soft(five).toMatch(wanted);
+    for (const wanted of [RMS_DOES_NOT_KNOW, /(?<!\d)5 блюд(?![а-яё])/, /Плов.*Лагман/, /и ещ[её] 3(?!\d)/, shownFound('1200'), IN_28_DAYS, COST_NOT_COUNTED, TELL_WHOM]) expect.soft(five).toMatch(wanted);
     expect(five).not.toMatch(/Самса|Айран|Лепёшка/);
     const two = await pages.rowText('Морс облепиховый');
-    for (const wanted of [/(?<!\d)2 блюда(?![а-яё])/, /Чай с чабрецом/, shownFound('450.5'), name(THRIFTY)]) expect.soft(two).toMatch(wanted);
+    for (const wanted of [/(?<!\d)2 блюда(?![а-яё])/, /Чай с чабрецом/, shownFound('450.5'), name(THRIFTY), TELL_WHOM]) expect.soft(two).toMatch(wanted);
     expect(two).not.toMatch(/и ещ[её]/);
+    for (const text of [five, two]) expect(text, 'the codes of several do not fit here').not.toMatch(/(?<![а-яё])код(?![а-яё])/i);
   });
 
   test('every row leads where something can be done about it', async ({ page, pageLine, stock }) => {
@@ -180,6 +213,39 @@ test.describe('the card «Разобрать сегодня» on the morning scr
     await pages.expectNoText(TO_DO_FAILS);
     await pages.expectText(OVERSPENT);
   });
+
+  for (const [what, shortages] of [['nothing is missing', NOTHING_OPEN], ['nobody has ever counted', NEVER_COUNTED]] as const) {
+    test(`${what}: then there is really nothing to deal with`, async ({ page, pageLine, stock }) => {
+      const pages = await openMorning(page, pageLine, stock, NOTHING_TO_DEAL_WITH, { '/api/shortages': shortages });
+      await pages.expectText(NOTHING_AT_ALL);
+      await pages.expectNoText(NOTHING_ELSE);
+    });
+  }
+
+  test('something is missing: nobody is told that they are done, and the line follows the shortages', async ({ page, pageLine, stock }) => {
+    const pages = await openMorning(page, pageLine, stock, NOTHING_TO_DEAL_WITH, { '/api/shortages': OF_S59 });
+    await expect(pages.cardHeading).toBeVisible();
+    await pages.expectText(NOTHING_ELSE);
+    await pages.expectNoText(NOTHING_AT_ALL);
+    expect((await pages.waitForBlock([NOTHING_ELSE])).text, 'the shortage has a card of its own').not.toMatch(ABOUT_SHORTAGES);
+    pageLine.answerWith({ '/api/shortages': NOTHING_OPEN });
+    await pages.expectText(NOTHING_AT_ALL, PAGE_UPDATE_TIMEOUT_MS);
+    pageLine.answerWith({ '/api/shortages': OF_S59 });
+    await pages.expectText(NOTHING_ELSE, PAGE_UPDATE_TIMEOUT_MS);
+    await pages.expectNoText(NOTHING_AT_ALL);
+  });
+
+  for (const trouble of ['database down', 'server silent', 'something else', 'never'] as const) {
+    test(`nobody knows whether something is missing, ${trouble}: the line does not say that all is done`, async ({ page, pageLine, stock }) => {
+      const repair = await onlyOne(page, '/api/shortages', trouble);
+      const pages = await openMorning(page, pageLine, stock, NOTHING_TO_DEAL_WITH, { '/api/shortages': NOTHING_OPEN });
+      await pages.expectText(NOTHING_ELSE);
+      await pages.expectNoText(NOTHING_AT_ALL);
+      if (trouble === 'never') return;
+      await repair();
+      await pages.expectText(NOTHING_AT_ALL, PAGE_UPDATE_TIMEOUT_MS);
+    });
+  }
 
   test('a shortage stays in its own card and is not told here a second time', async ({ page, pageLine, stock }) => {
     const pages = await openMorning(page, pageLine, stock, EIGHT, { '/api/shortages': OF_S59 });
@@ -280,21 +346,35 @@ test.describe('all goods that have become dearer', () => {
     await expect(page).toHaveTitle(/подорожавш/i);
   });
 
-  test('a price that does not end is shown in kopecks, and its exact text is sent', async ({ page, pageLine, stock }) => {
+  test('a price that does not end is shown in kopecks, and the exact texts of price and money are sent', async ({ page, pageLine, stock }) => {
     pageLine.answerWith({ 'POST /api/price-rise-reviews': { id: ENDLESS.stockItemId } });
     const pages = await openList(page, pageLine, stock, toDealWith({ priceRises: [ENDLESS] }));
     await pages.waitForBlock([name(ENDLESS.name), shownNewPrice('106.67', '121.38'), shownFound('42.67')]);
     await pages.choose(WHO_REVIEWED, ANNA);
     await pages.checkbox(ENDLESS).click();
     await pages.mainButton.click();
-    await expect.poll(() => pageLine.sent.map(({ body }) => body['priceRises'])).toEqual([[{ warehouseId: ENDLESS.warehouseId, stockItemId: ENDLESS.stockItemId, lastReceiptId: ENDLESS.lastReceiptId, price: ENDLESS.price }]]);
+    await expect.poll(() => pageLine.sent.map(({ body }) => body['priceRises'])).toEqual([[{ warehouseId: ENDLESS.warehouseId, stockItemId: ENDLESS.stockItemId, lastReceiptId: ENDLESS.lastReceiptId, price: ENDLESS.price, extraCost: ENDLESS.extraCost }]]);
   });
 
-  test('it says what the mark means before anybody makes it: from now on RMS compares with the new price', async ({ page, pageLine, stock }) => {
+  test('it says what the mark means before anybody makes it: the next receipt is compared with the new price, and a mistyped one is corrected first', async ({ page, pageLine, stock }) => {
     const pages = await openList(page, pageLine, stock);
     await expect(pages.choice(WHO_REVIEWED)).toBeVisible();
     await expect(pages.mainButton).toHaveText(/отметить разобранн/i);
     await pages.expectText(FROM_NOW_ON);
+    await pages.expectText(CORRECT_IT_FIRST);
+    await pages.expectNoText(PROMISES_TOO_MUCH);
+  });
+
+  test('every row has a way to the correction of its last receipt, which is no part of the choice', async ({ page, pageLine, stock }) => {
+    const pages = await openList(page, pageLine, stock);
+    for (const item of [DEARER_CHICKEN, DEARER_OIL, DEARER_EGGS, DEARER_NAPKINS]) {
+      const link = pages.correctionOf(item.lastReceiptId);
+      await expect(link, item.name).toBeVisible();
+      expect(await link.evaluate((one) => one.closest('label') === null), 'outside of the label').toBe(true);
+      await expect(pages.checkbox(item)).not.toHaveAccessibleDescription(/исправить/i);
+      const row = await pages.waitForBlock([name(item.name), CORRECT_THE_PRICE_IN_ROW]);
+      for (const other of [DEARER_CHICKEN, DEARER_OIL, DEARER_EGGS, DEARER_NAPKINS]) if (other !== item) expect(row.text, 'each beside its own item').not.toMatch(name(other.name));
+    }
   });
 
   test('one, several, all of a warehouse, and none again: the bar says how many', async ({ page, pageLine, stock }) => {
@@ -340,6 +420,8 @@ test.describe('all goods that have become dearer', () => {
   for (const [what, changes] of [
     ['another price of the same receipt', { price: '410', percent: '20.6', extraCost: '2660' }],
     ['another receipt at the same price', { lastReceiptId: DEARER_OIL.lastReceiptId, receipts: 2, extraCost: '2208' }],
+    ['more money, for example because of a late receipt in between', { receipts: 2, extraCost: '2208' }],
+    ['another price to compare with', { earlierPrice: '300', percent: '28.7' }],
   ] as const) {
     test(`a chosen one that is another one now is not chosen any more: ${what}`, async ({ page, pageLine, stock }) => {
       const pages = await openList(page, pageLine, stock);

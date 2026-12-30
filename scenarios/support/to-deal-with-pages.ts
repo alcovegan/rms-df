@@ -15,6 +15,10 @@ const CARD = /^разобрать сегодня/i;
 const OTHER_CARDS = '^(фудкост|выручка|заведения|недостач)';
 
 export const NOTHING_TO_DO = /разбирать нечего/i;
+/** Only if RMS knows that nothing is missing either. */
+export const NOTHING_AT_ALL = /(?<!больше )разбирать нечего/i;
+/** There is an open shortage, or nobody knows whether there is one. */
+export const NOTHING_ELSE = /больше разбирать нечего/i;
 /** Of the card alone, while the rest of the page stands. */
 export const TO_DO_FAILS = /(разобр|дел[оаи]?(?![а-яё])|список|подорожа)[^.]{0,80}(не (удалось|загруз|получ|отвеча|ответил|можем|знаем|известн)|недоступ|неизвестн)|(не (удалось|загруз|получ|можем|знаем)|недоступ|неизвестн)[^.]{0,80}(разобр|дел[оаи]?(?![а-яё])|список|подорожа)/i;
 /** Whatever the gender of the item is: «подорожало», «подорожала», «Подорожало: …». */
@@ -29,8 +33,16 @@ export const RMS_DOES_NOT_KNOW = /RMS не знает/i;
 export const IN_28_DAYS = /за (последние )?28 дней/i;
 export const COST_NOT_COUNTED = /себестоимост[^.]{0,30}не (посчита|счита|рассчита|известн)|не (посчита|счита|рассчита|известн)[^.]{0,30}себестоимост/i;
 export const SHOW_MORE = /показать ещ[её]/i;
-/** What the mark means: from now on RMS compares with the new price. */
-export const FROM_NOW_ON = /сравнива[^.]{0,60}нов(ой|ую|ая|ыми?) цен|нов(ой|ую|ая|ыми?) цен[^.]{0,60}сравнива|сравнива[^.]{0,40}(с ней|с этой цен)/i;
+/** What the mark means: RMS compares with the new price, «сравнит» or «сравнивает». */
+export const FROM_NOW_ON = /сравни(т|ва)[^.]{0,60}нов(ой|ую|ая|ыми?) цен|нов(ой|ую|ая|ыми?) цен[^.]{0,60}сравни(т|ва)|сравни(т|ва)[^.]{0,40}(с ней|с этой цен)/i;
+/** Prices that grow in small steps never come back, so nobody may promise it. */
+export const PROMISES_TOO_MUCH = /ещ[её] больше чем на 10/i;
+/** When reviewed goods come back: the next receipt decides. */
+export const BACK_WHEN_DEARER = /следующ[а-яё]+ (поставка|при[её]мка)[^.]{0,30}дороже[^.]{0,20}больше чем на 10 ?%[^.]{0,40}снова/i;
+/** A row like this may come from a slip of the hand, and that can be repaired. */
+export const CORRECT_IT_FIRST = /ошибк[^.]{0,40}сначала исправьте/i;
+export const CORRECT_THE_PRICE = /^исправить цену$/i;
+export const TELL_WHOM = /сообщите тому, кто настраивает систему/i;
 export const NO_RISES = /(подорожавш|подорожани|подорожал)[^.]{0,40} нет(?![а-яё])|нет[^.]{0,40}(подорожавш|подорожани)|ничего не подорожал|вс[её] разобран|все подорожа[а-яё]+ [^.]{0,20}разобран|разбирать нечего/i;
 /** After recording. The button «Отметить разобранными» says something else. */
 export const RISES_DONE = /отмечен|отметили|записали|записано|готово|вс[её][^.]{0,30} разобран|разбирать нечего/i;
@@ -138,6 +150,11 @@ export class ToDealWithPages extends ShortagesPages {
   async openRises(): Promise<void> {
     await openPage(this.page, `${this.webUrl}${RISES_ADDRESS}`);
     await expect(this.risesHeading).toBeVisible();
+  }
+
+  /** Beside the row of an item: the way to the correction of this receipt. */
+  correctionOf(receiptId: string): Locator {
+    return this.correctionLink(receiptId).and(this.main.getByRole('link', { name: CORRECT_THE_PRICE }));
   }
 
   /** The way from the card to the goods that have become dearer. */

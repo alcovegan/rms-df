@@ -66,6 +66,8 @@ export interface ReviewedRise {
   readonly stockItemId: string;
   readonly lastReceiptId: string;
   readonly price: string;
+  /** What the person has seen. The page always sends it, the server gets along without it. */
+  readonly extraCost?: string;
 }
 export interface RiseReviewBody {
   readonly id: string;
@@ -151,7 +153,12 @@ export function readToDealWith(answer: StatusAnswer): ToDealWith {
 
 /** What the page sends about these rises. */
 export function riseReviewOf(rises: readonly ReviewedRise[], id: string = randomUUID()): RiseReviewBody {
-  return { id, priceRises: rises.map(({ warehouseId, stockItemId, lastReceiptId, price }) => ({ warehouseId, stockItemId, lastReceiptId, price })) };
+  return { id, priceRises: rises.map(({ warehouseId, stockItemId, lastReceiptId, price, extraCost }) => ({ warehouseId, stockItemId, lastReceiptId, price, ...(extraCost !== undefined && { extraCost }) })) };
+}
+
+/** The same without the money, as it was sent before anybody asked for it. */
+export function withoutExtraCost({ id, priceRises }: RiseReviewBody): RiseReviewBody {
+  return { id, priceRises: priceRises.map(({ extraCost: _extraCost, ...rise }) => rise) };
 }
 
 /** Addresses of ticket 15 of one system. */

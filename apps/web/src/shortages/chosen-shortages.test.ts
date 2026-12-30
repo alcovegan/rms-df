@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { describeChoice, findChosen, keyOf, keysOf, withoutReviewed } from './chosen-shortages.ts';
+import { describeChoice, keysOf, withoutReviewed } from './chosen-shortages.ts';
 import { shortageOf, shortagesIn } from './test-support/shortages.ts';
 
 const chicken = shortageOf();
@@ -19,10 +19,6 @@ test('how many and how much', () => {
 
 test('kopecks are added up exactly and rounded once', () => {
   expect(words(shortageOf({ cost: '0.004' }), shortageOf({ cost: '0.004' }))).toBe('Выбрано 2 на 0,01 ₽');
-});
-
-test('what is not in the list any more is not chosen', () => {
-  expect(findChosen(all, [keyOf(napkins), 'gone', keyOf(chicken)])).toEqual([chicken, napkins]);
 });
 
 test('without the reviewed ones the sums follow, and an empty warehouse goes away', () => {
