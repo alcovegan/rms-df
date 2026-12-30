@@ -5,7 +5,7 @@ import { formatFullMoment } from '@/lib/format.ts';
 import { cn } from '@/lib/utils.ts';
 
 import type { SystemVersion } from './check-version.ts';
-import { type PageState, pageTexts, stateTexts } from './texts.ts';
+import { type PageState, pageTexts, textOf } from './texts.ts';
 import { TextWithCommand } from './TextWithCommand.tsx';
 import { useSystemStatus } from './use-system-status.ts';
 import { useSystemVersion } from './use-system-version.ts';
@@ -33,9 +33,9 @@ const dateFormat = new Intl.DateTimeFormat('ru-RU', { weekday: 'long', day: 'num
 
 export function SystemPage() {
   const status = useSystemStatus();
-  const version = useSystemVersion();
+  const { version, hasVersion } = useSystemVersion();
   const state = status?.state ?? 'loading';
-  const { heading, explanation } = stateTexts[state];
+  const { heading, explanation } = textOf(state, hasVersion);
   const { Icon, card, icon } = stateLooks[state];
 
   return (
