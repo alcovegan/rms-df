@@ -8,26 +8,32 @@ import { useChecking } from '@/forms/use-checking.ts';
 import type { Choices } from '@/stock/ask-stock.ts';
 import { describePeople } from '@/stock/people.ts';
 
-import type { Shortages } from './ask-shortages.ts';
-import { describeChoice, findChosen } from './chosen-shortages.ts';
-import type { ReviewForm, ReviewFormState } from './review-form.ts';
-import { listTexts as texts, reviewFate, reviewRefusals } from './texts.ts';
+import type { ReviewFormState, SeenFacts } from './review-form.ts';
+import type { AskedList, ReviewedThings, ReviewedWarehouse } from './reviewed-things.ts';
+import { reviewFate, reviewTexts } from './texts.ts';
 import { WarehouseCard } from './WarehouseCard.tsx';
 
-interface ReviewFieldsProps {
-  readonly form: ReviewForm;
-  readonly formState: ReviewFormState;
+interface ReviewFieldsProps<List extends AskedList, One, Seen extends SeenFacts, Body extends { readonly id: string }> {
+  readonly things: ReviewedThings<List, One, Seen, Body>;
+  readonly formState: ReviewFormState<Seen, Body>;
   readonly users: Choices['users'];
-  readonly shortages: Shortages;
+  readonly warehouses: readonly ReviewedWarehouse<One>[];
   readonly now: Date;
   /** How many were reviewed right before. Undefined as soon as the person goes on. */
   readonly doneCount: number | undefined;
 }
 
-export function ReviewFields({ form, formState: { entered, phase }, users, shortages, now, doneCount }: ReviewFieldsProps) {
+export function ReviewFields<List extends AskedList, One, Seen extends SeenFacts, Body extends { readonly id: string }>({
+  things: { form, keyOf, describeChoice, Row, texts },
+  formState: { entered, phase },
+  users,
+  warehouses,
+  now,
+  doneCount,
+}: ReviewFieldsProps<List, One, Seen, Body>) {
   const { fields, isChecked, showMistakes, forget } = useChecking();
-  const chosenKeys = entered.chosen.map(({ key }) => key);
-  const chosen = findChosen(shortages, chosenKeys);
+  const chosenKeys = new Set(entered.chosen.map(({ key }) => key));
+  const chosen = warehouses.flatMap(({ items }) => items.filter((one) => chosenKeys.has(keyOf(one))));
   const isUserMissing = !users.some(({ id }) => id === entered.userId);
   /** After a recording the next one can be chosen at once. */
   const isEditable = phase.name === 'editing' || phase.name === 'recorded';
@@ -37,7 +43,7 @@ export function ReviewFields({ form, formState: { entered, phase }, users, short
     if (!isChecked || !isEditable) return undefined;
     if (chosen.length === 0) return texts.nothingChosen;
     if (isTooMany) return texts.tooMany;
-    return isUserMissing ? texts.mistakes : undefined;
+    return isUserMissing ? reviewTexts.mistakes : undefined;
   };
   const send = (): void => {
     if (phase.name !== 'unknown' && (isUserMissing || chosen.length === 0 || isTooMany)) {
@@ -54,27 +60,27 @@ export function ReviewFields({ form, formState: { entered, phase }, users, short
 
   return (
     <>
-      <PhaseNotice phase={phase} fate={reviewFate} refusals={reviewRefusals} clear={texts.clear} onClear={clear} />
+      <PhaseNotice phase={phase} fate={reviewFate} refusals={texts.refusals} clear={reviewTexts.clear} onClear={clear} />
       {/* While the fate of the review is not known, nobody may change it. */}
       <fieldset ref={fields} disabled={!isEditable} className="flex min-w-0 flex-col gap-3 sm:gap-4">
         <Card className="grid gap-4 p-4 shadow-card ring-0 sm:p-5 md:grid-cols-2 md:items-center md:gap-x-8">
           <p className="px-1 text-[15px] leading-snug">{texts.meaning}</p>
           <ChoiceField
-            label={texts.user}
+            label={reviewTexts.user}
             value={entered.userId}
             choices={describePeople(users)}
-            placeholder={texts.chooseUser}
-            goneText={texts.goneFromList}
-            mistake={isChecked && isUserMissing ? texts.userMistake : undefined}
+            placeholder={reviewTexts.chooseUser}
+            goneText={reviewTexts.goneFromList}
+            mistake={isChecked && isUserMissing ? reviewTexts.userMistake : undefined}
             onValue={form.chooseUser}
           />
         </Card>
-        {shortages.warehouses.map((warehouse) => (
-          <WarehouseCard key={warehouse.warehouseId} warehouse={warehouse} chosen={chosenKeys} changed={entered.changed} now={now} onChoose={form.setChosen} />
+        {warehouses.map((warehouse) => (
+          <WarehouseCard key={warehouse.warehouseId} warehouse={warehouse} keyOf={keyOf} Row={Row} chosen={chosenKeys} changed={entered.changed} now={now} onChoose={form.setChosen} />
         ))}
       </fieldset>
       <ActionBar summary={<Summary choice={describeChoice(chosen)} doneCount={doneCount} />} warning={findWarning()}>
-        <MainButton phase={phase} name={texts.send} asAnother={texts.asAnother} onSend={send} onAnother={form.startAnother} />
+        <MainButton phase={phase} name={reviewTexts.send} asAnother={reviewTexts.asAnother} onSend={send} onAnother={form.startAnother} />
       </ActionBar>
     </>
   );
@@ -89,7 +95,7 @@ function Summary({ choice, doneCount }: { readonly choice: string | undefined; r
         <>
           <CircleCheck aria-hidden className="mt-0.5 size-4 shrink-0" />
           <span>
-            {texts.done} <span className="num font-medium">{doneCount}</span>. {texts.inJournal}
+            {reviewTexts.done} <span className="num font-medium">{doneCount}</span>. {reviewTexts.inJournal}
           </span>
         </>
       )}
