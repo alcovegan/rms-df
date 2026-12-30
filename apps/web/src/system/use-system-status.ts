@@ -4,7 +4,7 @@ import { checkSystem, type SystemStatus } from './check-system.ts';
 import { watchSystem } from './watch-system.ts';
 
 /** With the time limit of one check it keeps the page at most seven seconds behind the real state. */
-const PAUSE_MS = 2_000;
+export const PAUSE_MS = 2_000;
 
 /** Undefined until the first answer. */
 export function useSystemStatus(): SystemStatus | undefined {

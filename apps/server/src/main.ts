@@ -17,7 +17,7 @@ import { createRecipeRecorder } from './recipes/recipe-store.ts';
 import { createCostingStore } from './sales/costing-store.ts';
 import { createShiftReader } from './sales/shift-reader.ts';
 import { startWriteOff, type WriteOff } from './sales/write-off.ts';
-import { readServerSettings, readTillSettings } from './settings.ts';
+import { readServerSettings, readTillSettings, readVersion } from './settings.ts';
 import { createReviewRecorder } from './shortages/review-store.ts';
 import { createShortageReader } from './shortages/shortage-reader.ts';
 import { createCookingRecorder } from './stock/cooking-store.ts';
@@ -31,8 +31,6 @@ import { type Exchange, NOT_ASKED_YET, startExchange } from './till/exchange.ts'
 import { createShiftStore } from './till/shift-store.ts';
 import { createUserStore } from './users/user-store.ts';
 
-/** The system is reachable only from this machine. */
-const HOST = '127.0.0.1';
 /** The database may hang while the server is stopping, and there may be nobody left to kill the server. */
 const STOP_LIMIT_MS = 5_000;
 
@@ -43,7 +41,8 @@ let endWithParent = (): void => process.exit(1);
 process.once('disconnect', () => endWithParent());
 if (process.connected === false) endWithParent();
 
-const { port, databaseUrl } = readServerSettings(process.env);
+const { host, port, databaseUrl } = readServerSettings(process.env);
+const version = readVersion(process.env);
 const { pollSeconds, retrySeconds, ...tillAccess } = readTillSettings(process.env);
 const database = openDatabase({
   url: databaseUrl,
@@ -64,6 +63,7 @@ const readExchangeReport = () => exchange?.report ?? NOT_ASKED_YET;
 const app = await buildApp({
   logger: createLoggerOptions(),
   readDatabaseTime: () => database.readTime(),
+  version,
   shifts: { readShifts: () => reader.readShifts(), readExchangeReport },
   shift: reader,
   menu: { readDishes: createDishReader({ ...database, dayOf }) },
@@ -98,7 +98,7 @@ const queue = await startQueue({
   databaseUrl,
   onError: (error) => app.log.error({ err: error }, 'the queue reported an error'),
 });
-await app.listen({ host: HOST, port });
+await app.listen({ host, port });
 // Apart from the exchange: a stock that is busy or cannot be written keeps no shift from being saved.
 writeOff = startWriteOff({
   store: createCostingStore({ ...database, onUselessState: recording.onUselessState }),

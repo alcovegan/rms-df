@@ -21,6 +21,6 @@ export function serverDatabaseUrl(environment: NodeJS.ProcessEnv, databasePort: 
 
 /** Only the server and the migrations go to the database, so nobody else has to know how. */
 export function withoutDatabaseVariables(environment: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  const { DATABASE_URL: _url, [PASSWORD_VARIABLE]: _password, ...rest } = environment;
+  const { DATABASE_URL: _url, DATABASE_HOST: _host, DATABASE_OWNER_PASSWORD: _owner, [PASSWORD_VARIABLE]: _password, ...rest } = environment;
   return rest;
 }

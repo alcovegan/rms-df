@@ -2,7 +2,7 @@
  * Script: fill the running database with a training group, "pnpm group:create M".
  *
  * Created: 2026-12-24
- * Last updated: 2026-12-26
+ * Last updated: 2026-12-30
  * Status: active
  *
  * Purpose: gives scenarios and people the same data to work with: venues, brands, a legal entity, warehouses, people,
@@ -11,7 +11,9 @@
  * When to use: on a clean system started by "pnpm dev", and once more when a newer version of RMS has added something to
  *   the group.
  * When not to use: on a database with real data. The command refuses it anyway.
- * Inputs: the name of the group; DATABASE_PORT from the environment or .env.
+ * Inputs: the name of the group; DATABASE_HOST, DATABASE_PORT and DATABASE_OWNER_PASSWORD from the environment or .env.
+ *   `--if-missing`: a database that already has a group, this one or another, is no error. Staging says so before every
+ *   start of a version.
  * Outputs: one line; exit code 0 if the group is there, otherwise 1.
  * Side effects: writes rows to the schema `rms`, all of them or none.
  * Safety: changes nothing if the database has a venue, a brand or any other part of a group. Shifts of the till do not count.
@@ -21,9 +23,12 @@
  *
  * Usage:
  *   pnpm group:create M
+ *   node scripts/create-group.ts M --if-missing
  *
- * Related: apps/server/src/training-groups, scripts/README.md
+ * Related: apps/server/src/training-groups, deploy/staging/compose.yaml, scripts/README.md
  */
+import { parseArgs } from 'node:util';
+
 import type { MissingPart, TrainingGroup } from '../apps/server/src/training-groups/group-content.ts';
 import { groupM } from '../apps/server/src/training-groups/group-m.ts';
 import { fillWithTrainingGroup, type FillResult } from '../apps/server/src/training-groups/training-group.ts';
@@ -55,7 +60,7 @@ function describe({ users, stockItems, recipes = [], dishes = [], dishRecipes = 
   ].join(', ');
 }
 
-async function createGroup(name: string | undefined): Promise<void> {
+async function createGroup(name: string | undefined, isExistingFine: boolean): Promise<void> {
   const group = GROUPS.get(name ?? '');
   if (!group) throw new Error('укажите учебную группу: pnpm group:create M. Другие группы пока не готовы.');
   loadEnvironmentFile();
@@ -71,13 +76,18 @@ async function createGroup(name: string | undefined): Promise<void> {
         `Учебная группа М уже была. Добавлено то, чего в ней не хватало: ${describe(result.added)}.`,
       );
       return;
-    default:
+    case 'not-empty':
+      if (!isExistingFine) throw new Error(PROBLEMS[result.state]);
+      console.log('Группа уже есть, ничего не изменено.');
+      return;
+    case 'not-migrated':
       throw new Error(PROBLEMS[result.state]);
   }
 }
 
 try {
-  await createGroup(process.argv[2]);
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { 'if-missing': { type: 'boolean', default: false } } });
+  await createGroup(positionals[0], values['if-missing']);
 } catch (error) {
   console.error(`Ошибка: ${messageOf(error)}`);
   process.exitCode = 1;

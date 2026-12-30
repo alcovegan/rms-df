@@ -1,0 +1,18 @@
+# Only what the image needs, everything else stays outside: also what somebody will add later.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig*.json
+!apps
+!packages
+!scripts
+!deploy
+
+**/node_modules
+apps/*/dist
+**/dist-types
+**/.env*
+**/.DS_Store
+**/*.test.ts
+**/test-support

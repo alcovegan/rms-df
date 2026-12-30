@@ -1,14 +1,22 @@
+import { isIP } from 'node:net';
+
 import { createDefaultShifts } from './default-shifts.ts';
 import { spreadOverShift } from './shifts.ts';
 import { createTill } from './till.ts';
 
-/** The system is reachable only from this machine. */
-const HOST = '127.0.0.1';
+/** Only this machine can reach the till, unless somebody says otherwise. */
+const DEFAULT_HOST = '127.0.0.1';
+const HOST_NAME = /^[a-z0-9]([a-z0-9._-]*[a-z0-9])?$/i;
 const MAX_PORT = 65_535;
 
 const port = Number(process.env['TRAINING_TILL_PORT']);
 if (!Number.isInteger(port) || port < 1 || port > MAX_PORT) {
   throw new Error('TRAINING_TILL_PORT is missing or wrong. Start the system with "pnpm dev"');
+}
+
+const host = process.env['TRAINING_TILL_HOST'] || DEFAULT_HOST;
+if (isIP(host) === 0 && !HOST_NAME.test(host)) {
+  throw new Error('TRAINING_TILL_HOST is wrong: it has to be a name or an address of a machine');
 }
 
 function readText(name: string): string {
@@ -38,4 +46,4 @@ process.on('SIGTERM', stop);
 process.once('disconnect', stop);
 if (process.connected === false) process.exit(1);
 
-till.listen(port, HOST, () => console.log(`The training till listens on http://${HOST}:${port}`));
+till.listen(port, host, () => console.log(`The training till listens on ${host}, port ${port}`));

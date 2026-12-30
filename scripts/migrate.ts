@@ -2,13 +2,16 @@
  * Script: apply migrations to the running database, "pnpm db:migrate".
  *
  * Created: 2026-12-24
+ * Last updated: 2026-12-30
  * Status: active
  *
  * Purpose: brings the structure of the database up to date with apps/server/migrations and gives the role of the server
  *   (`rms_app`) its password.
- * When to use: after `pnpm db:generate` while the system is running. "pnpm dev" calls it at every start.
+ * When to use: after `pnpm db:generate` while the system is running. "pnpm dev" calls it at every start, and staging does before
+ *   every start of a version.
  * When not to use: on a database with real data without a backup.
- * Inputs: DATABASE_PORT and DATABASE_APP_PASSWORD from the environment or .env, files in apps/server/migrations.
+ * Inputs: DATABASE_HOST, DATABASE_PORT, DATABASE_OWNER_PASSWORD and DATABASE_APP_PASSWORD from the environment or .env,
+ *   files in apps/server/migrations.
  * Side effects: changes the structure of the database, writes to its journal `drizzle.__drizzle_migrations`. A running
  *   server that was started with another password cannot open new connections any more.
  * Safety: works as the owner of the database, the password is never printed. Every migration runs in a transaction. There is no way back except for a new migration.
@@ -30,6 +33,9 @@ try {
   await applyMigrations({ databaseUrl, serverPassword: readServerPassword(process.env) });
   console.log('Структура базы обновлена.');
 } catch (error) {
-  console.error(`Ошибка: ${messageOf(error)}`);
+  const cause = error instanceof Error ? error.cause : undefined;
+  // A failed migration names only itself. The reason of PostgreSQL is what helps, so it comes first.
+  console.error(`Ошибка: ${messageOf(cause ?? error)}`);
+  if (cause !== undefined) console.error(messageOf(error));
   process.exitCode = 1;
 }

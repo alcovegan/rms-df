@@ -33,7 +33,19 @@ export const stateTexts: Record<PageState, StateText> = {
   },
 };
 
+/** A server with a version is not one of a developer, and there its version changes by itself: nobody has to do anything. */
+const updatingText: StateText = {
+  heading: stateTexts['server-down'].heading,
+  explanation: 'Скорее всего, сейчас ставится новая версия. Подождите несколько минут: страница продолжит работу сама.',
+};
+
+/** @param hasVersion Whether the server has ever told this page its version. */
+export function textOf(state: PageState, hasVersion: boolean): StateText {
+  return state === 'server-down' && hasVersion ? updatingText : stateTexts[state];
+}
+
 export const pageTexts = {
   databaseTime: 'Время в базе данных',
   updatesItself: 'Страница обновляется сама',
+  version: (shortNumber: string, moment: string) => `Версия ${shortNumber} от ${moment}`,
 } as const;

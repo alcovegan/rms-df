@@ -60,6 +60,12 @@ export function formatMoment(iso: string, now: Date): string {
   return isToday ? formatTime(iso) : formatDayAndTime(iso, now);
 }
 
+/** «24 декабря 2026, 14:05»: with the year in any case, for a line that is read months later. */
+export function formatFullMoment(iso: string): string {
+  const day = localDayOf(iso);
+  return `${calendarDay.format(new Date(day))} ${Number(day.slice(0, 4))}, ${formatTime(iso)}`;
+}
+
 /** `2026-02-01` as «1 февраля», with the year if it is not the one of `today`. */
 export function formatCalendarDay(day: string, today: string): string {
   const [year] = day.split('-');

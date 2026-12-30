@@ -2,7 +2,7 @@
  * Script: calculate the stock and the costs of what was sold again, "pnpm stock:recalculate".
  *
  * Created: 2026-12-24
- * Last updated: 2026-12-26
+ * Last updated: 2026-12-30
  * Status: active
  *
  * Purpose: throws all calculated balances, the kept states of the warehouses, what the stock counts have found and the costs
@@ -14,7 +14,7 @@
  * When to use: when the balances or costs look wrong, after a change of the calculation, after a restored backup, after
  *   somebody has changed documents or shifts in the database by hand.
  * When not to use: to correct a mistake in a document. The same documents give the same balances.
- * Inputs: DATABASE_PORT from the environment or .env.
+ * Inputs: DATABASE_HOST, DATABASE_PORT and DATABASE_OWNER_PASSWORD from the environment or .env.
  * Outputs: two lines: how many balances and how many shifts there are, and how many of them differed before. Exit code 0,
  *   or 1 after a failure.
  * Side effects: writes to the tables `rms.stock_balances`, `rms.stock_states`, `rms.stock_count_differences`,
