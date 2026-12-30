@@ -3,14 +3,21 @@ import { z } from 'zod';
 
 import { idSchema } from '../stock/document-body.ts';
 
+const EXACT = /^\d+(\.\d+)?$/;
+
 const reviewedRiseSchema = z.object({
   warehouseId: idSchema,
   stockItemId: idSchema,
   lastReceiptId: idSchema,
   price: z
     .string()
-    .regex(/^\d+(\.\d+)?$/)
+    .regex(EXACT)
     .describe('Of the last receipt, exactly as /api/to-deal-with has told it'),
+  extraCost: z
+    .string()
+    .regex(EXACT)
+    .optional()
+    .describe('As /api/to-deal-with has told it. If it is another one now, nothing is recorded: nobody signs a sum that they have not seen'),
 });
 
 export const riseReviewSchema = z
@@ -30,6 +37,8 @@ export interface SeenRise {
   readonly stockItemId: string;
   readonly lastReceiptId: string;
   readonly price: Decimal;
+  /** Undefined if the sender does not say it. Only compared, not kept: the journal has the sum. */
+  readonly extraCost?: Decimal | undefined;
 }
 
 /** What somebody has reviewed, whoever keeps it. */
@@ -48,11 +57,16 @@ export function keyOf({ warehouseId, stockItemId }: Pick<SeenRise, 'warehouseId'
 }
 
 export function toRiseReview({ id, priceRises }: z.output<typeof riseReviewSchema>, authorId: string): RiseReviewToRecord {
-  return { id, authorId, priceRises: priceRises.map((one) => ({ ...one, price: decimal(one.price) })) };
+  return { id, authorId, priceRises: priceRises.map(({ price, extraCost, ...one }) => ({ ...one, price: decimal(price), extraCost: extraCost === undefined ? undefined : decimal(extraCost) })) };
 }
 
-export function isSameRise(one: SeenRise, other: SeenRise): boolean {
+function isSameRise(one: SeenRise, other: SeenRise): boolean {
   return keyOf(one) === keyOf(other) && one.lastReceiptId === other.lastReceiptId && one.price.toString() === other.price.toString();
+}
+
+/** Whether a rise is still what the person has looked at. */
+export function isAsSeen(now: SeenRise & { readonly extraCost: Decimal }, seen: SeenRise): boolean {
+  return isSameRise(now, seen) && (seen.extraCost === undefined || now.extraCost.toString() === seen.extraCost.toString());
 }
 
 /** Whether a review is the same one sent again. Values count, not how they are written, and not their order. */

@@ -59,7 +59,12 @@ export function createReviewFormOf<One, Seen extends SeenFacts, Body>(
   const { change, suggest: _suggest, adjust, ...form }: Form<One, Seen, Body> = createSendingForm({
     ...options,
     storageKey,
-    enteredSchema: z.object({ userId: z.string(), chosen: z.array(z.intersection(seenSchema, z.object({ key: z.string() }))), changed: z.array(z.string()) }),
+    enteredSchema: z.object({
+      userId: z.string(),
+      // An earlier version of the page may have remembered less of them. Then nothing is chosen, but what was sent is not lost.
+      chosen: z.array(z.intersection(seenSchema, z.object({ key: z.string() }))).catch([]),
+      changed: z.array(z.string()),
+    }),
     sentSchema: z.object({ userId: z.string(), body: bodySchema }),
     createEmpty: (last): EnteredReview<Seen> => ({ userId: last?.userId ?? '', chosen: [], changed: [] }),
     // The list stays on the page after a recording, and it can go on at once.

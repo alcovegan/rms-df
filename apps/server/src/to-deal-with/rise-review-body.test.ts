@@ -1,6 +1,7 @@
+import { decimal } from '@rms/domain';
 import { expect, test } from 'vitest';
 
-import { isSameRiseReview, riseReviewSchema, toRiseReview } from './rise-review-body.ts';
+import { isAsSeen, isSameRiseReview, riseReviewSchema, toRiseReview } from './rise-review-body.ts';
 
 const [ANNA, OLGA] = ['019b7000-0000-7000-8000-000000000501', '019b7000-0000-7000-8000-000000000502'];
 const WAREHOUSE = '019b7000-0000-7000-8000-000000000401';
@@ -30,10 +31,25 @@ test.each([
   ['a price with a comma', [{ ...OF_OIL, price: '386,0' }]],
   ['a price below zero', [{ ...OF_OIL, price: '-1' }]],
   ['a number of JSON', [{ ...OF_OIL, price: 386 }]],
+  ['a sum that is no exact number', [{ ...OF_OIL, extraCost: 'много' }]],
 ])('%s is no review', (_what, priceRises) => {
   expect(() => review(priceRises)).toThrow(/priceRises/);
 });
 
 test('one item in two warehouses goes in one review', () => {
   expect(review([OF_OIL, { ...OF_OIL, warehouseId: SECOND }]).priceRises).toHaveLength(2);
+});
+
+test('a rise is as somebody has seen it if its receipt, its price and the sum are the same', () => {
+  const seenAs = (changes: object) => {
+    const [seen] = review([{ ...OF_OIL, ...changes }]).priceRises;
+    if (!seen) throw new Error('One of them');
+    return isAsSeen({ warehouseId: WAREHOUSE, stockItemId: OIL, lastReceiptId: FIRST, price: decimal('386'), extraCost: decimal('1748') }, seen);
+  };
+  expect([seenAs({}), seenAs({ extraCost: '1748' }), seenAs({ extraCost: '1748.00' })]).toEqual([true, true, true]);
+  expect([seenAs({ extraCost: '1748.0000000000001' }), seenAs({ extraCost: '86700' }), seenAs({ price: '387', extraCost: '1748' }), seenAs({ lastReceiptId: SECOND })]).toEqual([false, false, false, false]);
+});
+
+test('what was seen is no part of the comparison with the same review sent again', () => {
+  expect(isSameRiseReview(review([{ ...OF_OIL, extraCost: '1748' }]), review([OF_OIL]))).toBe(true);
 });

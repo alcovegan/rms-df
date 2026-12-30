@@ -9,12 +9,12 @@ import type { ReviewOutcome, ReviewRefusal } from '../shortages/review-store.ts'
 import { refuse } from '../stock/document-store.ts';
 import { FIRST_VERSION, nameItems, readItems } from '../stock/document-versions.ts';
 import { type OpenRise, readOpenRises } from './open-rises.ts';
-import { isSameRise, isSameRiseReview, keyOf, type RiseReviewContent, type RiseReviewToRecord, type SeenRise } from './rise-review-body.ts';
+import { isAsSeen, isSameRiseReview, keyOf, type RiseReviewContent, type RiseReviewToRecord, type SeenRise } from './rise-review-body.ts';
 import { readFirstShown, type VenueClock } from './shown-days.ts';
 
 /**
  * Records a review of all these rises together with its entry of the audit log or nothing at all. The same one may be sent
- * again. `changed_meanwhile`: one of them is not open with this receipt and this price.
+ * again. `changed_meanwhile`: one of them is not open with this receipt, this price and, if it is sent, this sum.
  */
 export type RecordRiseReview = (review: RiseReviewToRecord) => Promise<ReviewOutcome>;
 
@@ -45,7 +45,7 @@ async function findOpen(transaction: NodePgDatabase, clock: VenueClock, seen: re
   const byKey = new Map(open.map((one) => [keyOf(one), one]));
   const found = seen.flatMap((one) => {
     const now = byKey.get(keyOf(one));
-    return now && isSameRise(now, one) ? [now] : [];
+    return now && isAsSeen(now, one) ? [now] : [];
   });
   return found.length === seen.length ? found : undefined;
 }
