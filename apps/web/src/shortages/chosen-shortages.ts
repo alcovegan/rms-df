@@ -13,12 +13,6 @@ export function keysOf({ warehouses }: Pick<Shortages, 'warehouses'>): string[] 
   return warehouses.flatMap(({ items }) => items.map(keyOf));
 }
 
-/** In the order of the page. */
-export function findChosen({ warehouses }: Pick<Shortages, 'warehouses'>, chosen: readonly string[]): Shortage[] {
-  const keys = new Set(chosen);
-  return warehouses.flatMap(({ items }) => items.filter((one) => keys.has(keyOf(one))));
-}
-
 function sumOfCosts(all: readonly { readonly cost: ExactNumber }[]): ExactNumber {
   return sumOf(all.map(({ cost }) => decimal(cost))).toString() as ExactNumber;
 }
