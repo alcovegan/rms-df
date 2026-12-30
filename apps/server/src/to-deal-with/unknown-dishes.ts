@@ -34,22 +34,29 @@ export interface DishRow extends Pick<UnknownDish, 'quantity' | 'sum'>, Pick<Unk
 /**
  * Read from the shifts in force and not from their costs: those come a little later, and only the lines know the names. A dish
  * is unknown by the same rule there, `sales/shift-sales.ts`. Sales and their returns may leave nothing of a dish.
+ *
+ * Added up first and named afterwards: grouped by the names and ids of till and venue as well, so many lines are sorted on the disk.
  */
 async function readRows(transaction: NodePgDatabase, firstDay: string): Promise<DishRow[]> {
   const { rows } = await transaction.execute<DishRow & Record<string, unknown>>(sql`
-    select ${shiftVersions.pointOfSaleId} as "pointOfSaleId", ${pointsOfSale.name} as "pointOfSaleName", ${venues.id} as "venueId", ${venues.name} as "venueName",
-      ${saleLines.dishCode} as "dishCode", ${saleLines.dishName} as "dishName", sum(${saleLines.quantity})::text as quantity, sum(${saleLines.sum})::text as sum, max(${shiftVersions.accountingDay})::text as "lastDay"
-    from ${shiftVersions}
-      join ${saleLines} on ${saleLines.shiftVersionId} = ${shiftVersions.id}
-      left join ${pointsOfSale} on ${pointsOfSale.id} = ${shiftVersions.pointOfSaleId}
+    with sold as materialized (
+      select ${shiftVersions.pointOfSaleId} as point_of_sale_id, ${saleLines.dishCode} as dish_code, ${saleLines.dishName} as dish_name,
+        sum(${saleLines.quantity}) as quantity, sum(${saleLines.sum}) as revenue, max(${shiftVersions.accountingDay}) as last_day
+      from ${shiftVersions}
+        join ${saleLines} on ${saleLines.shiftVersionId} = ${shiftVersions.id}
+      where ${shiftVersions.accountingDay} >= ${firstDay}
+        and not exists (select from ${shiftVersions} as newer where newer.shift_id = ${shiftVersions.shiftId} and newer.version > ${shiftVersions.version})
+        and not exists (select from ${dishMatches} where ${dishMatches.tillDishCode} = ${saleLines.dishCode})
+      group by 1, 2, 3
+      having sum(${saleLines.quantity}) <> 0 or sum(${saleLines.sum}) <> 0
+    )
+    select sold.point_of_sale_id as "pointOfSaleId", ${pointsOfSale.name} as "pointOfSaleName", ${venues.id} as "venueId", ${venues.name} as "venueName",
+      sold.dish_code as "dishCode", sold.dish_name as "dishName", sold.quantity::text as quantity, sold.revenue::text as sum, sold.last_day::text as "lastDay"
+    from sold
+      left join ${pointsOfSale} on ${pointsOfSale.id} = sold.point_of_sale_id
       left join ${warehouses} on ${warehouses.id} = ${pointsOfSale.warehouseId}
       left join ${venues} on ${venues.id} = ${warehouses.venueId}
-    where ${shiftVersions.accountingDay} >= ${firstDay}
-      and not exists (select from ${shiftVersions} as newer where newer.shift_id = ${shiftVersions.shiftId} and newer.version > ${shiftVersions.version})
-      and not exists (select from ${dishMatches} where ${dishMatches.tillDishCode} = ${saleLines.dishCode})
-    group by ${shiftVersions.pointOfSaleId}, ${pointsOfSale.id}, ${venues.id}, ${saleLines.dishCode}, ${saleLines.dishName}
-    having sum(${saleLines.quantity}) <> 0 or sum(${saleLines.sum}) <> 0
-    order by sum(${saleLines.sum}) desc, ${saleLines.dishName}, ${saleLines.dishCode}`);
+    order by sold.revenue desc, sold.dish_name, sold.dish_code`);
   return rows;
 }
 
