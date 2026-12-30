@@ -7,7 +7,8 @@ import { editManifest, mappingOf, parseObject } from '../../support/json.js';
 import { type Changes, expect, type Sandbox, test } from '../../support/sandbox.js';
 import { firstSourceFile } from '../../support/sources.js';
 
-test.describe.configure({ mode: 'default', timeout: 300_000 });
+/** Every scenario has a repository of its own, so they may run at once. */
+test.describe.configure({ mode: 'parallel', timeout: 300_000 });
 
 /** Root scripts are open to the author of the code, so the scenarios replace them with a script that always passes. */
 const neutraliseScripts: Changes = {
