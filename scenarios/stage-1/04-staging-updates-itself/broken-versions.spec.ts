@@ -11,7 +11,7 @@ import { waitFor } from '../../support/waiting.js';
  * Versions that must not stay, and an update that is torn off in the middle. After each of them the earlier version works
  * with exactly the data it had.
  *
- * The scenarios share one stand, but none of them needs another one to have run before it.
+ * Every scenario gets a stand of its own, so none of them depends on what another one has left.
  */
 const SHORT_START = { STAGING_START_SECONDS: String(SHORT_START_SECONDS) };
 /** A role belongs to the whole PostgreSQL: it stays there when the database is put back. */
@@ -114,7 +114,7 @@ function isMigrationAsleep(stand: Stand): boolean {
 }
 
 test('a migration breaks after it has changed data; when the reason is gone, "update --again" tries the version once more', async ({ stand }) => {
-  const version = await stand.workshop.publish({
+  const version = await stand.publish({
     migration: [
       ...CHANGES_DATA,
       `do $$ begin if not exists (select from pg_roles where rolname = '${PERMISSION}') then raise exception 'scenario: not yet'; end if; end $$`,
@@ -126,15 +126,14 @@ test('a migration breaks after it has changed data; when the reason is gone, "up
   queryFromOutside(stand.databaseContainer, `create role ${PERMISSION}`);
   await stand.update(version, '--again');
   expect(query(stand.databaseContainer, "select to_regclass('rms.scenario_half') is not null")).toBe('t');
-  query(stand.databaseContainer, 'drop table rms.scenario_half');
 });
 
 test('a server that ends at once does not stay, although its migration has worked', async ({ stand }) => {
-  await expectRefused(stand, await stand.workshop.publish({ migration: CHANGES_DATA, server: ENDS_AT_ONCE }));
+  await expectRefused(stand, await stand.publish({ migration: CHANGES_DATA, server: ENDS_AT_ONCE }));
 });
 
 test('a version that says it is another one does not stay', async ({ stand }) => {
-  const version = await stand.workshop.publish({ migration: CHANGES_DATA, serverVariables: { RMS_VERSION: 'f'.repeat(40) } });
+  const version = await stand.publish({ migration: CHANGES_DATA, serverVariables: { RMS_VERSION: 'f'.repeat(40) } });
 
   await expectRefused(stand, version);
 });
@@ -142,7 +141,7 @@ test('a version that says it is another one does not stay', async ({ stand }) =>
 test('the power fails while a server that hangs is being waited for: the next call goes back first, then tries it once more', async ({ stand }) => {
   const { documentId } = await stand.receiveGoods();
   const kept = readKept(stand);
-  const version = await stand.workshop.publish({ migration: CHANGES_DATA, server: HANGS });
+  const version = await stand.publish({ migration: CHANGES_DATA, server: HANGS });
   const isNewServer = () => {
     const { Config, State } = stand.inspect('server');
     return textOf(mappingOf(mappingOf(Config)['Labels'])[VERSION_LABEL]) === version.label && mappingOf(State)['Running'] === true;
@@ -164,6 +163,24 @@ test('the power fails while a server that hangs is being waited for: the next ca
   await expectRemembered(stand, version);
 });
 
+test('a "reset" that was killed halfway is finished by the next call of the timer', async ({ stand }) => {
+  const { documentId } = await stand.receiveGoods();
+
+  const torn = stand.start('reset');
+  try {
+    await waitDuring(torn, 'the server is stopped', () => !stand.runningServices().includes('server'));
+  } finally {
+    torn.kill();
+  }
+  const next = await stand.run('update');
+
+  expect(next.exitCode, next.output).toBe(0);
+  await stand.expectHealthy();
+  expect(await stand.recordedDocuments()).not.toContain(documentId);
+  // There is a group again, so people can go on.
+  await stand.receiveGoods();
+});
+
 test.describe('during an update', () => {
   test.use({ httpCredentials: { username: LOGIN, password: PASSWORD } });
 
@@ -172,7 +189,7 @@ test.describe('during an update', () => {
     const databases = readKept(stand).databases;
     // Somebody has made the training group their own. That is no reason to refuse a version.
     query(stand.databaseContainer, "update rms.venues set name = 'Наше кафе' where id = (select min(id::text) from rms.venues)::uuid");
-    const version = await stand.workshop.publish({
+    const version = await stand.publish({
       migration: ['create table rms.scenario_once (id int)', 'commit', 'begin', `select pg_sleep(${SLOW_SECONDS}) /* ${SLOW_MARK} */`],
     });
     const statusPage = new StatusPage(page);
@@ -192,6 +209,8 @@ test.describe('during an update', () => {
         expect(exitCode, `${command}: ${output}`).toBe(1);
       }
       expect(Date.now() - startedAt).toBeLessThan(LOCKED_ANSWER_MS);
+      const status = await stand.run('status');
+      expect(status.output, 'who asks for the state gets it, also now').toContain(stand.current.number.slice(0, 7));
       expect(stand.containers()).toEqual(before);
 
       expect((await stand.ask('/')).status, 'the page itself is there').toBe(200);

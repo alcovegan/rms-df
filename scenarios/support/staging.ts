@@ -13,17 +13,21 @@ import { type Mapping, mappingOf, textOf } from './json.js';
 import { isPortFree } from './ports.js';
 import { descendantsOf, sendSignal } from './processes.js';
 import { Registry } from './registry.js';
-import { ImageWorkshop, STAGING_TAG, type StagingVersion, VERSION_LABEL } from './staging-images.js';
+import { ImageWorkshop, STAGING_TAG, type StagingVersion, VERSION_LABEL, type VersionChanges } from './staging-images.js';
 import { CHICKEN } from './stock-system.js';
 import { documentLine, documentOf, type Named, StockApi } from './stock-api.js';
 import { createProjectName } from './system.js';
+import { waitFor } from './waiting.js';
 
 export { expect } from '@playwright/test';
 
-/** Ports of ticket 04. Every worker of Playwright takes two of them. */
+/** Ports of ticket 04. Every worker of Playwright takes three of them: the registry, the shared stand, the stand of a scenario. */
 const FIRST_PORT = 25_900;
-const PORTS_PER_WORKER = 2;
-const PREPARE_TIMEOUT_MS = 900_000;
+const PORTS_PER_WORKER = 3;
+const BUILD_TIMEOUT_MS = 900_000;
+const INSTALL_TIMEOUT_MS = 180_000;
+/** The stand before this one has just been removed. */
+const FREE_PORT_TIMEOUT_MS = 10_000;
 const UPDATE_TIMEOUT_MS = 300_000;
 const ANSWER_TIMEOUT_MS = 30_000;
 const LAST_LOG_LINES = 60;
@@ -33,8 +37,9 @@ const EXECUTABLE = 0o755;
 export const LOGIN = 'rms';
 /** New for every run and nowhere in the repository. */
 export const PASSWORD = randomBytes(12).toString('hex');
-/** As `openssl rand -base64` makes them: some of the characters mean something else in an address. */
-const OWNER_PASSWORD = `${randomBytes(9).toString('base64url')}+/owner==`;
+/** Some of the characters mean something else in an address, in a shell or to Compose. */
+const OWNER_PASSWORD = `${randomBytes(9).toString('base64url')}+/@%$#owner==`;
+/** As `openssl rand -base64` makes them. */
 const APP_PASSWORD = `${randomBytes(9).toString('base64url')}+/app==`;
 
 /** Services that work all the time. A migration is over at once. */
@@ -117,6 +122,8 @@ export class Stand {
   readonly project = createProjectName();
   readonly home = mkdtempSync(join(tmpdir(), 'rms-scenario-staging-'));
   readonly port: number;
+  /** Where its images come from, without a tag. */
+  readonly repository: string;
   readonly workshop: ImageWorkshop;
   /** The documents, people and stock of RMS, through the web part and with the password. */
   readonly api: StockApi;
@@ -128,14 +135,15 @@ export class Stand {
   readonly #commands: StagingCommand[] = [];
   #settings: Readonly<Record<string, string>>;
 
-  constructor(options: { port: number; workshop: ImageWorkshop; first: StagingVersion; script: string; hash: string }) {
+  constructor(options: { port: number; repository: string; workshop: ImageWorkshop; first: StagingVersion; hash: string }) {
     this.port = options.port;
+    this.repository = options.repository;
     this.workshop = options.workshop;
     this.current = options.first;
     this.#hash = options.hash;
     this.api = new StockApi(options.port, { authorization: basicAuthorization() });
     this.#settings = {
-      STAGING_IMAGE: `${options.workshop.repository}:${STAGING_TAG}`,
+      STAGING_IMAGE: `${options.repository}:${STAGING_TAG}`,
       STAGING_PORT: String(options.port),
       STAGING_PROJECT: this.project,
       STAGING_PASSWORD_HASH: options.hash,
@@ -144,7 +152,7 @@ export class Stand {
       STAGING_MIN_FREE_GB: '1',
       STAGING_START_SECONDS: String(USUAL_START_SECONDS),
     };
-    writeFileSync(this.script, options.script);
+    writeFileSync(this.script, options.first.files['staging.sh']);
     chmodSync(this.script, EXECUTABLE);
     this.writeSettings();
     liveStands.add(this);
@@ -201,6 +209,11 @@ export class Stand {
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  /** The next version for this stand alone. The tag that it follows already names it. */
+  publish(changes?: VersionChanges): Promise<StagingVersion> {
+    return this.workshop.publish(this.repository, changes);
   }
 
   /** Brings the version up and expects it to work. */
@@ -262,7 +275,7 @@ export class Stand {
   /** Digests of the images of staging that are on this machine. */
   imageDigests(): string[] {
     return lines(docker('image', 'ls', '--digests', '--format', '{{.Repository}} {{.Digest}}'))
-      .filter((line) => line.startsWith(`${this.workshop.repository} `))
+      .filter((line) => line.startsWith(`${this.repository} `))
       .map((line) => line.split(' ')[1] ?? '')
       .toSorted();
   }
@@ -347,66 +360,94 @@ function hashPassword(workshop: ImageWorkshop): string {
   return docker('run', '--rm', '--network', 'none', '--entrypoint', `/${caddy}`, workshop.image, 'hash-password', '--plaintext', PASSWORD);
 }
 
-async function prepareStand(parallelIndex: number, use: (stand: Stand) => Promise<void>): Promise<void> {
-  const port = FIRST_PORT + parallelIndex * PORTS_PER_WORKER;
-  const registryPort = port + 1;
-  for (const wanted of [port, registryPort]) {
-    if (!(await isPortFree(wanted))) throw new Error(`Port ${wanted} of ticket 04 is taken by another program`);
-  }
+interface Workplace {
+  readonly workshop: ImageWorkshop;
+  readonly hash: string;
+  readonly sharedPort: number;
+  readonly ownPort: number;
+}
+
+async function prepareWorkplace(parallelIndex: number, use: (workplace: Workplace) => Promise<void>): Promise<void> {
+  const registryPort = FIRST_PORT + parallelIndex * PORTS_PER_WORKER;
+  await waitForFreePort(registryPort);
   const registry = new Registry(createProjectName(), registryPort);
   liveRegistries.add(registry);
   let workshop: ImageWorkshop | undefined;
-  let stand: Stand | undefined;
   try {
     await registry.start();
     workshop = await ImageWorkshop.open(registry);
-    const first = await workshop.publishFirst();
-    stand = new Stand({ port, workshop, first, script: first.files['staging.sh'], hash: hashPassword(workshop) });
-    stand.installation = await stand.run('update');
-    if (stand.installation.exitCode !== 0) throw new Error(`Staging was not installed:\n${stand.describe()}`);
-    await use(stand);
+    await use({ workshop, hash: hashPassword(workshop), sharedPort: registryPort + 1, ownPort: registryPort + 2 });
   } finally {
-    stand?.remove();
     workshop?.remove();
     registry.remove();
     liveRegistries.delete(registry);
   }
 }
 
-export interface TestFixtures {
-  readonly outputOnFailure: void;
-  readonly nothingSecretPrinted: void;
-}
-export interface WorkerFixtures {
-  /** Staging with its first version. Scenarios share it: whoever publishes a version leaves it healthy. */
-  readonly stand: Stand;
+function waitForFreePort(port: number): Promise<true> {
+  return waitFor(`port ${port} of ticket 04 is free`, FREE_PORT_TIMEOUT_MS, async () => (await isPortFree(port)) || undefined);
 }
 
-async function attachStandOnFailure(testInfo: TestInfo, stand: Stand): Promise<void> {
-  if (testInfo.status === testInfo.expectedStatus) return;
-  await testInfo.attach('staging', { body: stand.describe(), contentType: 'text/plain' });
+/** An empty machine on which `staging.sh update` was called once. Nothing of it is left afterwards. */
+async function withStand({ workshop, hash }: Workplace, port: number, use: (stand: Stand) => Promise<void>): Promise<void> {
+  await waitForFreePort(port);
+  const repository = workshop.newRepository();
+  const stand = new Stand({ port, repository, workshop, first: await workshop.publishFirst(repository), hash });
+  try {
+    stand.installation = await stand.run('update');
+    if (stand.installation.exitCode !== 0) throw new Error(`Staging was not installed:\n${stand.describe()}`);
+    await use(stand);
+  } finally {
+    stand.remove();
+  }
+}
+
+/** After every scenario: what helps to understand a failure, and what has to be true for all of them. */
+async function endScenario(testInfo: TestInfo, stand: Pick<Stand, 'describe' | 'printedSecrets'>): Promise<void> {
+  if (testInfo.status !== testInfo.expectedStatus) {
+    await testInfo.attach('staging', { body: stand.describe(), contentType: 'text/plain' });
+  }
+  expect(stand.printedSecrets(), 'secrets in what staging.sh has printed').toEqual([]);
+}
+
+/** Everything that would leave something behind for the next scenario is missing here. */
+export type SharedStand = Omit<Stand, 'publish' | 'update' | 'receiveGoods' | 'current' | 'remove'> & { readonly current: StagingVersion };
+
+export interface TestFixtures {
+  /** With its first version, and nobody has used it before. For every scenario that changes a version or the data. */
+  readonly stand: Stand;
+  /** The same for all scenarios that only look, or that put everything back at once. */
+  readonly sharedStand: SharedStand;
+}
+export interface WorkerFixtures {
+  readonly workplace: Workplace;
+  readonly standOfWorker: SharedStand;
 }
 
 export const test = base.extend<TestFixtures, WorkerFixtures>({
-  stand: [
+  workplace: [
     async ({}, use, workerInfo) => {
-      await prepareStand(workerInfo.parallelIndex, use);
+      await prepareWorkplace(workerInfo.parallelIndex, use);
     },
-    { scope: 'worker', timeout: PREPARE_TIMEOUT_MS },
+    { scope: 'worker', timeout: BUILD_TIMEOUT_MS },
   ],
-  outputOnFailure: [
-    async ({ stand }, use, testInfo) => {
-      await use();
-      await attachStandOnFailure(testInfo, stand);
+  standOfWorker: [
+    async ({ workplace }, use) => {
+      await withStand(workplace, workplace.sharedPort, use);
     },
-    { auto: true },
+    { scope: 'worker', timeout: INSTALL_TIMEOUT_MS },
   ],
-  nothingSecretPrinted: [
-    async ({ stand }, use) => {
-      await use();
-      expect(stand.printedSecrets(), 'secrets in what staging.sh has printed').toEqual([]);
+  sharedStand: async ({ standOfWorker }, use, testInfo) => {
+    await use(standOfWorker);
+    await endScenario(testInfo, standOfWorker);
+  },
+  stand: [
+    async ({ workplace }, use, testInfo) => {
+      await withStand(workplace, workplace.ownPort, async (stand) => {
+        await use(stand);
+        await endScenario(testInfo, stand);
+      });
     },
-    { auto: true },
+    { timeout: INSTALL_TIMEOUT_MS },
   ],
 });
-
