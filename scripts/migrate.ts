@@ -33,6 +33,9 @@ try {
   await applyMigrations({ databaseUrl, serverPassword: readServerPassword(process.env) });
   console.log('Структура базы обновлена.');
 } catch (error) {
-  console.error(`Ошибка: ${messageOf(error)}`);
+  const cause = error instanceof Error ? error.cause : undefined;
+  // A failed migration names only itself. The reason of PostgreSQL is what helps, so it comes first.
+  console.error(`Ошибка: ${messageOf(cause ?? error)}`);
+  if (cause !== undefined) console.error(messageOf(error));
   process.exitCode = 1;
 }
