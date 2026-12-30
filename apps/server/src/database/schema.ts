@@ -663,6 +663,41 @@ export const shortageReviewLines = rms.table(
 );
 
 /**
+ * Somebody has looked at some goods that have become dearer. Changes neither prices nor the stock, so it is no document. Only
+ * added: from then on the next price is compared with the reviewed one.
+ */
+export const priceRiseReviews = rms.table('price_rise_reviews', {
+  /** Made by the phone, so that a repeated sending is recognised. */
+  id: uuid().primaryKey(),
+  authorId: uuid()
+    .notNull()
+    .references(() => users.id),
+  recordedAt: moment().notNull().default(sql`clock_timestamp()`),
+});
+
+export const priceRiseReviewLines = rms.table(
+  'price_rise_review_lines',
+  {
+    reviewId: uuid()
+      .notNull()
+      .references(() => priceRiseReviews.id),
+    warehouseId: uuid()
+      .notNull()
+      .references(() => warehouses.id),
+    stockItemId: uuid()
+      .notNull()
+      .references(() => stockItems.id),
+    /** The last one of the rise. */
+    receiptId: uuid()
+      .notNull()
+      .references(() => documents.id),
+    /** For a unit, one that does not end is cut: `receiptPriceOf` of the calculation. As long as the receipt has this price, it is reviewed. */
+    price: numeric().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.reviewId, table.warehouseId, table.stockItemId] }), index().on(table.receiptId, table.stockItemId)],
+);
+
+/**
  * What was in a warehouse right before a moment, so that a new document is not calculated from the first one on. As much
  * calculated as the balances: `pnpm stock:recalculate` makes all rows again, and a missing one only costs time. The server
  * begins at a state only if the number and the checksum fit: `stock/warehouse-states.ts`.
@@ -760,7 +795,7 @@ export const shiftCosts = rms.table('shift_costs', {
 
 export const DOCUMENT_ACTIONS = ['goods_receipt_recorded', 'stocktake_recorded', 'cooking_recorded', 'stock_count_recorded', 'price_corrected'] as const;
 export type DocumentAction = (typeof DOCUMENT_ACTIONS)[number];
-export const AUDIT_ACTIONS = [...DOCUMENT_ACTIONS, 'recipe_recorded', 'shift_corrected', 'agreed_price_recorded', 'purchase_order_recorded', 'food_cost_target_recorded', 'shortage_reviewed'] as const;
+export const AUDIT_ACTIONS = [...DOCUMENT_ACTIONS, 'recipe_recorded', 'shift_corrected', 'agreed_price_recorded', 'purchase_order_recorded', 'food_cost_target_recorded', 'shortage_reviewed', 'price_rise_reviewed'] as const;
 
 interface AuditedItem {
   readonly name: string;
@@ -853,6 +888,18 @@ export interface AuditedShortageReview {
   })[];
 }
 
+export interface AuditedPriceRiseReview {
+  readonly priceRiseReviewId: string;
+  /** The rises as they were at that moment. */
+  readonly lines: (Pick<AuditedItem, 'name' | 'unit'> & {
+    readonly stockItemId: string;
+    readonly warehouseName: string;
+    readonly earlierPrice: string;
+    readonly price: string;
+    readonly extraCost: string;
+  })[];
+}
+
 /** Who did what and when. The database lets the server only add and read. */
 export const auditLog = rms.table(
   'audit_log',
@@ -864,15 +911,15 @@ export const auditLog = rms.table(
     /** Empty if the till has done it. */
     userId: uuid().references(() => users.id),
     action: text({ enum: AUDIT_ACTIONS }).notNull(),
-    /** Empty for everything that is no document of the stock: a recipe, a shift, an agreed price, an order, a food cost target and a shortage review. */
+    /** Empty for everything that is no document of the stock: a recipe, a shift, an agreed price, an order, a food cost target and a review. */
     documentId: uuid().references(() => documents.id),
-    content: jsonb().$type<AuditedDocument | AuditedRecipe | AuditedShift | AuditedAgreedPrice | AuditedOrder | AuditedFoodCostTarget | AuditedShortageReview>().notNull(),
+    content: jsonb().$type<AuditedDocument | AuditedRecipe | AuditedShift | AuditedAgreedPrice | AuditedOrder | AuditedFoodCostTarget | AuditedShortageReview | AuditedPriceRiseReview>().notNull(),
   },
   (table) => [
     unique('audit_log_entry_order').on(table.entryOrder),
     check(
       'audit_log_document',
-      sql`(${table.action} in ('recipe_recorded', 'shift_corrected', 'agreed_price_recorded', 'purchase_order_recorded', 'food_cost_target_recorded', 'shortage_reviewed')) = (${table.documentId} is null)`,
+      sql`(${table.action} in ('recipe_recorded', 'shift_corrected', 'agreed_price_recorded', 'purchase_order_recorded', 'food_cost_target_recorded', 'shortage_reviewed', 'price_rise_reviewed')) = (${table.documentId} is null)`,
     ),
     check('audit_log_user', sql`${table.userId} is not null or ${table.action} = 'shift_corrected'`),
   ],

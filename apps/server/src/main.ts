@@ -29,6 +29,8 @@ import { createDocumentRecorder, type RecorderOptions } from './stock/document-s
 import { createStockReader } from './stock/stock-store.ts';
 import { type Exchange, NOT_ASKED_YET, startExchange } from './till/exchange.ts';
 import { createShiftStore } from './till/shift-store.ts';
+import { createRiseReviewRecorder } from './to-deal-with/rise-review-store.ts';
+import { createToDealWithReader } from './to-deal-with/to-deal-with-reader.ts';
 import { createUserStore } from './users/user-store.ts';
 
 /** The database may hang while the server is stopping, and there may be nobody left to kill the server. */
@@ -92,6 +94,7 @@ const app = await buildApp({
     counts: { ...createCountReader(database), recordCount: createCountRecorder(recording) },
     morning: { readMorning: createMorningReader(ofDays), ...createVenueDayReader(ofDays), readExchangeReport, recordTarget: createTargetRecorder(ofDays) },
     shortages: { readShortages: createShortageReader(database), recordReview: createReviewRecorder(database) },
+    toDealWith: { readToDealWith: createToDealWithReader(ofDays), recordRiseReview: createRiseReviewRecorder(ofDays) },
   },
 });
 const queue = await startQueue({

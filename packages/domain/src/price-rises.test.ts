@@ -80,8 +80,8 @@ function lookFor(given: Given): { readonly first: number; readonly extra: number
   return undefined;
 }
 
-test('whatever has come: the rise is the one that the rule describes', () => {
-  fc.assert(
+test('whatever has come: the rise is the one that the rule describes', async () => {
+  await fc.assert(
     fc.property(receipts, (given) => {
       const rise = findPriceRise(given.map(({ kopecks, quantity, isReviewed }) => ({ cost: decimal(String(kopecks * quantity)), quantity: decimal(String(quantity)), isReviewed })));
       expect(rise && { first: rise.first, extra: Number(rise.extraCost.toString()) }).toEqual(lookFor(given));

@@ -243,10 +243,25 @@ const shortageReviewEntrySchema = entrySchema.extend({
   ),
 });
 
+const priceRiseReviewEntrySchema = entrySchema.extend({
+  action: z.literal('price_rise_reviewed'),
+  lines: z
+    .array(
+      amountSchema.omit({ quantity: true }).extend({
+        stockItemId: z.uuid(),
+        warehouseName: z.string(),
+        earlierPrice: exactNumberSchema.describe('Roubles for a unit'),
+        price: exactNumberSchema.describe('Roubles for a unit. The next price is compared with it'),
+        extraCost: exactNumberSchema.describe('Roubles: by how much the receipts were dearer until then'),
+      }),
+    )
+    .describe('The rises as they were when somebody has reviewed them'),
+});
+
 export const auditLogSchema = z
   .object({
     entries: z
-      .array(z.discriminatedUnion('action', [documentEntrySchema, recipeEntrySchema, shiftEntrySchema, agreedPriceEntrySchema, orderEntrySchema, targetEntrySchema, shortageReviewEntrySchema]))
+      .array(z.discriminatedUnion('action', [documentEntrySchema, recipeEntrySchema, shiftEntrySchema, agreedPriceEntrySchema, orderEntrySchema, targetEntrySchema, shortageReviewEntrySchema, priceRiseReviewEntrySchema]))
       .describe('The last recorded first'),
     hasOlder: z.boolean().describe('Whether there are entries before the last one here'),
   })
