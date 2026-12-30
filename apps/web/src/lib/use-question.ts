@@ -6,6 +6,14 @@ import { keepAsking } from './keep-asking.ts';
 /** With the time limit of one question it keeps the page at most eight seconds behind the server. */
 export const PAUSE_MS = 3_000;
 
+const MANY = 100;
+const PAUSE_OF_MANY_MS = 15_000;
+
+/** A long list is a lot for the mobile internet. */
+export function pauseOfList(length: number): number {
+  return length > MANY ? PAUSE_OF_MANY_MS : PAUSE_MS;
+}
+
 /** Outlives the page: whoever comes back sees the same at once, and the browser finds the place in it. */
 export interface Memory<T> {
   data: T | undefined;

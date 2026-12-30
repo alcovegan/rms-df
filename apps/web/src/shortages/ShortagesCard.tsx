@@ -6,22 +6,20 @@ import { InfoCard } from '@/components/InfoCard.tsx';
 import { Card } from '@/components/ui/card.tsx';
 import { secondButton } from '@/lib/button-look.ts';
 import { formatCalendarDay, localDayOf } from '@/lib/format.ts';
-import { useQuestion } from '@/lib/use-question.ts';
+import type { QuestionView } from '@/lib/use-question.ts';
 import { cn } from '@/lib/utils.ts';
 import { BigNumber } from '@/morning/BigNumber.tsx';
+import { describeWorth } from '@/reviews/worth.ts';
 import { formatQuantity } from '@/stock/format.ts';
 
-import { askShortages, pauseOfShortages, type Shortages, shortagesMemory } from './ask-shortages.ts';
+import type { Shortages } from './ask-shortages.ts';
 import { keysOf } from './chosen-shortages.ts';
-import { describePeriod, describeTogether, describeWorth, largestOf, type PlacedShortage } from './describe-shortage.ts';
+import { describePeriod, describeTogether, largestOf, type PlacedShortage } from './describe-shortage.ts';
 import { cardTexts as texts, cardTroubles, shortageTexts } from './texts.ts';
 
 const SHOWN = 3;
-const ask = () => askShortages(fetch);
 
-/** Another matter than the overspend, so it asks a question of its own: without an answer to it the rest of the morning stands. */
-export function ShortagesCard() {
-  const { state, data, now } = useQuestion(shortagesMemory, ask, pauseOfShortages);
+export function ShortagesCard({ state, data, now }: QuestionView<Shortages>) {
   const isDown = state === 'server-down' || state === 'database-down';
   if (!data) {
     if (!isDown) return <InfoCard Icon={Hourglass}>{texts.loading}</InfoCard>;

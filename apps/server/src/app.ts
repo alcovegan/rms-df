@@ -33,6 +33,7 @@ import { clockRoute } from './system/clock-route.ts';
 import { statusRoute, type StatusRouteOptions } from './system/status-route.ts';
 import { versionRoute, type VersionRouteOptions } from './system/version-route.ts';
 import { shiftsRoute, type ShiftsRouteOptions } from './till/shifts-route.ts';
+import { riseReviewRoute, type RiseReviewRouteOptions, toDealWithRoute, type ToDealWithRouteOptions } from './to-deal-with/to-deal-with-route.ts';
 import { usersRoute, type UsersRouteOptions } from './users/users-route.ts';
 
 export interface AppOptions extends StatusRouteOptions, VersionRouteOptions {
@@ -59,7 +60,11 @@ export interface StockOptions extends DocumentsRouteOptions, UsersRouteOptions {
   readonly morning?: MorningOptions;
   /** Without them there are no addresses of the shortages. */
   readonly shortages?: ShortagesOptions;
+  /** Without them there are no addresses of what is to be dealt with today. */
+  readonly toDealWith?: ToDealWithOptions;
 }
+
+export type ToDealWithOptions = ToDealWithRouteOptions & Omit<RiseReviewRouteOptions, 'findUser'>;
 
 export type ShortagesOptions = ShortagesRouteOptions & Omit<ReviewRouteOptions, 'findUser'>;
 
@@ -129,7 +134,7 @@ export async function buildApp({ logger = false, readDatabaseTime, version, shif
   if (stock) {
     await app.register(usersRoute, { readUsers: stock.readUsers });
     await app.register(stockRoute, stock.reader);
-    const { findUser, recordDocument, kitchen, purchases, counts, morning, shortages } = stock;
+    const { findUser, recordDocument, kitchen, purchases, counts, morning, shortages, toDealWith } = stock;
     await app.register(documentsRoute, { findUser, recordDocument });
     if (kitchen) {
       await app.register(preparationsRoute, { readPreparations: kitchen.readPreparations });
@@ -154,6 +159,10 @@ export async function buildApp({ logger = false, readDatabaseTime, version, shif
     if (shortages) {
       await app.register(shortagesRoute, shortages);
       await app.register(reviewRoute, { findUser, recordReview: shortages.recordReview });
+    }
+    if (toDealWith) {
+      await app.register(toDealWithRoute, toDealWith);
+      await app.register(riseReviewRoute, { findUser, recordRiseReview: toDealWith.recordRiseReview });
     }
   }
   return app;

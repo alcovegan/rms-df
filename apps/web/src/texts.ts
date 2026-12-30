@@ -5,6 +5,7 @@ export const appTexts = {
   venueDay: 'День заведения',
   plan: 'План фудкоста',
   shortages: 'Недостачи',
+  priceRises: 'Подорожавшие товары',
   stock: 'Склад',
   receipt: 'Приёмка',
   opening: 'Начальный остаток',

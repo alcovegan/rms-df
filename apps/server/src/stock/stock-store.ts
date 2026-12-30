@@ -6,6 +6,7 @@ import {
   type AuditedDocument,
   type AuditedFoodCostTarget,
   type AuditedOrder,
+  type AuditedPriceRiseReview,
   type AuditedRecipe,
   type AuditedShift,
   type AuditedShortageReview,
@@ -77,7 +78,12 @@ export interface ShortageReviewEntry extends AuthoredFacts, AuditedShortageRevie
   readonly action: 'shortage_reviewed';
 }
 
-export type AuditEntry = DocumentEntry | RecipeEntry | ShiftEntry | AgreedPriceEntry | OrderEntry | FoodCostTargetEntry | ShortageReviewEntry;
+/** Changes neither prices nor the stock. */
+export interface PriceRiseReviewEntry extends AuthoredFacts, AuditedPriceRiseReview {
+  readonly action: 'price_rise_reviewed';
+}
+
+export type AuditEntry = DocumentEntry | RecipeEntry | ShiftEntry | AgreedPriceEntry | OrderEntry | FoodCostTargetEntry | ShortageReviewEntry | PriceRiseReviewEntry;
 
 function isDocumentAction(action: string): action is DocumentAction {
   return DOCUMENT_ACTIONS.some((known) => known === action);
@@ -91,6 +97,7 @@ function describeEntry({ id, at, action, documentId, content }: typeof auditLog.
     if (action === 'recipe_recorded' && 'validFrom' in content && !('agreedPriceId' in content) && !('foodCostTargetId' in content)) return { ...content, ...facts, action, userName };
     if (action === 'agreed_price_recorded' && 'agreedPriceId' in content) return { ...content, ...facts, action, userName, lines: [] };
     if (action === 'shortage_reviewed' && 'shortageReviewId' in content) return { ...content, ...facts, action, userName };
+    if (action === 'price_rise_reviewed' && 'priceRiseReviewId' in content) return { ...content, ...facts, action, userName };
     if (action === 'purchase_order_recorded' && 'purchaseOrderId' in content) return { ...content, ...facts, action, userName };
     if (isDocumentAction(action) && documentId !== null && 'happenedAt' in content) return { ...content, ...facts, action, documentId, userName };
   }
