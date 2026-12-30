@@ -32,3 +32,20 @@ test('a price written down with a quantity of nothing is one too, and without an
   expect(lastPrice(deliver(1, '0', '100'))).toBe('100');
   expect(lastPrice(sell(1, '1'))).toBeUndefined();
 });
+
+const count = (minute: number, quantity: string): HistoryEntry => ({ kind: 'stock_count', happenedAt: at(minute), recordingOrder: minute, lineNumber: 1, stockItemId: OIL, quantity: decimal(quantity) });
+
+test('a delivery that closes only a part of a minus leaves the price as it was: nothing of it has ever been in stock', () => {
+  expect(lastPrice(deliver(1, '0', '340'), sell(2, '5'), deliver(3, '2', '400'))).toBe('340');
+});
+
+test('a line about nothing brings no price once there has been something in stock', () => {
+  const entries = [deliver(1, '1', '100'), sell(2, '1'), deliver(3, '0', '500')];
+
+  expect(lastPrice(...entries)).toBe('100');
+  expect(calculateWarehouse(entries).balances.get(OIL)?.priceOfNothing).toBeUndefined();
+});
+
+test('a count that finds nothing where nothing has ever been keeps no price: that of the next line about nothing counts', () => {
+  expect(lastPrice(deliver(1, '0', '340'), count(2, '0'), deliver(3, '0', '400'))).toBe('400');
+});
