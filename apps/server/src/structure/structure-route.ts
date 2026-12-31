@@ -3,7 +3,6 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
 import { answerDatabaseFailure, RECORDING_ERRORS } from '../api-errors.ts';
-import type { StructureKind } from '../database/schema.ts';
 import { addQuestion } from '../question-route.ts';
 import { CREATED, REFUSALS, REPEATED } from '../refusals.ts';
 import { idSchema } from '../stock/document-body.ts';
@@ -49,7 +48,7 @@ const PARTS = [
   { url: '/api/legal-entities', kind: 'legal_entity', what: 'a legal entity', added: newLegalEntitySchema, corrected: correctedNameSchema },
   { url: '/api/venues', kind: 'venue', what: 'a venue', added: newVenueSchema, corrected: correctedVenueSchema },
   { url: '/api/warehouses', kind: 'warehouse', what: 'a warehouse', added: newWarehouseSchema, corrected: correctedNameSchema },
-] as const satisfies readonly { readonly kind: StructureKind; readonly [more: string]: unknown }[];
+] as const;
 
 async function answerRecording(request: FastifyRequest, reply: FastifyReply, id: string, created: number, record: () => Promise<StructureOutcome>) {
   try {
