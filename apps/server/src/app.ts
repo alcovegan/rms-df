@@ -29,6 +29,7 @@ import { documentRoute, type DocumentRouteOptions } from './stock/document-route
 import { documentsRoute, type DocumentsRouteOptions } from './stock/documents-route.ts';
 import { stockRoute } from './stock/stock-route.ts';
 import type { StockReader } from './stock/stock-store.ts';
+import { structureRecordingRoute, type StructureRecordingOptions, structureRoute, type StructureRouteOptions } from './structure/structure-route.ts';
 import { clockRoute } from './system/clock-route.ts';
 import { statusRoute, type StatusRouteOptions } from './system/status-route.ts';
 import { versionRoute, type VersionRouteOptions } from './system/version-route.ts';
@@ -62,7 +63,11 @@ export interface StockOptions extends DocumentsRouteOptions, UsersRouteOptions {
   readonly shortages?: ShortagesOptions;
   /** Without them there are no addresses of what is to be dealt with today. */
   readonly toDealWith?: ToDealWithOptions;
+  /** Without them there are no addresses of the structure of the group. */
+  readonly structure?: StructureOptions;
 }
+
+export type StructureOptions = StructureRouteOptions & Omit<StructureRecordingOptions, 'findUser'>;
 
 export type ToDealWithOptions = ToDealWithRouteOptions & Omit<RiseReviewRouteOptions, 'findUser'>;
 
@@ -134,7 +139,7 @@ export async function buildApp({ logger = false, readDatabaseTime, version, shif
   if (stock) {
     await app.register(usersRoute, { readUsers: stock.readUsers });
     await app.register(stockRoute, stock.reader);
-    const { findUser, recordDocument, kitchen, purchases, counts, morning, shortages, toDealWith } = stock;
+    const { findUser, recordDocument, kitchen, purchases, counts, morning, shortages, toDealWith, structure } = stock;
     await app.register(documentsRoute, { findUser, recordDocument });
     if (kitchen) {
       await app.register(preparationsRoute, { readPreparations: kitchen.readPreparations });
@@ -163,6 +168,11 @@ export async function buildApp({ logger = false, readDatabaseTime, version, shif
     if (toDealWith) {
       await app.register(toDealWithRoute, toDealWith);
       await app.register(riseReviewRoute, { findUser, recordRiseReview: toDealWith.recordRiseReview });
+    }
+    if (structure) {
+      const { readStructure, addToStructure, correctStructure } = structure;
+      await app.register(structureRoute, { readStructure });
+      await app.register(structureRecordingRoute, { findUser, addToStructure, correctStructure });
     }
   }
   return app;

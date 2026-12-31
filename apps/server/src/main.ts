@@ -27,6 +27,8 @@ import { createCountRecorder } from './stock/count-store.ts';
 import { createDocumentReader } from './stock/document-reader.ts';
 import { createDocumentRecorder, type RecorderOptions } from './stock/document-store.ts';
 import { createStockReader } from './stock/stock-store.ts';
+import { createStructureReader } from './structure/structure-reader.ts';
+import { createStructureEditor } from './structure/structure-store.ts';
 import { type Exchange, NOT_ASKED_YET, startExchange } from './till/exchange.ts';
 import { createShiftStore } from './till/shift-store.ts';
 import { createRiseReviewRecorder } from './to-deal-with/rise-review-store.ts';
@@ -95,6 +97,7 @@ const app = await buildApp({
     morning: { readMorning: createMorningReader(ofDays), ...createVenueDayReader(ofDays), readExchangeReport, recordTarget: createTargetRecorder(ofDays) },
     shortages: { readShortages: createShortageReader(database), recordReview: createReviewRecorder(database) },
     toDealWith: { readToDealWith: createToDealWithReader(ofDays), recordRiseReview: createRiseReviewRecorder(ofDays) },
+    structure: { readStructure: createStructureReader(ofDays), ...createStructureEditor(ofDays) },
   },
 });
 const queue = await startQueue({

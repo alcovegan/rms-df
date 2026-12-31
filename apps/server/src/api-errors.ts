@@ -30,6 +30,10 @@ const ERROR_CODES = [
   'order_of_another_warehouse',
   /** Somebody has corrected the document since the person has looked at it, or what they have reviewed is not open any more as they have seen it. */
   'changed_meanwhile',
+  /** Another city, brand, legal entity, venue or warehouse is called so. The answer names the field. */
+  'name_taken',
+  /** An umbrella brand would belong to another brand itself. */
+  'umbrella_has_umbrella',
 ] as const;
 
 /** Body of every answer that is not a success. The interface chooses the words for a person by this code. */

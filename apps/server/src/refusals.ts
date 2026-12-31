@@ -7,11 +7,12 @@ import type { ReviewRefusal } from './shortages/review-store.ts';
 import type { CookingRefusal } from './stock/cooking-store.ts';
 import type { CorrectionRefusal } from './stock/correction-store.ts';
 import type { DocumentRefusal } from './stock/document-store.ts';
+import type { StructureRefusal } from './structure/structure-rules.ts';
 
 export const CREATED = 201;
 export const REPEATED = 200;
 
-export type Refusal = DocumentRefusal | CookingRefusal | CorrectionRefusal | RecipeRefusal | PriceRefusal | OrderRefusal | TargetRefusal | ReviewRefusal;
+export type Refusal = DocumentRefusal | CookingRefusal | CorrectionRefusal | RecipeRefusal | PriceRefusal | OrderRefusal | TargetRefusal | ReviewRefusal | StructureRefusal['reason'];
 
 interface RefusalAnswer {
   readonly status: 400 | 404 | 409;
@@ -42,4 +43,6 @@ export const REFUSALS: Readonly<Record<Refusal, RefusalAnswer>> = {
   not_goods: conflict('not_goods'),
   agreed_price_changed: conflict('agreed_price_changed'),
   order_of_another_warehouse: conflict('order_of_another_warehouse'),
+  name_taken: conflict('name_taken'),
+  umbrella_has_umbrella: conflict('umbrella_has_umbrella'),
 };

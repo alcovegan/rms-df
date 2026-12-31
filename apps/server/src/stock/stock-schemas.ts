@@ -2,7 +2,7 @@ import { DOCUMENT_KINDS } from '@rms/domain';
 import { z } from 'zod';
 
 import { apiErrorSchema } from '../api-errors.ts';
-import { DOCUMENT_ACTIONS, STOCK_ITEM_KINDS, UNITS } from '../database/schema.ts';
+import { CHANGED_FIELDS, DOCUMENT_ACTIONS, STOCK_ITEM_KINDS, STRUCTURE_KINDS, UNITS } from '../database/schema.ts';
 
 export const exactNumberSchema = z.string().regex(/^-?\d+(\.\d+)?$/);
 export const unitSchema = z.enum(UNITS);
@@ -258,10 +258,32 @@ const priceRiseReviewEntrySchema = entrySchema.extend({
     .describe('The rises as they were when somebody has reviewed them'),
 });
 
+const additionEntrySchema = entrySchema.extend({
+  action: z.literal('structure_added'),
+  kind: z.enum(STRUCTURE_KINDS),
+  name: z.string(),
+  cityName: z.string().optional().describe('This and the next three only of a venue'),
+  address: z.string().optional(),
+  brandNames: z.array(z.string()).readonly().optional(),
+  warehouseName: z.string().optional(),
+  umbrellaBrandName: z.string().nullable().optional().describe('Only of a brand. Null: it belongs to no other one'),
+  venueName: z.string().nullable().optional().describe('Only of a warehouse. Null: it belongs to the whole group'),
+  legalEntityName: z.string().optional().describe('Only of a warehouse'),
+  lines: z.array(z.never()),
+});
+
+const changeEntrySchema = entrySchema.extend({
+  action: z.literal('structure_changed'),
+  kind: z.enum(STRUCTURE_KINDS),
+  name: z.string().describe('The one before'),
+  changes: z.array(z.object({ field: z.enum(CHANGED_FIELDS), from: z.string().nullable(), to: z.string().nullable() })).readonly().describe('Only what is different, in names'),
+  lines: z.array(z.never()),
+});
+
 export const auditLogSchema = z
   .object({
     entries: z
-      .array(z.discriminatedUnion('action', [documentEntrySchema, recipeEntrySchema, shiftEntrySchema, agreedPriceEntrySchema, orderEntrySchema, targetEntrySchema, shortageReviewEntrySchema, priceRiseReviewEntrySchema]))
+      .array(z.discriminatedUnion('action', [documentEntrySchema, recipeEntrySchema, shiftEntrySchema, agreedPriceEntrySchema, orderEntrySchema, targetEntrySchema, shortageReviewEntrySchema, priceRiseReviewEntrySchema, additionEntrySchema, changeEntrySchema]))
       .describe('The last recorded first'),
     hasOlder: z.boolean().describe('Whether there are entries before the last one here'),
   })
