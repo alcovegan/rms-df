@@ -1,13 +1,14 @@
 /**
- * Script: fill the running database with a training group, "pnpm group:create M".
+ * Script: fill the running database with a training group, "pnpm group:create M" or "pnpm group:create C".
  *
  * Created: 2026-12-24
- * Last updated: 2026-12-30
+ * Last updated: 2026-12-31
  * Status: active
  *
- * Purpose: gives scenarios and people the same data to work with: venues, brands, a legal entity, warehouses, people,
+ * Purpose: gives scenarios and people the same data to work with: cities, venues, brands, legal entities, warehouses, people,
  *   goods, preparations, dishes with their prices and recipes, the till that sells them, and suppliers with agreed prices.
- * Why this exists: decisions are checked on three training groups, section 2 of the product description. M is ready.
+ * Why this exists: decisions are checked on three training groups, section 2 of the product description. M is a small group in one
+ *   city, C a network in three. K is not ready.
  * When to use: on a clean system started by "pnpm dev", and once more when a newer version of RMS has added something to
  *   the group.
  * When not to use: on a database with real data. The command refuses it anyway.
@@ -23,22 +24,35 @@
  *
  * Usage:
  *   pnpm group:create M
+ *   pnpm group:create C
  *   node scripts/create-group.ts M --if-missing
  *
  * Related: apps/server/src/training-groups, deploy/staging/compose.yaml, scripts/README.md
  */
 import { parseArgs } from 'node:util';
 
+import { groupC } from '../apps/server/src/training-groups/group-c.ts';
 import type { MissingPart, TrainingGroup } from '../apps/server/src/training-groups/group-content.ts';
 import { groupM } from '../apps/server/src/training-groups/group-m.ts';
 import { fillWithTrainingGroup, type FillResult } from '../apps/server/src/training-groups/training-group.ts';
 import { messageOf } from './messages.ts';
 import { loadEnvironmentFile, readDevSettings } from './settings.ts';
 
-const GROUPS = new Map<string, TrainingGroup>([
+interface NamedGroup {
+  /** In Cyrillic, as in the documents. */
+  readonly name: string;
+  readonly structure: string;
+  readonly group: TrainingGroup;
+}
+const M: NamedGroup = { name: 'М', structure: '3 заведения, 3 бренда под одним зонтичным, 1 юрлицо, 3 склада', group: groupM };
+const C: NamedGroup = { name: 'С', structure: '6 заведений в 3 городах, 3 бренда, 2 юрлица, 7 складов', group: groupC };
+
+const GROUPS = new Map<string, NamedGroup>([
   // Latin and Cyrillic letters look the same here, so both are accepted.
-  ['M', groupM],
-  ['М', groupM],
+  ['M', M],
+  ['М', M],
+  ['C', C],
+  ['С', C],
 ]);
 
 const PROBLEMS: Readonly<Record<Exclude<FillResult['state'], 'filled' | 'completed'>, string>> = {
@@ -60,20 +74,21 @@ function describe({ users, stockItems, recipes = [], dishes = [], dishRecipes = 
   ].join(', ');
 }
 
-async function createGroup(name: string | undefined, isExistingFine: boolean): Promise<void> {
-  const group = GROUPS.get(name ?? '');
-  if (!group) throw new Error('укажите учебную группу: pnpm group:create M. Другие группы пока не готовы.');
+async function createGroup(letter: string | undefined, isExistingFine: boolean): Promise<void> {
+  const wanted = GROUPS.get(letter ?? '');
+  if (!wanted) throw new Error('укажите учебную группу: pnpm group:create M или pnpm group:create C. Другие группы пока не готовы.');
+  const { name, structure, group } = wanted;
   loadEnvironmentFile();
   const result = await fillWithTrainingGroup(readDevSettings(process.env).databaseUrl, group);
   switch (result.state) {
     case 'filled':
       console.log(
-        `Учебная группа М создана: 3 заведения, 3 бренда под одним зонтичным, 1 юрлицо, 3 склада, ${describe(group)}.`,
+        `Учебная группа ${name} создана: ${structure}, ${describe(group)}.`,
       );
       return;
     case 'completed':
       console.log(
-        `Учебная группа М уже была. Добавлено то, чего в ней не хватало: ${describe(result.added)}.`,
+        `Учебная группа ${name} уже была. Добавлено то, чего в ней не хватало: ${describe(result.added)}.`,
       );
       return;
     case 'not-empty':

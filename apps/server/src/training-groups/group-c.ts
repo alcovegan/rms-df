@@ -1,0 +1,68 @@
+import type { TrainingGroup } from './group-content.ts';
+import { goodsOf, OPENED_ON } from './shared-goods.ts';
+
+const FOREST_CITY = 'Лесногорье';
+const RIVER_CITY = 'Верхний Яр';
+const LAKE_CITY = 'Новоозёрск';
+
+const COMPANY = '019b7000-0000-7000-8000-000000010101';
+/** Has the bar of one venue, where a company owns the kitchen: docs/adr/0002. */
+const ENTREPRENEUR = '019b7000-0000-7000-8000-000000010102';
+const CANTEEN_BRAND = '019b7000-0000-7000-8000-000000010201';
+const COFFEE_BRAND = '019b7000-0000-7000-8000-000000010202';
+const PIE_BRAND = '019b7000-0000-7000-8000-000000010203';
+const OWNER = '019b7000-0000-7000-8000-000000010501';
+const FIRST_VENUE = '019b7000-0000-7000-8000-000000010301';
+const VENUE_WITH_BAR = '019b7000-0000-7000-8000-000000010302';
+const FIRST_WAREHOUSE = '019b7000-0000-7000-8000-000000010401';
+
+/** The network in three cities. The ids never change: scenarios may rely on them. The training till belongs to the first venue. */
+export const groupC: TrainingGroup = {
+  cities: [
+    { id: '019b7000-0000-7000-8000-000000010001', name: FOREST_CITY },
+    { id: '019b7000-0000-7000-8000-000000010002', name: RIVER_CITY },
+    { id: '019b7000-0000-7000-8000-000000010003', name: LAKE_CITY },
+  ],
+  legalEntities: [
+    { id: COMPANY, name: 'ООО «Три самовара»' },
+    { id: ENTREPRENEUR, name: 'ИП Рябинин' },
+  ],
+  brands: [
+    { id: CANTEEN_BRAND, name: 'Самовар' },
+    { id: COFFEE_BRAND, name: 'Кофе у окна' },
+    { id: PIE_BRAND, name: 'Пироги и точка' },
+  ],
+  venues: [
+    { id: FIRST_VENUE, name: 'Самовар на Вокзальной', city: FOREST_CITY, address: 'ул. Вокзальная, 3' },
+    { id: VENUE_WITH_BAR, name: 'Самовар на Набережной', city: FOREST_CITY, address: 'Набережная, 12' },
+    { id: '019b7000-0000-7000-8000-000000010303', name: 'Кофе у окна на Лесной', city: FOREST_CITY, address: 'ул. Лесная, 8' },
+    { id: '019b7000-0000-7000-8000-000000010304', name: 'Пироги на Рыночной', city: FOREST_CITY, address: 'пл. Рыночная, 1' },
+    { id: '019b7000-0000-7000-8000-000000010305', name: 'Самовар на Заречной', city: RIVER_CITY, address: 'ул. Заречная, 21' },
+    { id: '019b7000-0000-7000-8000-000000010306', name: 'Кофе у окна на Озёрной', city: LAKE_CITY, address: 'ул. Озёрная, 5' },
+  ],
+  venueBrands: [
+    { venueId: FIRST_VENUE, brandId: CANTEEN_BRAND, startsOn: OPENED_ON },
+    { venueId: VENUE_WITH_BAR, brandId: CANTEEN_BRAND, startsOn: OPENED_ON },
+    { venueId: VENUE_WITH_BAR, brandId: PIE_BRAND, startsOn: OPENED_ON },
+    { venueId: '019b7000-0000-7000-8000-000000010303', brandId: COFFEE_BRAND, startsOn: OPENED_ON },
+    { venueId: '019b7000-0000-7000-8000-000000010304', brandId: PIE_BRAND, startsOn: OPENED_ON },
+    { venueId: '019b7000-0000-7000-8000-000000010305', brandId: CANTEEN_BRAND, startsOn: OPENED_ON },
+    { venueId: '019b7000-0000-7000-8000-000000010306', brandId: COFFEE_BRAND, startsOn: OPENED_ON },
+  ],
+  warehouses: [
+    { id: FIRST_WAREHOUSE, name: 'Склад на Вокзальной', venueId: FIRST_VENUE, legalEntityId: COMPANY },
+    { id: '019b7000-0000-7000-8000-000000010402', name: 'Кухня на Набережной', venueId: VENUE_WITH_BAR, legalEntityId: COMPANY },
+    { id: '019b7000-0000-7000-8000-000000010403', name: 'Бар на Набережной', venueId: VENUE_WITH_BAR, legalEntityId: ENTREPRENEUR },
+    { id: '019b7000-0000-7000-8000-000000010404', name: 'Склад на Лесной', venueId: '019b7000-0000-7000-8000-000000010303', legalEntityId: COMPANY },
+    { id: '019b7000-0000-7000-8000-000000010405', name: 'Склад на Рыночной', venueId: '019b7000-0000-7000-8000-000000010304', legalEntityId: COMPANY },
+    { id: '019b7000-0000-7000-8000-000000010406', name: 'Склад на Заречной', venueId: '019b7000-0000-7000-8000-000000010305', legalEntityId: COMPANY },
+    { id: '019b7000-0000-7000-8000-000000010407', name: 'Склад на Озёрной', venueId: '019b7000-0000-7000-8000-000000010306', legalEntityId: COMPANY },
+  ],
+  users: [
+    { id: OWNER, name: 'Вера Самойлова', position: 'владелец' },
+    { id: '019b7000-0000-7000-8000-000000010502', name: 'Глеб Воронцов', position: `управляющий, ${FOREST_CITY}` },
+    { id: '019b7000-0000-7000-8000-000000010503', name: 'Дарья Климова', position: `управляющий, ${RIVER_CITY}` },
+    { id: '019b7000-0000-7000-8000-000000010504', name: 'Егор Белов', position: 'помощник управляющего' },
+  ],
+  ...goodsOf({ ownerId: OWNER, brandId: CANTEEN_BRAND, warehouseId: FIRST_WAREHOUSE, pointOfSaleName: 'Касса на Вокзальной' }),
+};
