@@ -117,7 +117,10 @@ export const PURCHASE_ORDER_RECORDED = 'purchase_order_recorded';
 export const TARGET_RECORDED = 'food_cost_target_recorded';
 export const SHORTAGE_REVIEWED = 'shortage_reviewed';
 export const PRICE_RISE_REVIEWED = 'price_rise_reviewed';
-const WITHOUT_DOCUMENT: readonly unknown[] = [RECIPE_RECORDED, SHIFT_CORRECTED, AGREED_PRICE_RECORDED, PURCHASE_ORDER_RECORDED, TARGET_RECORDED, SHORTAGE_REVIEWED, PRICE_RISE_REVIEWED];
+const WITHOUT_DOCUMENT: readonly unknown[] = [RECIPE_RECORDED, SHIFT_CORRECTED, AGREED_PRICE_RECORDED, PURCHASE_ORDER_RECORDED, TARGET_RECORDED, SHORTAGE_REVIEWED, PRICE_RISE_REVIEWED, 'structure_added', 'structure_changed'];
+/** They are about the structure of the group, see `structure-api.ts`. */
+export const STRUCTURE_ADDED = 'structure_added';
+export const STRUCTURE_CHANGED = 'structure_changed';
 export const STOCK_COUNT_RECORDED = 'stock_count_recorded';
 const WITHOUT_PRICES: readonly string[] = ['cooking_recorded', STOCK_COUNT_RECORDED];
 
