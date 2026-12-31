@@ -92,6 +92,13 @@
       "when": 1798653083241,
       "tag": "0012_price_rise_reviews",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798705250530,
+      "tag": "0013_structure_editable",
+      "breakpoints": true
     }
   ]
 }

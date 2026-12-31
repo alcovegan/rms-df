@@ -1,4 +1,4 @@
-import { getTableName, isNotNull, isNull, sql } from 'drizzle-orm';
+import { eq, getTableName, isNotNull, isNull, sql } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Client } from 'pg';
 
@@ -18,6 +18,7 @@ export type FillResult =
   | { readonly state: 'not-empty' };
 
 const TABLES = [
+  tables.cities,
   tables.legalEntities,
   tables.brands,
   tables.venues,
@@ -50,10 +51,15 @@ async function isMigrated(transaction: Transaction): Promise<boolean> {
  * Everything else that a person writes down needs one of these first.
  */
 async function readGroup(transaction: Transaction): Promise<StoredGroup> {
+  const { id, name, address } = tables.venues;
   return {
+    cities: await transaction.select().from(tables.cities),
     legalEntities: await transaction.select().from(tables.legalEntities),
     brands: await transaction.select().from(tables.brands),
-    venues: await transaction.select().from(tables.venues),
+    venues: await transaction
+      .select({ id, name, city: tables.cities.name, address })
+      .from(tables.venues)
+      .innerJoin(tables.cities, eq(tables.cities.id, tables.venues.cityId)),
     venueBrands: await transaction.select().from(tables.venueBrands),
     warehouses: await transaction.select().from(tables.warehouses),
     users: await transaction.select().from(tables.users),
@@ -67,6 +73,21 @@ async function readGroup(transaction: Transaction): Promise<StoredGroup> {
     suppliers: await transaction.select().from(tables.suppliers),
     agreedPrices: await transaction.select({ id: tables.agreedPrices.id }).from(tables.agreedPrices),
   };
+}
+
+async function writeStructure(transaction: Transaction, { cities = [], legalEntities, brands, venues, venueBrands, warehouses }: TrainingGroup): Promise<void> {
+  const cityIds = new Map(cities.map(({ id, name }) => [name, id]));
+  const cityIdOf = (name: string): string => {
+    const id = cityIds.get(name);
+    if (id === undefined) throw new Error(`The group has no city ${name}`);
+    return id;
+  };
+  await transaction.insert(tables.cities).values([...cities]);
+  await transaction.insert(tables.legalEntities).values([...legalEntities]);
+  await transaction.insert(tables.brands).values([...brands]);
+  await transaction.insert(tables.venues).values(venues.map(({ city, ...venue }) => ({ ...venue, cityId: cityIdOf(city) })));
+  await transaction.insert(tables.venueBrands).values([...venueBrands]);
+  await transaction.insert(tables.warehouses).values([...warehouses]);
 }
 
 /** Everything besides the structure. Nothing of it gets into the audit log: nobody has done it in RMS. */
@@ -111,11 +132,7 @@ export async function fillWithTrainingGroup(databaseUrl: string, group: Training
         await writeContent(transaction, missing);
         return { state: 'completed', added: missing };
       }
-      await transaction.insert(tables.legalEntities).values([...group.legalEntities]);
-      await transaction.insert(tables.brands).values([...group.brands]);
-      await transaction.insert(tables.venues).values([...group.venues]);
-      await transaction.insert(tables.venueBrands).values([...group.venueBrands]);
-      await transaction.insert(tables.warehouses).values([...group.warehouses]);
+      await writeStructure(transaction, group);
       await writeContent(transaction, group);
       return { state: 'filled' };
     });
