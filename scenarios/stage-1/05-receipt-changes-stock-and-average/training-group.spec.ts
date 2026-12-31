@@ -6,6 +6,7 @@ import { query, readRows, readTables, rolesOfServer } from '../../support/databa
 import { databaseContainer, docker, removeProject } from '../../support/docker.js';
 import { allowStarts } from '../../support/fixtures.js';
 import { mappingOf, parseObject, parseObjects } from '../../support/json.js';
+import { copyRows } from '../../support/old-database.js';
 import { StockApi } from '../../support/stock-api.js';
 import { CHICKEN, CREAM, EGG, expect, SCENARIO_ITEM, SCENARIO_WAREHOUSE, test } from '../../support/stock-system.js';
 import { cleanEnvironment, createProjectName, findFreePorts } from '../../support/system.js';
@@ -135,11 +136,7 @@ const OLD_GROUP_TABLES = ['legal_entities', 'brands', 'venues', 'venue_brands', 
 
 /** Puts the structure of group M into another database, without people and goods. */
 function copyOldGroup(from: string, to: string): void {
-  for (const table of OLD_GROUP_TABLES) {
-    const rows = readRows(from, table).filter(({ name }) => !String(name).startsWith(SCENARIO_WAREHOUSE));
-    const json = JSON.stringify(rows).replaceAll("'", "''");
-    query(to, `insert into ${table} select * from jsonb_populate_recordset(null::${table}, '${json}')`);
-  }
+  for (const table of OLD_GROUP_TABLES) copyRows(from, to, table, ({ name }) => !String(name).startsWith(SCENARIO_WAREHOUSE));
 }
 
 test('`group:create M` brings people and goods to a group M from before this ticket, and to nothing else', async ({

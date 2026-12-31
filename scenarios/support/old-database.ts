@@ -69,5 +69,24 @@ export function addRows(container: string, table: string, rows: readonly Row[]):
 
 /** Copies the rows that are wanted from one database into another. */
 export function copyRows(from: string, to: string, table: string, isWanted: (row: Row) => boolean): void {
-  insertRows(to, table, readRows(from, table).filter(isWanted));
+  const rows = readRows(from, table).filter(isWanted);
+  insertRows(to, table, table === 'rms.venues' ? venuesFor(from, to, rows) : rows);
+}
+
+/**
+ * Before ticket 16 a venue had the name of its city, since then it has a reference to an entry. The venues are told in the
+ * words of the database that gets them.
+ */
+function venuesFor(from: string, to: string, rows: readonly Row[]): readonly Row[] {
+  const hasEntries = query(to, `select count(*) from pg_attribute where attrelid = 'rms.venues'::regclass and attname = 'city_id' and not attisdropped`) === '1';
+  if (rows.every((row) => row['city_id'] === undefined)) return rows;
+  const names = new Map(readRows(from, 'rms.cities').map((city) => [city['id'], String(city['name'])]));
+  return rows.map((row) => {
+    const name = (names.get(row['city_id']) ?? '').replaceAll("'", "''");
+    if (!hasEntries) return { ...row, city: names.get(row['city_id']) };
+    // The one that is there already may have another id than in the database of the venue.
+    let id = query(to, `select id from rms.cities where name = '${name}'`);
+    if (id === '') id = query(to, `insert into rms.cities (id, name) values ('${String(row['city_id'])}', '${name}') returning id`);
+    return { ...row, city_id: id };
+  });
 }
