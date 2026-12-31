@@ -24,7 +24,7 @@ import {
   type SeenPart,
   shownFields,
   shownValues,
-  type StructureValues,
+  type TypedValues,
   warehouseNameOf,
   WHOLE_GROUP,
 } from './entered-structure.ts';
@@ -47,7 +47,7 @@ export function StructureFields({ kind, id, form, formState: { entered, phase },
   const { fields: fieldset, isChecked, showMistakes, forget } = useChecking();
   const { isLeft, leave } = useLeftFields<StructureField>();
   const part = id === undefined ? undefined : findPart(structure, kind, id);
-  const values = shownValues(entered, part);
+  const values = shownValues(entered.typed, part);
   const fields = shownFields(kind, id, structure);
   const mistakes = findStructureMistakes(fields, values, structure);
   const isUserMissing = !users.some((user) => user.id === entered.userId);
@@ -77,7 +77,7 @@ export function StructureFields({ kind, id, form, formState: { entered, phase },
     forget();
     form.clear();
   };
-  const choose = (change: Partial<StructureValues>): void => form.choose(change, structure);
+  const choose = (change: TypedValues): void => form.choose(change, structure);
   const mistakeOf = (field: StructureField): string | undefined => {
     if (field === takenField) {
       return describeTaken(field === 'name' ? findTakenName(structure[KINDS[kind].list], values.name, id) : findTakenName(structure.warehouses, warehouseNameOf(values), undefined));

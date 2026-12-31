@@ -94,11 +94,11 @@ export const fieldNames: Readonly<Record<StructureField, string>> = {
   brandIds: 'Бренды',
   warehouseName: 'Название склада',
   venueId: 'Где склад',
-  legalEntityId: 'Юридическое лицо, чей это склад',
+  legalEntityId: 'Юридическое лицо — хозяин склада',
   umbrellaBrandId: 'Входит в зонтичный бренд',
 };
 
-export const choosePlaceholders = { cityId: 'Выберите город', venueId: 'Выберите заведение или всю группу', legalEntityId: 'Выберите юридическое лицо' } as const satisfies Partial<Record<StructureField, string>>;
+export const choosePlaceholders = { cityId: 'Выберите город', venueId: 'Выберите место', legalEntityId: 'Выберите хозяина' } as const satisfies Partial<Record<StructureField, string>>;
 
 const textMistakes = { too_long: 'Слишком длинно: можно не больше 100 знаков', unreadable: 'Здесь есть невидимые знаки. Сотрите и наберите заново' } as const;
 export const fieldMistakes: Readonly<Record<StructureField, Partial<Record<TextProblem, string>>>> = {
@@ -160,7 +160,8 @@ export const unknownPartTexts = {
 export const recordedTexts = {
   corrected: 'Исправлено',
   noTill: 'Касса не подключена: продажи появятся, когда её подключат.',
-  warehouse: 'Склад:',
+  /** Its name follows. */
+  warehouse: 'Вместе с ним появился склад',
   opening: 'Введите начальный остаток',
 } as const;
 

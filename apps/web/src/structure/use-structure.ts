@@ -6,7 +6,7 @@ const ask = () => askStructure(fetch);
 /** Another function is another question, and that is asked at once. */
 const askAgain = () => askStructure(fetch);
 
-/** `isOutdated`: the server has just said that something is not as the page shows it. */
+/** `isOutdated`: something has just been recorded, or the server has said that something is not as the page shows it. */
 export function useStructure(isOutdated = false): QuestionView<Structure> {
   return useQuestion(structureMemory, isOutdated ? askAgain : ask);
 }

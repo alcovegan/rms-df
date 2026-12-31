@@ -5,7 +5,7 @@ import { type SendingOutcome, sendToServer } from '../forms/send.ts';
 import { createSendingForm, type FormState, type SendingForm } from '../forms/sending-form.ts';
 import { openStorage, type TextStorage } from '../lib/storage.ts';
 import type { Structure } from './ask-structure.ts';
-import { type EnteredStructure, enteredStructureSchema, findPart, shownValues, structureBodySchema, type StructureValues, toStructureBody } from './entered-structure.ts';
+import { type EnteredStructure, enteredStructureSchema, findPart, shownValues, structureBodySchema, toStructureBody, type TypedValues } from './entered-structure.ts';
 import { KINDS } from './kinds.ts';
 
 const sentStructureSchema = z.object({ userId: z.string(), body: structureBodySchema });
@@ -20,7 +20,7 @@ export type StructureFormState = FormState<EnteredStructure, SentStructure, Reco
 export interface StructureForm extends Omit<Form, 'change' | 'suggest' | 'adjust'> {
   readonly chooseUser: (userId: string) => void;
   /** `structure`: as the person sees it while they type. */
-  readonly choose: (change: Partial<StructureValues>, structure: Structure) => void;
+  readonly choose: (change: TypedValues, structure: Structure) => void;
   /** After the refusal `changed_meanwhile` the page has shown how it is now. What was typed stays. */
   readonly takeAsSeen: (structure: Structure) => void;
 }
@@ -36,26 +36,26 @@ export interface StructureFormOptions {
 }
 
 export function createStructureForm({ kind, id, ...options }: StructureFormOptions): StructureForm {
+  const partIn = (structure: Structure) => (id === undefined ? undefined : findPart(structure, kind, id));
   const { change, suggest: _suggest, adjust, ...form }: Form = createSendingForm({
     ...options,
     storageKey: `rms:draft:structure:${kind}:${id ?? 'new'}`,
     enteredSchema: enteredStructureSchema,
     sentSchema: sentStructureSchema,
-    createEmpty: (last): EnteredStructure => ({ userId: last?.userId ?? '', values: null, seen: null }),
+    createEmpty: (last): EnteredStructure => ({ userId: last?.userId ?? '', typed: {}, seen: null }),
     // Without the clock: the server itself knows since when a brand works in a venue.
-    prepare: async (newId, { userId, values, seen }, structure: Structure) => {
-      const body = toStructureBody(KINDS[kind][id === undefined ? 'added' : 'corrected'], shownValues({ values }, undefined), structure, options.createId);
+    prepare: async (newId, { userId, typed, seen }, structure: Structure) => {
+      const body = toStructureBody(KINDS[kind][id === undefined ? 'added' : 'corrected'], shownValues(typed, partIn(structure)), structure, options.createId);
       return { sent: { userId, body: id === undefined ? { id: newId, ...body } : { ...body, ...(seen && { seen }) } } };
     },
   });
   const entered = () => form.getState().entered;
-  const partIn = (structure: Structure) => (id === undefined ? undefined : findPart(structure, kind, id));
   return {
     ...form,
     chooseUser: (userId) => change({ ...entered(), userId }),
     choose(choice, structure) {
-      const part = partIn(structure);
-      change({ ...entered(), values: { ...shownValues(entered(), part), ...choice }, seen: entered().seen ?? part ?? null });
+      const { typed, seen } = entered();
+      change({ ...entered(), typed: { ...typed, ...choice }, seen: seen ?? partIn(structure) ?? null });
     },
     takeAsSeen(structure) {
       const part = partIn(structure);

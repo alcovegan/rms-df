@@ -66,8 +66,8 @@ describe('a new part', () => {
   test('every kind has a draft of its own', () => {
     const storage = createStorage();
     create({ storage }).form.choose({ name: 'Кофейня' }, STRUCTURE);
-    expect(create({ storage, kind: 'city' }).form.getState().entered.values).toBeNull();
-    expect(create({ storage }).form.getState().entered.values?.name).toBe('Кофейня');
+    expect(create({ storage, kind: 'city' }).form.getState().entered.typed).toEqual({});
+    expect(create({ storage }).form.getState().entered.typed.name).toBe('Кофейня');
   });
 
   test('a refusal says at which field a name is taken', async () => {
@@ -82,7 +82,7 @@ describe('the name of the warehouse', () => {
   const nameAfter = (...changes: Parameters<ReturnType<typeof create>['form']['choose']>[0][]) => {
     const { form } = create();
     for (const change of changes) form.choose(change, STRUCTURE);
-    return warehouseNameOf(shownValues(form.getState().entered, undefined));
+    return warehouseNameOf(shownValues(form.getState().entered.typed, undefined));
   };
 
   test('follows the venue until somebody types there', () => {
@@ -100,12 +100,12 @@ describe('a correction', () => {
   const RIVER = { name: 'Пицца на Речной', address: 'ул. Речная, 1', cityId: 'lake' };
   const renamed = (name: string): Structure => ({ ...STRUCTURE, venues: STRUCTURE.venues.map((venue) => ({ ...venue, name })) });
 
-  test('sends what has been seen before the typing, whatever has come since', async () => {
+  test('sends the fields as they stand there and what has been seen before the typing, whatever has come since', async () => {
     const { form, send } = create({ id: 'river' });
     form.choose({ address: 'ул. Речная, 2' }, STRUCTURE);
     form.choose({ address: 'ул. Речная, 3' }, renamed('Пицца'));
     await form.send(renamed('Пицца'));
-    expect(send.mock.lastCall?.[0].body).toEqual({ ...RIVER, address: 'ул. Речная, 3', seen: RIVER });
+    expect(send.mock.lastCall?.[0].body).toEqual({ ...RIVER, name: 'Пицца', address: 'ул. Речная, 3', seen: RIVER });
   });
 
   test('after somebody else was faster, the typed text stays and the next one is sent with what is there now', async () => {
@@ -116,14 +116,26 @@ describe('a correction', () => {
     await form.send(STRUCTURE);
     form.takeAsSeen(STRUCTURE);
     form.takeAsSeen(renamed('Пицца'));
-    expect(form.getState()).toMatchObject({ phase: { name: 'editing', refusal: 'changed_meanwhile' }, entered: { values: { name: 'Пиццерия' } } });
+    expect(form.getState()).toMatchObject({ phase: { name: 'editing', refusal: 'changed_meanwhile' }, entered: { typed: { name: 'Пиццерия' } } });
     await form.send(renamed('Пицца'));
     expect(send.mock.lastCall?.[0].body).toEqual({ ...RIVER, name: 'Пиццерия', seen: { ...RIVER, name: 'Пицца' } });
   });
 
+  test('does not take back what somebody else has corrected in another field', async () => {
+    const moved: Structure = { ...STRUCTURE, venues: STRUCTURE.venues.map((venue) => ({ ...venue, address: 'ул. Речная, 9' })) };
+    const answers: SendingOutcome<{ id: string }>[] = [{ state: 'refused', refusal: 'changed_meanwhile' }, { state: 'recorded', id: 'river' }];
+    const send = vi.fn<StructureFormOptions['send']>(async () => answers.shift() ?? LOST);
+    const { form } = create({ id: 'river', send });
+    form.choose({ name: 'Пиццерия' }, STRUCTURE);
+    await form.send(STRUCTURE);
+    form.takeAsSeen(moved);
+    await form.send(moved);
+    expect(send.mock.lastCall?.[0].body).toEqual({ ...RIVER, name: 'Пиццерия', address: 'ул. Речная, 9', seen: { ...RIVER, address: 'ул. Речная, 9' } });
+  });
+
   test('shows the thing as it is now until somebody types', () => {
     const { form } = create({ id: 'river' });
-    expect(shownValues(form.getState().entered, { name: 'Пицца', address: 'ул. Речная, 1', cityId: 'lake' })).toMatchObject({ name: 'Пицца', address: 'ул. Речная, 1', cityId: 'lake' });
+    expect(shownValues(form.getState().entered.typed, { name: 'Пицца', address: 'ул. Речная, 1', cityId: 'lake' })).toMatchObject({ name: 'Пицца', address: 'ул. Речная, 1', cityId: 'lake' });
   });
 
   test('that changes nothing is known as such', () => {
@@ -145,7 +157,7 @@ describe('the fields', () => {
     expect([shownFields('brand', 'basket', STRUCTURE), shownFields('brand', 'pizza', STRUCTURE)]).toEqual([['name'], ['name', 'umbrellaBrandId']]);
   });
 
-  const mistakesOf = (kind: StructureKind, structure: Structure, changes: object) => findStructureMistakes(shownFields(kind, undefined, structure), { ...shownValues({ values: null }, undefined), ...changes }, structure);
+  const mistakesOf = (kind: StructureKind, structure: Structure, changes: object) => findStructureMistakes(shownFields(kind, undefined, structure), { ...shownValues({}, undefined), ...changes }, structure);
 
   test('an empty form names everything that is missing', () => {
     expect(mistakesOf('venue', TWO_OWNERS, {})).toEqual({ name: 'missing', cityId: 'missing', address: 'missing', brandIds: 'missing', warehouseName: 'missing', legalEntityId: 'missing' });

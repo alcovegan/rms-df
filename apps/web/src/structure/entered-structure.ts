@@ -12,19 +12,28 @@ export const WHOLE_GROUP = 'group';
 /** More of them in one venue the server refuses. */
 const MOST_BRANDS = 10;
 
-/** Of all kinds together, right or wrong. A form shows and sends only its own. */
-const valuesSchema = z.object({
-  name: z.string(),
-  cityId: z.string(),
-  address: z.string(),
-  brandIds: z.array(z.string()),
-  /** Null while nobody has typed there: then it follows the name of the venue. */
-  warehouseName: z.string().nullable(),
-  venueId: z.string(),
-  legalEntityId: z.string(),
-  umbrellaBrandId: z.string(),
+const text = () => z.string().exactOptional();
+/**
+ * What a person has typed or chosen, right or wrong, of all kinds together: a form has only its own. What nobody has touched
+ * is not here, so a correction never takes back what somebody else has just corrected in another field.
+ */
+const typedSchema = z.object({
+  name: text(),
+  cityId: text(),
+  address: text(),
+  brandIds: z.array(z.string()).exactOptional(),
+  warehouseName: text(),
+  venueId: text(),
+  legalEntityId: text(),
+  umbrellaBrandId: text(),
 });
-export type StructureValues = z.infer<typeof valuesSchema>;
+export type TypedValues = z.infer<typeof typedSchema>;
+
+/** What stands in the fields. */
+export interface StructureValues extends Required<Omit<TypedValues, 'warehouseName'>> {
+  /** Null while nobody has typed there: then it follows the name of the venue. */
+  readonly warehouseName: string | null;
+}
 
 const EMPTY: StructureValues = { name: '', cityId: '', address: '', brandIds: [], warehouseName: null, venueId: '', legalEntityId: '', umbrellaBrandId: NO_UMBRELLA };
 
@@ -34,8 +43,7 @@ export type SeenPart = z.infer<typeof seenSchema>;
 
 export const enteredStructureSchema = z.object({
   userId: z.string(),
-  /** Null while nobody has typed anything. */
-  values: valuesSchema.nullable(),
+  typed: typedSchema,
   /** Only of a correction: what stood there when somebody began to type. */
   seen: seenSchema.nullable(),
 });
@@ -65,10 +73,13 @@ export function findPart(structure: Structure, kind: StructureKind, id: string):
   return { name, ...(address !== undefined && { address }), ...(cityId !== undefined && { cityId }), ...(umbrellaBrandId !== undefined && { umbrellaBrandId }) };
 }
 
-/** What stands in the fields. `part`: what is corrected, and until somebody types it is shown as it is now. */
-export function shownValues({ values }: Pick<EnteredStructure, 'values'>, part: SeenPart | undefined): StructureValues {
-  if (values) return values;
-  return part ? { ...EMPTY, name: part.name, address: part.address ?? '', cityId: part.cityId ?? '', umbrellaBrandId: part.umbrellaBrandId ?? NO_UMBRELLA } : EMPTY;
+function toValues({ name, address = '', cityId = '', umbrellaBrandId }: SeenPart): StructureValues {
+  return { ...EMPTY, name, address, cityId, umbrellaBrandId: umbrellaBrandId ?? NO_UMBRELLA };
+}
+
+/** `part`: what is corrected. Where nobody has typed, it is shown as it is now. */
+export function shownValues(typed: TypedValues, part: SeenPart | undefined): StructureValues {
+  return { ...(part ? toValues(part) : EMPTY), ...typed };
 }
 
 export function warehouseNameOf({ name, warehouseName }: StructureValues): string {
@@ -135,15 +146,11 @@ export function toStructureBody(fields: readonly StructureField[], values: Struc
 }
 
 /** Whether the correction would change nothing of what the person has seen. */
-export function isUnchanged({ values, seen }: EnteredStructure): boolean {
-  if (!values || !seen) return true;
-  const { umbrellaBrandId } = shownValues({ values: null }, seen);
-  return (
-    seen.name === tidyText(values.name) &&
-    (seen.address === undefined || seen.address === tidyText(values.address)) &&
-    (seen.cityId === undefined || seen.cityId === values.cityId) &&
-    umbrellaBrandId === values.umbrellaBrandId
-  );
+export function isUnchanged({ typed, seen }: EnteredStructure): boolean {
+  if (!seen) return true;
+  const before = toValues(seen);
+  const { name, address, cityId, umbrellaBrandId } = { ...before, ...typed };
+  return before.name === tidyText(name) && before.address === tidyText(address) && before.cityId === cityId && before.umbrellaBrandId === umbrellaBrandId;
 }
 
 /** The name that is there already, as it is written there. Undefined until the page has heard of it. */

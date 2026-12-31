@@ -44,7 +44,7 @@ export function RecordedStructure({ kind, body, isCorrection, structure }: Recor
         <div className="flex flex-col gap-1 text-base text-pretty wrap-anywhere">
           <p>{[structure && nameOf(structure.cities, cityId), address].filter(Boolean).join(', ')}</p>
           <p>
-            {texts.warehouse} {warehouse.name}
+            {texts.warehouse} «{warehouse.name}».
           </p>
           <p className="mt-2">{texts.noTill}</p>
         </div>

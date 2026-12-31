@@ -35,7 +35,7 @@ function FormOf({ kind, id }: PartInAddress) {
   const formState = useSyncExternalStore(form.subscribe, form.getState);
   useEffect(() => form.open(), [form]);
   const { phase } = formState;
-  const { state: structureState, data: structure } = useStructure(phase.name === 'editing' && phase.refusal !== undefined);
+  const { state: structureState, data: structure } = useStructure(phase.name === 'recorded' || (phase.name === 'editing' && phase.refusal !== undefined));
   const people = usePeople();
   const isUnknown = structure !== undefined && id !== undefined && findPart(structure, kind, id) === undefined;
   const state = structureState === 'answered' ? people.state : structureState;
