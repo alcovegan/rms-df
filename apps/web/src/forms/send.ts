@@ -20,6 +20,8 @@ const REFUSALS = [
   'not_goods',
   'agreed_price_changed',
   'order_of_another_warehouse',
+  'name_taken',
+  'umbrella_has_umbrella',
   'user_unknown',
   'not_found',
   'invalid_request',
@@ -42,6 +44,8 @@ export interface Refused {
   readonly state: 'refused';
   readonly refusal: Refusal;
   readonly shortages?: readonly Shortage[] | undefined;
+  /** Only of the refusal `name_taken`: whose name it is. */
+  readonly field?: string | undefined;
 }
 
 export type SendingOutcome<Answer> =
@@ -51,12 +55,14 @@ export type SendingOutcome<Answer> =
   /** Nobody knows whether it is recorded. */
   | { readonly state: 'unknown'; readonly trouble: Trouble };
 
-const refusalSchema = z.object({ error: z.enum(REFUSALS), shortages: z.array(shortageSchema).optional() });
+const refusalSchema = z.object({ error: z.enum(REFUSALS), shortages: z.array(shortageSchema).optional(), field: z.string().optional() });
 const databaseDownSchema = z.object({ error: z.literal('database_unavailable') });
 
 const FIRST_SERVER_FAILURE = 500;
 
 export interface Sending<Answer> {
+  /** `PUT` corrects something that is there. */
+  readonly method?: 'POST' | 'PUT';
   readonly url: string;
   readonly userId: string;
   readonly body: unknown;
@@ -67,11 +73,11 @@ export interface Sending<Answer> {
 /** Never rejects. Only a clear answer of our own server tells what has become of the thing that was sent. */
 export async function sendToServer<Answer extends object>(
   request: typeof fetch,
-  { url, userId, body, answer: answerSchema, timeoutMs = ANSWER_TIMEOUT_MS }: Sending<Answer>,
+  { method = 'POST', url, userId, body, answer: answerSchema, timeoutMs = ANSWER_TIMEOUT_MS }: Sending<Answer>,
 ): Promise<SendingOutcome<Answer>> {
   try {
     const response = await request(url, {
-      method: 'POST',
+      method,
       headers: { 'content-type': 'application/json', 'x-rms-user': userId },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(timeoutMs),
@@ -79,8 +85,8 @@ export async function sendToServer<Answer extends object>(
     const answer: unknown = await response.json();
     if (response.ok) return { ...answerSchema.parse(answer), state: 'recorded' };
     if (response.status < FIRST_SERVER_FAILURE) {
-      const { error, shortages } = refusalSchema.parse(answer);
-      return { state: 'refused', refusal: error, ...(shortages && { shortages }) };
+      const { error, shortages, field } = refusalSchema.parse(answer);
+      return { state: 'refused', refusal: error, ...(shortages && { shortages }), ...(field !== undefined && { field }) };
     }
     return { state: 'unknown', trouble: databaseDownSchema.safeParse(answer).success ? 'database-down' : 'server-down' };
   } catch {

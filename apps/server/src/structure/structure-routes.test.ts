@@ -102,7 +102,6 @@ test('the addresses need the structure of the group: to see it, and to decide ab
   }
   const decides = { section: 'group_structure', level: 'decides' };
   expect(declarations.get('GET /api/structure')).toEqual({ section: 'group_structure', level: 'sees' });
-  for (const part of ['cities', 'brands', 'legal-entities', 'venues', 'warehouses']) {
-    expect([declarations.get(`POST /api/${part}`), declarations.get(`PUT /api/${part}/:id`)], part).toEqual([decides, decides]);
-  }
+  const parts = ['cities', 'brands', 'legal-entities', 'venues', 'warehouses'];
+  expect(parts.flatMap((part) => [declarations.get(`POST /api/${part}`), declarations.get(`PUT /api/${part}/:id`)])).toEqual(parts.flatMap(() => [decides, decides]));
 });

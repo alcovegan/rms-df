@@ -1,11 +1,11 @@
-import { type RefObject, useEffect, useRef, useState } from 'react';
+import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 
 export interface Checking {
   /** Goes around the fields. */
   readonly fields: RefObject<HTMLFieldSetElement | null>;
   /** Somebody has tried to send the form with mistakes. From then on all of them are shown, empty fields too. */
   readonly isChecked: boolean;
-  /** Shows the first mistake. */
+  /** Shows the first mistake. Always the same function. */
   readonly showMistakes: () => void;
   /** The form has been sent or emptied: nobody has checked it yet. */
   readonly forget: () => void;
@@ -24,7 +24,7 @@ export function useChecking(): Checking {
   return {
     fields,
     isChecked: attempts > 0,
-    showMistakes: () => setAttempts(attempts + 1),
+    showMistakes: useCallback(() => setAttempts((before) => before + 1), []),
     forget: () => setAttempts(0),
   };
 }

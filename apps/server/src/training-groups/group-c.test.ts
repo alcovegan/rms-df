@@ -17,7 +17,7 @@ test('three brands without an umbrella, each works somewhere, and one venue has 
   expect(brands.filter(({ umbrellaBrandId }) => umbrellaBrandId)).toEqual([]);
   expect(new Set(venueBrands.map(({ brandId }) => brandId))).toEqual(new Set(brands.map(({ id }) => id)));
   const counts = venues.map(({ id }) => venueBrands.filter(({ venueId }) => venueId === id).length);
-  expect(counts.toSorted()).toEqual([1, 1, 1, 1, 1, 2]);
+  expect(counts.toSorted((one, other) => one - other)).toEqual([1, 1, 1, 1, 1, 2]);
 });
 
 test('seven warehouses: a kitchen and a bar of different owners in one venue of the first city, one in every other', () => {
@@ -35,7 +35,7 @@ test('the till belongs to the first venue', () => {
 });
 
 test('an owner, two managers and an assistant', () => {
-  expect(users.map(({ position }) => position.split(',')[0]).toSorted()).toEqual(['владелец', 'помощник управляющего', 'управляющий', 'управляющий']);
+  expect(users.map(({ position }) => position.split(',')[0])).toEqual(['владелец', 'управляющий', 'управляющий', 'помощник управляющего']);
 });
 
 test('the structure and the people have ids of their own, the goods are those of group M', () => {

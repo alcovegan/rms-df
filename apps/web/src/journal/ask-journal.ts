@@ -15,6 +15,9 @@ const factsSchema = z.object({
 });
 const documentSchema = factsSchema.extend({ documentId: z.string(), happenedAt: z.iso.datetime(), warehouseName: z.string() });
 
+/** As the addresses of the pages write it. */
+const structureKindSchema = z.enum(['city', 'brand', 'legal_entity', 'venue', 'warehouse']).transform((kind) => (kind === 'legal_entity' ? 'legal-entity' : kind));
+
 const entrySchema = z.discriminatedUnion('action', [
   documentSchema.extend({
     action: z.literal('goods_receipt_recorded'),
@@ -78,6 +81,30 @@ const entrySchema = z.discriminatedUnion('action', [
   factsSchema.extend({
     action: z.literal('price_rise_reviewed'),
     lines: z.array(amountSchema.omit({ quantity: true }).extend({ warehouseName: z.string(), earlierPrice: exactNumberSchema, price: exactNumberSchema, extraCost: exactNumberSchema })),
+  }),
+  /** Belong to no warehouse and to no moment. The names are those of then. */
+  factsSchema.extend({
+    action: z.literal('structure_added'),
+    kind: structureKindSchema,
+    name: z.string(),
+    /** Of a venue. */
+    cityName: z.string().optional(),
+    address: z.string().optional(),
+    brandNames: z.array(z.string()).optional(),
+    warehouseName: z.string().optional(),
+    /** Of a brand, null if it belongs to no other one. */
+    umbrellaBrandName: z.string().nullish(),
+    /** Of a warehouse, null if it belongs to the whole group. */
+    venueName: z.string().nullish(),
+    lines: z.array(z.never()),
+  }),
+  factsSchema.extend({
+    action: z.literal('structure_changed'),
+    kind: structureKindSchema,
+    /** The one before. */
+    name: z.string(),
+    changes: z.array(z.object({ field: z.enum(['name', 'address', 'city', 'umbrellaBrand']), from: z.string().nullable(), to: z.string().nullable() })),
+    lines: z.array(z.never()),
   }),
   /** The till has changed a shift that was closed. No person has done it. */
   factsSchema.extend({

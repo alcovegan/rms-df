@@ -13,6 +13,8 @@ export type FormPhase<Sent, Answer> =
       readonly refusal?: Refusal;
       /** Only of the refusal `not_enough`. */
       readonly shortages?: readonly Shortage[] | undefined;
+      /** Only of the refusal `name_taken`. */
+      readonly field?: string | undefined;
       readonly trouble?: Trouble;
       /** Nor has it been sent if it would have happened later than this, which was the time of the server. */
       readonly aheadOf?: string;
@@ -139,7 +141,7 @@ export function createSendingForm<Entered, Sent, Answer extends object, Context>
     const { sent: _settled, ...rest } = draft;
     if (outcome.state === 'refused') {
       keep(rest);
-      show({ name: 'editing', refusal: outcome.refusal, shortages: outcome.shortages });
+      show({ name: 'editing', refusal: outcome.refusal, shortages: outcome.shortages, ...(outcome.field !== undefined && { field: outcome.field }) });
       return;
     }
     if (leaveRest) begin(leaveRest(draft.entered, sent));

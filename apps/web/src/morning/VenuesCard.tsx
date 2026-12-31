@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-import { planAddress, venueDayAddress } from '@/addresses.ts';
+import { planAddress, STRUCTURE_ADDRESS, venueDayAddress } from '@/addresses.ts';
 import { AppLink } from '@/components/AppLink.tsx';
 import { Card } from '@/components/ui/card.tsx';
 import type { ExactNumber } from '@/lib/exact-number.ts';
@@ -30,7 +30,12 @@ export function VenuesCard({ venues, day, hasLostSales }: VenuesCardProps) {
   const largest = Math.max(...venues.map(({ overspend }) => Math.abs(Number(overspend ?? 0))));
   return (
     <Card className="gap-0 px-2 py-5 text-[15px] leading-snug shadow-card ring-0 sm:px-4 sm:py-6">
-      <h2 className="px-3 text-xl font-medium tracking-tight">{texts.heading}</h2>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 px-3">
+        <h2 className="text-xl font-medium tracking-tight">{texts.heading}</h2>
+        <AppLink href={STRUCTURE_ADDRESS} className="inline-flex min-h-11 items-center font-medium underline underline-offset-4">
+          {texts.structure}
+        </AppLink>
+      </div>
       {/* On a phone every number has its name beside it. */}
       <div aria-hidden className={cn(COLUMNS, 'mt-4 px-3 pb-2 text-[13px] text-muted-foreground max-md:hidden')}>
         <span>{texts.venue}</span>
@@ -63,7 +68,7 @@ function VenueRow({ venue, day, hasLostSales, largest }: VenueRowProps) {
     <li className="max-md:not-first:border-t">
       <AppLink href={venueDayAddress(id, day)} className={cn(COLUMNS, 'flex min-h-14 flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl px-3 py-3 hover:bg-muted')}>
         <div className="flex min-w-0 grow basis-40 items-center gap-3.5 max-md:order-1">
-          <BrandMark names={brandNames} />
+          <BrandMark names={brandNames.length > 0 ? brandNames : [name]} />
           <div className="min-w-0">
             <p className="text-base leading-snug font-medium tracking-tight wrap-anywhere">{name}</p>
             <p className="text-sm text-muted-foreground wrap-anywhere">
@@ -97,7 +102,7 @@ function VenueRow({ venue, day, hasLostSales, largest }: VenueRowProps) {
   );
 }
 
-/** Which brands work there, in letters: «ЛП» for «Лукошко Пицца». */
+/** Which brands work there, in letters: «ЛП» for «Лукошко Пицца». A venue of today had none yesterday, so it has its own name. */
 function BrandMark({ names }: { readonly names: readonly string[] }) {
   const [first = ''] = names;
   const letters = first

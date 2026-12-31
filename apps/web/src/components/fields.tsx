@@ -36,7 +36,7 @@ function FieldFrame({ id, label, mistake, children }: FieldFrameProps) {
   );
 }
 
-function describeMistake(id: string, isWrong: boolean) {
+export function describeMistake(id: string, isWrong: boolean) {
   return isWrong ? { 'aria-invalid': true, 'aria-describedby': mistakeId(id) } : {};
 }
 
@@ -74,6 +74,31 @@ export function MistakeText({ fieldId, className, children }: { readonly fieldId
       <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
       <span className="min-w-0">{children}</span>
     </p>
+  );
+}
+
+interface TextFieldProps extends FieldProps {
+  readonly value: string;
+  readonly onValue: (value: string) => void;
+  readonly onLeave: () => void;
+}
+
+/** A name or an address. */
+export function TextField({ label, mistake, value, onValue, onLeave }: TextFieldProps) {
+  const id = useId();
+  return (
+    <FieldFrame id={id} label={label} mistake={mistake}>
+      <input
+        id={id}
+        type="text"
+        autoComplete="off"
+        value={value}
+        onChange={(event) => onValue(event.target.value)}
+        onBlur={() => afterPress(onLeave)}
+        {...describeMistake(id, mistake !== undefined)}
+        className={cn(FIELD, mistake !== undefined && 'border-bad')}
+      />
+    </FieldFrame>
   );
 }
 

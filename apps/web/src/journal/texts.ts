@@ -51,6 +51,8 @@ export const actionNames: Readonly<Record<JournalEntry['action'], string>> = {
   food_cost_target_recorded: 'Новый план',
   shortage_reviewed: 'Разобрали недостачу',
   price_rise_reviewed: 'Разобрали подорожание',
+  structure_added: 'Структура группы',
+  structure_changed: 'Структура группы',
 };
 
 export const emptyJournalText = {

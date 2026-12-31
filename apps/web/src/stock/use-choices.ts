@@ -6,7 +6,9 @@ import { type Memory, PAUSE_MS } from '@/lib/use-question.ts';
 
 import { askChoices, type Choices, isComplete } from './ask-stock.ts';
 
-/** Both forms use the same lists. */
+/** People, warehouses and items change rarely. */
+const USUAL_PAUSE_MS = 15_000;
+/** All forms use the same lists. */
 const memory: Memory<Choices> = { data: undefined };
 
 export interface ChoicesView {
@@ -15,25 +17,25 @@ export interface ChoicesView {
 }
 
 /**
- * People, warehouses and items to choose from. Asks until everything is there and then leaves the person alone.
+ * People, warehouses and items to choose from. Once everything is there, the page hears only of what has changed: a new
+ * warehouse or a new name comes in, and a failure does not disturb whoever fills in a form.
  * `isOutdated`: the server knows that something in the lists is gone, so they are asked for once more.
  */
 export function useChoices(isOutdated: boolean): ChoicesView {
   const [view, setView] = useState<ChoicesView>(() => ({ state: 'loading', choices: memory.data }));
   useEffect(() => {
-    const stop = keepAsking({
+    let isSettled = false;
+    return keepAsking({
       ask: () => askChoices(fetch),
       onAnswer: (answer) => {
-        if (answer.state === 'answered') {
-          memory.data = answer.data;
-          if (isComplete(answer.data)) stop();
-        }
-        setView({ state: answer.state, choices: memory.data });
+        const isNew = answer.state === 'answered' && JSON.stringify(answer.data) !== JSON.stringify(memory.data);
+        if (isNew) memory.data = answer.data;
+        if (isNew || !isSettled) setView({ state: answer.state, choices: memory.data });
+        isSettled ||= answer.state === 'answered' && isComplete(answer.data);
       },
-      pauseAfter: () => PAUSE_MS,
+      pauseAfter: () => (isSettled ? USUAL_PAUSE_MS : PAUSE_MS),
       page: document,
     });
-    return stop;
   }, [isOutdated]);
   return view;
 }
