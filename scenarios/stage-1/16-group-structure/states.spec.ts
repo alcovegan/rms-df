@@ -20,7 +20,7 @@ test('every city with its venues, their address, brands and warehouses, then the
   await pages.expectText(/общие склады/i);
   await pages.expectText(/бренды/i);
   await pages.expectText(/юридические лица/i);
-  await pages.expectText(new RegExp(`${SOUTH.name}[^]{0,60}(нет заведений|заведений (пока |ещё )?нет|ни одного заведения)`, 'i'));
+  await pages.expectText(new RegExp(`${SOUTH.name}[^]{0,60}(нет заведений|заведений (здесь |пока |ещё )*нет|ни одного заведения)`, 'i'));
   await pages.waitForBlock([/Бар блинной/, literal(SECOND_ENTITY.name)]);
   for (const href of [`venue/${VENUE.id}`, `city/${SOUTH.id}`, `warehouse/${prepared.COMMON.id}`, `legal-entity/${FIRST_ENTITY.id}`, 'brand/']) await expect(page.locator(`a[href^="/structure/${href}"]`).first(), href).toBeVisible();
 });

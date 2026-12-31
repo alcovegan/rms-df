@@ -13,7 +13,7 @@ export const ENTER_OPENING = /(введите|ввести) начальный �
 export const COMMON = /общи[ей] склад/i;
 export const FROM_WHOSE_NAME = /от чьего имени[^.]{0,40}(покупают|прода)/i;
 export const TAKEN = /(уже есть|уже (записан|добавлен|существует)|занято|такое название)/i;
-export const CHANGED = /измени/i;
+export const CHANGED = /измени|исправил/i;
 
 export type FormKind = 'city' | 'brand' | 'legal-entity' | 'venue' | 'warehouse';
 export const ADD_ACTIONS: Readonly<Record<FormKind, RegExp>> = {

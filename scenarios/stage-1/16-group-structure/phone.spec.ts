@@ -163,8 +163,8 @@ test('the structure shows everything, and a correction is there on the open page
   await expect(pages.brandBox(BRAND)).toHaveCount(0);
   await pages.whoAgain(OLGA);
   await pages.nameField.fill(NEW_NAME);
-  await pages.mainButton.tap();
   await pages.expectText(RENAMED_EVERYWHERE);
+  await pages.mainButton.tap();
   await morningPage.expectText(new RegExp(NEW_NAME), PAGE_UPDATE_TIMEOUT_MS);
   await expectNotReloaded(morningPage.page);
 });

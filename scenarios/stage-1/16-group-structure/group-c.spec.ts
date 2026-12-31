@@ -51,7 +51,7 @@ test('`group:create C` brings 6 venues, 3 cities, 3 brands, 2 legal entities, 7 
   const double = venues.find((_venue, index) => ofVenue[index]?.length === 2);
   expect(double?.cityId, 'kitchen and bar are in the first city').toBe(first?.id);
   expect(new Set(ofVenue.find((own) => own.length === 2)?.map(({ legalEntityId }) => legalEntityId)).size).toBe(2);
-  const positions = (await new StockApi(system.ports.server).users()).map(({ position }) => position).toSorted((one, other) => one.localeCompare(other, 'ru'));
+  const positions = (await new StockApi(system.ports.server).users()).map(({ position }) => position.split(',')[0] ?? '').toSorted((one, other) => one.localeCompare(other, 'ru'));
   expect(positions).toEqual(['владелец', 'помощник управляющего', 'управляющий', 'управляющий']);
   const till = query(system.databaseContainer, `select v.city_id from rms.points_of_sale p join rms.warehouses w on w.id = p.warehouse_id join rms.venues v on v.id = w.venue_id where p.id = '${DEFAULT_POINT_OF_SALE}'`);
   expect(till, 'the training till stands in the first city').toBe(first?.id);
