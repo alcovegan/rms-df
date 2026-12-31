@@ -2,7 +2,9 @@ import { asc, desc, eq, lt } from 'drizzle-orm';
 
 import type { Database } from '../database/database.ts';
 import {
+  type AuditedAddition,
   type AuditedAgreedPrice,
+  type AuditedChange,
   type AuditedDocument,
   type AuditedFoodCostTarget,
   type AuditedOrder,
@@ -83,7 +85,18 @@ export interface PriceRiseReviewEntry extends AuthoredFacts, AuditedPriceRiseRev
   readonly action: 'price_rise_reviewed';
 }
 
-export type AuditEntry = DocumentEntry | RecipeEntry | ShiftEntry | AgreedPriceEntry | OrderEntry | FoodCostTargetEntry | ShortageReviewEntry | PriceRiseReviewEntry;
+/** Names as they were at that moment. */
+export interface AdditionEntry extends AuthoredFacts, Omit<AuditedAddition, 'lines'> {
+  readonly action: 'structure_added';
+  readonly lines: never[];
+}
+
+export interface ChangeEntry extends AuthoredFacts, Omit<AuditedChange, 'lines'> {
+  readonly action: 'structure_changed';
+  readonly lines: never[];
+}
+
+export type AuditEntry = AdditionEntry | ChangeEntry | DocumentEntry | RecipeEntry | ShiftEntry | AgreedPriceEntry | OrderEntry | FoodCostTargetEntry | ShortageReviewEntry | PriceRiseReviewEntry;
 
 function isDocumentAction(action: string): action is DocumentAction {
   return DOCUMENT_ACTIONS.some((known) => known === action);
@@ -93,6 +106,8 @@ function describeEntry({ id, at, action, documentId, content }: typeof auditLog.
   const facts: EntryFacts = { id, at: at.toISOString() };
   if (action === 'shift_corrected' && 'shift' in content) return { ...content, ...facts, action, userName: null, lines: [] };
   if (userName !== null) {
+    if (action === 'structure_added' && 'sent' in content) return { ...content, ...facts, action, userName, lines: [] };
+    if (action === 'structure_changed' && 'changes' in content) return { ...content, ...facts, action, userName, lines: [] };
     if (action === 'food_cost_target_recorded' && 'foodCostTargetId' in content) return { ...content, ...facts, action, userName, lines: [] };
     if (action === 'recipe_recorded' && 'validFrom' in content && !('agreedPriceId' in content) && !('foodCostTargetId' in content)) return { ...content, ...facts, action, userName };
     if (action === 'agreed_price_recorded' && 'agreedPriceId' in content) return { ...content, ...facts, action, userName, lines: [] };

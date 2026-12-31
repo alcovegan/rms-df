@@ -2,7 +2,7 @@ import { type Decimal, decimal, foodCostTargetOn } from '@rms/domain';
 import { and, asc, eq, gt, isNotNull, isNull, lte, or } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
-import { brands, foodCostTargets, pointsOfSale, venueBrands, venues, warehouses } from '../database/schema.ts';
+import { brands, cities, foodCostTargets, pointsOfSale, venueBrands, venues, warehouses } from '../database/schema.ts';
 
 export interface Venue {
   readonly id: string;
@@ -13,14 +13,19 @@ export interface Venue {
   readonly hasTill: boolean;
 }
 
+/** Of a row of `venue_brands`: the brand works in the venue on the day. */
+export function worksOn(day: string) {
+  return and(lte(venueBrands.startsOn, day), or(isNull(venueBrands.endsOn), gt(venueBrands.endsOn, day)));
+}
+
 /** All of them by name, with the brands that work there on the day. */
 export async function readVenues(transaction: NodePgDatabase, day: string): Promise<Venue[]> {
-  const rows = await transaction.select({ id: venues.id, name: venues.name, city: venues.city }).from(venues).orderBy(asc(venues.name), asc(venues.id));
+  const rows = await transaction.select({ id: venues.id, name: venues.name, city: cities.name }).from(venues).innerJoin(cities, eq(cities.id, venues.cityId)).orderBy(asc(venues.name), asc(venues.id));
   const working = await transaction
     .select({ venueId: venueBrands.venueId, name: brands.name })
     .from(venueBrands)
     .innerJoin(brands, eq(brands.id, venueBrands.brandId))
-    .where(and(lte(venueBrands.startsOn, day), or(isNull(venueBrands.endsOn), gt(venueBrands.endsOn, day))))
+    .where(worksOn(day))
     .orderBy(asc(brands.name), asc(brands.id));
   const tills = await transaction
     .selectDistinct({ venueId: warehouses.venueId })

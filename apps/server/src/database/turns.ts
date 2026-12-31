@@ -7,6 +7,7 @@ const WAREHOUSE_TURN = 2;
 const RECIPE_TURN = 3;
 const SUPPLIER_TURN = 4;
 const TARGET_TURN = 5;
+const STRUCTURE_TURN = 6;
 
 /*
  * Turns are taken with advisory locks and not with locks of rows: those need the right to update the table. PostgreSQL
@@ -15,6 +16,7 @@ const TARGET_TURN = 5;
  */
 
 const ALL_RECIPES = 'all';
+const WHOLE_STRUCTURE = 'all';
 /** The turn of all sales that take from no warehouse, because nobody knows their point of sale. */
 const NO_WAREHOUSE = 'none';
 
@@ -60,4 +62,9 @@ export async function holdPricesOf(transaction: NodePgDatabase, supplierId: stri
 /** From here on nobody else sets the food cost target of this venue: every one is recorded with the one before it. */
 export async function waitForTargetsOf(transaction: NodePgDatabase, venueId: string): Promise<void> {
   await waitForTurn(transaction, TARGET_TURN, venueId);
+}
+
+/** From here on nobody else adds to the structure of the group or corrects it: two people must not make one name twice. */
+export async function waitForStructure(transaction: NodePgDatabase): Promise<void> {
+  await waitForTurn(transaction, STRUCTURE_TURN, WHOLE_STRUCTURE);
 }

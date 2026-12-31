@@ -11,6 +11,7 @@ import {
   NEW_ORDER_ADDRESS,
   NEW_RECIPE_ADDRESS,
   OPENING_ADDRESS,
+  partInAddress,
   PRICE_RISES_ADDRESS,
   PURCHASES_ADDRESS,
   RECEIPT_ADDRESS,
@@ -18,6 +19,7 @@ import {
   SHIFTS_ADDRESS,
   SHORTAGES_ADDRESS,
   STOCK_ADDRESS,
+  STRUCTURE_ADDRESS,
   SYSTEM_ADDRESS,
   venueInAddress,
   VENUES_ADDRESS,
@@ -41,6 +43,9 @@ import { ShiftsPage } from '@/shifts/ShiftsPage.tsx';
 import { ShortagesPage } from '@/shortages/ShortagesPage.tsx';
 import { OpeningPage, ReceiptPage } from '@/stock/DocumentPage.tsx';
 import { StockPage } from '@/stock/StockPage.tsx';
+import { StructureFormPage } from '@/structure/StructureFormPage.tsx';
+import { StructurePage } from '@/structure/StructurePage.tsx';
+import { correctionHeadings, newHeadings } from '@/structure/texts.ts';
 import { SystemPage } from '@/system/SystemPage.tsx';
 import { PriceRisesPage } from '@/to-deal-with/PriceRisesPage.tsx';
 import { VenueDayPage } from '@/venue-day/VenueDayPage.tsx';
@@ -67,6 +72,7 @@ const MAIN_PAGES: readonly AppPage[] = [
 ];
 const PAGES: readonly AppPage[] = [
   ...MAIN_PAGES,
+  { address: STRUCTURE_ADDRESS, name: appTexts.structure, Page: StructurePage },
   { address: SHORTAGES_ADDRESS, name: appTexts.shortages, Page: ShortagesPage },
   { address: PRICE_RISES_ADDRESS, name: appTexts.priceRises, Page: PriceRisesPage },
   { address: RECEIPT_ADDRESS, name: appTexts.receipt, Page: ReceiptPage },
@@ -92,6 +98,8 @@ const VENUE_DAY: AppPage = { address: VENUES_ADDRESS, name: appTexts.venueDay, P
 function findPage(address: string): AppPage {
   const venue = venueInAddress(address);
   if (venue) return venue.isPlan ? PLAN : VENUE_DAY;
+  const part = partInAddress(address);
+  if (part) return { address: STRUCTURE_ADDRESS, name: (part.id === undefined ? newHeadings : correctionHeadings)[part.kind], Page: StructureFormPage };
   const isInside = (page: AppPage) => address.startsWith(`${page.address}/`);
   return PAGES.find((page) => page.address === address) ?? PAGES_OF_ONE.find(isInside) ?? SYSTEM;
 }
@@ -145,10 +153,10 @@ interface PageLinkProps {
 function PageLink({ page, current, children }: PageLinkProps) {
   const { address } = page;
   // The forms of documents belong to the stock, a new recipe to the recipes, a shift to the shifts, a venue, the
-  // shortages and the dearer goods to the morning.
+  // shortages, the dearer goods and the structure of the group to the morning.
   // The purchases have no place of their own here: at 360 px there is no room for one more name, and the way to them begins
   // on the page of the stock.
-  const isInside = current.startsWith(`${address}/`) || (address === STOCK_ADDRESS && current.startsWith(PURCHASES_ADDRESS)) || (page === MORNING && [VENUES_ADDRESS, SHORTAGES_ADDRESS, PRICE_RISES_ADDRESS].includes(current));
+  const isInside = current.startsWith(`${address}/`) || (address === STOCK_ADDRESS && current.startsWith(PURCHASES_ADDRESS)) || (page === MORNING && [VENUES_ADDRESS, SHORTAGES_ADDRESS, PRICE_RISES_ADDRESS, STRUCTURE_ADDRESS].includes(current));
   const isCurrent = current === address;
   return (
     <AppLink

@@ -16,6 +16,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
 
@@ -38,10 +39,26 @@ const moment = () => timestamp({ withTimezone: true });
  * date, and a warehouse belongs to one legal entity: docs/adr/0002.
  */
 
-export const legalEntities = rms.table('legal_entities', {
-  id: id(),
-  name: text().notNull(),
-});
+/** The same as `comparableName` of the domain, which the server asks first. The index holds whatever writes to the database. */
+const comparable = (name: AnyPgColumn) => sql`replace(lower(btrim(regexp_replace(${name}, '\\s+', ' ', 'g'))), 'ё', 'е')`;
+
+export const cities = rms.table(
+  'cities',
+  {
+    id: id(),
+    name: text().notNull(),
+  },
+  (table) => [uniqueIndex('cities_same_name').on(comparable(table.name))],
+);
+
+export const legalEntities = rms.table(
+  'legal_entities',
+  {
+    id: id(),
+    name: text().notNull(),
+  },
+  (table) => [uniqueIndex('legal_entities_same_name').on(comparable(table.name))],
+);
 
 export const brands = rms.table(
   'brands',
@@ -51,13 +68,19 @@ export const brands = rms.table(
     /** Empty for a brand on its own and for an umbrella brand itself. */
     umbrellaBrandId: uuid().references((): AnyPgColumn => brands.id),
   },
-  (table) => [check('brands_not_own_umbrella', sql`${table.umbrellaBrandId} <> ${table.id}`)],
+  (table) => [
+    check('brands_not_own_umbrella', sql`${table.umbrellaBrandId} <> ${table.id}`),
+    uniqueIndex('brands_same_name').on(comparable(table.name)),
+  ],
 );
 
+/** Two venues and two warehouses may have one name in a database from before the server refused it, so there is no index. */
 export const venues = rms.table('venues', {
   id: id(),
   name: text().notNull(),
-  city: text().notNull(),
+  cityId: uuid()
+    .notNull()
+    .references(() => cities.id),
   /** Two venues may share one address. */
   address: text().notNull(),
 });
@@ -795,7 +818,7 @@ export const shiftCosts = rms.table('shift_costs', {
 
 export const DOCUMENT_ACTIONS = ['goods_receipt_recorded', 'stocktake_recorded', 'cooking_recorded', 'stock_count_recorded', 'price_corrected'] as const;
 export type DocumentAction = (typeof DOCUMENT_ACTIONS)[number];
-export const AUDIT_ACTIONS = [...DOCUMENT_ACTIONS, 'recipe_recorded', 'shift_corrected', 'agreed_price_recorded', 'purchase_order_recorded', 'food_cost_target_recorded', 'shortage_reviewed', 'price_rise_reviewed'] as const;
+export const AUDIT_ACTIONS = [...DOCUMENT_ACTIONS, 'recipe_recorded', 'shift_corrected', 'agreed_price_recorded', 'purchase_order_recorded', 'food_cost_target_recorded', 'shortage_reviewed', 'price_rise_reviewed', 'structure_added', 'structure_changed'] as const;
 
 interface AuditedItem {
   readonly name: string;
@@ -900,6 +923,51 @@ export interface AuditedPriceRiseReview {
   })[];
 }
 
+export const STRUCTURE_KINDS = ['city', 'brand', 'legal_entity', 'venue', 'warehouse'] as const;
+export type StructureKind = (typeof STRUCTURE_KINDS)[number];
+
+/** What a person has added to the structure of the group, the way it was sent. */
+export type StructureAddition =
+  | { readonly kind: 'city' | 'legal_entity'; readonly id: string; readonly name: string }
+  | { readonly kind: 'brand'; readonly id: string; readonly name: string; readonly umbrellaBrandId: string | null }
+  | {
+      readonly kind: 'venue';
+      readonly id: string;
+      readonly name: string;
+      readonly cityId: string;
+      readonly address: string;
+      readonly brandIds: readonly string[];
+      readonly warehouse: { readonly id: string; readonly name: string; readonly legalEntityId: string };
+    }
+  | { readonly kind: 'warehouse'; readonly id: string; readonly name: string; readonly venueId: string | null; readonly legalEntityId: string };
+
+export interface AuditedAddition {
+  readonly kind: StructureKind;
+  readonly name: string;
+  readonly cityName?: string;
+  readonly address?: string;
+  readonly brandNames?: readonly string[];
+  readonly warehouseName?: string;
+  readonly umbrellaBrandName?: string | null;
+  readonly venueName?: string | null;
+  readonly legalEntityName?: string;
+  /** Tells the same thing sent again from another one, also after somebody has corrected it. */
+  readonly sent: StructureAddition;
+  readonly lines: readonly never[];
+}
+
+export const CHANGED_FIELDS = ['name', 'address', 'city', 'umbrellaBrand'] as const;
+
+export interface AuditedChange {
+  readonly kind: StructureKind;
+  readonly structureId: string;
+  /** The one before. */
+  readonly name: string;
+  /** Only what is different, in names. Null: no umbrella brand. */
+  readonly changes: readonly { readonly field: (typeof CHANGED_FIELDS)[number]; readonly from: string | null; readonly to: string | null }[];
+  readonly lines: readonly never[];
+}
+
 /** Who did what and when. The database lets the server only add and read. */
 export const auditLog = rms.table(
   'audit_log',
@@ -911,15 +979,15 @@ export const auditLog = rms.table(
     /** Empty if the till has done it. */
     userId: uuid().references(() => users.id),
     action: text({ enum: AUDIT_ACTIONS }).notNull(),
-    /** Empty for everything that is no document of the stock: a recipe, a shift, an agreed price, an order, a food cost target and a review. */
+    /** Empty for everything that is no document of the stock: a recipe, a shift, an agreed price, an order, a food cost target, a review and a part of the structure. */
     documentId: uuid().references(() => documents.id),
-    content: jsonb().$type<AuditedDocument | AuditedRecipe | AuditedShift | AuditedAgreedPrice | AuditedOrder | AuditedFoodCostTarget | AuditedShortageReview | AuditedPriceRiseReview>().notNull(),
+    content: jsonb().$type<AuditedDocument | AuditedRecipe | AuditedShift | AuditedAgreedPrice | AuditedOrder | AuditedFoodCostTarget | AuditedShortageReview | AuditedPriceRiseReview | AuditedAddition | AuditedChange>().notNull(),
   },
   (table) => [
     unique('audit_log_entry_order').on(table.entryOrder),
     check(
       'audit_log_document',
-      sql`(${table.action} in ('recipe_recorded', 'shift_corrected', 'agreed_price_recorded', 'purchase_order_recorded', 'food_cost_target_recorded', 'shortage_reviewed', 'price_rise_reviewed')) = (${table.documentId} is null)`,
+      sql`(${table.action} in ('recipe_recorded', 'shift_corrected', 'agreed_price_recorded', 'purchase_order_recorded', 'food_cost_target_recorded', 'shortage_reviewed', 'price_rise_reviewed', 'structure_added', 'structure_changed')) = (${table.documentId} is null)`,
     ),
     check('audit_log_user', sql`${table.userId} is not null or ${table.action} = 'shift_corrected'`),
   ],

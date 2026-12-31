@@ -11,12 +11,23 @@ export interface TrainingDishRecipe extends RecipeContent {
   readonly dishId: string;
 }
 
+interface TrainingCity {
+  readonly id: string;
+  readonly name: string;
+}
+
+interface TrainingVenue extends Omit<typeof tables.venues.$inferInsert, 'cityId'> {
+  readonly city: string;
+}
+
 /** Everything one training group consists of. */
 export interface TrainingGroup {
+  readonly cities?: readonly TrainingCity[];
   readonly legalEntities: readonly (typeof tables.legalEntities.$inferInsert)[];
   /** The umbrella brand goes before its members. */
   readonly brands: readonly (typeof tables.brands.$inferInsert)[];
-  readonly venues: readonly (typeof tables.venues.$inferInsert)[];
+  /** With the name of the city: a group from before the list of cities got the id of its city only by the migration. */
+  readonly venues: readonly TrainingVenue[];
   readonly venueBrands: readonly (typeof tables.venueBrands.$inferInsert)[];
   readonly warehouses: readonly (typeof tables.warehouses.$inferInsert)[];
   readonly users: readonly (typeof tables.users.$inferInsert)[];
@@ -62,7 +73,7 @@ function hasSameRows(one: readonly object[], other: readonly object[]): boolean 
 
 /** Nobody can write a recipe without people and preparations, so it need not be looked for. */
 export function isEmpty(stored: StoredGroup): boolean {
-  return [...STRUCTURE, ...PEOPLE_AND_GOODS].every((part) => stored[part].length === 0);
+  return [stored.cities ?? [], ...[...STRUCTURE, ...PEOPLE_AND_GOODS].map((part) => stored[part])].every((rows) => rows.length === 0);
 }
 
 /** The rows whose key is not there yet. Undefined if there is none. */
@@ -71,6 +82,7 @@ function findNew<Row, Stored>(rows: readonly Row[] = [], stored: readonly Stored
   const missing = rows.filter((row) => !known.has(keyOf(row)));
   return missing.length > 0 ? missing : undefined;
 }
+const namesOf = ({ cities = [] }: Pick<StoredGroup, 'cities'>) => cities.map(({ name }) => ({ name }));
 const idOf = ({ id }: { readonly id?: string | undefined }) => id;
 
 /**
@@ -78,6 +90,7 @@ const idOf = ({ id }: { readonly id?: string | undefined }) => id;
  * structure is not exactly this group: then it is somebody's work.
  */
 export function findMissingPart(stored: StoredGroup, group: TrainingGroup): MissingPart | undefined {
+  if (!hasSameRows(namesOf(stored), namesOf(group))) return undefined;
   if (!STRUCTURE.every((part) => hasSameRows(stored[part], group[part]))) return undefined;
   const parts = {
     users: findNew(group.users, stored.users, idOf),

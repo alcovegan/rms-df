@@ -24,6 +24,36 @@ export const AGREED_PRICE_ADDRESS = '/purchases/price';
 export const RECIPES_ADDRESS = '/recipes';
 export const NEW_RECIPE_ADDRESS = '/recipes/new';
 export const JOURNAL_ADDRESS = '/journal';
+/** Cities, venues, brands, legal entities and warehouses. A form follows. */
+export const STRUCTURE_ADDRESS = '/structure';
+
+export const STRUCTURE_KINDS = ['city', 'brand', 'legal-entity', 'venue', 'warehouse'] as const;
+export type StructureKind = (typeof STRUCTURE_KINDS)[number];
+const NEW = 'new';
+
+/** The form that adds one. */
+export function newPartAddress(kind: StructureKind): string {
+  return `${STRUCTURE_ADDRESS}/${NEW}/${kind}`;
+}
+
+/** The form that corrects it. */
+export function partAddress(kind: StructureKind, id: string): string {
+  return `${STRUCTURE_ADDRESS}/${kind}/${id}`;
+}
+
+export interface PartInAddress {
+  readonly kind: StructureKind;
+  /** Undefined for a new one. */
+  readonly id: string | undefined;
+}
+
+/** Which form an address inside of `/structure` names. Whether there is such a thing is up to the server. */
+export function partInAddress(path: string): PartInAddress | undefined {
+  const [first = '', second = '', ...more] = path.startsWith(`${STRUCTURE_ADDRESS}/`) ? path.slice(STRUCTURE_ADDRESS.length + 1).split('/') : [];
+  if (second === '' || more.length > 0) return undefined;
+  const kind = STRUCTURE_KINDS.find((one) => one === (first === NEW ? second : first));
+  return kind && { kind, id: first === NEW ? undefined : second };
+}
 
 /** The id of the shift follows. */
 export function shiftAddress(shiftId: string): string {

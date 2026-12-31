@@ -20,6 +20,8 @@ import { countReceipts } from '@/shifts/format.ts';
 import { hasSameNumbers } from '@/shifts/same-numbers.ts';
 import { shiftTexts } from '@/shifts/texts.ts';
 import { formatPrice, formatQuantity } from '@/stock/format.ts';
+import { describeAddedDetails, describeChange } from '@/structure/describe-entry.ts';
+import { describeAdded, kindNames } from '@/structure/texts.ts';
 import { describeExtraCost, describePrices } from '@/to-deal-with/describe-rise.ts';
 
 import { askJournal, type JournalEntry, type JournalLine, type JournalPart } from './ask-journal.ts';
@@ -107,6 +109,8 @@ function Entry({ entry, now }: { readonly entry: JournalEntry; readonly now: Dat
           <Made entry={entry} />
           {entry.action === 'agreed_price_recorded' && <AgreedPrice entry={entry} />}
           {entry.action === 'food_cost_target_recorded' && <Target entry={entry} />}
+          {entry.action === 'structure_added' && <Added entry={entry} />}
+          {entry.action === 'structure_changed' && entry.changes.map((change) => <p key={change.field} className="text-base leading-snug text-pretty wrap-anywhere">{describeChange(change)}</p>)}
           {entry.lines.length > 0 && <Lines lines={entry.action === 'stock_count_recorded' ? inOrderOfResult(entry.lines) : entry.lines} now={now} />}
           {entry.action === 'stock_count_recorded' && (
             <AppLink href={countAddress(entry.documentId)} className={ENTRY_LINK}>
@@ -134,8 +138,15 @@ type DocumentEntry = Extract<JournalEntry, { readonly documentId: string }>;
 
 /** When it counts, or where it has happened. */
 function About({ entry, now }: { readonly entry: JournalEntry; readonly now: Date }) {
-  // Every line of a review names its own warehouse.
-  if (entry.action === 'shortage_reviewed' || entry.action === 'price_rise_reviewed') return undefined;
+  // Every line of a review names its own warehouse, and something new is named on the other side.
+  if (entry.action === 'shortage_reviewed' || entry.action === 'price_rise_reviewed' || entry.action === 'structure_added') return undefined;
+  if (entry.action === 'structure_changed') {
+    return (
+      <p className="wrap-anywhere">
+        {kindNames[entry.kind]}: {entry.name}
+      </p>
+    );
+  }
   const today = localDayOf(now.toISOString());
   if (entry.action === 'recipe_recorded') {
     return (
@@ -273,6 +284,20 @@ function Target({ entry: { percent, previousPercent } }: { readonly entry: Extra
         </>
       )}
     </p>
+  );
+}
+
+/** Something new in the structure of the group, with everything that it was added with. */
+function Added({ entry }: { readonly entry: Extract<JournalEntry, { readonly action: 'structure_added' }> }) {
+  return (
+    <>
+      <p className="text-base leading-snug font-medium wrap-anywhere">{describeAdded(entry.kind, entry.name)}</p>
+      {describeAddedDetails(entry).map((text) => (
+        <p key={text} className="text-[15px] wrap-anywhere">
+          {text}
+        </p>
+      ))}
+    </>
   );
 }
 

@@ -6,6 +6,7 @@ export const appTexts = {
   plan: 'План фудкоста',
   shortages: 'Недостачи',
   priceRises: 'Подорожавшие товары',
+  structure: 'Структура группы',
   stock: 'Склад',
   receipt: 'Приёмка',
   opening: 'Начальный остаток',

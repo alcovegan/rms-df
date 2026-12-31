@@ -89,6 +89,7 @@ export const revenueTexts = {
 
 export const venuesTexts = {
   heading: 'Заведения',
+  structure: 'Структура группы',
   venue: 'Заведение',
   revenue: 'Выручка',
   lastDays: 'Фудкост, 28 дней',
