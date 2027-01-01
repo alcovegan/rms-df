@@ -3,10 +3,12 @@ import { useEffect, useRef, useState } from 'react';
 
 import { ChoiceField } from '@/components/fields.tsx';
 import { Card } from '@/components/ui/card.tsx';
+import { fieldGrids } from '@/forms/field-grid.ts';
 import { ActionBar, MainButton, PhaseNotice } from '@/forms/FormParts.tsx';
 import { useChecking } from '@/forms/use-checking.ts';
 import { secondButton } from '@/lib/button-look.ts';
 import { formatMoney } from '@/lib/format.ts';
+import { cn } from '@/lib/utils.ts';
 import { describeOrder, findOfferedOrders } from '@/purchases/order-choices.ts';
 import { orderChoiceTexts } from '@/purchases/texts.ts';
 
@@ -142,7 +144,7 @@ export function DocumentFields({ kind, form, formState: { entered, phase }, choi
       {postponedOrder && <PostponedOrder order={postponedOrder} onBegin={beginPostponed} />}
       {/* While the fate of the document is not known, nobody may change it. */}
       <fieldset ref={fields} disabled={phase.name !== 'editing'} className="flex min-w-0 flex-col gap-3">
-        <Card className="grid gap-4 p-4 shadow-card ring-0 sm:p-5 md:grid-cols-2">
+        <Card className={cn('grid gap-4 p-4 shadow-card ring-0 sm:p-5', receivable ? fieldGrids.two : fieldGrids.one)}>
           <ChoiceField
             label={formTexts.warehouse}
             value={entered.warehouseId}

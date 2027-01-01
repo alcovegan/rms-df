@@ -44,33 +44,36 @@ export function PlanFields({ form, formState: { entered, phase }, venue, yesterd
   return (
     <>
       <PhaseNotice phase={phase} fate={planFate} refusals={planRefusals} onClear={clear} />
-      <fieldset ref={fields} disabled={phase.name !== 'editing'} className="flex min-w-0 flex-col gap-3">
-        <Card className="grid gap-4 p-4 shadow-card ring-0 sm:p-5 md:grid-cols-2">
-          <NumberField
-            label={texts.percent}
-            value={entered.percent}
-            mistake={mistakes.percent && isPercentTold ? percentMistakes[mistakes.percent] : undefined}
-            onValue={(percent) => form.choose({ percent })}
-            onLeave={leave('percent')}
-          />
-        </Card>
-      </fieldset>
-      <InfoCard Icon={CalendarClock}>
-        <div className="flex flex-col gap-1.5">
-          <p className="font-medium">
-            {venue.target === null ? (
-              texts.none
-            ) : (
-              <>
-                {texts.now} <span className="num">{formatPlainPercent(venue.target)}</span>.
-              </>
-            )}
-          </p>
-          <p>
-            {texts.since} <span className="num">{formatCalendarDay(yesterday, yesterday)}</span>. {describeEarlierDays(venue)} {texts.mistyped}
-          </p>
-        </div>
-      </InfoCard>
+      {/* A percent needs no wide field, so what it means stands beside it. */}
+      <div className="flex flex-col gap-3 sm:gap-4 md:grid md:grid-cols-2">
+        <fieldset ref={fields} disabled={phase.name !== 'editing'} className="flex min-w-0 flex-col gap-3">
+          <Card className="grow p-4 shadow-card ring-0 sm:p-5">
+            <NumberField
+              label={texts.percent}
+              value={entered.percent}
+              mistake={mistakes.percent && isPercentTold ? percentMistakes[mistakes.percent] : undefined}
+              onValue={(percent) => form.choose({ percent })}
+              onLeave={leave('percent')}
+            />
+          </Card>
+        </fieldset>
+        <InfoCard Icon={CalendarClock}>
+          <div className="flex flex-col gap-1.5">
+            <p className="font-medium">
+              {venue.target === null ? (
+                texts.none
+              ) : (
+                <>
+                  {texts.now} <span className="num">{formatPlainPercent(venue.target)}</span>.
+                </>
+              )}
+            </p>
+            <p>
+              {texts.since} <span className="num">{formatCalendarDay(yesterday, yesterday)}</span>. {describeEarlierDays(venue)} {texts.mistyped}
+            </p>
+          </div>
+        </InfoCard>
+      </div>
       <ActionBar warning={isChecked && mistakes.count > 0 ? texts.mistakes : undefined}>
         <MainButton phase={phase} name={texts.send} asAnother={texts.asAnother} onSend={send} onAnother={form.startAnother} />
       </ActionBar>

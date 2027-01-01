@@ -7,6 +7,7 @@ import { ChoiceField, NumberField } from '@/components/fields.tsx';
 import { InfoCard } from '@/components/InfoCard.tsx';
 import { LoadingCard } from '@/components/LoadingCard.tsx';
 import { Card } from '@/components/ui/card.tsx';
+import { fieldGrids } from '@/forms/field-grid.ts';
 import { ActionBar, MainButton, PhaseNotice } from '@/forms/FormParts.tsx';
 import type { Shortage } from '@/forms/send.ts';
 import { useChecking } from '@/forms/use-checking.ts';
@@ -94,7 +95,7 @@ export function CookingFields({ form, formState: { entered, phase }, choices, re
       </PhaseNotice>
       {foreignWarehouse && phase.name !== 'unknown' && <ForeignDraft warehouse={foreignWarehouse} />}
       <fieldset ref={fields} disabled={phase.name !== 'editing'} className="flex min-w-0 flex-col gap-3">
-        <Card className="grid gap-4 p-4 shadow-card ring-0 sm:p-5 md:grid-cols-2">
+        <Card className={cn('grid gap-4 p-4 shadow-card ring-0 sm:p-5', fieldGrids.three)}>
           <ChoiceField
             label={texts.warehouse}
             value={entered.warehouseId}

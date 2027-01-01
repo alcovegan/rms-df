@@ -1,0 +1,19 @@
+/** All in one row. Where that is too narrow for names, the first one has a row of its own. */
+const THREE = 'md:grid-cols-2 md:max-lg:*:first:col-span-2 lg:grid-cols-3';
+
+/**
+ * How the fields at the head of a form stand beside each other, so that no field leaves an empty place beside it. On a phone
+ * they always stand below each other. The name says how many fields the form has, or which form it is.
+ */
+export const fieldGrids = {
+  /** As on the page of the stock: across the whole card the arrow of a choice would stand far away from its name. */
+  one: 'lg:*:max-w-xl',
+  two: 'md:grid-cols-2',
+  three: THREE,
+  /** The name of a dish is long, a day and a quantity are not. */
+  recipe: 'md:grid-cols-2 md:max-lg:*:first:col-span-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]',
+  /** Two long ones, and three short ones below. */
+  five: 'md:grid-cols-6 md:*:col-span-3 md:*:nth-[n+3]:col-span-2',
+  /** Three, the brands over the whole width, and then the warehouse with or without its owner. */
+  venue: `${THREE} md:*:nth-5:last:col-span-full lg:*:nth-5:last:max-w-xl lg:*:nth-6:col-span-2`,
+} as const;

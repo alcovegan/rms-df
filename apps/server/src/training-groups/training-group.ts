@@ -1,10 +1,12 @@
+import { formatPhone } from '@rms/domain';
 import { eq, getTableName, isNotNull, isNull, sql } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Client } from 'pg';
 
 import * as tables from '../database/schema.ts';
-import { findMissingPart, isEmpty, isStructureOf, type MissingPart, type StoredGroup, type TrainingGroup } from './group-content.ts';
-import { completeAccess } from './training-access.ts';
+import { waitForPeople } from '../database/turns.ts';
+import { findMissingPart, isEmpty, isStructureOf, isWithoutGroup, type MissingPart, type StoredGroup, type TrainingGroup } from './group-content.ts';
+import { completeAccess, findTakenPhone, readAccess } from './training-access.ts';
 
 const CONNECT_TIMEOUT_MS = 5_000;
 const QUERY_TIMEOUT_MS = 10_000;
@@ -12,11 +14,14 @@ const QUERY_TIMEOUT_MS = 10_000;
 const LOCK_ID = 20_261_224;
 
 export type FillResult =
-  | { readonly state: 'filled' }
+  /** `hadPeople`: somebody was there already, and they have stayed as they were. */
+  | { readonly state: 'filled'; readonly hadPeople: boolean }
   /** The group was there, but from an earlier version of RMS. */
   | { readonly state: 'completed'; readonly added: MissingPart; readonly accessCount: number }
   | { readonly state: 'not-migrated' }
-  | { readonly state: 'not-empty' };
+  | { readonly state: 'not-empty' }
+  /** Somebody who was there has a number of the group. */
+  | { readonly state: 'phone-taken'; readonly phone: string; readonly by: string };
 
 const TABLES = [
   tables.cities,
@@ -116,7 +121,7 @@ async function writeContent(transaction: Transaction, content: MissingPart): Pro
 }
 
 /**
- * Creates the group in a database without one, and adds what it has got since to the same group from an earlier version.
+ * Creates the group in a database without one, whoever is there already, and adds what it has got since to the same group from an earlier version.
  * Any other structure is left alone: it may be somebody's work.
  */
 export async function fillWithTrainingGroup(databaseUrl: string, group: TrainingGroup): Promise<FillResult> {
@@ -131,17 +136,20 @@ export async function fillWithTrainingGroup(databaseUrl: string, group: Training
       await transaction.execute(sql`select pg_advisory_xact_lock(${LOCK_ID})`);
       if (!(await isMigrated(transaction))) return { state: 'not-migrated' };
       const stored = await readGroup(transaction);
-      if (!isEmpty(stored)) {
+      if (!isWithoutGroup(stored)) {
         if (!isStructureOf(stored, group)) return { state: 'not-empty' };
         const missing = findMissingPart(stored, group);
         if (missing) await writeContent(transaction, missing);
         const accessCount = await completeAccess(transaction, group);
         return missing || accessCount > 0 ? { state: 'completed', added: missing ?? NOTHING, accessCount } : { state: 'not-empty' };
       }
+      await waitForPeople(transaction);
+      const taken = findTakenPhone(await readAccess(transaction), group.access ?? []);
+      if (taken?.phone) return { state: 'phone-taken', phone: formatPhone(taken.phone), by: stored.users.find(({ id }) => id === taken.userId)?.name ?? '' };
       await writeStructure(transaction, group);
-      await writeContent(transaction, group);
+      await writeContent(transaction, { ...group, users: group.users.filter(({ id }) => !stored.users.some((user) => user.id === id)) });
       await completeAccess(transaction, group);
-      return { state: 'filled' };
+      return { state: 'filled', hadPeople: !isEmpty(stored) };
     });
   } finally {
     await client.end();

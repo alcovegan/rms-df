@@ -109,7 +109,7 @@ export function OrderFields({ form, formState: { entered, phase }, choices, repo
             onValue={(id) => form.chooseSupplier(id, findPricesInForce(report, id))}
           />
           {isSupplierKnown && !hasNoPrices && phase.name === 'editing' && (
-            <div className="px-1 text-[15px] leading-snug text-muted-foreground md:self-center">
+            <div className="px-1 text-[15px] leading-snug text-muted-foreground md:col-span-2">
               <p className="text-pretty">{texts.onlyAgreed}</p>
               <AppLink href={AGREED_PRICE_ADDRESS} className="flex min-h-11 items-center self-start font-medium text-foreground underline underline-offset-4">
                 {texts.agree}

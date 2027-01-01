@@ -32,7 +32,10 @@ async function createGroup(system: DevSystem): Promise<Tables> {
   const after = readTables(system.databaseContainer);
   // Only what the command has written: the journal of migrations may keep the time of the migration.
   return Object.fromEntries(
-    Object.entries(after).filter(([name, rows]) => JSON.stringify(rows) !== JSON.stringify(before[name])),
+    Object.entries(after)
+      .filter(([name, rows]) => JSON.stringify(rows) !== JSON.stringify(before[name]))
+      // A password is hashed with a salt of its own and at its own time (ticket 18): only whose it is can be the same.
+      .map(([name, rows]) => [name, name === 'rms.user_passwords' ? rows.map(({ password_hash: _hash, set_at: _at, ...row }) => row) : rows]),
   );
 }
 

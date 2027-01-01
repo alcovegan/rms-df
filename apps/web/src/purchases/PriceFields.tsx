@@ -4,10 +4,12 @@ import { useRef, useState } from 'react';
 import { ChoiceField, DayField, NumberField } from '@/components/fields.tsx';
 import { InfoCard } from '@/components/InfoCard.tsx';
 import { Card } from '@/components/ui/card.tsx';
+import { fieldGrids } from '@/forms/field-grid.ts';
 import { ActionBar, MainButton, PhaseNotice } from '@/forms/FormParts.tsx';
 import { dayMistakes, priceMistakes } from '@/forms/texts.ts';
 import { useChecking } from '@/forms/use-checking.ts';
 import { useLeftFields } from '@/forms/use-left-fields.ts';
+import { cn } from '@/lib/utils.ts';
 import type { Choices, StockItem } from '@/stock/ask-stock.ts';
 import { findOfferedItems } from '@/stock/entered-document.ts';
 import { formatPrice } from '@/stock/format.ts';
@@ -67,7 +69,7 @@ export function PriceFields({ form, formState: { entered, phase }, choices, repo
     <>
       <PhaseNotice phase={phase} fate={priceFate} refusals={priceRefusals} onClear={clear} />
       <fieldset ref={fields} disabled={phase.name !== 'editing'} className="flex min-w-0 flex-col gap-3">
-        <Card className="grid gap-4 p-4 shadow-card ring-0 sm:p-5 md:grid-cols-2">
+        <Card className={cn('grid gap-4 p-4 shadow-card ring-0 sm:p-5', fieldGrids.five)}>
           <ChoiceField
             label={texts.supplier}
             value={entered.supplierId}
