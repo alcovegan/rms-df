@@ -31,6 +31,17 @@ export function signInButton(page: Page): Locator {
   return page.getByRole('button', { name: 'Войти', exact: true });
 }
 
+/**
+ * The text of the page and of its fields in one look. Asked one after the other, a field of the form may be gone before its
+ * turn, and the question would wait for it.
+ */
+export function textWithFields(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const main = document.querySelector('main');
+    return [main?.innerText ?? '', ...[...(main?.querySelectorAll('input') ?? [])].map(({ value }) => value)].join(' ');
+  });
+}
+
 /** The round mark with the initials at the right end of the header. */
 export function ownMark(page: Page): Locator {
   return page.locator('header a[href="/me"]');

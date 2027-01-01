@@ -1,7 +1,7 @@
 import type { Browser, Page } from '@playwright/test';
 
 import { Access, linkIn, newPhone, PASSWORD, personName } from '../../support/access.js';
-import { currentPassword, expectMorning, headingOf, newPassword, openSignedOut, SIGN_IN_HEADING, signInOnPage } from '../../support/access-pages.js';
+import { currentPassword, expectMorning, headingOf, newPassword, openSignedOut, SIGN_IN_HEADING, signInOnPage, textWithFields } from '../../support/access-pages.js';
 import { expect, test } from '../../support/access-system.js';
 import { openPage } from '../../support/open-page.js';
 import { leaveSignedOut } from '../../support/sessions.js';
@@ -28,10 +28,7 @@ test('Vera hires Anna by a link, Anna records a receipt under her name, and a ne
   await signInOnPage(page, vera);
   const main = page.getByRole('main');
   const action = (words: RegExp) => main.getByRole('button', { name: words }).or(main.getByRole('link', { name: words })).first();
-  const readLink = async () => {
-    const values = await Promise.all((await main.getByRole('textbox').all()).map((field) => field.inputValue()));
-    return `${await main.innerText()} ${values.join(' ')}`;
-  };
+  const readLink = () => textWithFields(page);
   const invitationLink = async () => {
     await expect.poll(readLink).toMatch(/\/invite#[A-Za-z0-9_-]{43}/);
     return linkIn(await readLink());

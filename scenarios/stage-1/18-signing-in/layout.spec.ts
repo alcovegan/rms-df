@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 
 import { Access } from '../../support/access.js';
-import { headingOf, openSignedOut, ownMark, phoneField, newPassword, signInOnPage } from '../../support/access-pages.js';
+import { expectMorning, headingOf, openSignedOut, ownMark, phoneField, newPassword, signInOnPage } from '../../support/access-pages.js';
 import { expect, test } from '../../support/access-system.js';
 import { openPage } from '../../support/open-page.js';
 import { findSmallButtons, measureEdges, measureTextContrast, measureWidth, MIN_BUTTON_SIZE, MIN_CONTRAST, PHONE_WIDTH } from '../../support/readability.js';
@@ -42,6 +42,7 @@ for (const width of [PHONE_WIDTH, 1024, 1440]) {
     await expect(phoneField(page)).toBeVisible();
     await expectReadable(page, 'sign-in', width);
     await signInOnPage(page, owner);
+    await expectMorning(page);
     for (const [address, heading] of [['employees', 'Сотрудники'], ['me', 'Вы']] as const) {
       await openPage(page, `${stock.system.webUrl}${address}`);
       await expect(headingOf(page, heading)).toBeVisible();

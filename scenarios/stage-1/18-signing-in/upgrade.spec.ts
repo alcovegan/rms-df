@@ -31,6 +31,9 @@ function writeOldData(container: string): void {
   const at = new Date(Date.now() - 24 * 3_600_000).toISOString();
   addRows(container, 'rms.document_versions', [{ id: document, document_id: document, version: 1, warehouse_id: warehouse, author_id: manager, answered_stock: [], happened_at: at, recorded_at: at, is_off_agreement: false }]);
   addRows(container, 'rms.document_lines', [{ document_version_id: document, line_number: 1, stock_item_id: item, quantity: 10, price: 340 }]);
+  addRows(container, 'rms.audit_log', [
+    { user_id: manager, action: 'goods_receipt_recorded', document_id: document, content: { warehouseName: 'Склад', happenedAt: at, purchase: null, lines: [{ stockItemId: item, name: 'Мука прежняя', unit: 'kg', quantity: '10', price: '340' }] } },
+  ]);
   addRows(container, 'rms.stock_balances', [{ warehouse_id: warehouse, stock_item_id: item, quantity: 10, cost: 3400 }]);
 }
 

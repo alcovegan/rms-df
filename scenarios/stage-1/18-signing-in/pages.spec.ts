@@ -1,7 +1,7 @@
 import type { Browser, Page } from '@playwright/test';
 
 import { Access, linkIn, newPhone, PASSWORD, personName, shownPhone, type SignedPerson } from '../../support/access.js';
-import { currentPassword, expectMorning, FORGOTTEN, headingOf, LINK_OVER, newPassword, openSignedOut, ownMark, phoneField, SIGN_IN_HEADING, signInButton, signInOnPage, signOutOnPage, TOO_MANY, WRONG } from '../../support/access-pages.js';
+import { currentPassword, expectMorning, FORGOTTEN, headingOf, LINK_OVER, newPassword, openSignedOut, ownMark, phoneField, SIGN_IN_HEADING, signInButton, signInOnPage, signOutOnPage, textWithFields, TOO_MANY, WRONG } from '../../support/access-pages.js';
 import { openPage } from '../../support/open-page.js';
 import { leaveSignedOut } from '../../support/sessions.js';
 import { expect, test } from '../../support/access-system.js';
@@ -126,7 +126,7 @@ test('the link: the name, the number, one password, then «Утро»; the token
   const sent: string[] = [];
   page.on('request', (request) => sent.push(request.url()));
   await openSignedOut(page, `${stock.system.webUrl}invite#${token}`);
-  await expect(headingOf(page, /^Анна, придумайте пароль$/)).toBeVisible();
+  await expect(headingOf(page, `${person.name}, придумайте пароль`)).toBeVisible();
   await expect(page.getByText(shownPhone(person.phone))).toBeVisible();
   await expect(page.getByText(/не короче 8 знаков/i)).toBeVisible();
   await expect(page.locator('input[type="password"]')).toHaveCount(1);
@@ -159,7 +159,7 @@ test('opened where somebody else is signed in, the link says who will be signed 
   const { token } = await access.invite(anna.id);
   await openPage(page, `${stock.system.webUrl}invite#${token}`);
   await expect(page.getByRole('main').or(page.locator('body')).first()).toContainText(boris.name);
-  await expect(page.getByText(/выйд|вышл|выход|выйти/i).first()).toBeVisible();
+  await expect(page.getByText(/выйд|вышл|выход|выйти|вход закончится/i).first()).toBeVisible();
   await newPassword(page).fill(PASSWORD);
   await page.getByRole('button', { name: 'Сохранить и войти' }).click();
   await expectMorning(page);
@@ -229,7 +229,7 @@ test('the owner adds a person and gets a QR code and a link once; a new link rep
   await main.getByRole('textbox', { name: /телефон|номер/i }).fill(`8${phone.slice(2)}`);
   await main.getByRole('button', { name: /добавить|пригласить|сохранить|записать/i }).click();
 
-  const linkText = async () => `${await main.innerText()} ${(await Promise.all((await main.getByRole('textbox').all()).map((field) => field.inputValue()))).join(' ')}`;
+  const linkText = () => textWithFields(page);
   await expect.poll(linkText).toMatch(/\/invite#[A-Za-z0-9_-]{43}/);
   const first = linkIn(await linkText());
   expect(`${first.address}/`).toBe(stock.system.webUrl);
@@ -245,8 +245,7 @@ test('the owner adds a person and gets a QR code and a link once; a new link rep
   await openPage(page, `${stock.system.webUrl}employees`);
   await expect(main).toContainText(name);
   await expect.poll(linkText, 'a link is shown only once').not.toContain(first.token);
-  await main.getByText(name).click();
-  await action(/дать ссылку|новая ссылка/i).click();
+  await main.getByRole('listitem').filter({ hasText: name }).getByRole('button', { name: /дать ссылку|новая ссылка/i }).click();
   await expect.poll(linkText).toMatch(/\/invite#/);
   const second = linkIn(await linkText());
   expect(second.token).not.toBe(first.token);
