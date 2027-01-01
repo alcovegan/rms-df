@@ -3,20 +3,14 @@ import { asc, eq, inArray, lt } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import type { Database } from '../database/database.ts';
-import { purchaseOrders, stockBalances, stockItems, suppliers, venues, warehouses } from '../database/schema.ts';
+import { cities, purchaseOrders, stockBalances, stockItems, suppliers, venues, warehouses } from '../database/schema.ts';
 import { readItems } from '../stock/document-versions.ts';
+import { type Place, PLACE } from '../structure/places.ts';
 import { type OpenRise, readOpenRises } from './open-rises.ts';
 import { readFirstShown, type VenueClock } from './shown-days.ts';
 import { readUnknownDishes, type UnknownDishes } from './unknown-dishes.ts';
 
 type StockItem = typeof stockItems.$inferSelect;
-
-interface Place {
-  readonly warehouseId: string;
-  readonly warehouseName: string;
-  /** Null for a warehouse of the whole group. */
-  readonly venueName: string | null;
-}
 
 export interface ShownRise extends Place, Pick<StockItem, 'name' | 'unit'>, Pick<OpenRise, 'stockItemId' | 'since' | 'receipts' | 'lastReceiptId'> {
   readonly earlierPrice: string;
@@ -69,9 +63,10 @@ async function readRises(transaction: NodePgDatabase, since: Date): Promise<Show
   const open = [...rises.values()].flat();
   const supplierOf = await readSuppliers(transaction, [...new Set(open.flatMap(({ lastOrderId }) => lastOrderId ?? []))]);
   const places = await transaction
-    .select({ warehouseId: warehouses.id, warehouseName: warehouses.name, venueName: venues.name })
+    .select(PLACE)
     .from(warehouses)
     .leftJoin(venues, eq(venues.id, warehouses.venueId))
+    .leftJoin(cities, eq(cities.id, venues.cityId))
     .where(inArray(warehouses.id, [...new Set(open.map(({ warehouseId }) => warehouseId))]));
   const placeOf = new Map(places.map((place) => [place.warehouseId, place]));
   // By name: of the same money the name decides.
@@ -91,9 +86,7 @@ async function readRises(transaction: NodePgDatabase, since: Date): Promise<Show
 async function readBelowZero(transaction: NodePgDatabase): Promise<ShownBelowZero[]> {
   const rows = await transaction
     .select({
-      warehouseId: warehouses.id,
-      warehouseName: warehouses.name,
-      venueName: venues.name,
+      ...PLACE,
       stockItemId: stockItems.id,
       name: stockItems.name,
       unit: stockItems.unit,
@@ -104,6 +97,7 @@ async function readBelowZero(transaction: NodePgDatabase): Promise<ShownBelowZer
     .innerJoin(stockItems, eq(stockItems.id, stockBalances.stockItemId))
     .innerJoin(warehouses, eq(warehouses.id, stockBalances.warehouseId))
     .leftJoin(venues, eq(venues.id, warehouses.venueId))
+    .leftJoin(cities, eq(cities.id, venues.cityId))
     .where(lt(stockBalances.quantity, '0'))
     .orderBy(asc(stockItems.name), asc(stockItems.id), asc(warehouses.name), asc(warehouses.id));
   return rows.map((row) => ({ ...row, quantity: decimal(row.quantity).toString(), since: null }));

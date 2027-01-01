@@ -2,7 +2,8 @@ import { decimal, sumOf } from '@rms/domain';
 import { sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
-import { dishMatches, pointsOfSale, saleLines, shiftVersions, venues, warehouses } from '../database/schema.ts';
+import { cities, dishMatches, pointsOfSale, saleLines, shiftVersions, venues, warehouses } from '../database/schema.ts';
+import { CITY_NAME } from '../structure/places.ts';
 
 export interface UnknownDish {
   /** Empty if the till has told none. */
@@ -18,6 +19,8 @@ export interface UnknownDishes {
   readonly pointOfSaleName: string | null;
   readonly venueId: string | null;
   readonly venueName: string | null;
+  /** Null also if the group has only one city: then it tells nothing. */
+  readonly cityName: string | null;
   /** The largest revenue first. */
   readonly dishes: UnknownDish[];
   readonly sum: string;
@@ -25,7 +28,7 @@ export interface UnknownDishes {
   readonly lastDay: string;
 }
 
-export interface DishRow extends Pick<UnknownDish, 'quantity' | 'sum'>, Pick<UnknownDishes, 'pointOfSaleName' | 'venueId' | 'venueName' | 'lastDay'> {
+export interface DishRow extends Pick<UnknownDish, 'quantity' | 'sum'>, Pick<UnknownDishes, 'pointOfSaleName' | 'venueId' | 'venueName' | 'cityName' | 'lastDay'> {
   readonly pointOfSaleId: string | null;
   readonly dishCode: string | null;
   readonly dishName: string | null;
@@ -50,12 +53,13 @@ async function readRows(transaction: NodePgDatabase, firstDay: string): Promise<
       group by 1, 2, 3
       having sum(${saleLines.quantity}) <> 0 or sum(${saleLines.sum}) <> 0
     )
-    select sold.point_of_sale_id as "pointOfSaleId", ${pointsOfSale.name} as "pointOfSaleName", ${venues.id} as "venueId", ${venues.name} as "venueName",
+    select sold.point_of_sale_id as "pointOfSaleId", ${pointsOfSale.name} as "pointOfSaleName", ${venues.id} as "venueId", ${venues.name} as "venueName", ${CITY_NAME} as "cityName",
       sold.dish_code as "dishCode", sold.dish_name as "dishName", sold.quantity::text as quantity, sold.revenue::text as sum, sold.last_day::text as "lastDay"
     from sold
       left join ${pointsOfSale} on ${pointsOfSale.id} = sold.point_of_sale_id
       left join ${warehouses} on ${warehouses.id} = ${pointsOfSale.warehouseId}
       left join ${venues} on ${venues.id} = ${warehouses.venueId}
+      left join ${cities} on ${cities.id} = ${venues.cityId}
     order by sold.revenue desc, sold.dish_name, sold.dish_code`);
   return rows;
 }
@@ -65,12 +69,13 @@ export function groupByTill(rows: readonly DishRow[]): UnknownDishes[] {
   return [...Map.groupBy(rows, ({ pointOfSaleId }) => pointOfSaleId).values()].flatMap((own) => {
     const [first] = own;
     if (!first) return [];
-    const { pointOfSaleName, venueId, venueName } = first;
+    const { pointOfSaleName, venueId, venueName, cityName } = first;
     return [
       {
         pointOfSaleName,
         venueId,
         venueName,
+        cityName,
         dishes: own.map(({ dishCode, dishName, quantity, sum }) => ({ dishCode: dishCode ?? '', dishName: dishName ?? '', quantity: decimal(quantity).toString(), sum: decimal(sum).toString() })),
         sum: sumOf(own.map(({ sum }) => decimal(sum))).toString(),
         lastDay: own.reduce((latest, { lastDay }) => (lastDay > latest ? lastDay : latest), first.lastDay),

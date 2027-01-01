@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { STOCK_ITEM_KINDS } from '../database/schema.ts';
 import { exactNumberSchema, unitSchema } from '../stock/stock-schemas.ts';
+import { placeSchema } from '../structure/place-schema.ts';
 
 const missingMoneySchema = exactNumberSchema.describe('Roubles, exact, never below zero');
 
@@ -33,8 +34,11 @@ export const shortagesSchema = z
   .object({
     cost: missingMoneySchema,
     lastCountAt: z.iso.datetime().nullable().describe('Null: nobody has ever counted'),
+    lastCounts: z
+      .array(z.object({ venueId: z.uuid().nullable().describe('Null: the warehouses of the whole group'), at: z.iso.datetime() }))
+      .describe('The last count of each venue in which somebody has ever counted, the newest first'),
     warehouses: z
-      .array(z.object({ warehouseId: z.uuid(), warehouseName: z.string(), venueName: z.string().nullable(), cost: missingMoneySchema, items: z.array(shortageSchema) }))
+      .array(placeSchema.extend({ cost: missingMoneySchema, items: z.array(shortageSchema) }))
       .describe('The largest money first, warehouses and items'),
   })
   .meta({ id: 'Shortages' });

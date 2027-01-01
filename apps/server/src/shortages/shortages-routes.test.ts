@@ -32,6 +32,15 @@ test('nothing is missing and nobody has ever counted: said as it is, and nobody 
   expect(response.json()).toMatchObject(nothing);
 });
 
+test('two warehouses of one name are told apart by venue and city, and the last count is known of every venue', async () => {
+  const [venueId, warehouseId] = ['019b7000-0000-7000-8000-000000000301', '019b7000-0000-7000-8000-000000000401'];
+  const warehouse = { warehouseId, warehouseName: 'Кухня', venueId, venueName: 'Столовая', cityName: 'Бор', cost: '1', items: [] };
+  const shared = { ...warehouse, venueId: null, venueName: null, cityName: null };
+  const at = '2026-12-31T09:00:00.000Z';
+  const answer = { cost: '2', lastCountAt: at, lastCounts: [{ venueId, at }, { venueId: null, at }], warehouses: [warehouse, shared] };
+  expect((await (await start({ readShortages: async () => answer })).inject('/api/shortages')).json()).toMatchObject(answer);
+});
+
 test('a database that is away is no list without shortages', async () => {
   const response = await (await start({ readShortages: () => Promise.reject(new Error('no connection')) })).inject('/api/shortages');
   expect([response.statusCode, response.json()]).toEqual([503, { error: 'database_unavailable' }]);
