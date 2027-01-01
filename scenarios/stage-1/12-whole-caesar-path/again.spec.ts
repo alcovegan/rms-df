@@ -1,5 +1,6 @@
 import { query } from '../../support/database.js';
 import { attachOutputOnFailure, expect, test } from '../../support/fixtures.js';
+import { readerHeaders } from '../../support/sessions.js';
 import type { StockSystem } from '../../support/stock-system.js';
 import { START_TIMEOUT_MS } from '../../support/system.js';
 import { CaesarPath, PHONE, startWithGroup } from './caesar-path.js';
@@ -28,8 +29,9 @@ test.afterAll(() => started?.system.destroy());
 
 /** Status and text of every answer, by its address. */
 async function answersOf({ system }: StockSystem, addresses: readonly string[]): Promise<ReadonlyMap<string, string>> {
+  const headers = await readerHeaders(`http://127.0.0.1:${system.ports.server}`);
   const answers = addresses.map(async (address) => {
-    const response = await fetch(`http://127.0.0.1:${system.ports.server}${address}`);
+    const response = await fetch(`http://127.0.0.1:${system.ports.server}${address}`, { headers });
     return [address, `${response.status} ${(await response.text()).replaceAll(GOES_ON, '"$1":"…"')}`] as const;
   });
   return new Map(await Promise.all(answers));
@@ -41,7 +43,9 @@ function calculatedTables({ container }: StockSystem): string {
     container,
     `select string_agg(format('%I.%I', schemaname, tablename), ', ') from pg_tables
      where schemaname = 'rms' and has_table_privilege('rms_app', format('%I.%I', schemaname, tablename), 'DELETE')
-       and tablename !~ 'sale_lines|receipt|moment'`,
+       and tablename !~ 'sale_lines|receipt|moment'
+       -- Who may sign in and is signed in cannot be calculated again.
+       and tablename !~ '^(user|sign_in)_'`,
   );
 }
 

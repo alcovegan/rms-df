@@ -13,6 +13,8 @@ const AS_IMAGE_USER = [
 const PROBE_SCHEMA = 'scenario_probe';
 /** The queue library keeps its own housekeeping rows here, they change without any migration. */
 const QUEUE_SCHEMA = 'pgboss';
+/** The helpers sign in while they work, see `sessions.ts`: these rows are theirs and no part of what is compared. */
+const OWN_ROWS = 'rms.user_sessions';
 
 function inDatabase(container: string, ...command: string[]): string {
   return docker('exec', container, 'sh', '-c', AS_IMAGE_USER, 'sh', ...command);
@@ -93,7 +95,7 @@ export function dumpStructure(container: string): string {
 }
 
 function dump(container: string, ...options: string[]): string {
-  return inDatabase(container, 'pg_dump', `--exclude-schema=${QUEUE_SCHEMA}`, ...options)
+  return inDatabase(container, 'pg_dump', `--exclude-schema=${QUEUE_SCHEMA}`, `--exclude-table-data=${OWN_ROWS}`, ...options)
     .split('\n')
     .filter((line) => !/^\\(un)?restrict /.test(line)) // a random key, new in every dump
     .join('\n');
@@ -129,7 +131,8 @@ function tableNames(container: string): string[] {
   return query(
     container,
     `select format('%I.%I', schemaname, tablename) from pg_tables
-     where schemaname not in ('pg_catalog', 'information_schema', '${PROBE_SCHEMA}', '${QUEUE_SCHEMA}') order by 1`,
+     where schemaname not in ('pg_catalog', 'information_schema', '${PROBE_SCHEMA}', '${QUEUE_SCHEMA}')
+       and schemaname || '.' || tablename <> '${OWN_ROWS}' order by 1`,
   )
     .split('\n')
     .filter((name) => name !== '');

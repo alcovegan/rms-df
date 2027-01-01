@@ -2,6 +2,8 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 import { expect, type Page, type Request, test } from '@playwright/test';
 
+import { ensurePerson } from './sessions.js';
+
 /** Matches the request of the page wherever it goes: to the web address or straight to the server. */
 export const STATUS_REQUEST = '**/api/system/status*';
 const STATUS_PATH = '/api/system/status';
@@ -63,8 +65,11 @@ async function load(page: Page, url: string): Promise<string[]> {
  * The only way for a scenario to open a page. A page that has lost one of its modules stays blank for ever, so the load
  * is repeated, but only if a request of this very load was cut off by a network change. A page that is blank for any
  * other reason stays blank, and the scenario fails.
+ *
+ * The browser has a session before the address is opened, see `ensurePerson`.
  */
 export async function openPage(page: Page, url: string): Promise<void> {
+  await ensurePerson(page.context(), url);
   for (let attempt = 1; ; attempt += 1) {
     const cut = await load(page, url);
     if (cut.length === 0) return;

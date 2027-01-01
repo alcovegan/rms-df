@@ -1,4 +1,5 @@
 import { type Mapping, mappingOf, parseObjects } from './json.js';
+import { readerHeaders } from './sessions.js';
 import { requestStatus, type StatusAnswer } from './status-api.js';
 import { waitFor } from './waiting.js';
 
@@ -78,8 +79,8 @@ export class ShiftsApi {
   }
 
   /** Whatever the server says, also a refusal. */
-  request(): Promise<StatusAnswer> {
-    return requestStatus(this.url);
+  async request(): Promise<StatusAnswer> {
+    return requestStatus(this.url, { headers: await readerHeaders(this.url) });
   }
 
   async read(): Promise<ShiftsReport> {

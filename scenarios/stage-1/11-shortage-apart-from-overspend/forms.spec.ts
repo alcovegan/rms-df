@@ -43,9 +43,8 @@ async function choose(page: Page, shelf: Shelf, person: string, ...items: readon
 
 /** Whether a person can choose something else: another person or another shortage. */
 async function expectEditable(pages: ShortagesPages, item: StockItem, isEditable: boolean): Promise<void> {
-  await expect.poll(() => pages.isChoiceOpen(WHO_REVIEWED), { timeout: SILENT_SERVER_TIMEOUT_MS }).toBe(isEditable);
   const checkbox = pages.checkbox(item);
-  await expect.poll(async () => (await checkbox.count()) > 0 && (await checkbox.isEnabled())).toBe(isEditable);
+  await expect.poll(async () => (await checkbox.count()) > 0 && (await checkbox.isEnabled()), { timeout: SILENT_SERVER_TIMEOUT_MS }).toBe(isEditable);
 }
 
 test('two of three are reviewed: said so, they are gone, the third one stays, and nothing is chosen any more', async ({ page, pageLine, shelf }) => {
@@ -73,7 +72,6 @@ test('two of three are reviewed: said so, they are gone, the third one stays, an
 
   await test.step('and the list goes on: the next one can be reviewed at once', async () => {
     await pages.checkbox(rice).check();
-    if (!(await pages.chosen(WHO_REVIEWED)).includes(OLGA)) await pages.choose(WHO_REVIEWED, OLGA);
     await pages.mainButton.tap();
     await expect(pages.checkbox(rice)).toHaveCount(0);
     shelf.rememberReview([shelf.openOf(rice)], OLGA);

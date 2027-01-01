@@ -13,7 +13,7 @@ import type { Shop } from '../../support/sales-system.js';
 import { documentLine, documentOf, type Named, type StockItem } from '../../support/stock-api.js';
 import { counted, countOf, sheetAddress } from '../../support/stock-counts-api.js';
 import { expect, test } from '../../support/stock-counts-system.js';
-import { shownQuantity, WAREHOUSE, WHO } from '../../support/stock-pages.js';
+import { shownQuantity, WAREHOUSE } from '../../support/stock-pages.js';
 import { ANNA } from '../../support/stock-system.js';
 
 /**
@@ -204,7 +204,6 @@ test('a refusal is told without a figure and without the name of an item', async
   expect(await watch.leaks()).toEqual([]);
   expect(await watch.answered(), 'the refusal was listened to').toContain('/api/stock-counts');
   watch.stop();
-  expect(await pages.chosen(WHO)).toContain(ANNA);
 });
 
 test.describe('the watcher itself', () => {

@@ -10,7 +10,7 @@ import { PHONE_WIDTH } from '../../support/readability.js';
 import type { Shop } from '../../support/sales-system.js';
 import { expect, test } from '../../support/shortages-system.js';
 import { type DocumentBody, documentLine, documentOf, type StockItem } from '../../support/stock-api.js';
-import { shownQuantity, WAREHOUSE, WHO } from '../../support/stock-pages.js';
+import { shownQuantity, WAREHOUSE } from '../../support/stock-pages.js';
 import { ANNA, PETR } from '../../support/stock-system.js';
 
 /** What the form remembers: a repeat says the same moment, and the next receipt knows nothing of it. */
@@ -156,10 +156,10 @@ test.describe('a draft from before this ticket', () => {
     const entered = { userId, warehouseId: shop.warehouse.id, purchaseOrderId: '', lines: [{ key: 'line-1', stockItemId: chicken.id, quantity: '9,5', price: '360' }] };
     await leaveDraft(page, { id: randomUUID(), entered });
     const pages = new ArrivalPages(page, stock.system.webUrl);
+    await pages.signIn(PETR);
     await pages.open('stock/receipt');
 
     expect(await pages.chosenWhen()).toBe('now');
-    expect(await pages.chosen(WHO)).toContain(PETR);
     expect(await pages.chosen(WAREHOUSE)).toContain(shop.warehouse.name);
     await expect(pages.quantity()).toHaveValue('9,5');
     await pages.mainButton.tap();
@@ -175,6 +175,7 @@ test.describe('a draft from before this ticket', () => {
     const entered = { userId: user.id, warehouseId: shop.warehouse.id, lines: [{ key: 'line-1', stockItemId: chicken.id, quantity: '9,5', price: '360' }] };
     await leaveDraft(page, { id: body.id, entered, sent: { userId: user.id, body } });
     const pages = new ArrivalPages(page, stock.system.webUrl);
+    await pages.signIn(PETR);
     await pages.open('stock/receipt');
     await expect.poll(() => pages.isWhenOpen()).toBe(false);
 

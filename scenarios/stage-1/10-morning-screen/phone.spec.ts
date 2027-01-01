@@ -10,6 +10,7 @@ import { createGroup, expect, minutesTo, startOwnSystem, tenPortions, test, trad
 import { expectNotReloaded, markAsLoadedOnce } from '../../support/open-page.js';
 import { PHONE_WIDTH } from '../../support/readability.js';
 import { CAESAR, type Shop, type TradeDish } from '../../support/sales-system.js';
+import { keepGuest } from '../../support/sessions.js';
 import { shownDay, wholeNumber } from '../../support/shifts-page.js';
 import { ADVICE, PAGE_UPDATE_TIMEOUT_MS } from '../../support/status-page.js';
 import { HEADINGS, shownAverage, shownQuantity, WHO } from '../../support/stock-pages.js';
@@ -84,6 +85,8 @@ test('the bare address of an empty system says how to begin, and shows the venue
   const pages = pagesOf(page);
   await pages.openMorning();
   await pages.expectText(/pnpm group:create M/);
+  // The page stays open and signed in while the group is made.
+  keepGuest(running().system.project);
   expect(await pages.text()).toMatch(ADVICE);
   await pages.expectNoText(ZERO);
   await markAsLoadedOnce(page);
