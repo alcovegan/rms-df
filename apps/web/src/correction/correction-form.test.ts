@@ -4,6 +4,8 @@ import type { PricedDocument } from './ask-document.ts';
 import { createCorrectionForm, type CorrectionFormOptions } from './correction-form.ts';
 import { findCorrectionMistakes, isBegunEarlier, shownPrice } from './entered-correction.ts';
 
+const USERS = { users: [{ id: 'anna', name: 'Анна Волкова', position: 'управляющий' }] };
+
 function documentOf(version: number, ...prices: PricedDocument['lines'][number]['price'][]): PricedDocument {
   return {
     id: 'receipt',
@@ -57,7 +59,7 @@ describe('mistakes of a correction', () => {
   const find = (...prices: [number, string][]) => {
     const { form, entered } = openForm();
     for (const [line, price] of prices) form.changePrice(line, price, FIRST);
-    return findCorrectionMistakes(entered(), FIRST);
+    return findCorrectionMistakes(entered(), FIRST, USERS);
   };
 
   test('nothing has changed, also if it is written in another way', () => {

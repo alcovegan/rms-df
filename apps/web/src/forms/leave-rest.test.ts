@@ -6,7 +6,7 @@ import type { SendingOutcome } from './send.ts';
 import { createSendingForm } from './sending-form.ts';
 
 /** A form of which only a part is recorded at once: two shelves, and one of them is sent. */
-const enteredSchema = z.object({ shelf: z.string(), typed: z.record(z.string(), z.string()) });
+const enteredSchema = z.object({ userId: z.string(), shelf: z.string(), typed: z.record(z.string(), z.string()) });
 const sentSchema = z.object({ id: z.string(), shelf: z.string() });
 type Entered = z.infer<typeof enteredSchema>;
 type Sent = z.infer<typeof sentSchema>;
@@ -28,8 +28,8 @@ function openForm(storage: TextStorage, send = vi.fn<(sent: Sent) => Promise<Sen
     storageKey: 'shelves',
     enteredSchema,
     sentSchema,
-    createEmpty: (last) => ({ shelf: last?.shelf ?? '', typed: without(last?.typed ?? {}, last?.shelf ?? '') }),
-    leaveRest: ({ shelf, typed }, sent) => ({ shelf, typed: without(typed, sent.shelf) }),
+    createEmpty: (last) => ({ userId: 'anna', shelf: last?.shelf ?? '', typed: without(last?.typed ?? {}, last?.shelf ?? '') }),
+    leaveRest: ({ typed, ...rest }, sent) => ({ ...rest, typed: without(typed, sent.shelf) }),
     prepare: async (id, { shelf }) => ({ sent: { id, shelf } }),
     send,
     createId: () => `id-${(lastId += 1)}`,
@@ -37,8 +37,8 @@ function openForm(storage: TextStorage, send = vi.fn<(sent: Sent) => Promise<Sen
   form.open();
   return { form, send };
 }
-const TWO_SHELVES: Entered = { shelf: 'left', typed: { left: '3', right: '5' } };
-const ONLY_RIGHT = { shelf: 'left', typed: { right: '5' } };
+const TWO_SHELVES: Entered = { userId: 'anna', shelf: 'left', typed: { left: '3', right: '5' } };
+const ONLY_RIGHT = { userId: 'anna', shelf: 'left', typed: { right: '5' } };
 
 test('what was not recorded stays in the form, also if the page is loaded again before anybody goes on', async () => {
   const storage = createStorage();

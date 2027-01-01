@@ -18,6 +18,7 @@ const databaseDown = () => Response.json({ error: 'database_unavailable' }, { st
 
 describe('the stock', () => {
   const answers = {
+    '/api/users': { users: [{ id: 'anna', name: 'Анна Волкова', position: 'управляющий' }] },
     '/api/stock-items': { stockItems: [{ id: 'chicken', name: 'Куриное филе', unit: 'kg' }] },
     '/api/warehouses': { warehouses: [PIZZA, SUSHI] },
     '/api/warehouses/pizza/stock': { items: [] },
@@ -56,7 +57,7 @@ describe('the stock', () => {
   });
 
   test('a stock with something in it is shown without any more questions', async () => {
-    const { '/api/stock-items': _items, ...rest } = answers;
+    const { '/api/users': _users, '/api/stock-items': _items, ...rest } = answers;
 
     expect(await askStock(serverWith(rest), 'sushi')).toMatchObject({ data: { items: [ROW], isGroupComplete: true } });
   });
@@ -70,6 +71,7 @@ describe('the stock', () => {
 
 describe('what a document is put together from', () => {
   const answers = {
+    '/api/users': { users: [{ id: 'anna', name: 'Анна Волкова', position: 'управляющий' }] },
     '/api/warehouses': { warehouses: [PIZZA] },
     '/api/stock-items': { stockItems: [{ id: 'chicken', name: 'Куриное филе', unit: 'kg' }] },
   };
@@ -80,7 +82,7 @@ describe('what a document is put together from', () => {
   });
 
   test.each(['warehouses', 'stockItems'])('is not enough without %s', (part) => {
-    const choices = { warehouses: [PIZZA], stockItems: [{ id: 'chicken', name: 'Куриное филе', unit: 'kg' as const }] };
+    const choices = { ...answers['/api/users'], warehouses: [PIZZA], stockItems: [{ id: 'chicken', name: 'Куриное филе', unit: 'kg' as const }] };
 
     expect(isComplete(choices)).toBe(true);
     expect(isComplete({ ...choices, [part]: [] })).toBe(false);

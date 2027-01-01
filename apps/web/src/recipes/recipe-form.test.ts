@@ -81,7 +81,8 @@ describe('a new recipe', () => {
 });
 
 describe('mistakes of a recipe', () => {
-  const CHOICES: Pick<Choices, 'stockItems'> = {
+  const CHOICES: Pick<Choices, 'users' | 'stockItems'> = {
+    users: [{ id: 'olga', name: 'Ольга Соколова', position: 'владелец' }],
     stockItems: [
       { id: 'oil', name: 'Масло оливковое', unit: 'l', kind: 'goods' },
       { id: 'sauce', name: 'Соус', unit: 'kg', kind: 'preparation' },
