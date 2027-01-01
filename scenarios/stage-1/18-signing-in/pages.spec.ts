@@ -3,7 +3,7 @@ import type { Browser, Page } from '@playwright/test';
 import { Access, linkIn, newPhone, PASSWORD, personName, shownPhone, type SignedPerson } from '../../support/access.js';
 import { currentPassword, expectMorning, FORGOTTEN, headingOf, LINK_OVER, newPassword, openSignedOut, ownMark, phoneField, SIGN_IN_HEADING, signInButton, signInOnPage, signOutOnPage, textWithFields, TOO_MANY, WRONG } from '../../support/access-pages.js';
 import { openPage } from '../../support/open-page.js';
-import { leaveSignedOut } from '../../support/sessions.js';
+import { leaveSignedOut, sessionCookie } from '../../support/sessions.js';
 import { expect, test } from '../../support/access-system.js';
 import type { StockSystem } from '../../support/stock-system.js';
 
@@ -157,6 +157,9 @@ test('opened where somebody else is signed in, the link says who will be signed 
   const anna = await access.addUser({ name: personName('Анна') });
   await signedIn(page, stock, boris);
   const { token } = await access.invite(anna.id);
+  // One from choosing the password, as if on another device, and the one of this browser.
+  const ofBrowser = (await sessionCookie(page.context())) ?? '';
+  expect((await access.session(ofBrowser)).status).toBe(200);
   await openPage(page, `${stock.system.webUrl}invite#${token}`);
   await expect(page.getByRole('main').or(page.locator('body')).first()).toContainText(boris.name);
   await expect(page.getByText(/выйд|вышл|выход|выйти|вход закончится/i).first()).toBeVisible();
@@ -165,7 +168,8 @@ test('opened where somebody else is signed in, the link says who will be signed 
   await expectMorning(page);
   await ownMark(page).click();
   await expect(page.getByRole('main')).toContainText(anna.name);
-  expect(access.sessionsOf(boris), 'the session of this browser is replaced').toBe(0);
+  expect((await access.session(ofBrowser)).status, 'the session of this browser is replaced').toBe(401);
+  expect((await access.session(boris.token)).status, 'the other device of Boris stays signed in').toBe(200);
 });
 
 test('when the answer to «Сохранить и войти» is lost, the password works, and the page does not pretend that nothing happened', async ({ page, pageLine, stock }) => {
