@@ -142,6 +142,8 @@ test('a dish without a recipe gets one on the phone, and the shift that has sold
   await shop.open([[chicken, '10', '340'], [sauce, '2', '300']], 200);
   const sold = await shop.sell(shop.shift([shop.receipt(60, shop.line(dish, '10'))]));
   const pages = pagesOf(trade, page);
+  // Before the first page: another person loads it again, and this one must not be.
+  await pages.signIn(OLGA);
 
   await test.step('the shift says what is missing and what to do', async () => {
     await pages.openShift(sold.id);
@@ -162,7 +164,6 @@ test('a dish without a recipe gets one on the phone, and the shift that has sold
   });
 
   await test.step('the form offers dishes and preparations, and no dish among the ingredients', async () => {
-    await pages.signIn(OLGA);
     await pages.action(/новая рецептура/i).first().tap();
     await expect(pages.heading('recipes/new')).toBeVisible();
     const offered = await pages.offered(DISH_OR_PREPARATION);
