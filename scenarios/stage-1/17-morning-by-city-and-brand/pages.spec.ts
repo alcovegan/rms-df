@@ -15,6 +15,8 @@ test.describe.configure({ mode: 'default', timeout: 150_000 });
 
 const pagesOf = (stock: StockSystem, page: Page) => new PartsPages(page, stock.system.webUrl);
 const literal = (text: string) => new RegExp(text.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`));
+/** On the lists the warehouse may be a heading with the rest below it. */
+const placeOf = (...names: readonly string[]) => new RegExp(names.map((name) => literal(name).source).join(String.raw`[,\s]+`));
 
 /** Two cities with a venue each and a warehouse of the whole group, everywhere something is missing and something has become dearer. */
 async function twoCities(founder: Parameters<typeof openVenue>[0]['founder'], trade: Parameters<typeof openVenue>[0]['trade']) {
@@ -35,7 +37,7 @@ test('the morning of a city has the shortages and the things to deal with of its
   const { north, here, there, common } = await twoCities(founder, trade);
   const pages = pagesOf(stock, page);
   await pages.openPart('cities', north.id);
-  const place = `${here.shop.warehouse.name}, ${here.venue.name}, ${north.name}`;
+  const place = placeOf(here.shop.warehouse.name, here.venue.name, north.name);
   await expect.poll(async () => (await pages.card()).text).toContain(here.missing.item.name);
   const shortages = (await pages.card()).text;
   expect(shortages, 'the sum of this city').toMatch(shownRoubles(111));
@@ -50,7 +52,7 @@ test('the morning of a city has the shortages and the things to deal with of its
   await (await pages.linkTo(`/cities/${north.id}/shortages`)).click();
   await pages.expectAddress(`/cities/${north.id}/shortages`);
   await pages.expectHeading(literal(north.name));
-  await pages.expectText(literal(place));
+  await pages.expectText(place);
   await expect(pages.checkbox(here.missing.item)).toBeVisible();
   for (const other of [there, common]) await expect(pages.checkbox(other.missing.item)).toHaveCount(0);
   await pages.linkTo(`/cities/${north.id}`);
@@ -59,7 +61,7 @@ test('the morning of a city has the shortages and the things to deal with of its
   await (await pages.linkTo(`/cities/${north.id}/price-rises`)).click();
   await pages.expectAddress(`/cities/${north.id}/price-rises`);
   await pages.expectHeading(literal(north.name));
-  await pages.expectText(literal(place));
+  await pages.expectText(place);
   await expect(pages.checkbox(here.dearer)).toBeVisible();
   for (const other of [there, common]) await expect(pages.checkbox(other.dearer)).toHaveCount(0);
   await pages.linkTo(`/cities/${north.id}`);
@@ -100,7 +102,7 @@ test('warehouses of one name in different cities can be told apart on both lists
   for (const { shop } of [here, there, common]) rename(trade, shop.warehouse, shared);
   const pages = pagesOf(stock, page);
   await pages.openShortages();
-  for (const [city, { venue }] of [[north, here], [south, there]] as const) await pages.expectText(literal(`${shared}, ${venue.name}, ${city.name}`));
+  for (const [city, { venue }] of [[north, here], [south, there]] as const) await pages.expectText(placeOf(shared, venue.name, city.name));
   await pages.openRises();
-  for (const [city, { venue }] of [[north, here], [south, there]] as const) await pages.expectText(literal(`${shared}, ${venue.name}, ${city.name}`));
+  for (const [city, { venue }] of [[north, here], [south, there]] as const) await pages.expectText(placeOf(shared, venue.name, city.name));
 });
