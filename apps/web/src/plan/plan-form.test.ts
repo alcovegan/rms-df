@@ -16,14 +16,14 @@ function createStorage(): TextStorage {
 function create(changes: Partial<PlanFormOptions> = {}) {
   const ids = [...IDS];
   const send = vi.fn<PlanFormOptions['send']>(async ({ body }) => ({ state: 'recorded', id: body.id }));
-  const form = createPlanForm({ venueId: VENUE, storage: createStorage(), send, createId: () => ids.shift() ?? 'no more', ...changes });
+  const form = createPlanForm({ owner: OLGA, venueId: VENUE, storage: createStorage(), send, createId: () => ids.shift() ?? 'no more', ...changes });
   return { form, send };
 }
 
 describe('the form of a target', () => {
   test('sends what was typed with a point instead of a comma, and names the venue', async () => {
     const { form, send } = create();
-    form.choose({ userId: OLGA, percent: '13,5' });
+    form.choose({ percent: '13,5' });
     await form.send(undefined);
     expect(send).toHaveBeenCalledExactlyOnceWith({ userId: OLGA, body: { id: 'first', venueId: VENUE, percent: '13.5' } });
     expect(form.getState().phase.name).toBe('recorded');
@@ -32,7 +32,7 @@ describe('the form of a target', () => {
   test('without an answer it can only be repeated as it was, also after loading the page again', async () => {
     const storage = createStorage();
     const { form } = create({ storage, send: async () => ({ state: 'unknown', trouble: 'server-down' }) });
-    form.choose({ userId: OLGA, percent: '13' });
+    form.choose({ percent: '13' });
     await form.send(undefined);
     form.choose({ percent: '20' });
     const { form: again, send } = create({ storage, createId: () => 'another' });
@@ -62,9 +62,4 @@ test.each([
   ['тринадцать', 'not_a_number'],
 ])('%j as a target: %s', (percent, mistake) => {
   expect(findPlanMistakes({ userId: OLGA, percent }, [{ id: OLGA }]).percent).toBe(mistake);
-});
-
-test('somebody has to be chosen, and they have to be in the list', () => {
-  expect(findPlanMistakes({ userId: '', percent: '13' }, [{ id: OLGA }])).toEqual({ isUserMissing: true, count: 1 });
-  expect(findPlanMistakes({ userId: 'gone', percent: '' }, [{ id: OLGA }]).count).toBe(2);
 });

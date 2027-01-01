@@ -2,7 +2,8 @@ import { afterEach, expect, test } from 'vitest';
 
 import type { App, StockOptions } from '../app.ts';
 import type { StockReader } from './stock-store.ts';
-import { ANNA, buildStockApp } from './test-support/stock-app.ts';
+import { buildStockApp } from './test-support/stock-app.ts';
+import { ANNA, AS_ANNA } from '../users/test-support/signed-in.ts';
 
 const WAREHOUSE = { id: '019b7000-0000-7000-8000-000000000401', name: 'Склад пиццы на Речной', venueName: null };
 const CHICKEN = { id: '019b7000-0000-7000-8000-000000000601', name: 'Куриное филе', unit: 'kg' } as const;
@@ -35,11 +36,11 @@ afterEach(async () => {
 
 async function ask(url: string, changes: Partial<StockOptions> = { reader: READER }) {
   app = await buildStockApp(changes);
-  return app.inject(url);
+  return app.inject({ url: url, headers: AS_ANNA });
 }
 
 test.each([
-  ['/api/users', { users: [ANNA] }],
+  ['/api/users', { users: [{ ...ANNA, access: 'active' }] }],
   ['/api/warehouses', { warehouses: [WAREHOUSE] }],
   ['/api/stock-items', { stockItems: [CHICKEN] }],
   [`/api/warehouses/${WAREHOUSE.id}/stock`, { items: [ROW] }],

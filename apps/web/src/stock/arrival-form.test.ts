@@ -23,7 +23,7 @@ function openForm(storage = createTab(), ...outcomes: readonly SendingOutcome[])
   const send = vi.fn<(sent: SentDocument) => Promise<SendingOutcome>>().mockResolvedValue(RECORDED);
   for (const outcome of outcomes) send.mockResolvedValueOnce(outcome);
   const askClock = vi.fn<() => Promise<ClockAnswer>>().mockResolvedValue({ state: 'answered', data: { now: NOW } });
-  const form = createDocumentForm({ storage, storageKey: 'receipt', send, askClock, createId: () => `id-${(lastId += 1)}` });
+  const form = createDocumentForm({ owner: 'anna', storage, storageKey: 'receipt', send, askClock, createId: () => `id-${(lastId += 1)}` });
   form.open();
   const entered = () => form.getState().entered;
   const sentMoments = () => send.mock.calls.map(([{ body }]) => body.happenedAt);

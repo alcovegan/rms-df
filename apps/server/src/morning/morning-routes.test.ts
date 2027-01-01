@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import type { App, MorningOptions } from '../app.ts';
-import { ANNA } from '../stock/test-support/stock-app.ts';
 import { buildMorningApp } from './test-support/morning-app.ts';
+import { AS_ANNA } from '../users/test-support/signed-in.ts';
 
 const VENUE = '019b7000-0000-7000-8000-000000000301';
 const ID = '4b3f5a52-61a7-4c55-9d5e-0c3c0f1f2a10';
@@ -25,7 +25,7 @@ async function start(changes: Partial<MorningOptions>): Promise<App> {
 describe('the morning', () => {
   test('tells how the exchange is doing, and after a restart when the till has answered before it', async () => {
     const server = await start({ readMorning: async () => MORNING });
-    const response = await server.inject('/api/morning');
+    const response = await server.inject({ url: '/api/morning', headers: AS_ANNA });
     expect([response.statusCode, response.headers['cache-control']]).toEqual([200, 'no-store']);
     expect(response.json()).toMatchObject({ day: DAY, exchange: { state: 'waiting', lastSuccessAt: MORNING.lastSuccessAt, nextAttemptAt: null } });
     expect(response.json()).not.toHaveProperty('lastSuccessAt');
@@ -33,7 +33,7 @@ describe('the morning', () => {
 
   test('says that the database is away', async () => {
     const server = await start({ readMorning: () => Promise.reject(new Error('no connection')) });
-    const response = await server.inject('/api/morning');
+    const response = await server.inject({ url: '/api/morning', headers: AS_ANNA });
     expect([response.statusCode, response.json()]).toEqual([503, { error: 'database_unavailable' }]);
   });
 });
@@ -45,26 +45,26 @@ describe('a day of a venue', () => {
   ] as const)('%s: %d', async (answer, status, error) => {
     const server = await start({ readVenueDay: async () => answer, readDishSales: async () => answer });
     for (const url of [`/api/venues/${VENUE}/days/${DAY}`, `/api/venues/${VENUE}/days/${DAY}/sales`]) {
-      const response = await server.inject(url);
+      const response = await server.inject({ url: url, headers: AS_ANNA });
       expect([response.statusCode, response.json()]).toEqual([status, { error }]);
     }
   });
 
   test.each([`/api/venues/7/days/${DAY}`, `/api/venues/${VENUE}/days/2026-02-30`, `/api/venues/${VENUE}/days/yesterday/sales`, `/api/venues/${VENUE}/days/1999-12-31`, `/api/venues/${VENUE}/days/0001-01-02/sales`])('%s is no question', async (url) => {
     const server = await start({});
-    expect((await server.inject(url)).statusCode).toBe(400);
+    expect((await server.inject({ url: url, headers: AS_ANNA })).statusCode).toBe(400);
   });
 
   test('a dish is asked for by what the till has told, and what is left out was not told', async () => {
     const readDishSales = vi.fn<MorningOptions['readDishSales']>().mockResolvedValue({ count: 0, sales: [] });
     const server = await start({ readDishSales });
-    await server.inject(`/api/venues/${VENUE}/days/${DAY}/sales?${new URLSearchParams({ dishName: '100% & соль + вода' }).toString()}`);
+    await server.inject({ url: `/api/venues/${VENUE}/days/${DAY}/sales?${new URLSearchParams({ dishName: '100% & соль + вода' }).toString()}`, headers: AS_ANNA });
     expect(readDishSales).toHaveBeenCalledWith(VENUE, DAY, { dishCode: null, dishName: '100% & соль + вода' });
   });
 });
 
 describe('a food cost target', () => {
-  const post = (server: App, payload: object) => server.inject({ method: 'POST', url: '/api/food-cost-targets', headers: { 'x-rms-user': ANNA.id }, payload });
+  const post = (server: App, payload: object) => server.inject({ method: 'POST', url: '/api/food-cost-targets', headers: AS_ANNA, payload });
   const target = { id: ID, venueId: VENUE, percent: '13', validFrom: DAY };
 
   test.each([

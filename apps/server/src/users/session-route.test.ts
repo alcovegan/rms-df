@@ -3,7 +3,8 @@ import { afterEach, expect, test, vi } from 'vitest';
 import type { App, PeopleOptions } from '../app.ts';
 import { TooBusyError } from './password-queue.ts';
 import type { SignInOutcome, SigningIn } from './session-store.ts';
-import { BORIS_SESSION, buildPeopleApp, cookieOf, VERA, VERAS_SESSION } from './test-support/people-app.ts';
+import { BORIS_SESSION, buildPeopleApp, VERA, VERAS_SESSION } from './test-support/people-app.ts';
+import { cookieOf } from './test-support/signed-in.ts';
 import { createToken } from './token.ts';
 
 const NEW_SESSION = createToken();

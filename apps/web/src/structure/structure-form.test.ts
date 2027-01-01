@@ -20,8 +20,7 @@ function createStorage(): TextStorage {
 function create(changes: Partial<StructureFormOptions> = {}) {
   let count = 0;
   const send = vi.fn<StructureFormOptions['send']>(async () => ({ state: 'recorded', id: 'answered' }));
-  const form = createStructureForm({ kind: 'venue', id: undefined, storage: createStorage(), send, createId: () => `id-${(count += 1)}`, ...changes });
-  form.chooseUser(OLGA);
+  const form = createStructureForm({ owner: OLGA, kind: 'venue', id: undefined, storage: createStorage(), send, createId: () => `id-${(count += 1)}`, ...changes });
   return { form, send };
 }
 

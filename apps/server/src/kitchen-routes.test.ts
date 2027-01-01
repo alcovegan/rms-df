@@ -6,8 +6,8 @@ import type { RecordRecipe } from './recipes/recipe-store.ts';
 import type { RecordCooking } from './stock/cooking-store.ts';
 import type { CorrectPrices } from './stock/correction-store.ts';
 import type { ShownDocument } from './stock/document-reader.ts';
-import { ANNA } from './stock/test-support/stock-app.ts';
 import { buildKitchenApp } from './test-support/kitchen-app.ts';
+import { ANNA, ANNAS_SESSION, AS_ANNA, cookieOf, NOBODYS_SESSION } from './users/test-support/signed-in.ts';
 
 const OIL = '019b7000-0000-7000-8000-000000000604';
 const SAUCE = '019b7000-0000-7000-8000-000000000651';
@@ -32,10 +32,10 @@ afterEach(async () => {
   app = undefined;
 });
 
-async function send(changes: Partial<KitchenOptions>, url: string, payload: object, user: string | undefined = ANNA.id) {
+async function send(changes: Partial<KitchenOptions>, url: string, payload: object, session = ANNAS_SESSION) {
   await app?.close();
   app = await buildKitchenApp(changes);
-  return app.inject({ method: 'POST', url, payload, headers: { 'x-rms-user': user } });
+  return app.inject({ method: 'POST', url, payload, headers: cookieOf(session) });
 }
 
 describe('a cooking', () => {
@@ -100,7 +100,7 @@ describe('a recipe', () => {
     const recorder = vi.fn<RecordRecipe>().mockResolvedValue({ state: 'refused', reason: 'recipe_in_circle' });
 
     expect((await send({ recordRecipe: recorder }, '/api/recipes', RECIPE)).json()).toEqual({ error: 'recipe_in_circle' });
-    expect((await send({ recordRecipe: recorder }, '/api/recipes', RECIPE, 'anna')).statusCode).toBe(401);
+    expect((await send({ recordRecipe: recorder }, '/api/recipes', RECIPE, NOBODYS_SESSION)).statusCode).toBe(401);
     expect(recorder).toHaveBeenCalledTimes(1);
   });
 });
@@ -142,8 +142,8 @@ test('a document comes as it is in force, or it is not found', async () => {
   };
   app = await buildKitchenApp({ readDocument: async (id) => (id === DOCUMENT_ID ? document : undefined) });
 
-  expect((await app.inject(`/api/documents/${DOCUMENT_ID}`)).json()).toEqual(document);
-  const missing = await app.inject(`/api/documents/${ID}`);
+  expect((await app.inject({ url: `/api/documents/${DOCUMENT_ID}`, headers: AS_ANNA })).json()).toEqual(document);
+  const missing = await app.inject({ url: `/api/documents/${ID}`, headers: AS_ANNA });
   expect([missing.statusCode, missing.json()]).toEqual([404, { error: 'not_found' }]);
-  expect((await app.inject('/api/documents/1')).statusCode).toBe(400);
+  expect((await app.inject({ url: '/api/documents/1', headers: AS_ANNA })).statusCode).toBe(400);
 });
