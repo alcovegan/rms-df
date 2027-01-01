@@ -100,6 +100,8 @@ services:
       HOST: 0.0.0.0
       PORT: "14810"
       DATABASE_URL: ${STAGING_SERVER_DATABASE_URL:?}
+      # Where people open it. Over HTTPS the cookie of a session goes nowhere else.
+      RMS_ADDRESS: ${RMS_ADDRESS:-https://rms.devisfun.ru}
       TILL_URL: http://till:14813
       TILL_LOGIN: rms
       TILL_PASSWORD: training

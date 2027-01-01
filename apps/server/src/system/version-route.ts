@@ -17,7 +17,7 @@ export const versionRoute: FastifyPluginAsyncZod<VersionRouteOptions> = async (a
   app.get(
     '/api/system/version',
     {
-      config: { access: { section: 'system', level: 'sees' } },
+      config: { access: { section: 'system', level: 'sees' }, isOpen: true },
       schema: { summary: 'Which version of RMS works here', response: { 200: systemVersionSchema } },
     },
     (_request, reply) => {

@@ -1,4 +1,4 @@
-import { createSendingForm, type FormPhase as Phase, type FormState as State, type SendingForm } from '../forms/sending-form.ts';
+import { createSendingForm, type FormOwner, type FormPhase as Phase, type FormState as State, type SendingForm } from '../forms/sending-form.ts';
 import type { TextStorage } from '../lib/storage.ts';
 import type { Order } from '../purchases/ask-orders.ts';
 import { readMoment } from './arrival.ts';
@@ -10,7 +10,7 @@ import { type RecordedItems, type SendingOutcome, type SentDocument, sentDocumen
 export type FormPhase = Phase<SentDocument, RecordedItems>;
 export type FormState = State<EnteredDocument, SentDocument, RecordedItems>;
 
-export interface DocumentFormOptions {
+export interface DocumentFormOptions extends FormOwner {
   readonly storage: TextStorage | undefined;
   readonly storageKey: string;
   /** Never rejects. */

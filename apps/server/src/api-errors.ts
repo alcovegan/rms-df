@@ -8,8 +8,20 @@ const ERROR_CODES = [
   'internal_error',
   'invalid_request',
   'not_found',
-  /** Nobody has said who records the document, or nobody knows this person. */
+  /** Nobody is signed in, or not any more. */
   'user_unknown',
+  /** The page believes that somebody else is signed in. */
+  'user_changed',
+  /** The same for a number that nobody has, so that nobody learns whose numbers are known here. */
+  'wrong_phone_or_password',
+  /** The answer says when it is worth trying again. */
+  'too_many_attempts',
+  'owner_only',
+  'phone_taken',
+  /** Without one nobody could sign in with the password. */
+  'phone_missing',
+  /** Unknown, used, cancelled or too old: the link does not say which. */
+  'invitation_over',
   /** The id of the document is taken by another content. */
   'recorded_differently',
   'not_first_stocktake',

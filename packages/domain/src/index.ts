@@ -4,6 +4,8 @@ export { type Calculation, calculations } from './calculations.ts';
 export { type Decimal, decimal } from './decimal.ts';
 export { AGREED_PRICE, COUNTED_QUANTITY, findNumberProblem, FOOD_COST_TARGET, type NumberProblem, type NumberRule, PRICE, RECEIVED_QUANTITY, RECIPE_QUANTITY } from './entered-numbers.ts';
 export { comparableName, findTextProblem, isSameName, LONGEST_ADDRESS, LONGEST_NAME, type TextProblem, tidyText } from './names.ts';
+export { findPasswordProblem, LONGEST_PASSWORD, type PasswordProblem, SHORTEST_PASSWORD } from './password.ts';
+export { formatPhone, readPhone } from './phone.ts';
 export { findPriceRise, type PriceRise, receiptPriceOf, type ReceiptOfItem } from './price-rises.ts';
 export { compareWithOrder, type ComparedPrice, type NotOrderedItem, type OrderComparison, type PricedQuantity } from './purchase-orders.ts';
 export {

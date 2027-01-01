@@ -2,7 +2,7 @@ import { decimal, sumOf } from '@rms/domain';
 import { z } from 'zod';
 
 import { type SendingOutcome, sendToServer } from '../forms/send.ts';
-import { createSendingForm, type FormState, type SendingForm } from '../forms/sending-form.ts';
+import { createSendingForm, type FormOwner, type FormState, type SendingForm } from '../forms/sending-form.ts';
 import { type ExactNumber, exactNumberSchema } from '../lib/exact-number.ts';
 import type { TextStorage } from '../lib/storage.ts';
 import type { ClockAnswer } from '../stock/ask-stock.ts';
@@ -29,7 +29,7 @@ export interface CountContext {
   readonly isPart: boolean;
 }
 
-export interface CountFormOptions {
+export interface CountFormOptions extends FormOwner {
   readonly storage: TextStorage | undefined;
   /** Never rejects. */
   readonly send: (sent: SentCount) => Promise<SendingOutcome<RecordedCount>>;
@@ -57,6 +57,8 @@ export function createCountForm({ askClock, ...options }: CountFormOptions): Cou
     sentSchema: sentCountSchema,
     createEmpty: (last): EnteredCount => (last ? withoutQuantities(last) : { userId: '', warehouseId: '', quantities: {}, parts: {} }),
     leaveRest: withoutSent,
+    // Also what waits for another warehouse: emptying the form would leave that.
+    isWritten: ({ quantities }) => Object.keys(quantities).length > 0,
     async prepare(id, entered, { counted, ...about }) {
       // The moment of a count is the moment of sending.
       const clock = await askClock();

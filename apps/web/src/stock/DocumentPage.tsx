@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 
 import { orderInAddress, RECEIPT_ADDRESS } from '@/addresses.ts';
 import { PageHeading } from '@/components/PageHeading.tsx';
+import { usePersonalForm } from '@/forms/personal-forms.ts';
 import { type Memory, type QuestionView, useQuestion } from '@/lib/use-question.ts';
 import { askOrdersWith, type OrdersReport, pauseOfOrders } from '@/purchases/ask-orders.ts';
 
@@ -9,7 +10,7 @@ import { isComplete } from './ask-stock.ts';
 import { ChoicesTrouble } from './ChoicesTrouble.tsx';
 import type { CountedItems } from './ask-counted-items.ts';
 import type { DocumentForm, FormState } from './document-form.ts';
-import { documentForms } from './document-forms.ts';
+import { documentFormOf } from './document-forms.ts';
 import { DocumentFields } from './DocumentFields.tsx';
 import type { DocumentKind } from './entered-document.ts';
 import { rememberWarehouse } from './remembered-warehouse.ts';
@@ -30,7 +31,7 @@ export function OpeningPage() {
 }
 
 function DocumentPage({ kind }: { readonly kind: DocumentKind }) {
-  const form = documentForms[kind];
+  const form = usePersonalForm(documentFormOf[kind]);
   const formState = useSyncExternalStore(form.subscribe, form.getState);
   useEffect(() => form.open(), [form]);
   const { heading, explanation } = documentTexts[kind];

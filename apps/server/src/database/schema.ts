@@ -235,12 +235,80 @@ export const tillExchange = rms.table(
  * People and goods.
  */
 
-/** A person who records something. There is no login yet, so a person picks themself from this list. */
+/** A person who records something. How they get in stands in tables of its own. */
 export const users = rms.table('users', {
   id: id(),
   name: text().notNull(),
   position: text().notNull(),
 });
+
+/** Whoever has no row here has no phone and is no owner. */
+export const userAccess = rms.table('user_access', {
+  userId: uuid()
+    .primaryKey()
+    .references(() => users.id),
+  /** As `readPhone` of the domain writes it. */
+  phone: text().unique('user_access_phone'),
+  /** Only commands on the server make somebody an owner: the role of the server may not write here. */
+  isOwner: boolean().notNull().default(false),
+});
+
+/** Only of people who have chosen one. */
+export const userPasswords = rms.table('user_passwords', {
+  userId: uuid()
+    .primaryKey()
+    .references(() => users.id),
+  /** `users/password-hash.ts` says what stands in it. */
+  passwordHash: text().notNull(),
+  setAt: moment().notNull().default(sql`clock_timestamp()`),
+});
+
+/** Links with which a person chooses a password. Works once, until its end, and only as long as there is no newer one. */
+export const userInvitations = rms.table(
+  'user_invitations',
+  {
+    id: id(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id),
+    /** Who has read the database still cannot open the link. */
+    tokenHash: text().notNull().unique('user_invitations_token_hash'),
+    /** Empty if a command on the server has made it. */
+    createdBy: uuid().references(() => users.id),
+    createdAt: moment().notNull().default(sql`clock_timestamp()`),
+    expiresAt: moment().notNull(),
+    usedAt: moment(),
+    cancelledAt: moment(),
+  },
+  (table) => [index().on(table.userId)],
+);
+
+/** Who is signed in on which browser. A row that is gone or too old lets nobody in any more. */
+export const userSessions = rms.table(
+  'user_sessions',
+  {
+    tokenHash: text().primaryKey(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id),
+    createdAt: moment().notNull().default(sql`clock_timestamp()`),
+    expiresAt: moment().notNull(),
+  },
+  (table) => [index().on(table.userId)],
+);
+
+/** Attempts in a row that did not succeed, also for numbers that nobody has. `users/guessing.ts` has the rules. */
+export const signInFailures = rms.table(
+  'sign_in_failures',
+  {
+    phone: text().primaryKey(),
+    failures: integer().notNull(),
+    lastAt: moment().notNull(),
+    /** Until then nobody gets in with this number. Empty as long as there were only a few. */
+    waitUntil: moment(),
+  },
+  (table) => [index().on(table.lastAt)],
+);
 
 export const UNITS = ['kg', 'l', 'piece'] as const;
 export type Unit = (typeof UNITS)[number];
@@ -818,7 +886,7 @@ export const shiftCosts = rms.table('shift_costs', {
 
 export const DOCUMENT_ACTIONS = ['goods_receipt_recorded', 'stocktake_recorded', 'cooking_recorded', 'stock_count_recorded', 'price_corrected'] as const;
 export type DocumentAction = (typeof DOCUMENT_ACTIONS)[number];
-export const AUDIT_ACTIONS = [...DOCUMENT_ACTIONS, 'recipe_recorded', 'shift_corrected', 'agreed_price_recorded', 'purchase_order_recorded', 'food_cost_target_recorded', 'shortage_reviewed', 'price_rise_reviewed', 'structure_added', 'structure_changed'] as const;
+export const AUDIT_ACTIONS = [...DOCUMENT_ACTIONS, 'recipe_recorded', 'shift_corrected', 'agreed_price_recorded', 'purchase_order_recorded', 'food_cost_target_recorded', 'shortage_reviewed', 'price_rise_reviewed', 'structure_added', 'structure_changed', 'user_added', 'user_changed', 'invitation_given', 'password_set'] as const;
 
 interface AuditedItem {
   readonly name: string;
@@ -968,6 +1036,51 @@ export interface AuditedChange {
   readonly lines: readonly never[];
 }
 
+/** Everything that an owner writes down about a person. */
+export interface PersonValues {
+  readonly name: string;
+  readonly position: string;
+  readonly phone: string;
+}
+
+/** A command on the server has done it and nobody in RMS, so the person themself stands there as the author. */
+interface MaybeByCommand {
+  readonly byCommand?: true;
+}
+
+export interface AuditedPerson extends MaybeByCommand {
+  /** Under this id somebody was added. The same person sent again is recognised by it, also after a correction. */
+  readonly addedUserId: string;
+  readonly name: string;
+  readonly position: string;
+  readonly phone: string;
+  readonly lines: readonly never[];
+}
+
+export const PERSON_FIELDS = ['name', 'position', 'phone'] as const;
+
+export interface AuditedPersonChange extends MaybeByCommand {
+  readonly changedUserId: string;
+  /** The one before. */
+  readonly name: string;
+  /** Only what is different. Null: there was no phone. */
+  readonly changes: readonly { readonly field: (typeof PERSON_FIELDS)[number]; readonly from: string | null; readonly to: string | null }[];
+  readonly lines: readonly never[];
+}
+
+/** Never the link itself: whoever reads the journal could open it. */
+export interface AuditedInvitation extends MaybeByCommand {
+  readonly invitedUserId: string;
+  /** Whom the link was given to. */
+  readonly name: string;
+  readonly lines: readonly never[];
+}
+
+export interface AuditedPassword {
+  readonly passwordOfUserId: string;
+  readonly lines: readonly never[];
+}
+
 /** Who did what and when. The database lets the server only add and read. */
 export const auditLog = rms.table(
   'audit_log',
@@ -979,15 +1092,15 @@ export const auditLog = rms.table(
     /** Empty if the till has done it. */
     userId: uuid().references(() => users.id),
     action: text({ enum: AUDIT_ACTIONS }).notNull(),
-    /** Empty for everything that is no document of the stock: a recipe, a shift, an agreed price, an order, a food cost target, a review and a part of the structure. */
+    /** Empty for everything that is no document of the stock: a recipe, a shift, an agreed price, an order, a food cost target, a review, a part of the structure and everything about the people. */
     documentId: uuid().references(() => documents.id),
-    content: jsonb().$type<AuditedDocument | AuditedRecipe | AuditedShift | AuditedAgreedPrice | AuditedOrder | AuditedFoodCostTarget | AuditedShortageReview | AuditedPriceRiseReview | AuditedAddition | AuditedChange>().notNull(),
+    content: jsonb().$type<AuditedDocument | AuditedRecipe | AuditedShift | AuditedAgreedPrice | AuditedOrder | AuditedFoodCostTarget | AuditedShortageReview | AuditedPriceRiseReview | AuditedAddition | AuditedChange | AuditedPerson | AuditedPersonChange | AuditedInvitation | AuditedPassword>().notNull(),
   },
   (table) => [
     unique('audit_log_entry_order').on(table.entryOrder),
     check(
       'audit_log_document',
-      sql`(${table.action} in ('recipe_recorded', 'shift_corrected', 'agreed_price_recorded', 'purchase_order_recorded', 'food_cost_target_recorded', 'shortage_reviewed', 'price_rise_reviewed', 'structure_added', 'structure_changed')) = (${table.documentId} is null)`,
+      sql`(${table.action} in ('recipe_recorded', 'shift_corrected', 'agreed_price_recorded', 'purchase_order_recorded', 'food_cost_target_recorded', 'shortage_reviewed', 'price_rise_reviewed', 'structure_added', 'structure_changed', 'user_added', 'user_changed', 'invitation_given', 'password_set')) = (${table.documentId} is null)`,
     ),
     check('audit_log_user', sql`${table.userId} is not null or ${table.action} = 'shift_corrected'`),
   ],

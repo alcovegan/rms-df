@@ -1,8 +1,9 @@
 import { z } from 'zod';
 
 import { type SendingOutcome, sendToServer } from '../forms/send.ts';
-import { createSendingForm, type FormState, type SendingForm } from '../forms/sending-form.ts';
-import { openStorage, type TextStorage } from '../lib/storage.ts';
+import { personalForms } from '../forms/personal-forms.ts';
+import { createSendingForm, type FormOwner, type FormState, type SendingForm } from '../forms/sending-form.ts';
+import type { TextStorage } from '../lib/storage.ts';
 import { type EnteredPrice, enteredPriceSchema, priceBodySchema, toPriceBody } from './entered-price.ts';
 
 const sentPriceSchema = z.object({ userId: z.string(), body: priceBodySchema });
@@ -23,7 +24,7 @@ export interface PriceForm extends Omit<Form, 'change' | 'suggest'> {
   readonly choose: (change: Partial<EnteredPrice>) => void;
 }
 
-export interface PriceFormOptions {
+export interface PriceFormOptions extends FormOwner {
   readonly storage: TextStorage | undefined;
   readonly storageKey: string;
   /** Never rejects. */
@@ -44,9 +45,10 @@ export function createPriceForm(options: PriceFormOptions): PriceForm {
   return { ...form, choose: (choice) => change({ ...form.getState().entered, ...choice }) };
 }
 
-export const priceForm = createPriceForm({
-  storage: openStorage('sessionStorage'),
-  storageKey: 'rms:draft:agreed_price',
-  send: ({ userId, body }) => sendToServer(fetch, { url: '/api/agreed-prices', userId, body, answer: recordedSchema }),
-  createId: () => crypto.randomUUID(),
-});
+export const priceFormOf = personalForms((common) =>
+  createPriceForm({
+    ...common,
+    storageKey: 'rms:draft:agreed_price',
+    send: ({ userId, body }) => sendToServer(fetch, { url: '/api/agreed-prices', userId, body, answer: recordedSchema }),
+  }),
+);

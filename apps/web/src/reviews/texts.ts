@@ -5,8 +5,6 @@ export const reviewTexts = {
   toMorning: 'К утреннему экрану',
   olderData: 'Ниже — то, что загружено раньше.',
   user: 'Кто разобрал',
-  chooseUser: sendingTexts.chooseUser,
-  goneFromList: sendingTexts.goneFromList,
   chooseAll: 'Выбрать все',
   send: 'Отметить разобранными',
   asAnother: 'Отправить как новый разбор',

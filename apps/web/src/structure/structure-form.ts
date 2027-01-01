@@ -1,9 +1,10 @@
 import { z } from 'zod';
 
 import type { StructureKind } from '../addresses.ts';
+import { personalForms } from '../forms/personal-forms.ts';
 import { type SendingOutcome, sendToServer } from '../forms/send.ts';
-import { createSendingForm, type FormState, type SendingForm } from '../forms/sending-form.ts';
-import { openStorage, type TextStorage } from '../lib/storage.ts';
+import { createSendingForm, type FormOwner, type FormState, type SendingForm } from '../forms/sending-form.ts';
+import type { TextStorage } from '../lib/storage.ts';
 import type { Structure } from './ask-structure.ts';
 import { type EnteredStructure, enteredStructureSchema, findPart, shownValues, structureBodySchema, toStructureBody, type TypedValues } from './entered-structure.ts';
 import { KINDS } from './kinds.ts';
@@ -25,7 +26,7 @@ export interface StructureForm extends Omit<Form, 'change' | 'suggest' | 'adjust
   readonly takeAsSeen: (structure: Structure) => void;
 }
 
-export interface StructureFormOptions {
+export interface StructureFormOptions extends FormOwner {
   readonly kind: StructureKind;
   /** Of the thing that is corrected. Undefined for something new. */
   readonly id: string | undefined;
@@ -64,22 +65,14 @@ export function createStructureForm({ kind, id, ...options }: StructureFormOptio
   };
 }
 
-const forms = new Map<string, StructureForm>();
-
-/** Every kind has a draft of its own, and so has everything that is corrected. The form lives as long as the tab, like the others. */
-export function structureFormOf(kind: StructureKind, id: string | undefined): StructureForm {
-  const key = `${kind}/${id ?? ''}`;
-  const known = forms.get(key);
-  if (known) return known;
+/** Every kind has a draft of its own, and so has everything that is corrected. */
+export const structureFormOf = personalForms((common, kind: StructureKind, id: string | undefined) => {
   const { url } = KINDS[kind];
   const address = id === undefined ? ({ method: 'POST', url } as const) : ({ method: 'PUT', url: `${url}/${encodeURIComponent(id)}` } as const);
-  const form = createStructureForm({
+  return createStructureForm({
+    ...common,
     kind,
     id,
-    storage: openStorage('sessionStorage'),
     send: ({ userId, body }) => sendToServer(fetch, { ...address, userId, body, answer: recordedSchema }),
-    createId: () => crypto.randomUUID(),
   });
-  forms.set(key, form);
-  return form;
-}
+});

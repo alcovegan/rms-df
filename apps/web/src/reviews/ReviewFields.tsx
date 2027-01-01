@@ -1,20 +1,20 @@
 import { MOST_REVIEWED_AT_ONCE } from '@rms/domain';
 import { CircleCheck } from 'lucide-react';
 
-import { ChoiceField } from '@/components/fields.tsx';
 import { Card } from '@/components/ui/card.tsx';
 import { ActionBar, MainButton, PhaseNotice } from '@/forms/FormParts.tsx';
+import { WhoField } from '@/forms/WhoField.tsx';
 import { useChecking } from '@/forms/use-checking.ts';
 import type { Choices } from '@/stock/ask-stock.ts';
-import { describePeople } from '@/stock/people.ts';
 
-import type { ReviewFormState, SeenFacts } from './review-form.ts';
+import type { ReviewForm, ReviewFormState, SeenFacts } from './review-form.ts';
 import type { AskedList, ReviewedThings, ReviewedWarehouse } from './reviewed-things.ts';
 import { reviewFate, reviewTexts } from './texts.ts';
 import { WarehouseCard } from './WarehouseCard.tsx';
 
 interface ReviewFieldsProps<List extends AskedList, One, Seen extends SeenFacts, Body extends { readonly id: string }> {
   readonly things: ReviewedThings<List, One, Seen, Body>;
+  readonly form: ReviewForm<One, Seen, Body>;
   readonly formState: ReviewFormState<Seen, Body>;
   readonly users: Choices['users'];
   readonly warehouses: readonly ReviewedWarehouse<One>[];
@@ -24,7 +24,8 @@ interface ReviewFieldsProps<List extends AskedList, One, Seen extends SeenFacts,
 }
 
 export function ReviewFields<List extends AskedList, One, Seen extends SeenFacts, Body extends { readonly id: string }>({
-  things: { form, keyOf, describeChoice, Row, texts },
+  things: { keyOf, describeChoice, Row, texts },
+  form,
   formState: { entered, phase },
   users,
   warehouses,
@@ -65,15 +66,7 @@ export function ReviewFields<List extends AskedList, One, Seen extends SeenFacts
       <fieldset ref={fields} disabled={!isEditable} className="flex min-w-0 flex-col gap-3 sm:gap-4">
         <Card className="grid gap-4 p-4 shadow-card ring-0 sm:p-5 md:grid-cols-2 md:items-center md:gap-x-8">
           <p className="px-1 text-[15px] leading-snug">{texts.meaning}</p>
-          <ChoiceField
-            label={reviewTexts.user}
-            value={entered.userId}
-            choices={describePeople(users)}
-            placeholder={reviewTexts.chooseUser}
-            goneText={reviewTexts.goneFromList}
-            mistake={isChecked && isUserMissing ? reviewTexts.userMistake : undefined}
-            onValue={form.chooseUser}
-          />
+          <WhoField label={reviewTexts.user} value={entered.userId} users={users} isMissing={isChecked && isUserMissing} mistake={reviewTexts.userMistake} onValue={form.chooseUser} />
         </Card>
         {warehouses.map((warehouse) => (
           <WarehouseCard key={warehouse.warehouseId} warehouse={warehouse} keyOf={keyOf} Row={Row} chosen={chosenKeys} changed={entered.changed} now={now} onChoose={form.setChosen} />

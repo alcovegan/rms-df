@@ -18,7 +18,7 @@ export function addQuestion<Answer extends z.ZodType>(
   app: FastifyInstance,
   { url, summary, access, answer, read }: QuestionOptions<Answer>,
 ): void {
-  app.get(url, { config: { access }, schema: { summary, response: { 200: answer, 503: apiErrorSchema } } }, async (request, reply) => {
+  app.get(url, { config: { access }, schema: { summary, response: { 200: answer, 401: apiErrorSchema, 503: apiErrorSchema } } }, async (request, reply) => {
     reply.header('cache-control', 'no-store');
     try {
       return await read();

@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify';
 
 declare module 'fastify' {
   interface FastifyContextConfig {
-    /** What a person needs to use the route. It is not enforced yet: that comes together with the login. */
+    /** What a person needs to use the route. It is not enforced yet: that comes together with the roles, ticket 19. */
     readonly access: AccessDeclaration;
   }
 }

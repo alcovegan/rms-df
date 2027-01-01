@@ -1,5 +1,6 @@
 import type { ComponentType, ReactNode } from 'react';
 
+import type { PersonalForm } from '../forms/personal-forms.ts';
 import type { ServerAnswer } from '../lib/ask-server.ts';
 import type { Memory, Pause } from '../lib/use-question.ts';
 import type { Place } from './place.ts';
@@ -30,7 +31,7 @@ export interface AskedList {
 
 /** A page on which people choose what they have looked at. Lives outside of the components, so it is always the same. */
 export interface ReviewedThings<List extends AskedList, One, Seen extends SeenFacts, Body extends { readonly id: string }> {
-  readonly form: ReviewForm<One, Seen, Body>;
+  readonly formOf: PersonalForm<ReviewForm<One, Seen, Body>>;
   readonly memory: Memory<List>;
   readonly ask: (request: typeof fetch, askedAfter?: string) => Promise<ServerAnswer<List>>;
   readonly pause: Pause<List>;

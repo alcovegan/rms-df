@@ -17,7 +17,7 @@ import { createRecipeRecorder } from './recipes/recipe-store.ts';
 import { createCostingStore } from './sales/costing-store.ts';
 import { createShiftReader } from './sales/shift-reader.ts';
 import { startWriteOff, type WriteOff } from './sales/write-off.ts';
-import { readServerSettings, readTillSettings, readVersion } from './settings.ts';
+import { readAddress, readServerSettings, readTillSettings, readVersion } from './settings.ts';
 import { createReviewRecorder } from './shortages/review-store.ts';
 import { createShortageReader } from './shortages/shortage-reader.ts';
 import { createCookingRecorder } from './stock/cooking-store.ts';
@@ -33,8 +33,14 @@ import { type Exchange, NOT_ASKED_YET, startExchange } from './till/exchange.ts'
 import { createShiftStore } from './till/shift-store.ts';
 import { createRiseReviewRecorder } from './to-deal-with/rise-review-store.ts';
 import { createToDealWithReader } from './to-deal-with/to-deal-with-reader.ts';
+import { createInvitationStore } from './users/invitation-store.ts';
+import { createPasswordQueue } from './users/password-queue.ts';
+import { createPersonEditor } from './users/person-store.ts';
+import { createSessionStore } from './users/session-store.ts';
 import { createUserStore } from './users/user-store.ts';
 
+/** Every password takes a core and 32 MiB for a tenth of a second. Whoever comes while so many wait already is told to come again. */
+const PASSWORDS = { atOnce: 2, mostWaiting: 100 };
 /** The database may hang while the server is stopping, and there may be nobody left to kill the server. */
 const STOP_LIMIT_MS = 5_000;
 
@@ -47,6 +53,7 @@ if (process.connected === false) endWithParent();
 
 const { host, port, databaseUrl } = readServerSettings(process.env);
 const version = readVersion(process.env);
+const isSecure = readAddress(process.env)?.startsWith('https:') ?? false;
 const { pollSeconds, retrySeconds, ...tillAccess } = readTillSettings(process.env);
 const database = openDatabase({
   url: databaseUrl,
@@ -61,6 +68,7 @@ const ofDays = { ...database, dayOf, startOf: createDayStart(tillAccess.timeZone
 const store = createShiftStore(database);
 const reader = createShiftReader(database);
 const recordRecipe = createRecipeRecorder(database);
+const signingIn = { ...database, inTurn: createPasswordQueue(PASSWORDS) };
 let writeOff: WriteOff | undefined;
 let exchange: Exchange | undefined;
 const readExchangeReport = () => exchange?.report ?? NOT_ASKED_YET;
@@ -71,6 +79,7 @@ const app = await buildApp({
   shifts: { readShifts: () => reader.readShifts(), readExchangeReport },
   shift: reader,
   menu: { readDishes: createDishReader({ ...database, dayOf }) },
+  people: { ...createSessionStore(signingIn), ...createInvitationStore(signingIn), ...createPersonEditor(database), isSecure },
   stock: {
     ...createUserStore(database),
     reader: createStockReader(database),

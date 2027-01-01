@@ -19,7 +19,7 @@ import { join } from 'node:path';
 
 import { messageOf } from '../messages.ts';
 import { serverDatabaseUrl, withoutDatabaseVariables } from '../server-database.ts';
-import { type DevSettings, loadEnvironmentFile, readDevSettings, REPOSITORY_ROOT } from '../settings.ts';
+import { type DevSettings, loadEnvironmentFile, readDevSettings, readPageAddress, REPOSITORY_ROOT } from '../settings.ts';
 import { serverTillVariables, trainingTillEnvironment, withoutTillVariables } from '../till-variables.ts';
 import { checkDocker, clearEarlierStart, createDatabasePart } from './database.ts';
 import { type Part, runParts, type RunResult } from './lifecycle.ts';
@@ -105,6 +105,7 @@ function createParts(settings: DevSettings): Part[] {
       ...serverTillVariables(process.env, ports.TRAINING_TILL_PORT),
       HOST,
       DATABASE_URL: serverDatabaseUrl(process.env, ports.DATABASE_PORT),
+      RMS_ADDRESS: readPageAddress(process.env),
     },
     url: `http://${HOST}:${ports.PORT}/api/system/status`,
     log: createLog('сервер'),

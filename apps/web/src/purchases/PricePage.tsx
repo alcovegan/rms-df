@@ -3,6 +3,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { PURCHASES_ADDRESS } from '@/addresses.ts';
 import { AppLink } from '@/components/AppLink.tsx';
 import { PageHeading } from '@/components/PageHeading.tsx';
+import { usePersonalForm } from '@/forms/personal-forms.ts';
 import { RecordedCard } from '@/forms/RecordedCard.tsx';
 import { mainButton, secondButton } from '@/lib/button-look.ts';
 import { exactNumberSchema } from '@/lib/exact-number.ts';
@@ -14,7 +15,7 @@ import { useChoices } from '@/stock/use-choices.ts';
 
 import { askSuppliers, findPricesInForce, suppliersMemory, type SuppliersReport } from './ask-suppliers.ts';
 import { NoSuppliers } from './NoSuppliers.tsx';
-import { priceForm, type PriceFormState, type SentPrice } from './price-form.ts';
+import { priceFormOf, type PriceFormState, type SentPrice } from './price-form.ts';
 import { PriceFields } from './PriceFields.tsx';
 import { describeTerm } from './term.ts';
 import { describeNothingToday, priceFate, priceFormTexts as texts } from './texts.ts';
@@ -24,8 +25,9 @@ const USUAL_PAUSE_MS = 30_000;
 const pause = ({ suppliers }: SuppliersReport) => (suppliers.length > 0 ? USUAL_PAUSE_MS : PAUSE_MS);
 
 export function PricePage() {
+  const priceForm = usePersonalForm(priceFormOf);
   const formState = useSyncExternalStore(priceForm.subscribe, priceForm.getState);
-  useEffect(() => priceForm.open(), []);
+  useEffect(() => priceForm.open(), [priceForm]);
   const suppliers = useQuestion(suppliersMemory, ask, pause);
   const { phase } = formState;
 
@@ -44,6 +46,7 @@ interface OpenPriceProps {
 
 /** The form itself, as soon as there is something to choose from. */
 function OpenPrice({ formState, suppliers }: OpenPriceProps) {
+  const priceForm = usePersonalForm(priceFormOf);
   const { phase } = formState;
   const refusal = phase.name === 'editing' ? phase.refusal : undefined;
   const lists = useChoices(refusal === 'user_unknown' || refusal === 'not_found');
@@ -66,6 +69,7 @@ interface RecordedPriceProps {
 }
 
 function RecordedPrice({ sent: { body }, report }: RecordedPriceProps) {
+  const { startNext } = usePersonalForm(priceFormOf);
   const { choices } = useChoices(false);
   const supplier = report?.suppliers.find(({ id }) => id === body.supplierId);
   const item = choices?.stockItems.find(({ id }) => id === body.stockItemId);
@@ -78,7 +82,7 @@ function RecordedPrice({ sent: { body }, report }: RecordedPriceProps) {
           <AppLink href={PURCHASES_ADDRESS} className={mainButton}>
             {texts.openPurchases}
           </AppLink>
-          <button type="button" onClick={priceForm.startNext} className={secondButton}>
+          <button type="button" onClick={startNext} className={secondButton}>
             {texts.next}
           </button>
         </>

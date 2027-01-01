@@ -7,7 +7,11 @@ import {
   type AuditedChange,
   type AuditedDocument,
   type AuditedFoodCostTarget,
+  type AuditedInvitation,
   type AuditedOrder,
+  type AuditedPassword,
+  type AuditedPerson,
+  type AuditedPersonChange,
   type AuditedPriceRiseReview,
   type AuditedRecipe,
   type AuditedShift,
@@ -96,7 +100,28 @@ export interface ChangeEntry extends AuthoredFacts, Omit<AuditedChange, 'lines'>
   readonly lines: never[];
 }
 
-export type AuditEntry = AdditionEntry | ChangeEntry | DocumentEntry | RecipeEntry | ShiftEntry | AgreedPriceEntry | OrderEntry | FoodCostTargetEntry | ShortageReviewEntry | PriceRiseReviewEntry;
+/** About the people themselves. Phone numbers as they were at that moment. */
+export interface PersonEntry extends AuthoredFacts, Omit<AuditedPerson, 'lines'> {
+  readonly action: 'user_added';
+  readonly lines: never[];
+}
+
+export interface PersonChangeEntry extends AuthoredFacts, Omit<AuditedPersonChange, 'lines'> {
+  readonly action: 'user_changed';
+  readonly lines: never[];
+}
+
+export interface InvitationEntry extends AuthoredFacts, Omit<AuditedInvitation, 'lines'> {
+  readonly action: 'invitation_given';
+  readonly lines: never[];
+}
+
+export interface PasswordEntry extends AuthoredFacts, Omit<AuditedPassword, 'lines'> {
+  readonly action: 'password_set';
+  readonly lines: never[];
+}
+
+export type AuditEntry = PersonEntry | PersonChangeEntry | InvitationEntry | PasswordEntry | AdditionEntry | ChangeEntry | DocumentEntry | RecipeEntry | ShiftEntry | AgreedPriceEntry | OrderEntry | FoodCostTargetEntry | ShortageReviewEntry | PriceRiseReviewEntry;
 
 function isDocumentAction(action: string): action is DocumentAction {
   return DOCUMENT_ACTIONS.some((known) => known === action);
@@ -107,7 +132,11 @@ function describeEntry({ id, at, action, documentId, content }: typeof auditLog.
   if (action === 'shift_corrected' && 'shift' in content) return { ...content, ...facts, action, userName: null, lines: [] };
   if (userName !== null) {
     if (action === 'structure_added' && 'sent' in content) return { ...content, ...facts, action, userName, lines: [] };
-    if (action === 'structure_changed' && 'changes' in content) return { ...content, ...facts, action, userName, lines: [] };
+    if (action === 'structure_changed' && 'structureId' in content) return { ...content, ...facts, action, userName, lines: [] };
+    if (action === 'user_added' && 'addedUserId' in content) return { ...content, ...facts, action, userName, lines: [] };
+    if (action === 'user_changed' && 'changedUserId' in content) return { ...content, ...facts, action, userName, lines: [] };
+    if (action === 'invitation_given' && 'invitedUserId' in content) return { ...content, ...facts, action, userName, lines: [] };
+    if (action === 'password_set' && 'passwordOfUserId' in content) return { ...content, ...facts, action, userName, lines: [] };
     if (action === 'food_cost_target_recorded' && 'foodCostTargetId' in content) return { ...content, ...facts, action, userName, lines: [] };
     if (action === 'recipe_recorded' && 'validFrom' in content && !('agreedPriceId' in content) && !('foodCostTargetId' in content)) return { ...content, ...facts, action, userName };
     if (action === 'agreed_price_recorded' && 'agreedPriceId' in content) return { ...content, ...facts, action, userName, lines: [] };

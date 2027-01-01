@@ -1,8 +1,9 @@
 import { z } from 'zod';
 
 import { type SendingOutcome, sendToServer } from '../forms/send.ts';
-import { createSendingForm, type FormState, type SendingForm } from '../forms/sending-form.ts';
-import { openStorage, type TextStorage } from '../lib/storage.ts';
+import { personalForms } from '../forms/personal-forms.ts';
+import { createSendingForm, type FormOwner, type FormState, type SendingForm } from '../forms/sending-form.ts';
+import type { TextStorage } from '../lib/storage.ts';
 import type { AgreedPrice } from './ask-suppliers.ts';
 import { type EnteredOrder, type EnteredOrderLine, enteredOrderSchema, findPriceOf, hasOrderContent, orderBodySchema, toOrderBody } from './entered-order.ts';
 import type { RefusedPrices } from './refused-prices.ts';
@@ -38,7 +39,7 @@ export interface OrderForm extends Omit<Form, 'change' | 'adjust' | 'suggest'> {
   readonly getRefusedPrices: () => RefusedPrices | undefined;
 }
 
-export interface OrderFormOptions {
+export interface OrderFormOptions extends FormOwner {
   readonly storage: TextStorage | undefined;
   readonly storageKey: string;
   /** Never rejects. */
@@ -105,9 +106,10 @@ export function createOrderForm({ send, ...options }: OrderFormOptions): OrderFo
   };
 }
 
-export const orderForm = createOrderForm({
-  storage: openStorage('sessionStorage'),
-  storageKey: 'rms:draft:purchase_order',
-  send: ({ userId, body }) => sendToServer(fetch, { url: '/api/purchase-orders', userId, body, answer: recordedSchema }),
-  createId: () => crypto.randomUUID(),
-});
+export const orderFormOf = personalForms((common) =>
+  createOrderForm({
+    ...common,
+    storageKey: 'rms:draft:purchase_order',
+    send: ({ userId, body }) => sendToServer(fetch, { url: '/api/purchase-orders', userId, body, answer: recordedSchema }),
+  }),
+);

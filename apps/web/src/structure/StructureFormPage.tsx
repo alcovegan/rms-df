@@ -7,6 +7,7 @@ import { ConnectionNotice } from '@/components/ConnectionNotice.tsx';
 import { EmptyCard } from '@/components/EmptyCard.tsx';
 import { LoadingCard } from '@/components/LoadingCard.tsx';
 import { PageHeading } from '@/components/PageHeading.tsx';
+import { usePersonalForm } from '@/forms/personal-forms.ts';
 import { mainButton } from '@/lib/button-look.ts';
 import { decodeId } from '@/lib/decode-id.ts';
 import { cn } from '@/lib/utils.ts';
@@ -31,7 +32,7 @@ export function StructureFormPage() {
 }
 
 function FormOf({ kind, id }: PartInAddress) {
-  const form = structureFormOf(kind, id);
+  const form = usePersonalForm(structureFormOf, kind, id);
   const formState = useSyncExternalStore(form.subscribe, form.getState);
   useEffect(() => form.open(), [form]);
   const { phase } = formState;

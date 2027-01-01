@@ -16,6 +16,7 @@
     "db:generate": "cd apps/server && node --run db:generate --",
     "db:migrate": "node scripts/migrate.ts",
     "group:create": "node scripts/create-group.ts",
+    "owner:invite": "node scripts/invite-owner.ts",
     "stock:recalculate": "node scripts/recalculate-stock.ts",
     "till:sell": "node scripts/till-sell.ts",
     "till:close": "node scripts/till-close.ts",

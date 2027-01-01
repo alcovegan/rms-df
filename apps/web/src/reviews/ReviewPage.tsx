@@ -8,6 +8,7 @@ import { ConnectionNotice } from '@/components/ConnectionNotice.tsx';
 import { EmptyCard } from '@/components/EmptyCard.tsx';
 import { LoadingCard } from '@/components/LoadingCard.tsx';
 import { PageHeading } from '@/components/PageHeading.tsx';
+import { usePersonalForm } from '@/forms/personal-forms.ts';
 import type { NoticeText } from '@/forms/texts.ts';
 import { mainButton, secondButton } from '@/lib/button-look.ts';
 import { requestUntil } from '@/lib/request-until.ts';
@@ -43,7 +44,8 @@ interface ReviewPageProps<List extends AskedList, One, Seen extends SeenFacts, B
 }
 
 export function ReviewPage<List extends AskedList, One, Seen extends SeenFacts, Body extends { readonly id: string }>({ things, part }: ReviewPageProps<List, One, Seen, Body>) {
-  const { form, warehousesOf, ofVenues, describeNothing, texts } = things;
+  const { formOf, warehousesOf, ofVenues, describeNothing, texts } = things;
+  const form = usePersonalForm(formOf);
   const formState = useSyncExternalStore(form.subscribe, form.getState);
   useEffect(() => form.open(), [form]);
   const { phase } = formState;
@@ -71,7 +73,7 @@ export function ReviewPage<List extends AskedList, One, Seen extends SeenFacts, 
         {trouble && <ConnectionNotice state={trouble}>{list && people.data ? reviewTexts.olderData : isUnsettled && reviewFate.unknownWithoutForm}</ConnectionNotice>}
       </div>
       {warehouses && (isListed || isUnsettled) && people.data && (
-        <ReviewFields things={things} formState={formState} users={people.data.users} warehouses={warehouses} now={now} doneCount={doneCount} />
+        <ReviewFields things={things} form={form} formState={formState} users={people.data.users} warehouses={warehouses} now={now} doneCount={doneCount} />
       )}
       {!(list && people.data) && !trouble && <LoadingCard text={texts.loading} />}
       {list && people.data && !isListed && !isUnsettled && (doneCount === undefined ? describeNothing(list, now, part !== undefined) : <AllReviewed text={texts.allReviewed} morningAddress={morningAddress} />)}

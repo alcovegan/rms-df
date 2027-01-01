@@ -4,7 +4,7 @@ import type { z } from 'zod';
 export type TextStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 /** A browser may forbid the storage altogether, and then even a look at it is an error. */
-export function openStorage(name: 'localStorage' | 'sessionStorage'): TextStorage | undefined {
+export function openStorage(name: 'localStorage' | 'sessionStorage'): Storage | undefined {
   try {
     return window[name];
   } catch {

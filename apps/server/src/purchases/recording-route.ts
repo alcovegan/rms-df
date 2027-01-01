@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 import { answerDatabaseFailure, RECORDING_ERRORS } from '../api-errors.ts';
 import { CREATED, REFUSALS, REPEATED } from '../refusals.ts';
-import { type FindUser, requireUser, userOf } from '../users/identify-user.ts';
+import { userOf } from '../users/identify-user.ts';
 import { purchaseOrderSchema, toOrder } from './order-body.ts';
 import type { OrderOutcome, RecordOrder } from './order-store.ts';
 import { agreedPriceSchema, toAgreedPrice } from './price-body.ts';
@@ -14,7 +14,6 @@ const recordedSchema = z.object({ id: z.uuid() }).meta({ id: 'RecordedPurchase' 
 const ANSWERS = { [CREATED]: recordedSchema, [REPEATED]: recordedSchema, ...RECORDING_ERRORS } as const;
 
 export interface PurchasesRecordingOptions {
-  readonly findUser: FindUser;
   readonly recordAgreedPrice: RecordAgreedPrice;
   readonly recordOrder: RecordOrder;
 }
@@ -32,8 +31,7 @@ async function answerRecording(request: FastifyRequest, reply: FastifyReply, id:
   }
 }
 
-export const purchasesRecordingRoute: FastifyPluginAsyncZod<PurchasesRecordingOptions> = async (app, { findUser, recordAgreedPrice, recordOrder }) => {
-  requireUser(app, findUser);
+export const purchasesRecordingRoute: FastifyPluginAsyncZod<PurchasesRecordingOptions> = async (app, { recordAgreedPrice, recordOrder }) => {
   app.post(
     '/api/agreed-prices',
     {

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ChoiceField } from '@/components/fields.tsx';
 import { Card } from '@/components/ui/card.tsx';
 import { ActionBar, MainButton, PhaseNotice } from '@/forms/FormParts.tsx';
+import { WhoField } from '@/forms/WhoField.tsx';
 import { useChecking } from '@/forms/use-checking.ts';
 import { secondButton } from '@/lib/button-look.ts';
 import { formatMoney } from '@/lib/format.ts';
@@ -28,7 +29,6 @@ import {
 import { findNewReceipts, findNotCome, findOrderLine } from './order-lines.ts';
 import { AlreadyReceived, NotCome, OrderHint, PostponedOrder, type ReceivableOrders, UnknownOrder } from './OrderOfReceipt.tsx';
 import { ForeignDraft } from './ForeignDraft.tsx';
-import { describePeople } from './people.ts';
 import { arrivalTexts, choiceMistakes, describeTooLong, documentTexts, formTexts, refusalTexts, whichIsOpenedTexts } from './texts.ts';
 import { useChosenWarehouse } from './use-chosen-warehouse.ts';
 
@@ -144,15 +144,7 @@ export function DocumentFields({ kind, form, formState: { entered, phase }, choi
       {/* While the fate of the document is not known, nobody may change it. */}
       <fieldset ref={fields} disabled={phase.name !== 'editing'} className="flex min-w-0 flex-col gap-3">
         <Card className="grid gap-4 p-4 shadow-card ring-0 sm:p-5 md:grid-cols-2">
-          <ChoiceField
-            label={texts.user}
-            value={entered.userId}
-            choices={describePeople(choices.users)}
-            placeholder={formTexts.chooseUser}
-            goneText={formTexts.goneFromList}
-            mistake={isChecked && mistakes.isUserMissing ? choiceMistakes.user : undefined}
-            onValue={(userId) => form.choose({ userId })}
-          />
+          <WhoField label={texts.user} value={entered.userId} users={choices.users} isMissing={isChecked && mistakes.isUserMissing} onValue={(userId) => form.choose({ userId })} />
           <ChoiceField
             label={formTexts.warehouse}
             value={entered.warehouseId}

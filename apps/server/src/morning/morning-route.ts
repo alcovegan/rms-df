@@ -22,7 +22,7 @@ const dayParams = z.object({
   id: idSchema,
   day: daySchema.refine((day) => day >= EARLIEST_DAY).describe('An accounting day of the till, from the year 2000 until today'),
 });
-const REFUSED = { 400: apiErrorSchema, 404: apiErrorSchema, 503: apiErrorSchema } as const;
+const REFUSED = { 400: apiErrorSchema, 401: apiErrorSchema, 404: apiErrorSchema, 503: apiErrorSchema } as const;
 
 const NO_DAY = {
   not_found: { status: 404, error: 'not_found' },

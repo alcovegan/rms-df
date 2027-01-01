@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { answerDatabaseFailure, RECORDING_ERRORS } from '../api-errors.ts';
 import { CREATED, REFUSALS, REPEATED } from '../refusals.ts';
 import { exactNumberSchema } from '../stock/stock-schemas.ts';
-import { type FindUser, requireUser, userOf } from '../users/identify-user.ts';
+import { userOf } from '../users/identify-user.ts';
 import { foodCostTargetSchema, toTarget } from './target-body.ts';
 import type { RecordTarget } from './target-store.ts';
 
@@ -18,12 +18,10 @@ const recordedSchema = z
   .meta({ id: 'FoodCostTarget' });
 
 export interface TargetRouteOptions {
-  readonly findUser: FindUser;
   readonly recordTarget: RecordTarget;
 }
 
-export const targetRoute: FastifyPluginAsyncZod<TargetRouteOptions> = async (app, { findUser, recordTarget }) => {
-  requireUser(app, findUser);
+export const targetRoute: FastifyPluginAsyncZod<TargetRouteOptions> = async (app, { recordTarget }) => {
   app.post(
     '/api/food-cost-targets',
     {

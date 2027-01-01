@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import type { SendingOutcome } from '../forms/send.ts';
-import { createSendingForm, type FormState, type SendingForm } from '../forms/sending-form.ts';
+import { createSendingForm, type FormOwner, type FormState, type SendingForm } from '../forms/sending-form.ts';
 import type { TextStorage } from '../lib/storage.ts';
 
 /** What of a thing has to stay as it was, so that somebody who has chosen it has still seen it: texts of the server by name. */
@@ -33,7 +33,7 @@ export interface ReviewForm<One, Seen extends SeenFacts, Body> extends Omit<Form
   readonly follow: (open: readonly One[]) => void;
 }
 
-export interface ReviewFormOptions<Body> {
+export interface ReviewFormOptions<Body> extends FormOwner {
   readonly storage: TextStorage | undefined;
   /** Never rejects. */
   readonly send: (sent: SentReview<Body>) => Promise<SendingOutcome<RecordedReview>>;

@@ -3,14 +3,14 @@ import { z } from 'zod';
 
 import { answerDatabaseFailure, apiErrorSchema, RECORDING_ERRORS } from '../api-errors.ts';
 import { CREATED, REFUSALS, REPEATED } from '../refusals.ts';
-import { type FindUser, requireUser, userOf } from '../users/identify-user.ts';
+import { userOf } from '../users/identify-user.ts';
 import type { CountReader } from './count-reader.ts';
 import type { RecordCount } from './count-store.ts';
 import { idSchema, stockCountSchema, toCount } from './document-body.ts';
 import { countedItemsSchema, countSheetSchema, recordedCountSchema, shownCountSchema } from './stock-schemas.ts';
 
 const SEES_STOCK = { section: 'stock', level: 'sees' } as const;
-const READING_ERRORS = { 400: apiErrorSchema, 404: apiErrorSchema, 503: apiErrorSchema } as const;
+const READING_ERRORS = { 400: apiErrorSchema, 401: apiErrorSchema, 404: apiErrorSchema, 503: apiErrorSchema } as const;
 
 /** What there is to be counted, when that was done last, and what the counts have found. Only the last one tells quantities. */
 export const countsRoute: FastifyPluginAsyncZod<CountReader> = async (app, { readCountSheet, readCountedItems, readCount }) => {
@@ -79,12 +79,10 @@ export const countsRoute: FastifyPluginAsyncZod<CountReader> = async (app, { rea
 };
 
 export interface CountRecordingOptions {
-  readonly findUser: FindUser;
   readonly recordCount: RecordCount;
 }
 
-export const countRecordingRoute: FastifyPluginAsyncZod<CountRecordingOptions> = async (app, { findUser, recordCount }) => {
-  requireUser(app, findUser);
+export const countRecordingRoute: FastifyPluginAsyncZod<CountRecordingOptions> = async (app, { recordCount }) => {
   app.post(
     '/api/stock-counts',
     {

@@ -9,12 +9,12 @@ import { ChoiceField } from '@/components/fields.tsx';
 import { LoadingCard } from '@/components/LoadingCard.tsx';
 import { Card } from '@/components/ui/card.tsx';
 import { ActionBar, MainButton, PhaseNotice } from '@/forms/FormParts.tsx';
+import { WhoField } from '@/forms/WhoField.tsx';
 import { useChecking } from '@/forms/use-checking.ts';
 import { useLeftFields } from '@/forms/use-left-fields.ts';
 import { mainButton, secondButton } from '@/lib/button-look.ts';
 import { cn } from '@/lib/utils.ts';
 import type { Choices } from '@/stock/ask-stock.ts';
-import { describePeople } from '@/stock/people.ts';
 import { rememberWarehouse } from '@/stock/remembered-warehouse.ts';
 
 import type { CountForm, CountFormState } from './count-form.ts';
@@ -87,15 +87,7 @@ export function CountFields({ form, formState: { entered, phase }, choices }: Co
       {/* While the fate of the count is not known, nobody may change it. */}
       <fieldset ref={fields} disabled={!isEditing} className="flex min-w-0 flex-col gap-3">
         <Card className="grid gap-4 p-4 shadow-card ring-0 sm:p-5 md:grid-cols-2">
-          <ChoiceField
-            label={texts.user}
-            value={userId}
-            choices={describePeople(choices.users)}
-            placeholder={texts.chooseUser}
-            goneText={texts.goneFromList}
-            mistake={isChecked && !user ? countMistakes.user : undefined}
-            onValue={form.chooseUser}
-          />
+          <WhoField label={texts.user} value={userId} users={choices.users} isMissing={isChecked && !user} onValue={form.chooseUser} />
           <ChoiceField
             label={texts.warehouse}
             value={warehouseId}

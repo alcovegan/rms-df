@@ -23,4 +23,9 @@ export const appTexts = {
   shifts: 'Смены',
   shift: 'Смена',
   system: 'Состояние системы',
+  signIn: 'Вход',
+  invite: 'Новый пароль',
+  me: 'Вы',
+  employees: 'Сотрудники',
+  loading: 'Загружаем…',
 } as const;

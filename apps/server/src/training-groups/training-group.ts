@@ -3,7 +3,8 @@ import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Client } from 'pg';
 
 import * as tables from '../database/schema.ts';
-import { findMissingPart, isEmpty, type MissingPart, type StoredGroup, type TrainingGroup } from './group-content.ts';
+import { findMissingPart, isEmpty, isStructureOf, type MissingPart, type StoredGroup, type TrainingGroup } from './group-content.ts';
+import { completeAccess } from './training-access.ts';
 
 const CONNECT_TIMEOUT_MS = 5_000;
 const QUERY_TIMEOUT_MS = 10_000;
@@ -13,7 +14,7 @@ const LOCK_ID = 20_261_224;
 export type FillResult =
   | { readonly state: 'filled' }
   /** The group was there, but from an earlier version of RMS. */
-  | { readonly state: 'completed'; readonly added: MissingPart }
+  | { readonly state: 'completed'; readonly added: MissingPart; readonly accessCount: number }
   | { readonly state: 'not-migrated' }
   | { readonly state: 'not-empty' };
 
@@ -25,6 +26,8 @@ const TABLES = [
   tables.venueBrands,
   tables.warehouses,
   tables.users,
+  tables.userAccess,
+  tables.userPasswords,
   tables.stockItems,
   tables.recipes,
   tables.recipeIngredients,
@@ -35,6 +38,8 @@ const TABLES = [
   tables.suppliers,
   tables.agreedPrices,
 ];
+
+const NOTHING: MissingPart = { users: [], stockItems: [] };
 
 type Transaction = Parameters<Parameters<NodePgDatabase['transaction']>[0]>[0];
 
@@ -127,13 +132,15 @@ export async function fillWithTrainingGroup(databaseUrl: string, group: Training
       if (!(await isMigrated(transaction))) return { state: 'not-migrated' };
       const stored = await readGroup(transaction);
       if (!isEmpty(stored)) {
+        if (!isStructureOf(stored, group)) return { state: 'not-empty' };
         const missing = findMissingPart(stored, group);
-        if (!missing) return { state: 'not-empty' };
-        await writeContent(transaction, missing);
-        return { state: 'completed', added: missing };
+        if (missing) await writeContent(transaction, missing);
+        const accessCount = await completeAccess(transaction, group);
+        return missing || accessCount > 0 ? { state: 'completed', added: missing ?? NOTHING, accessCount } : { state: 'not-empty' };
       }
       await writeStructure(transaction, group);
       await writeContent(transaction, group);
+      await completeAccess(transaction, group);
       return { state: 'filled' };
     });
   } finally {

@@ -8,6 +8,8 @@ const RECIPE_TURN = 3;
 const SUPPLIER_TURN = 4;
 const TARGET_TURN = 5;
 const STRUCTURE_TURN = 6;
+const PEOPLE_TURN = 7;
+const SIGN_IN_TURN = 8;
 
 /*
  * Turns are taken with advisory locks and not with locks of rows: those need the right to update the table. PostgreSQL
@@ -17,6 +19,7 @@ const STRUCTURE_TURN = 6;
 
 const ALL_RECIPES = 'all';
 const WHOLE_STRUCTURE = 'all';
+const ALL_PEOPLE = 'all';
 /** The turn of all sales that take from no warehouse, because nobody knows their point of sale. */
 const NO_WAREHOUSE = 'none';
 
@@ -67,4 +70,17 @@ export async function waitForTargetsOf(transaction: NodePgDatabase, venueId: str
 /** From here on nobody else adds to the structure of the group or corrects it: two people must not make one name twice. */
 export async function waitForStructure(transaction: NodePgDatabase): Promise<void> {
   await waitForTurn(transaction, STRUCTURE_TURN, WHOLE_STRUCTURE);
+}
+
+/**
+ * From here on nobody else adds or corrects a person, invites one, sets a password or begins a session: a session must not
+ * begin with a password that is being replaced.
+ */
+export async function waitForPeople(transaction: NodePgDatabase): Promise<void> {
+  await waitForTurn(transaction, PEOPLE_TURN, ALL_PEOPLE);
+}
+
+/** From here on nobody else tries to sign in with this number: of many attempts at once every one counts. */
+export async function waitForAttemptsOf(transaction: NodePgDatabase, phone: string): Promise<void> {
+  await waitForTurn(transaction, SIGN_IN_TURN, phone);
 }
