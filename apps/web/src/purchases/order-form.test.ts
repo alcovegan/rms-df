@@ -28,15 +28,15 @@ function reportWith(id: string, price: '350' | '365' = '350'): SuppliersReport {
 }
 const PRICES = findPricesInForce(reportWith('chicken-1'), 'farm');
 const FRESH = findPricesInForce(reportWith('chicken-2', '365'), 'farm');
-const CHOICES = { users: [{ id: 'anna', name: 'Анна', position: '' }], warehouses: [{ id: 'pizza', name: 'Склад', venueName: null }] };
+const CHOICES = { warehouses: [{ id: 'pizza', name: 'Склад', venueName: null }] };
 
 function openForm(...outcomes: Awaited<ReturnType<OrderFormOptions['send']>>[]) {
   const send = vi.fn<OrderFormOptions['send']>().mockResolvedValue({ state: 'recorded', id: 'order' });
   for (const outcome of outcomes) send.mockResolvedValueOnce(outcome);
   let lastId = 0;
-  const form = createOrderForm({ storage: undefined, storageKey: 'order', send, createId: () => `id-${(lastId += 1)}` });
+  const form = createOrderForm({ owner: 'anna', storage: undefined, storageKey: 'order', send, createId: () => `id-${(lastId += 1)}` });
   const fill = () => {
-    form.choose({ userId: 'anna', warehouseId: 'pizza', supplierId: 'farm' });
+    form.choose({ warehouseId: 'pizza', supplierId: 'farm' });
     form.addLine();
     const [first, second] = form.getState().entered.lines;
     const [chicken, egg] = PRICES;
@@ -92,7 +92,7 @@ describe('a new price that comes by itself while the order is being written', ()
     const opened = openForm(...outcomes);
     const { form } = opened;
     const line = () => form.getState().entered.lines[0];
-    form.choose({ userId: 'anna', warehouseId: 'pizza' });
+    form.choose({ warehouseId: 'pizza' });
     form.chooseSupplier('farm', PRICES);
     form.changeLine(line()?.key ?? '', { quantity: '10' });
     const [chicken] = PRICES;
@@ -175,9 +175,9 @@ describe('a price that has changed since the page has shown it', () => {
   test('is told also if the page was loaded again before the answer', async () => {
     const values = new Map<string, string>();
     const storage = { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => void values.set(key, value), removeItem: (key: string) => void values.delete(key) };
-    const open = (send: OrderFormOptions['send']) => createOrderForm({ storage, storageKey: 'order', send, createId: () => 'id' });
+    const open = (send: OrderFormOptions['send']) => createOrderForm({ owner: 'anna', storage, storageKey: 'order', send, createId: () => 'id' });
     const first = open(async () => ({ state: 'unknown', trouble: 'server-down' }));
-    first.choose({ userId: 'anna', warehouseId: 'pizza', supplierId: 'farm' });
+    first.choose({ warehouseId: 'pizza', supplierId: 'farm' });
     first.changeLine('id', { quantity: '1' });
     const [seen] = PRICES;
     if (seen) first.chooseItem('id', seen);
@@ -220,12 +220,11 @@ describe('mistakes', () => {
   });
 
   test('nothing is filled in', () => {
-    expect(find({ userId: '', warehouseId: '', supplierId: '', lines: [line('', '')] })).toMatchObject({
-      isUserMissing: true,
+    expect(find({ userId: 'anna', warehouseId: '', supplierId: '', lines: [line('', '')] })).toMatchObject({
       isWarehouseMissing: true,
       isSupplierMissing: true,
       lines: [{ stockItemId: 'missing', quantity: 'missing' }],
-      count: 5,
+      count: 4,
     });
   });
 

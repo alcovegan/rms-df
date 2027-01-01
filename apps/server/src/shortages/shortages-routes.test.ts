@@ -1,8 +1,8 @@
 import { afterEach, expect, test, vi } from 'vitest';
 
 import type { App, ShortagesOptions } from '../app.ts';
-import { ANNA } from '../stock/test-support/stock-app.ts';
 import { buildShortagesApp } from './test-support/shortages-app.ts';
+import { ANNA, ANNAS_SESSION, AS_ANNA, cookieOf, NOBODYS_SESSION } from '../users/test-support/signed-in.ts';
 
 const ID = '4b3f5a52-61a7-4c55-9d5e-0c3c0f1f2a10';
 const [COUNT, OIL] = ['019b7000-0000-7000-8000-000000000701', '019b7000-0000-7000-8000-000000000601'];
@@ -20,14 +20,14 @@ async function start(changes: Partial<ShortagesOptions>): Promise<App> {
   return app;
 }
 
-function post(server: App, payload: object, userId = ANNA.id) {
-  return server.inject({ method: 'POST', url: '/api/shortage-reviews', headers: { 'x-rms-user': userId }, payload });
+function post(server: App, payload: object, session = ANNAS_SESSION) {
+  return server.inject({ method: 'POST', url: '/api/shortage-reviews', headers: cookieOf(session), payload });
 }
 
 test('nothing is missing and nobody has ever counted: said as it is, and nobody keeps the answer', async () => {
   const nothing = { cost: '0', lastCountAt: null, warehouses: [] };
   const answer = { ...nothing, lastCounts: [] };
-  const response = await (await start({ readShortages: async () => answer })).inject('/api/shortages');
+  const response = await (await start({ readShortages: async () => answer })).inject({ url: '/api/shortages', headers: AS_ANNA });
   expect([response.statusCode, response.headers['cache-control']]).toEqual([200, 'no-store']);
   expect(response.json()).toMatchObject(nothing);
 });
@@ -38,11 +38,11 @@ test('two warehouses of one name are told apart by venue and city, and the last 
   const shared = { ...warehouse, venueId: null, venueName: null, cityName: null };
   const at = '2026-12-31T09:00:00.000Z';
   const answer = { cost: '2', lastCountAt: at, lastCounts: [{ venueId, at }, { venueId: null, at }], warehouses: [warehouse, shared] };
-  expect((await (await start({ readShortages: async () => answer })).inject('/api/shortages')).json()).toMatchObject(answer);
+  expect((await (await start({ readShortages: async () => answer })).inject({ url: '/api/shortages', headers: AS_ANNA })).json()).toMatchObject(answer);
 });
 
 test('a database that is away is no list without shortages', async () => {
-  const response = await (await start({ readShortages: () => Promise.reject(new Error('no connection')) })).inject('/api/shortages');
+  const response = await (await start({ readShortages: () => Promise.reject(new Error('no connection')) })).inject({ url: '/api/shortages', headers: AS_ANNA });
   expect([response.statusCode, response.json()]).toEqual([503, { error: 'database_unavailable' }]);
 });
 
@@ -69,6 +69,6 @@ test('two hundred go at once, and one more does not', async () => {
 });
 
 test('without a person nothing is recorded', async () => {
-  const response = await post(await start({}), REVIEW, '019b7000-0000-7000-8000-000000000999');
+  const response = await post(await start({}), REVIEW, NOBODYS_SESSION);
   expect([response.statusCode, response.json()]).toEqual([401, { error: 'user_unknown' }]);
 });

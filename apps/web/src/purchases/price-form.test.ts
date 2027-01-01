@@ -5,15 +5,14 @@ import { type EnteredPrice, findPriceMistakes } from './entered-price.ts';
 import { createPriceForm, type PriceFormOptions } from './price-form.ts';
 
 const TODAY = '2026-12-25';
-const CHOICES: Pick<Choices, 'users' | 'stockItems'> = {
-  users: [{ id: 'olga', name: 'Ольга Соколова', position: 'владелец' }],
+const CHOICES: Pick<Choices, 'stockItems'> = {
   stockItems: [{ id: 'chicken', name: 'Куриное филе', unit: 'kg', kind: 'goods' }, { id: 'sauce', name: 'Соус', unit: 'kg', kind: 'preparation' }],
 };
 const ENTERED: EnteredPrice = { userId: 'olga', supplierId: 'farm', stockItemId: 'chicken', price: '350,5', validFrom: null, validTo: '' };
 
 function openForm() {
   const send = vi.fn<PriceFormOptions['send']>().mockResolvedValue({ state: 'recorded', id: 'price' });
-  const form = createPriceForm({ storage: undefined, storageKey: 'price', send, createId: () => 'id' });
+  const form = createPriceForm({ owner: 'olga', storage: undefined, storageKey: 'price', send, createId: () => 'id' });
   form.choose(ENTERED);
   return { form, send };
 }

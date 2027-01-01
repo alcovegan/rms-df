@@ -18,7 +18,6 @@ const databaseDown = () => Response.json({ error: 'database_unavailable' }, { st
 
 describe('the stock', () => {
   const answers = {
-    '/api/users': { users: [{ id: 'anna', name: 'Анна Волкова', position: 'управляющий' }] },
     '/api/stock-items': { stockItems: [{ id: 'chicken', name: 'Куриное филе', unit: 'kg' }] },
     '/api/warehouses': { warehouses: [PIZZA, SUSHI] },
     '/api/warehouses/pizza/stock': { items: [] },
@@ -52,14 +51,12 @@ describe('the stock', () => {
     expect(answer).toEqual({ state: 'answered', data: { warehouses: [], warehouseId: undefined, items: [], isGroupComplete: false } });
   });
 
-  test.each(['/api/users', '/api/stock-items'])('of a group from an earlier version: nothing can be recorded without %s', async (address) => {
-    const nobody = { users: [], stockItems: [] };
-
-    expect(await askStock(serverWith({ ...answers, [address]: nobody }), 'pizza')).toMatchObject({ data: { isGroupComplete: false } });
+  test('of a group from an earlier version: nothing can be recorded without items', async () => {
+    expect(await askStock(serverWith({ ...answers, '/api/stock-items': { stockItems: [] } }), 'pizza')).toMatchObject({ data: { isGroupComplete: false } });
   });
 
   test('a stock with something in it is shown without any more questions', async () => {
-    const { '/api/users': _users, '/api/stock-items': _items, ...rest } = answers;
+    const { '/api/stock-items': _items, ...rest } = answers;
 
     expect(await askStock(serverWith(rest), 'sushi')).toMatchObject({ data: { items: [ROW], isGroupComplete: true } });
   });
@@ -73,18 +70,17 @@ describe('the stock', () => {
 
 describe('what a document is put together from', () => {
   const answers = {
-    '/api/users': { users: [{ id: 'anna', name: 'Анна Волкова', position: 'управляющий' }] },
     '/api/warehouses': { warehouses: [PIZZA] },
     '/api/stock-items': { stockItems: [{ id: 'chicken', name: 'Куриное филе', unit: 'kg' }] },
   };
 
   test('comes together or not at all', async () => {
-    expect(await askChoices(serverWith(answers))).toMatchObject({ state: 'answered', data: { users: [{ id: 'anna' }] } });
+    expect(await askChoices(serverWith(answers))).toMatchObject({ state: 'answered', data: { warehouses: [PIZZA], stockItems: [{ id: 'chicken' }] } });
     expect(await askChoices(serverWith({ ...answers, '/api/stock-items': databaseDown() }))).toEqual({ state: 'database-down' });
   });
 
-  test.each(['users', 'warehouses', 'stockItems'])('is not enough without %s', (part) => {
-    const choices = { ...answers['/api/users'], warehouses: [PIZZA], stockItems: [{ id: 'chicken', name: 'Куриное филе', unit: 'kg' as const }] };
+  test.each(['warehouses', 'stockItems'])('is not enough without %s', (part) => {
+    const choices = { warehouses: [PIZZA], stockItems: [{ id: 'chicken', name: 'Куриное филе', unit: 'kg' as const }] };
 
     expect(isComplete(choices)).toBe(true);
     expect(isComplete({ ...choices, [part]: [] })).toBe(false);

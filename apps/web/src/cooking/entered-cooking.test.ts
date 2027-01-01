@@ -5,7 +5,6 @@ import type { Choices, StockRow } from '../stock/ask-stock.ts';
 import { type EnteredCooking, findCookingMistakes, findNeeds, toCookingBody } from './entered-cooking.ts';
 
 const CHOICES: Choices = {
-  users: [{ id: 'anna', name: 'Анна Волкова', position: 'управляющий' }],
   warehouses: [{ id: 'pizza', name: 'Склад пиццы на Речной', venueName: null }],
   stockItems: [
     { id: 'oil', name: 'Масло оливковое', unit: 'l', kind: 'goods' },
@@ -58,11 +57,11 @@ describe('mistakes', () => {
   };
 
   test('there are none', () => {
-    expect(find()).toEqual({ isUserMissing: false, isWarehouseMissing: false, count: 0 });
+    expect(find()).toMatchObject({ isWarehouseMissing: false, count: 0 });
   });
 
   test('of an empty form', () => {
-    expect(find({ userId: '', warehouseId: '', preparationId: '', quantity: '' })).toMatchObject({ preparation: 'missing', quantity: 'missing', count: 4 });
+    expect(find({ warehouseId: '', preparationId: '', quantity: '' })).toMatchObject({ preparation: 'missing', quantity: 'missing', count: 3 });
   });
 
   test('goods are not cooked', () => {

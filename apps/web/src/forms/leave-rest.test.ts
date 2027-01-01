@@ -23,6 +23,7 @@ function createStorage(): TextStorage {
 let lastId = 0;
 function openForm(storage: TextStorage, send = vi.fn<(sent: Sent) => Promise<SendingOutcome<object>>>().mockResolvedValue({ state: 'recorded' })) {
   const form = createSendingForm<Entered, Sent, object, void>({
+    owner: 'anna',
     storage,
     storageKey: 'shelves',
     enteredSchema,

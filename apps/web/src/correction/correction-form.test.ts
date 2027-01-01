@@ -4,8 +4,6 @@ import type { PricedDocument } from './ask-document.ts';
 import { createCorrectionForm, type CorrectionFormOptions } from './correction-form.ts';
 import { findCorrectionMistakes, isBegunEarlier, shownPrice } from './entered-correction.ts';
 
-const USERS = { users: [{ id: 'anna', name: 'Анна Волкова', position: 'управляющий' }] };
-
 function documentOf(version: number, ...prices: PricedDocument['lines'][number]['price'][]): PricedDocument {
   return {
     id: 'receipt',
@@ -23,8 +21,7 @@ const SECOND = documentOf(2, '255.75', '13.25');
 
 function openForm(outcome: Awaited<ReturnType<CorrectionFormOptions['send']>> = { state: 'recorded', items: [] }) {
   const send = vi.fn<CorrectionFormOptions['send']>().mockResolvedValue(outcome);
-  const form = createCorrectionForm({ storage: undefined, storageKey: 'correction', send, createId: () => 'id' });
-  form.chooseUser('anna');
+  const form = createCorrectionForm({ owner: 'anna', storage: undefined, storageKey: 'correction', send, createId: () => 'id' });
   const entered = () => form.getState().entered;
   const shown = (document: PricedDocument) => document.lines.map((line) => shownPrice(entered(), line));
   return { form, send, entered, shown };
@@ -60,7 +57,7 @@ describe('mistakes of a correction', () => {
   const find = (...prices: [number, string][]) => {
     const { form, entered } = openForm();
     for (const [line, price] of prices) form.changePrice(line, price, FIRST);
-    return findCorrectionMistakes(entered(), FIRST, USERS);
+    return findCorrectionMistakes(entered(), FIRST);
   };
 
   test('nothing has changed, also if it is written in another way', () => {

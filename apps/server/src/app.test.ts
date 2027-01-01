@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { z } from 'zod';
 
 import { type App, buildApp } from './app.ts';
+import { AS_ANNA, createOnlyAnna } from './users/test-support/signed-in.ts';
 
 const DATABASE_TIME = '2026-12-24T09:15:30.123Z';
 /** For the routes that the tests add: every route has to declare something. */
@@ -10,7 +11,7 @@ const ANY_ACCESS = { access: { section: 'system', level: 'sees' } } as const;
 let app: App | undefined;
 
 async function startApp(readDatabaseTime: () => Promise<string>): Promise<App> {
-  app = await buildApp({ readDatabaseTime });
+  app = await buildApp({ readDatabaseTime, people: createOnlyAnna() });
   return app;
 }
 
@@ -101,7 +102,7 @@ describe('mistakes of the client', () => {
     return server;
   }
   const post = (server: App, payload: string, type = 'application/json') =>
-    server.inject({ method: 'POST', url: '/api/probe', headers: { 'content-type': type }, payload });
+    server.inject({ method: 'POST', url: '/api/probe', headers: { ...AS_ANNA, 'content-type': type }, payload });
 
   test('correct data is accepted', async () => {
     const response = await post(await startWithInput(), '{"amount":"1.5"}');
@@ -152,7 +153,7 @@ test('a failure inside a handler does not reveal its reason', async () => {
     throw new Error('password of the database is wrong');
   });
 
-  const response = await server.inject('/api/probe');
+  const response = await server.inject({ url: '/api/probe', headers: AS_ANNA });
 
   expect(response.statusCode).toBe(500);
   expect(response.json()).toEqual({ error: 'internal_error' });

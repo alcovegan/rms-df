@@ -4,9 +4,9 @@ import type { FastifyInstance } from 'fastify';
 import { afterEach, expect, test, vi } from 'vitest';
 
 import type { App } from '../app.ts';
-import { ANNA } from '../stock/test-support/stock-app.ts';
 import type { AddToStructure, CorrectStructure, StructureOutcome } from './structure-store.ts';
 import { buildStructureApp } from './test-support/structure-app.ts';
+import { ANNA, ANNAS_SESSION, cookieOf, NOBODYS_SESSION } from '../users/test-support/signed-in.ts';
 
 const ID = '4b3f5a52-61a7-4c55-9d5e-0c3c0f1f2a10';
 const OTHER = '4b3f5a52-61a7-4c55-9d5e-0c3c0f1f2a11';
@@ -19,12 +19,12 @@ afterEach(async () => {
   app = undefined;
 });
 
-async function send(method: 'POST' | 'PUT', url: string, payload: object, outcome: StructureOutcome = { state: 'recorded' }, user = ANNA.id) {
+async function send(method: 'POST' | 'PUT', url: string, payload: object, outcome: StructureOutcome = { state: 'recorded' }, session = ANNAS_SESSION) {
   await app?.close();
   const addToStructure = vi.fn<AddToStructure>().mockResolvedValue(outcome);
   const correctStructure = vi.fn<CorrectStructure>().mockResolvedValue(outcome);
   app = await buildStructureApp({ addToStructure, correctStructure });
-  const response = await app.inject({ method, url, payload, headers: { 'x-rms-user': user } });
+  const response = await app.inject({ method, url, payload, headers: cookieOf(session) });
   return { status: response.statusCode, body: response.json<unknown>(), addToStructure, correctStructure };
 }
 
@@ -84,7 +84,7 @@ test.each([
 });
 
 test('nobody unknown changes the structure', async () => {
-  const { status, addToStructure } = await send('POST', '/api/cities', { id: ID, name: 'Город' }, { state: 'recorded' }, OTHER);
+  const { status, addToStructure } = await send('POST', '/api/cities', { id: ID, name: 'Город' }, { state: 'recorded' }, NOBODYS_SESSION);
   expect(status).toBe(401);
   expect(addToStructure).not.toHaveBeenCalled();
 });

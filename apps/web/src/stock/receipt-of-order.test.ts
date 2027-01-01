@@ -39,6 +39,7 @@ function openForm(changes: Partial<DocumentFormOptions> = {}) {
   let lastId = 0;
   const send = vi.fn<DocumentFormOptions['send']>().mockResolvedValue({ state: 'recorded', items: [] });
   const form = createDocumentForm({
+    owner: 'anna',
     storage: undefined,
     storageKey: 'receipt',
     send,
@@ -104,7 +105,7 @@ describe('the choice of an order', () => {
     form.choose({ warehouseId: 'pizza' });
     form.chooseOrder(FARM);
     form.changeLine(entered().lines[0]?.key ?? '', { quantity: '1' });
-    form.choose({ userId: 'anna', warehouseId: 'pizza' });
+    form.choose({ warehouseId: 'pizza' });
     expect(entered().purchaseOrderId).toBe('farm-order');
     form.suggestWarehouse('sushi');
     expect(entered().warehouseId).toBe('pizza');
@@ -161,7 +162,6 @@ describe('somebody else receives the chosen order while the form is open', () =>
 
 describe('what is sent', () => {
   const fill = ({ form, entered }: ReturnType<typeof openForm>) => {
-    form.choose({ userId: 'anna' });
     for (const { key } of entered().lines) form.changeLine(key, { stockItemId: 'chicken', quantity: '9,5', price: '360' });
   };
 
@@ -188,7 +188,7 @@ describe('what is sent', () => {
 describe('«Принять» beside an order', () => {
   test('opens an untouched form with the order and its warehouse', () => {
     const { form, entered } = openForm();
-    form.choose({ userId: 'anna', warehouseId: 'sushi' });
+    form.choose({ warehouseId: 'sushi' });
 
     expect(form.beginOrder(FARM)).toBe(true);
     expect(entered()).toMatchObject({ userId: 'anna', warehouseId: 'pizza', purchaseOrderId: 'farm-order' });
@@ -235,7 +235,7 @@ describe('«Принять» beside an order', () => {
 
   test('leaves another draft alone until the person decides', () => {
     const { form, entered, lines, type } = openForm();
-    form.choose({ userId: 'anna', warehouseId: 'sushi' });
+    form.choose({ warehouseId: 'sushi' });
     type('garlic', '29', '');
     const before = entered();
 

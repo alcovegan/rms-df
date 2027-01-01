@@ -24,7 +24,7 @@ function createTab() {
 
 function openForm(storage = createTab()) {
   let lastId = 0;
-  const form = createRecipeForm({ storage, storageKey: 'recipe', send: () => new Promise(() => undefined), createId: () => `id-${(lastId += 1)}` });
+  const form = createRecipeForm({ owner: 'olga', storage, storageKey: 'recipe', send: () => new Promise(() => undefined), createId: () => `id-${(lastId += 1)}` });
   const entered = () => form.getState().entered;
   return {
     form,

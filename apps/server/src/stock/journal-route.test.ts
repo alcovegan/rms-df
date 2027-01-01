@@ -2,7 +2,8 @@ import { afterEach, expect, test, vi } from 'vitest';
 
 import type { App } from '../app.ts';
 import type { AuditEntry, StockReader } from './stock-store.ts';
-import { ANNA, buildStockApp } from './test-support/stock-app.ts';
+import { buildStockApp } from './test-support/stock-app.ts';
+import { ANNA, AS_ANNA } from '../users/test-support/signed-in.ts';
 
 const ID = '019b7000-0000-7000-8000-000000000701';
 const SHOWN = 100;
@@ -33,7 +34,7 @@ async function ask(url: string, answer: Awaited<ReturnType<StockReader['readAudi
   const readAuditLog = vi.fn<StockReader['readAuditLog']>().mockResolvedValue(answer);
   const notExpected = () => Promise.reject(new Error('The test does not expect this question'));
   app = await buildStockApp({ reader: { readAuditLog, readWarehouses: notExpected, readStockItems: notExpected, readStock: notExpected } });
-  return { response: await app.inject(url), readAuditLog };
+  return { response: await app.inject({ url: url, headers: AS_ANNA }), readAuditLog };
 }
 
 test.each([

@@ -17,8 +17,7 @@ function createStorage(): TextStorage {
 function create(changes: Partial<ReviewFormOptions> = {}) {
   const ids = ['first', 'second'];
   const send = vi.fn<ReviewFormOptions['send']>(async ({ body }) => ({ state: 'recorded', id: body.id }));
-  const form = createReviewForm({ storage: createStorage(), send, createId: () => ids.shift() ?? 'no more', ...changes });
-  form.chooseUser(OLGA);
+  const form = createReviewForm({ owner: OLGA, storage: createStorage(), send, createId: () => ids.shift() ?? 'no more', ...changes });
   return { form, send };
 }
 

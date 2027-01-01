@@ -21,9 +21,8 @@ let lastId = 0;
 function openForm(changes: Partial<CountFormOptions> = {}) {
   const send = vi.fn<(sent: SentCount) => Promise<SendingOutcome<RecordedCount>>>().mockResolvedValue(RECORDED);
   const storage = changes.storage ?? createStorage();
-  const form = createCountForm({ storage, send, askClock: async () => ({ state: 'answered', data: { now: NOW } }), createId: () => `id-${(lastId += 1)}`, ...changes });
+  const form = createCountForm({ owner: 'anna', storage, send, askClock: async () => ({ state: 'answered', data: { now: NOW } }), createId: () => `id-${(lastId += 1)}`, ...changes });
   form.open();
-  form.chooseUser('anna');
   form.chooseWarehouse('pizza');
   return { form, send, storage, typed: () => form.getState().entered.quantities };
 }
