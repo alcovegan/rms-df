@@ -65,7 +65,7 @@ export function ReviewFields<List extends AskedList, One, Seen extends SeenFacts
       {/* While the fate of the review is not known, nobody may change it. */}
       <fieldset ref={fields} disabled={!isEditable} className="flex min-w-0 flex-col gap-3 sm:gap-4">
         <Card className="grid gap-4 p-4 shadow-card ring-0 sm:p-5 md:grid-cols-2 md:items-center md:gap-x-8">
-          <p className="px-1 text-[15px] leading-snug">{texts.meaning}</p>
+          <p className="px-1 text-[15px] leading-snug md:only:col-span-2">{texts.meaning}</p>
           <WhoField label={reviewTexts.user} value={entered.userId} users={users} isMissing={isChecked && isUserMissing} mistake={reviewTexts.userMistake} onValue={form.chooseUser} />
         </Card>
         {warehouses.map((warehouse) => (

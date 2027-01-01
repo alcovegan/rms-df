@@ -3,11 +3,13 @@ import { useEffect, useRef, useState } from 'react';
 
 import { ChoiceField } from '@/components/fields.tsx';
 import { Card } from '@/components/ui/card.tsx';
+import { useFieldGrid } from '@/forms/field-grid.ts';
 import { ActionBar, MainButton, PhaseNotice } from '@/forms/FormParts.tsx';
 import { WhoField } from '@/forms/WhoField.tsx';
 import { useChecking } from '@/forms/use-checking.ts';
 import { secondButton } from '@/lib/button-look.ts';
 import { formatMoney } from '@/lib/format.ts';
+import { cn } from '@/lib/utils.ts';
 import { describeOrder, findOfferedOrders } from '@/purchases/order-choices.ts';
 import { orderChoiceTexts } from '@/purchases/texts.ts';
 
@@ -49,6 +51,7 @@ const WITHOUT_ORDER = 'none';
 
 export function DocumentFields({ kind, form, formState: { entered, phase }, choices, receivable, isOrderUnknown = false, counted }: DocumentFieldsProps) {
   const { fields, isChecked, showMistakes, forget } = useChecking();
+  const fieldGrid = useFieldGrid(receivable ? 2 : 1);
   const [chosenWarehouseId, rememberChoice] = useChosenWarehouse();
 
   const texts = documentTexts[kind];
@@ -143,7 +146,7 @@ export function DocumentFields({ kind, form, formState: { entered, phase }, choi
       {postponedOrder && <PostponedOrder order={postponedOrder} onBegin={beginPostponed} />}
       {/* While the fate of the document is not known, nobody may change it. */}
       <fieldset ref={fields} disabled={phase.name !== 'editing'} className="flex min-w-0 flex-col gap-3">
-        <Card className="grid gap-4 p-4 shadow-card ring-0 sm:p-5 md:grid-cols-2">
+        <Card className={cn('grid gap-4 p-4 shadow-card ring-0 sm:p-5', fieldGrid)}>
           <WhoField label={texts.user} value={entered.userId} users={choices.users} isMissing={isChecked && mistakes.isUserMissing} onValue={(userId) => form.choose({ userId })} />
           <ChoiceField
             label={formTexts.warehouse}
