@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 
 import type { PageLine } from '../../support/page-line.js';
 import { PartsPages, shownRoubles, shownVenueCount } from '../../support/parts-pages.js';
+import { DAY } from '../../support/prepared-morning.js';
 import * as parts from '../../support/prepared-parts.js';
 import { NOW } from '../../support/prepared-shortages.js';
 import { findNeedlessWraps, findSmallButtons, measureBackgroundBrightness, measureCardRows, measureEdges, measureTextContrast, measureWidth, MIN_CONTRAST, PHONE_WIDTH } from '../../support/readability.js';
@@ -95,11 +96,11 @@ test.describe('the order on a phone', () => {
     const row = await pages.waitForBlock([new RegExp(parts.FOREST.name), shownVenueCount(4), shownRoubles(10_400), shownRoubles(4500)]);
     for (const name of [/выручка/i, /фудкост/i, /переплат/i]) expect.soft(row.text, 'a figure has its name').toMatch(name);
     expect(row.text.indexOf(parts.FOREST.name), 'the name comes first').toBeLessThan(row.text.search(shownRoubles(10_400)));
-    const venue = parts.VENUES[0]?.name ?? '';
-    const below = await pages.main.getByText(venue, { exact: true }).first().boundingBox();
+    // The bright card may name a venue too, so its row is found by where it leads.
+    const below = await pages.venueLink(parts.VENUES[0]?.id ?? '', DAY).last().boundingBox();
     const figure = await pages.main.getByText(shownRoubles(10_400)).first().boundingBox();
     expect(below?.y, 'the venues are below the figures of their part').toBeGreaterThan(figure?.y ?? Number.POSITIVE_INFINITY);
-    const next = await pages.main.getByText(parts.RIVER.name, { exact: true }).first().boundingBox();
+    const next = await (await pages.linkTo(`/cities/${parts.RIVER.id}`)).boundingBox();
     expect(next?.y, 'and above the next part').toBeGreaterThan(below?.y ?? Number.POSITIVE_INFINITY);
   });
 });

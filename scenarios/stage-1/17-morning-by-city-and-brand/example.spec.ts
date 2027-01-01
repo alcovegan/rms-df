@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test';
 
 import { connectTill } from '../../support/exchange.js';
 import { attachOutputOnFailure } from '../../support/fixtures.js';
-import { OVERSPENT, SAVED } from '../../support/morning-pages.js';
+import { OVERSPENT, SAVED, shownPercent } from '../../support/morning-pages.js';
 import { expect, simpleShop, startOwnSystem, test, tradeOf, Venue, waitPastMidnight } from '../../support/morning-system.js';
 import { addRows } from '../../support/old-database.js';
 import { openPage } from '../../support/open-page.js';
@@ -12,7 +12,6 @@ import { partOf, type PartsMorning, setId } from '../../support/parts-api.js';
 import { ALL_GROUP, BY_BRAND, PartsPages, shownRoubles, shownSaved, shownVenueCount } from '../../support/parts-pages.js';
 import { checkPart, expectWholeGroup, partsMorning, sell } from '../../support/parts-system.js';
 import { countOne } from '../../support/parts-things.js';
-import { shownFoodCost } from '../../support/sales-pages.js';
 import { shownDay } from '../../support/shifts-page.js';
 import { ANNA, OLGA, type StockSystem } from '../../support/stock-system.js';
 import { START_TIMEOUT_MS } from '../../support/system.js';
@@ -119,9 +118,9 @@ test('the list shows the cities with their own totals, the largest overspend fir
   const pages = pagesOf(page);
   await pages.openMorning();
   const rows = [
-    [FOREST, [shownVenueCount(4), shownRoubles(10_000), shownFoodCost('65'), shownRoubles(4500)]],
-    [RIVER, [shownVenueCount(1), shownRoubles(1000), shownFoodCost('100'), shownRoubles(800)]],
-    [LAKE, [shownVenueCount(1), shownRoubles(2500), shownFoodCost('8'), shownSaved(300)]],
+    [FOREST, [shownVenueCount(4), shownRoubles(10_000), shownPercent('65'), shownRoubles(4500)]],
+    [RIVER, [shownVenueCount(1), shownRoubles(1000), shownPercent('100'), shownRoubles(800)]],
+    [LAKE, [shownVenueCount(1), shownRoubles(2500), shownPercent('8'), shownSaved(300)]],
   ] as const;
   for (const [name, figures] of rows) {
     const row = await pages.waitForBlock([literal(name), ...figures]);
@@ -184,7 +183,7 @@ test('the list switches to brands, this browser remembers it, and a brand opens 
   const ids = [CANTEEN, BOTH, COFFEE, PIES].map((name) => setOf(morning, name));
   await expect.poll(() => pages.partIds('brands')).toEqual(ids);
   expect(await pages.partIds('cities')).toEqual([]);
-  await pages.waitForBlock([literal(BOTH), shownVenueCount(1), shownRoubles(2500), shownFoodCost('80'), shownRoubles(1500)]);
+  await pages.waitForBlock([literal(BOTH), shownVenueCount(1), shownRoubles(2500), shownPercent('80'), shownRoubles(1500)]);
   await pages.waitForBlock([literal(COFFEE), shownVenueCount(2), shownRoubles(3500), shownRoubles(500)]);
 
   const tab = pagesOf(await context.newPage());

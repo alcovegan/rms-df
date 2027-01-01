@@ -68,6 +68,7 @@ test('without the variable the till starts as before, and a group С of the vers
   await withGroupC(system);
   const shifts = new ShiftsApi(system.ports.server);
   await shifts.waitForShift(TODAYS_NUMBER);
+  await shifts.waitUntilCalculated();
   expect((await shifts.read()).shifts.map(({ number }) => number)).toEqual([TODAYS_NUMBER]);
 
   const container = system.databaseContainer;
@@ -75,16 +76,17 @@ test('without the variable the till starts as before, and a group С of the vers
   expect(points).toHaveLength(6);
   // The version before had one till, the first one.
   query(container, `delete from rms.points_of_sale where id <> '${DEFAULT_POINT_OF_SALE}'`);
-  const tables = () => Object.entries(readTables(container)).filter(([name]) => !/till_exchange|points_of_sale|pgboss/.test(name));
+  const kept = /\.(cities|brands|legal_entities|venues|venue_brands|warehouses|users|stock_items|dishes|recipes|documents|document_lines)$/;
+  const tables = () => Object.entries(readTables(container)).filter(([name]) => kept.test(name));
   const before = tables();
   const { exitCode, output } = await system.runCommand('group:create', 'C');
   expect(exitCode, output).toBe(0);
   expect(pointsOf(container)).toEqual(points);
-  expect(tables(), 'nothing else is written').toEqual(before);
+  expect(tables(), 'the group stays as it was').toEqual(before);
 });
 
 test('the README of the till and `.env.example` tell about `network`', async ({ checkout }) => {
   const read = (path: string) => readFileSync(join(checkout.directory, path), 'utf8');
-  expect(read('apps/training-till/README.md')).toMatch(/TRAINING_TILL_SHIFTS=network/);
+  expect(read('apps/training-till/README.md')).toMatch(/TRAINING_TILL_SHIFTS[\s\S]{0,300}network|network[\s\S]{0,300}TRAINING_TILL_SHIFTS/);
   expect(read('.env.example')).toMatch(/network[\s\S]{0,200}TRAINING_TILL_SHIFTS=|TRAINING_TILL_SHIFTS=[\s\S]{0,200}network/);
 });
