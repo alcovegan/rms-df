@@ -1,5 +1,5 @@
 import { Activity } from 'lucide-react';
-import type { ComponentType, ReactNode } from 'react';
+import { type ComponentType, type ReactNode, useEffect } from 'react';
 
 import {
   AGREED_PRICE_ADDRESS,
@@ -8,7 +8,11 @@ import {
   COOKING_ADDRESS,
   CORRECTION_ADDRESS,
   COUNT_ADDRESS,
+  employeeInAddress,
+  EMPLOYEES_ADDRESS,
+  INVITE_ADDRESS,
   JOURNAL_ADDRESS,
+  ME_ADDRESS,
   MORNING_ADDRESS,
   NEW_ORDER_ADDRESS,
   NEW_RECIPE_ADDRESS,
@@ -22,6 +26,7 @@ import {
   RECIPES_ADDRESS,
   SHIFTS_ADDRESS,
   SHORTAGES_ADDRESS,
+  SIGN_IN_ADDRESS,
   STOCK_ADDRESS,
   STRUCTURE_ADDRESS,
   SYSTEM_ADDRESS,
@@ -29,6 +34,7 @@ import {
   VENUES_ADDRESS,
 } from '@/addresses.ts';
 import { AppLink } from '@/components/AppLink.tsx';
+import { LoadingCard } from '@/components/LoadingCard.tsx';
 import { CookingPage } from '@/cooking/CookingPage.tsx';
 import { CorrectionPage } from '@/correction/CorrectionPage.tsx';
 import { CountPage } from '@/count/CountPage.tsx';
@@ -37,12 +43,21 @@ import { JournalPage } from '@/journal/JournalPage.tsx';
 import { cn } from '@/lib/utils.ts';
 import { MorningPage } from '@/morning/MorningPage.tsx';
 import { PartMorningPage } from '@/morning/PartMorningPage.tsx';
+import { EmployeePage } from '@/people/EmployeePage.tsx';
+import { EmployeesPage } from '@/people/EmployeesPage.tsx';
+import { InvitePage } from '@/people/InvitePage.tsx';
+import { MePage } from '@/people/MePage.tsx';
+import { PersonMark } from '@/people/PersonMark.tsx';
+import { ReplacedNotice } from '@/people/ReplacedNotice.tsx';
+import { SignInPage } from '@/people/SignInPage.tsx';
 import { PlanPage } from '@/plan/PlanPage.tsx';
 import { OrderPage } from '@/purchases/OrderPage.tsx';
 import { PricePage } from '@/purchases/PricePage.tsx';
 import { PurchasesPage } from '@/purchases/PurchasesPage.tsx';
 import { NewRecipePage } from '@/recipes/NewRecipePage.tsx';
 import { RecipesPage } from '@/recipes/RecipesPage.tsx';
+import type { SessionState } from '@/session/session.ts';
+import { session, useSession } from '@/session/use-session.ts';
 import { ShiftPage } from '@/shifts/ShiftPage.tsx';
 import { ShiftsPage } from '@/shifts/ShiftsPage.tsx';
 import { PartShortagesPage, ShortagesPage } from '@/shortages/ShortagesPage.tsx';
@@ -88,6 +103,10 @@ const PAGES: readonly AppPage[] = [
   { address: NEW_ORDER_ADDRESS, name: appTexts.newOrder, Page: OrderPage },
   { address: AGREED_PRICE_ADDRESS, name: appTexts.agreedPrice, Page: PricePage },
   { address: NEW_RECIPE_ADDRESS, name: appTexts.newRecipe, Page: NewRecipePage },
+  { address: ME_ADDRESS, name: appTexts.me, Page: MePage },
+  { address: EMPLOYEES_ADDRESS, name: appTexts.employees, Page: EmployeesPage },
+  // TEMPORARY, ticket 18, step C: whoever is signed in already sees who they are there.
+  { address: SIGN_IN_ADDRESS, name: appTexts.me, Page: MePage },
 ];
 /** Every document, every count and every shift has an address of its own there: the id follows. */
 const PAGES_OF_ONE: readonly AppPage[] = [
@@ -114,36 +133,90 @@ function findPage(address: string): AppPage {
   if (venue) return venue.isPlan ? PLAN : VENUE_DAY;
   const part = partInAddress(address);
   if (part) return { address: STRUCTURE_ADDRESS, name: (part.id === undefined ? newHeadings : correctionHeadings)[part.kind], Page: StructureFormPage };
+  if (employeeInAddress(address)) return { address: EMPLOYEES_ADDRESS, name: appTexts.employees, Page: EmployeePage };
   const isInside = (page: AppPage) => address.startsWith(`${page.address}/`);
   return PAGES.find((page) => page.address === address) ?? PAGES_OF_ONE.find(isInside) ?? SYSTEM;
+}
+
+/**
+ * Whether «Вход» stands in the place of the page. TEMPORARY, ticket 18, step C: then it does for everybody who is not signed in,
+ * and until then only if they want to or if their session has just ended.
+ */
+function needsSigningIn({ person, ended }: SessionState, address: string): boolean {
+  return !person && (ended !== undefined || address === SIGN_IN_ADDRESS);
+}
+
+/** Shows every page only to the person who is signed in, and «Вход» to everybody else. */
+export function App() {
+  const state = useSession();
+  const { isSettled, hasReplaced, ended, trouble } = state;
+  // Until the server has confirmed it, nobody is shown whom the page remembers.
+  const person = isSettled ? state.person : undefined;
+  const address = useAddress();
+  // Whoever goes on to another page has read it.
+  useEffect(() => session.forgetReplaced, [address]);
+
+  if (address === INVITE_ADDRESS) {
+    return (
+      <Frame title={appTexts.invite}>
+        <InvitePage />
+      </Frame>
+    );
+  }
+  if (isSettled && needsSigningIn(state, address)) {
+    return (
+      <Frame title={appTexts.signIn}>
+        <SignInPage ended={ended} trouble={trouble} />
+      </Frame>
+    );
+  }
+  const { address: current, name, Page } = findPage(address);
+  const isOwnPage = current === ME_ADDRESS || current === EMPLOYEES_ADDRESS;
+  return (
+    <Frame title={name} navigation={<Navigation current={current} hasMark={person !== undefined} />} mark={person && <PersonMark person={person} isCurrent={isOwnPage} className="max-md:absolute max-md:top-1 max-md:right-0" />}>
+      {person && hasReplaced && <ReplacedNotice key={person.id} name={person.name} />}
+      {/* Another person is another page: nothing that somebody has typed or opened may stay for the next one. */}
+      {isSettled ? <Page key={person?.id ?? ''} /> : <LoadingCard text={appTexts.loading} />}
+    </Frame>
+  );
+}
+
+interface FrameProps {
+  readonly title: string;
+  readonly navigation?: ReactNode;
+  readonly mark?: ReactNode;
+  readonly children: ReactNode;
 }
 
 /**
  * The frame of every page. It alone decides how wide a page is: the content stands exactly below the header, so pages set
  * no width of their own, see docs/conventions.md.
  */
-export function App() {
-  const { address: current, name, Page } = findPage(useAddress());
-
+function Frame({ title, navigation, mark, children }: FrameProps) {
   return (
     <div className="mx-auto flex min-h-dvh max-w-5xl flex-col px-4 sm:px-6">
-      <title>{`${name} — ${appTexts.product}`}</title>
-      {/* On a phone the morning and the sign of the system stand beside the name of the product, so the other names fit in. */}
-      <header className="relative flex flex-col gap-1 pt-1 pb-2 md:flex-row md:items-center md:justify-between md:py-5">
-        <p className="flex min-h-11 items-center px-2 text-lg font-semibold tracking-tight">{appTexts.product}</p>
-        <nav aria-label={appTexts.navigation} className="flex justify-between gap-0.5 md:gap-1">
-          {MAIN_PAGES.map((page) => (
-            <PageLink key={page.address} page={page} current={current}>
-              {page === SYSTEM ? <SystemName /> : page.name}
-            </PageLink>
-          ))}
-        </nav>
+      <title>{`${title} — ${appTexts.product}`}</title>
+      {/* On a phone the morning, the sign of the system and the mark of the person stand beside the name of the product, so the other names fit in. */}
+      <header className="relative flex flex-col gap-1 pt-1 pb-2 md:flex-row md:items-center md:gap-3 md:py-5">
+        <p className="flex min-h-11 items-center px-2 text-lg font-semibold tracking-tight md:mr-auto">{appTexts.product}</p>
+        {navigation}
+        {mark}
       </header>
       {/* The bar of a form stands at the lower edge itself. */}
-      <main className="flex flex-1 flex-col gap-3 pb-12 has-[[data-action-bar]]:pb-0 sm:gap-4">
-        <Page />
-      </main>
+      <main className="flex flex-1 flex-col gap-3 pb-12 has-[[data-action-bar]]:pb-0 sm:gap-4">{children}</main>
     </div>
+  );
+}
+
+function Navigation({ current, hasMark }: { readonly current: string; readonly hasMark: boolean }) {
+  return (
+    <nav aria-label={appTexts.navigation} className="flex justify-between gap-0.5 md:gap-1">
+      {MAIN_PAGES.map((page) => (
+        <PageLink key={page.address} page={page} current={current} hasMark={hasMark}>
+          {page === SYSTEM ? <SystemName /> : page.name}
+        </PageLink>
+      ))}
+    </nav>
   );
 }
 
@@ -161,10 +234,12 @@ interface PageLinkProps {
   readonly page: AppPage;
   /** The address of the open page. */
   readonly current: string;
+  /** TEMPORARY, ticket 18, step C: always. The mark of the person takes the end of the line. */
+  readonly hasMark: boolean;
   readonly children: ReactNode;
 }
 
-function PageLink({ page, current, children }: PageLinkProps) {
+function PageLink({ page, current, hasMark, children }: PageLinkProps) {
   const { address } = page;
   // The forms of documents belong to the stock, a new recipe to the recipes, a shift to the shifts, a city, a brand,
   // a venue, the shortages, the dearer goods and the structure of the group to the morning.
@@ -179,7 +254,7 @@ function PageLink({ page, current, children }: PageLinkProps) {
       className={cn(
         'flex min-h-11 min-w-11 items-center justify-center rounded-full px-2.5 text-[15px] font-medium whitespace-nowrap transition-colors md:px-3 lg:px-4',
         page === MORNING && 'max-md:absolute max-md:top-1 max-md:left-16',
-        page === SYSTEM && 'max-md:absolute max-md:top-1 max-md:right-0',
+        page === SYSTEM && cn('max-md:absolute max-md:top-1', hasMark ? 'max-md:right-12' : 'max-md:right-0'),
         isCurrent || isInside ? 'bg-foreground text-background' : 'text-muted-foreground hover:bg-card hover:text-foreground',
       )}
     >

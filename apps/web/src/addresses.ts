@@ -33,6 +33,16 @@ export const JOURNAL_ADDRESS = '/journal';
 /** Cities, venues, brands, legal entities and warehouses. A form follows. */
 export const STRUCTURE_ADDRESS = '/structure';
 
+/** TEMPORARY, ticket 18, step C: then every address shows «Вход» to whoever is not signed in. */
+export const SIGN_IN_ADDRESS = '/sign-in';
+/** The token follows after a `#`: that part never leaves the browser, so it gets into no log. */
+export const INVITE_ADDRESS = '/invite';
+/** The person who is signed in. */
+export const ME_ADDRESS = '/me';
+/** Everybody who works here. `new` or the id of a person may follow. */
+export const EMPLOYEES_ADDRESS = '/employees';
+const LINK = 'link';
+
 export const STRUCTURE_KINDS = ['city', 'brand', 'legal-entity', 'venue', 'warehouse'] as const;
 export type StructureKind = (typeof STRUCTURE_KINDS)[number];
 const NEW = 'new';
@@ -59,6 +69,36 @@ export function partInAddress(path: string): PartInAddress | undefined {
   if (second === '' || more.length > 0) return undefined;
   const kind = STRUCTURE_KINDS.find((one) => one === (first === NEW ? second : first));
   return kind && { kind, id: first === NEW ? undefined : second };
+}
+
+export const NEW_EMPLOYEE_ADDRESS = `${EMPLOYEES_ADDRESS}/${NEW}`;
+
+/** The form that corrects a person. */
+export function employeeAddress(id: string): string {
+  return `${EMPLOYEES_ADDRESS}/${id}`;
+}
+
+/** The link that was just given to them. */
+export function employeeLinkAddress(id: string): string {
+  return `${employeeAddress(id)}/${LINK}`;
+}
+
+export interface EmployeeInAddress {
+  /** Undefined for a new one. */
+  readonly id: string | undefined;
+  readonly isLink: boolean;
+}
+
+/** Whom an address inside of `/employees` names. Whether there is such a person is up to the server. */
+export function employeeInAddress(path: string): EmployeeInAddress | undefined {
+  const [id = '', link, ...more] = path.startsWith(`${EMPLOYEES_ADDRESS}/`) ? path.slice(EMPLOYEES_ADDRESS.length + 1).split('/') : [];
+  if (id === '' || more.length > 0 || (link !== undefined && (link !== LINK || id === NEW))) return undefined;
+  return { id: id === NEW ? undefined : id, isLink: link !== undefined };
+}
+
+/** What a person opens to choose a password. */
+export function invitationLink(origin: string, token: string): string {
+  return `${origin}${INVITE_ADDRESS}#${token}`;
 }
 
 /** The id of the shift follows. */

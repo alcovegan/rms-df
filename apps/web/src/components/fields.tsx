@@ -1,5 +1,5 @@
-import { ChevronDown, CircleAlert } from 'lucide-react';
-import { type ComponentProps, type ReactNode, type Ref, useId } from 'react';
+import { ChevronDown, CircleAlert, Eye, EyeOff } from 'lucide-react';
+import { type ComponentProps, type ReactNode, type Ref, useId, useState } from 'react';
 
 import { createPressWatch } from '@/lib/after-press.ts';
 import { cn } from '@/lib/utils.ts';
@@ -98,6 +98,78 @@ export function TextField({ label, mistake, value, onValue, onLeave }: TextField
         {...describeMistake(id, mistake !== undefined)}
         className={cn(FIELD, mistake !== undefined && 'border-bad')}
       />
+    </FieldFrame>
+  );
+}
+
+interface PhoneFieldProps extends FieldProps, Pick<ComponentProps<'input'>, 'autoComplete' | 'name'> {
+  readonly value: string;
+  readonly onValue: (value: string) => void;
+  readonly onLeave?: () => void;
+}
+
+/** A phone number in any spelling. */
+export function PhoneField({ label, mistake, value, onValue, onLeave, autoComplete = 'off', name }: PhoneFieldProps) {
+  const id = useId();
+  return (
+    <FieldFrame id={id} label={label} mistake={mistake}>
+      <input
+        id={id}
+        type="tel"
+        name={name}
+        autoComplete={autoComplete}
+        value={value}
+        onChange={(event) => onValue(event.target.value)}
+        onBlur={() => onLeave && afterPress(onLeave)}
+        {...describeMistake(id, mistake !== undefined)}
+        className={cn(FIELD, 'num', mistake !== undefined && 'border-bad')}
+      />
+    </FieldFrame>
+  );
+}
+
+interface PasswordFieldProps extends FieldProps {
+  /** Tells the password manager of the phone whether it has one or has to make one. */
+  readonly autoComplete: 'current-password' | 'new-password';
+  readonly value: string;
+  readonly onValue: (value: string) => void;
+  readonly hint?: string;
+  /** What the button says for a screen reader. */
+  readonly show: string;
+  readonly hide: string;
+}
+
+/** Hidden at first. On a phone it is easy to mistype, so it can be looked at. */
+export function PasswordField({ label, mistake, autoComplete, value, onValue, hint, show, hide }: PasswordFieldProps) {
+  const id = useId();
+  const [isShown, setShown] = useState(false);
+  const Icon = isShown ? EyeOff : Eye;
+  return (
+    <FieldFrame id={id} label={label} mistake={mistake}>
+      <div className="relative">
+        <input
+          id={id}
+          type={isShown ? 'text' : 'password'}
+          name="password"
+          autoComplete={autoComplete}
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          value={value}
+          onChange={(event) => onValue(event.target.value)}
+          {...describeMistake(id, mistake !== undefined)}
+          className={cn(FIELD, 'pr-13', mistake !== undefined && 'border-bad')}
+        />
+        <button
+          type="button"
+          aria-label={isShown ? hide : show}
+          onClick={() => setShown(!isShown)}
+          className="absolute top-1/2 right-1 flex size-11 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
+        >
+          <Icon aria-hidden className="size-5" />
+        </button>
+      </div>
+      {hint !== undefined && mistake === undefined && <p className="px-1 text-sm text-pretty text-muted-foreground">{hint}</p>}
     </FieldFrame>
   );
 }

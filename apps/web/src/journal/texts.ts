@@ -53,6 +53,10 @@ export const actionNames: Readonly<Record<JournalEntry['action'], string>> = {
   price_rise_reviewed: 'Разобрали подорожание',
   structure_added: 'Структура группы',
   structure_changed: 'Структура группы',
+  user_added: 'Новый сотрудник',
+  user_changed: 'Исправление сотрудника',
+  invitation_given: 'Ссылка для входа',
+  password_set: 'Новый пароль',
 };
 
 export const emptyJournalText = {

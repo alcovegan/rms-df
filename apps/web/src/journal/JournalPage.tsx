@@ -19,6 +19,7 @@ import { describeWorth } from '@/reviews/worth.ts';
 import { countReceipts } from '@/shifts/format.ts';
 import { hasSameNumbers } from '@/shifts/same-numbers.ts';
 import { shiftTexts } from '@/shifts/texts.ts';
+import { AboutPerson, PersonEntry } from '@/people/PersonEntry.tsx';
 import { formatPrice, formatQuantity } from '@/stock/format.ts';
 import { describeAddedDetails, describeChange } from '@/structure/describe-entry.ts';
 import { describeAdded, kindNames } from '@/structure/texts.ts';
@@ -111,6 +112,7 @@ function Entry({ entry, now }: { readonly entry: JournalEntry; readonly now: Dat
           {entry.action === 'food_cost_target_recorded' && <Target entry={entry} />}
           {entry.action === 'structure_added' && <Added entry={entry} />}
           {entry.action === 'structure_changed' && entry.changes.map((change) => <p key={change.field} className="text-base leading-snug text-pretty wrap-anywhere">{describeChange(change)}</p>)}
+          <PersonEntry entry={entry} />
           {entry.lines.length > 0 && <Lines lines={entry.action === 'stock_count_recorded' ? inOrderOfResult(entry.lines) : entry.lines} now={now} />}
           {entry.action === 'stock_count_recorded' && (
             <AppLink href={countAddress(entry.documentId)} className={ENTRY_LINK}>
@@ -147,6 +149,7 @@ function About({ entry, now }: { readonly entry: JournalEntry; readonly now: Dat
       </p>
     );
   }
+  if (entry.action === 'user_added' || entry.action === 'user_changed' || entry.action === 'invitation_given' || entry.action === 'password_set') return <AboutPerson entry={entry} />;
   const today = localDayOf(now.toISOString());
   if (entry.action === 'recipe_recorded') {
     return (

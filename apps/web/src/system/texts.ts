@@ -4,8 +4,10 @@ export type PageState = SystemStatus['state'] | 'loading';
 
 const START_COMMAND = 'pnpm dev';
 export const GROUP_COMMAND = 'pnpm group:create M';
+/** A name and a phone number follow. */
+export const OWNER_COMMAND = 'pnpm owner:invite';
 /** What a person has to type. Every one of them stands out in a text. */
-export const COMMANDS: readonly string[] = [START_COMMAND, GROUP_COMMAND];
+export const COMMANDS: readonly string[] = [START_COMMAND, GROUP_COMMAND, OWNER_COMMAND];
 
 interface StateText {
   readonly heading: string;

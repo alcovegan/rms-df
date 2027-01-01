@@ -15,6 +15,8 @@ const factsSchema = z.object({
 });
 const documentSchema = factsSchema.extend({ documentId: z.string(), happenedAt: z.iso.datetime(), warehouseName: z.string() });
 
+const byCommandSchema = { byCommand: z.literal(true).optional() };
+
 /** As the addresses of the pages write it. */
 const structureKindSchema = z.enum(['city', 'brand', 'legal_entity', 'venue', 'warehouse']).transform((kind) => (kind === 'legal_entity' ? 'legal-entity' : kind));
 
@@ -106,6 +108,19 @@ const entrySchema = z.discriminatedUnion('action', [
     changes: z.array(z.object({ field: z.enum(['name', 'address', 'city', 'umbrellaBrand']), from: z.string().nullable(), to: z.string().nullable() })),
     lines: z.array(z.never()),
   }),
+  /** About the people themselves. `byCommand`: on the server, and then the person themself stands there as the author. */
+  factsSchema.extend({ action: z.literal('user_added'), name: z.string(), position: z.string(), phone: z.string(), ...byCommandSchema, lines: z.array(z.never()) }),
+  factsSchema.extend({
+    action: z.literal('user_changed'),
+    /** The one before. */
+    name: z.string(),
+    changes: z.array(z.object({ field: z.enum(['name', 'position', 'phone']), from: z.string().nullable(), to: z.string().nullable() })),
+    ...byCommandSchema,
+    lines: z.array(z.never()),
+  }),
+  /** The name is the one of whoever has got the link. */
+  factsSchema.extend({ action: z.literal('invitation_given'), name: z.string(), ...byCommandSchema, lines: z.array(z.never()) }),
+  factsSchema.extend({ action: z.literal('password_set'), lines: z.array(z.never()) }),
   /** The till has changed a shift that was closed. No person has done it. */
   factsSchema.extend({
     action: z.literal('shift_corrected'),
