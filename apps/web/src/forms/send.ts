@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { exactNumberSchema } from '../lib/exact-number.ts';
+import { reportIdentityRefusal } from '../lib/identity-refusals.ts';
 import { unitSchema } from '../stock/units.ts';
 
 /** A phone gives up sooner than a person. The server itself waits for the database only a few seconds. */
@@ -23,6 +24,10 @@ const REFUSALS = [
   'name_taken',
   'umbrella_has_umbrella',
   'user_unknown',
+  'user_changed',
+  'owner_only',
+  'phone_taken',
+  'phone_missing',
   'not_found',
   'invalid_request',
 ] as const;
@@ -64,6 +69,7 @@ export interface Sending<Answer> {
   /** `PUT` corrects something that is there. */
   readonly method?: 'POST' | 'PUT';
   readonly url: string;
+  /** For whom the page acts. Somebody else may have signed in meanwhile in another tab, and then the server refuses it. */
   readonly userId: string;
   readonly body: unknown;
   readonly answer: z.ZodType<Answer>;
@@ -85,6 +91,7 @@ export async function sendToServer<Answer extends object>(
     const answer: unknown = await response.json();
     if (response.ok) return { ...answerSchema.parse(answer), state: 'recorded' };
     if (response.status < FIRST_SERVER_FAILURE) {
+      reportIdentityRefusal(answer);
       const { error, shortages, field } = refusalSchema.parse(answer);
       return { state: 'refused', refusal: error, ...(shortages && { shortages }), ...(field !== undefined && { field }) };
     }
