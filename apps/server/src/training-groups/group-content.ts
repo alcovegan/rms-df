@@ -20,6 +20,17 @@ interface TrainingVenue extends Omit<typeof tables.venues.$inferInsert, 'cityId'
   readonly city: string;
 }
 
+/** How somebody of the group signs in, all of them with `TRAINING_PASSWORD`. */
+export interface TrainingAccess {
+  readonly userId: string;
+  /** A number that nobody can have. */
+  readonly phone: string;
+  readonly isOwner?: boolean;
+}
+
+/** Known to everybody, and so are the numbers. Only the people of a training group have it. */
+export const TRAINING_PASSWORD = 'rms-training';
+
 /** Everything one training group consists of. */
 export interface TrainingGroup {
   readonly cities?: readonly TrainingCity[];
@@ -31,6 +42,7 @@ export interface TrainingGroup {
   readonly venueBrands: readonly (typeof tables.venueBrands.$inferInsert)[];
   readonly warehouses: readonly (typeof tables.warehouses.$inferInsert)[];
   readonly users: readonly (typeof tables.users.$inferInsert)[];
+  readonly access?: readonly TrainingAccess[];
   /** Goods and preparations. */
   readonly stockItems: readonly (typeof tables.stockItems.$inferInsert)[];
   readonly recipes?: readonly TrainingRecipe[];
@@ -45,7 +57,7 @@ export interface TrainingGroup {
 
 type StoredRecipe = Pick<RecipeContent, 'id'>;
 /** A group as the database has it. Whatever a recipe there says, it is not written again. */
-export type StoredGroup = Omit<TrainingGroup, 'recipes' | 'dishRecipes' | 'agreedPrices'> & {
+export type StoredGroup = Omit<TrainingGroup, 'access' | 'recipes' | 'dishRecipes' | 'agreedPrices'> & {
   readonly recipes?: readonly StoredRecipe[];
   readonly dishRecipes?: readonly StoredRecipe[];
   readonly agreedPrices?: readonly Pick<typeof tables.agreedPrices.$inferSelect, 'id'>[];
@@ -85,13 +97,18 @@ function findNew<Row, Stored>(rows: readonly Row[] = [], stored: readonly Stored
 const namesOf = ({ cities = [] }: Pick<StoredGroup, 'cities'>) => cities.map(({ name }) => ({ name }));
 const idOf = ({ id }: { readonly id?: string | undefined }) => id;
 
+/** Whether the structure is exactly this group. Otherwise it is somebody's work. */
+export function isStructureOf(stored: StoredGroup, group: TrainingGroup): boolean {
+  return hasSameRows(namesOf(stored), namesOf(group)) && STRUCTURE.every((part) => hasSameRows(stored[part], group[part]));
+}
+
 /**
  * Everything that a group from an earlier version of RMS does not have yet. Undefined if there is nothing to add or if the
- * structure is not exactly this group: then it is somebody's work.
+ * structure is not exactly this group: then it is somebody's work. Of the access of its people only the database knows
+ * what is missing, `training-access.ts` looks after it.
  */
 export function findMissingPart(stored: StoredGroup, group: TrainingGroup): MissingPart | undefined {
-  if (!hasSameRows(namesOf(stored), namesOf(group))) return undefined;
-  if (!STRUCTURE.every((part) => hasSameRows(stored[part], group[part]))) return undefined;
+  if (!isStructureOf(stored, group)) return undefined;
   const parts = {
     users: findNew(group.users, stored.users, idOf),
     stockItems: findNew(group.stockItems, stored.stockItems, idOf),

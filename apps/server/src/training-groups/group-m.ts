@@ -69,5 +69,10 @@ export const groupM: TrainingGroup = {
     { id: '019b7000-0000-7000-8000-000000000502', name: 'Пётр Лебедев', position: 'помощник управляющего' },
     { id: OWNER, name: 'Ольга Соколова', position: 'владелец' },
   ],
+  access: [
+    { userId: '019b7000-0000-7000-8000-000000000501', phone: '+70000000101' },
+    { userId: '019b7000-0000-7000-8000-000000000502', phone: '+70000000102' },
+    { userId: OWNER, phone: '+70000000103', isOwner: true },
+  ],
   ...goodsOf({ ownerId: OWNER, brandId: PIZZA_BRAND, warehouseId: PIZZA_WAREHOUSE, pointOfSaleName: 'Касса на Речной' }),
 };

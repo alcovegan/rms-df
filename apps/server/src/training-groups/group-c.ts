@@ -67,6 +67,12 @@ export const groupC: TrainingGroup = {
     { id: '019b7000-0000-7000-8000-000000010503', name: 'Дарья Климова', position: `управляющий, ${RIVER_CITY}` },
     { id: '019b7000-0000-7000-8000-000000010504', name: 'Егор Белов', position: 'помощник управляющего' },
   ],
+  access: [
+    { userId: OWNER, phone: '+70000000201', isOwner: true },
+    { userId: '019b7000-0000-7000-8000-000000010502', phone: '+70000000202' },
+    { userId: '019b7000-0000-7000-8000-000000010503', phone: '+70000000203' },
+    { userId: '019b7000-0000-7000-8000-000000010504', phone: '+70000000204' },
+  ],
   ...goods,
   // Every venue sells, so that there is a city to compare another one with. A venue with a bar sells from its kitchen: the dishes are
   // made there.

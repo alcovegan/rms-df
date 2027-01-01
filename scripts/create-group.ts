@@ -15,11 +15,12 @@
  * Inputs: the name of the group; DATABASE_HOST, DATABASE_PORT and DATABASE_OWNER_PASSWORD from the environment or .env.
  *   `--if-missing`: a database that already has a group, this one or another, is no error. Staging says so before every
  *   start of a version.
- * Outputs: one line; exit code 0 if the group is there, otherwise 1.
+ * Outputs: what was created and how to sign in; exit code 0 if the group is there, otherwise 1.
  * Side effects: writes rows to the schema `rms`, all of them or none.
  * Safety: changes nothing if the database has a venue, a brand or any other part of a group. Shifts of the till do not count.
  *   The only exception is this very group from an earlier version: people, stock items, dishes, recipes, points of sale,
- *   suppliers and agreed prices that it lacks are added, also if documents have been recorded already.
+ *   suppliers and agreed prices that it lacks are added, also if documents have been recorded already. So are phone numbers,
+ *   the training password and the owner. Whoever has a number or a password already keeps it.
  * Idempotency: the content is always the same, ids and dates too. A second run of a whole group is refused, see Safety.
  *
  * Usage:
@@ -32,7 +33,7 @@
 import { parseArgs } from 'node:util';
 
 import { groupC } from '../apps/server/src/training-groups/group-c.ts';
-import type { MissingPart, TrainingGroup } from '../apps/server/src/training-groups/group-content.ts';
+import { type MissingPart, TRAINING_PASSWORD, type TrainingGroup } from '../apps/server/src/training-groups/group-content.ts';
 import { groupM } from '../apps/server/src/training-groups/group-m.ts';
 import { fillWithTrainingGroup, type FillResult } from '../apps/server/src/training-groups/training-group.ts';
 import { messageOf } from './messages.ts';
@@ -60,7 +61,10 @@ const PROBLEMS: Readonly<Record<Exclude<FillResult['state'], 'filled' | 'complet
   'not-empty': 'в базе уже есть группа, ничего не изменено. Учебную группу создают только там, где группы ещё нет.',
 };
 
-function describe({ users, stockItems, recipes = [], dishes = [], dishRecipes = [], pointsOfSale = [], suppliers = [], agreedPrices = [] }: MissingPart): string {
+/** Not a secret: nobody but the people of a training group has it. */
+const HOW_TO_SIGN_IN = `Пароль у всех людей группы один: ${TRAINING_PASSWORD}. Номера телефонов — в README.md, раздел «Вход».`;
+
+function describe({ users, stockItems, recipes = [], dishes = [], dishRecipes = [], pointsOfSale = [], suppliers = [], agreedPrices = [] }: MissingPart, accessCount: number): string {
   const preparations = stockItems.filter(({ kind }) => kind === 'preparation');
   return [
     `людей — ${users.length}`,
@@ -71,6 +75,7 @@ function describe({ users, stockItems, recipes = [], dishes = [], dishRecipes = 
     `точек продаж — ${pointsOfSale.length}`,
     `поставщиков — ${suppliers.length}`,
     `договорных цен — ${agreedPrices.length}`,
+    `входов — ${accessCount}`,
   ].join(', ');
 }
 
@@ -83,13 +88,15 @@ async function createGroup(letter: string | undefined, isExistingFine: boolean):
   switch (result.state) {
     case 'filled':
       console.log(
-        `Учебная группа ${name} создана: ${structure}, ${describe(group)}.`,
+        `Учебная группа ${name} создана: ${structure}, ${describe(group, group.access?.length ?? 0)}.`,
       );
+      console.log(HOW_TO_SIGN_IN);
       return;
     case 'completed':
       console.log(
-        `Учебная группа ${name} уже была. Добавлено то, чего в ней не хватало: ${describe(result.added)}.`,
+        `Учебная группа ${name} уже была. Добавлено то, чего в ней не хватало: ${describe(result.added, result.accessCount)}.`,
       );
+      if (result.accessCount > 0) console.log(HOW_TO_SIGN_IN);
       return;
     case 'not-empty':
       if (!isExistingFine) throw new Error(PROBLEMS[result.state]);
