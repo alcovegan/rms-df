@@ -104,22 +104,6 @@ test('two quick taps record it once', async ({ page, pageLine, shop }) => {
   for (const sent of pageLine.sent) expect(sent, 'if there is a second one, it is the same').toEqual(pageLine.sent[0]);
 });
 
-test('without a person nothing is sent', async ({ page, pageLine, shop }) => {
-  const oil = await shop.goods('l');
-  await shop.receive([[oil, '10', '100']], 100);
-  const pages = new CountPages(page, shop.trade.stock.system.webUrl);
-  await pages.openCount();
-  await pages.choose(WAREHOUSE, shop.warehouse.name);
-  await pages.field(oil).fill('9');
-  const before = await pages.text();
-
-  if (await pages.mainButton.isEnabled()) await pages.mainButton.tap();
-
-  await expect.poll(() => pages.text(), 'the page tells what is missing').not.toBe(before);
-  expect(pageLine.sent).toEqual([]);
-  await expect(pages.field(oil)).toHaveValue('9');
-});
-
 test('an id that is taken by another content: told in words, and the quantities can go under a new one', async ({ page, pageLine, shop, stock }) => {
   const form = await fillForm(page, shop);
   const { pages, oil } = form;

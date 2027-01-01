@@ -215,7 +215,7 @@ for (const [what, prepare] of Object.entries(FORMS)) {
       expect(pageLine.sent.at(-1)?.body['id']).not.toBe(id);
     });
 
-    test('a mistake in the number is named next to its field, and without a person nothing is sent either', async ({ page, pageLine, purchases }) => {
+    test('a mistake in the number is named next to its field, and the number alone is not sent either', async ({ page, pageLine, purchases }) => {
       const form = await prepare(purchases, page);
       const { pages, number } = form;
       await form.open();
@@ -236,7 +236,7 @@ for (const [what, prepare] of Object.entries(FORMS)) {
       await expect.poll(() => form.recorded(), 'without mistakes').toBe(1);
       pageLine.sent.length = 0;
 
-      // Another tab: here the person stays chosen.
+      // Another tab: what was chosen here stays chosen.
       const tab = await page.context().newPage();
       const line = new PageLine(tab);
       await line.connect();

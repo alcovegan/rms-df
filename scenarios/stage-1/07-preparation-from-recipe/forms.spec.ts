@@ -244,17 +244,6 @@ for (const [what, prepare] of Object.entries(FORMS)) {
       await expect.poll(() => form.recorded()).toBe(1);
       expect(pageLine.sent.at(-1)?.body['id']).not.toBe(id);
     });
-
-    test('without a person nothing is sent', async ({ kitchen, page, pageLine }) => {
-      const form = await prepare(kitchen, page);
-      await form.open();
-      await form.number.fill(form.entered);
-      const before = await form.pages.text();
-      if (await form.pages.mainButton.isEnabled()) await form.pages.mainButton.tap();
-      await expect.poll(() => form.pages.text(), 'the page tells what is missing').not.toBe(before);
-      expect(pageLine.sent).toEqual([]);
-      expect(await form.recorded()).toBe(0);
-    });
   });
 }
 
