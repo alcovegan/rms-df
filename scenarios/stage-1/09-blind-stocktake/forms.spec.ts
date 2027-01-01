@@ -11,7 +11,7 @@ import type { Shop } from '../../support/sales-system.js';
 import { documentLine, documentOf, type StockItem } from '../../support/stock-api.js';
 import { counted } from '../../support/stock-counts-api.js';
 import { expect, test } from '../../support/stock-counts-system.js';
-import { WAREHOUSE, WHO } from '../../support/stock-pages.js';
+import { WAREHOUSE } from '../../support/stock-pages.js';
 import { ANNA } from '../../support/stock-system.js';
 
 /** Everything that the earlier forms promise holds for a count too: once, whatever happens to the answer. */
@@ -44,7 +44,7 @@ async function fillForm(page: Page, shop: Shop): Promise<OpenForm> {
 /** Everything that belongs to the document: nothing of it can be changed, or all of it can. */
 async function expectEditable({ pages, oil, salt }: OpenForm, isEditable: boolean): Promise<void> {
   for (const item of [oil, salt]) await expect.poll(() => pages.field(item).isEditable(), { timeout: SILENT_SERVER_TIMEOUT_MS }).toBe(isEditable);
-  for (const name of [WHO, WAREHOUSE]) await expect.poll(() => pages.isChoiceOpen(name), `the choice ${String(name)}`).toBe(isEditable);
+  await expect.poll(() => pages.isChoiceOpen(WAREHOUSE), 'the choice of the warehouse').toBe(isEditable);
 }
 
 /** How many counts the journal of the warehouse has. */
@@ -104,22 +104,6 @@ test('two quick taps record it once', async ({ page, pageLine, shop }) => {
   for (const sent of pageLine.sent) expect(sent, 'if there is a second one, it is the same').toEqual(pageLine.sent[0]);
 });
 
-test('without a person nothing is sent', async ({ page, pageLine, shop }) => {
-  const oil = await shop.goods('l');
-  await shop.receive([[oil, '10', '100']], 100);
-  const pages = new CountPages(page, shop.trade.stock.system.webUrl);
-  await pages.openCount();
-  await pages.choose(WAREHOUSE, shop.warehouse.name);
-  await pages.field(oil).fill('9');
-  const before = await pages.text();
-
-  if (await pages.mainButton.isEnabled()) await pages.mainButton.tap();
-
-  await expect.poll(() => pages.text(), 'the page tells what is missing').not.toBe(before);
-  expect(pageLine.sent).toEqual([]);
-  await expect(pages.field(oil)).toHaveValue('9');
-});
-
 test('an id that is taken by another content: told in words, and the quantities can go under a new one', async ({ page, pageLine, shop, stock }) => {
   const form = await fillForm(page, shop);
   const { pages, oil } = form;
@@ -156,7 +140,6 @@ test('after a refusal the form can be emptied: the quantities go, the person and
   await clear.tap();
 
   await expect(pages.field(oil)).toHaveValue('');
-  expect(await pages.chosen(WHO)).toContain(ANNA);
   expect(await pages.chosen(WAREHOUSE)).toContain(shop.warehouse.name);
   await pages.openCount();
   await pages.choose(WAREHOUSE, shop.warehouse.name);
@@ -171,7 +154,6 @@ test('a draft is still there after a look at another page and after loading the 
   await pages.openCount();
   await expect(pages.field(oil)).toHaveValue('9');
   await expect(pages.field(salt)).toHaveValue('');
-  expect(await pages.chosen(WHO)).toContain(ANNA);
   expect(await pages.chosen(WAREHOUSE)).toContain(shop.warehouse.name);
 });
 

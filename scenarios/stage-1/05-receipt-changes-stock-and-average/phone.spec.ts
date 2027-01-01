@@ -48,7 +48,6 @@ async function fillReceipt(pages: StockPages, warehouse: Named, quantity = '9,5'
 async function expectFilled(pages: StockPages, warehouse: Named, quantity = '9,5', price = '360'): Promise<void> {
   await expect(pages.quantity()).toHaveValue(quantity);
   await expect(pages.price()).toHaveValue(price);
-  expect(await pages.chosen(WHO)).toContain(ANNA);
   expect(await pages.chosen(WAREHOUSE)).toContain(warehouse.name);
   expect(await pages.chosen(ITEM)).toContain(CHICKEN);
 }
@@ -331,7 +330,7 @@ test('a mistake is named next to its field, and nothing is sent until it is corr
   expect(pageLine.sent).toHaveLength(1);
 });
 
-test('without a person or an item nothing is sent, an opening of zero is', async ({ page, pageLine, stock }) => {
+test('without an item nothing is sent, an opening of zero is', async ({ page, pageLine, stock }) => {
   const warehouse = stock.newWarehouse();
   const pages = await openAt(stock, page, 'stock/opening', warehouse);
   await pages.choose(WAREHOUSE, warehouse.name);

@@ -11,6 +11,7 @@ import { type CommandResult, run } from './commands.js';
 import { databaseContainer, mountedVolumes, projectContainers, projectVolumes, removeProject } from './docker.js';
 import { findFreePort, takenPorts } from './ports.js';
 import { descendantsOf, type ProcessInfo, processesWithEnvironment, sendSignal, stillRunning } from './processes.js';
+import { dismissGuest, registerSystem } from './sessions.js';
 import { waitFor } from './waiting.js';
 
 /** Includes installing dependencies and, on a new machine, downloading the PostgreSQL image. */
@@ -142,6 +143,7 @@ export class DevSystem {
   constructor(options: LaunchOptions) {
     this.project = options.project ?? createProjectName();
     this.ports = options.ports;
+    registerSystem([options.ports.server, options.ports.web], { project: this.project });
     this.webUrl = `http://127.0.0.1:${options.ports.web}/`;
     this.statusPageUrl = `${this.webUrl}system`;
     this.statusUrl = `http://127.0.0.1:${options.ports.server}/api/system/status`;
@@ -206,6 +208,8 @@ export class DevSystem {
 
   /** Runs another command of the repository against this system, for example `pnpm db:migrate`. */
   runCommand(...args: string[]): Promise<CommandResult> {
+    // A group is created in a database without people: whoever has only asked leaves first.
+    if (args[0] === 'group:create') dismissGuest(this.project);
     return run('pnpm', args, { cwd: this.#directory, env: this.#environment, timeoutMs: STOP_TIMEOUT_MS * 2 });
   }
 

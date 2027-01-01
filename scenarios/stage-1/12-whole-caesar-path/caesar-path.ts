@@ -188,6 +188,7 @@ export class CaesarPath {
     await pages.start('purchases/order');
     expect(await pages.chosen(WAREHOUSE), 'the warehouse of «Склад» is suggested').toContain(PIZZA_WAREHOUSE);
     await pages.choose(WHO, ANNA);
+    await pages.choose(WAREHOUSE, PIZZA_WAREHOUSE);
     await pages.choose(SUPPLIER, CHICKEN_SUPPLIER);
     await pages.choose(ITEM, CHICKEN);
     await pages.expectText(shownPrice('350'));
@@ -206,6 +207,7 @@ export class CaesarPath {
   /** 3, S1. 9.5 kg have come at 360: 0.5 kg less and 10 roubles dearer than ordered, and the stock is 14.5 kg at 353.10. */
   async receive(): Promise<void> {
     const pages = this.#purchases;
+    await pages.signIn(PETR);
     await pages.receiveOrder({ id: '', name: CHICKEN_SUPPLIER });
     await pages.choose(WHO, PETR);
     await pages.quantity().fill('9,5');
@@ -284,6 +286,7 @@ export class CaesarPath {
     const pages = this.#morning;
     await this.#goToMorning();
     await pages.expectText(shownFoodCost('13.8'));
+    await pages.signIn(OLGA);
     await this.#press(pages.action(SET_TARGET).first());
     await pages.choose(WHO, OLGA);
     await pages.target.fill('13');

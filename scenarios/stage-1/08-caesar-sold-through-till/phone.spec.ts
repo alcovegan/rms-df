@@ -59,6 +59,7 @@ test('S3: S1 and S2 on the phone, ten portions at the till, and the open page sh
     await pages.goTo('stock');
     await pages.action(/^приготовить/i).first().tap();
     await pages.choose(WHO, PETR);
+    await pages.choose(WAREHOUSE, shop.warehouse.name);
     await pages.choose(PREPARATION, SAUCE);
     await pages.made.fill('2');
     await pages.mainButton.tap();
@@ -141,6 +142,8 @@ test('a dish without a recipe gets one on the phone, and the shift that has sold
   await shop.open([[chicken, '10', '340'], [sauce, '2', '300']], 200);
   const sold = await shop.sell(shop.shift([shop.receipt(60, shop.line(dish, '10'))]));
   const pages = pagesOf(trade, page);
+  // Before the first page: another person loads it again, and this one must not be.
+  await pages.signIn(OLGA);
 
   await test.step('the shift says what is missing and what to do', async () => {
     await pages.openShift(sold.id);

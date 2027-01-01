@@ -3,6 +3,7 @@ import { expect, shareSystem, test } from '../../support/fixtures.js';
 import { acceptsConnections, findFreePort } from '../../support/ports.js';
 import { Program, type ProgramName } from '../../support/program.js';
 import { runInstalled } from '../../support/repository-command.js';
+import { dismissGuest } from '../../support/sessions.js';
 import { readTillAccess } from '../../support/training-till.js';
 import { APP_PASSWORD, serverEnvironment } from '../../support/version-api.js';
 
@@ -89,6 +90,8 @@ test.describe('commands that open the database', () => {
       const { databaseContainer } = runningSystem();
       const run = (environment: Readonly<Record<string, string>>) => runCommand(checkout.directory, command, environment);
       const own = { DATABASE_OWNER_PASSWORD: OWNER_PASSWORD };
+      // This command is not run by `runCommand`, which sees to it otherwise.
+      if (command === 'group:create') dismissGuest(runningSystem().project);
       try {
         query(databaseContainer, `alter role rms password '${OWNER_PASSWORD}'`);
 

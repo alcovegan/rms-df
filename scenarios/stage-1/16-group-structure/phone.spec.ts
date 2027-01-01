@@ -53,7 +53,7 @@ const keep = async (page: Page, name: string) => test.info().attach(name, { body
 async function addByName(pages: StructurePages, kind: FormKind, name: string): Promise<void> {
   await pages.openStructure();
   await pages.action(ADD_ACTIONS[kind]).first().tap();
-  await pages.who(OLGA);
+  await pages.signIn(OLGA);
   await pages.nameField.fill(name);
   if (kind === 'legal-entity') await pages.expectText(FROM_WHOSE_NAME);
   await pages.mainButton.tap();
@@ -86,7 +86,7 @@ test('the owner adds a city and a brand', async ({ page }) => {
 test('a venue with a new city added on the way keeps what was typed, and is not asked about the only legal entity', async ({ page }) => {
   const pages = pagesOf(page);
   await pages.openForm('venue');
-  await pages.who(OLGA);
+  await pages.signIn(OLGA);
   await pages.nameField.fill(VENUE);
   await expect(pages.warehouseName).toHaveValue(WAREHOUSE_NAME);
   await pages.address.fill('ул. Мира, 1');
@@ -95,7 +95,6 @@ test('a venue with a new city added on the way keeps what was typed, and is not 
 
   await pages.link(/добавить город|новый город/i).tap();
   await expect(page).toHaveURL(/structure\/new\/city/);
-  await pages.whoAgain(OLGA);
   await pages.nameField.fill('Нижний Бор');
   await pages.mainButton.tap();
   await recorded('Нижний Бор');
@@ -104,7 +103,6 @@ test('a venue with a new city added on the way keeps what was typed, and is not 
   await expect(pages.address).toHaveValue('ул. Мира, 1');
   await expect(pages.brandBox(BRAND)).toBeChecked();
 
-  await pages.whoAgain(OLGA);
   await pages.choose(/город/i, 'Нижний Бор');
   await keep(page, 'the venue before recording');
   await pages.mainButton.tap();
@@ -122,7 +120,6 @@ test('its warehouse is chosen for the opening balance, and the morning shows the
   // Another venue, so that the chosen warehouse is not simply the first one.
   const pages = pagesOf(page);
   await pages.openForm('venue');
-  await pages.whoAgain(OLGA);
   await pages.nameField.fill('Амбар на Лугу');
   await pages.choose(/город/i, CITY);
   await pages.address.fill('ул. Луговая, 2');
@@ -161,7 +158,6 @@ test('the structure shows everything, and a correction is there on the open page
   await expect(pages.nameField).toHaveValue(VENUE);
   await expect(pages.warehouseName).toHaveCount(0);
   await expect(pages.brandBox(BRAND)).toHaveCount(0);
-  await pages.whoAgain(OLGA);
   await pages.nameField.fill(NEW_NAME);
   await pages.expectText(RENAMED_EVERYWHERE);
   await pages.mainButton.tap();

@@ -2,7 +2,6 @@ import { expect, type Locator } from '@playwright/test';
 
 import { MorningPages } from './morning-pages.js';
 import { openPage } from './open-page.js';
-import { WHO } from './stock-pages.js';
 
 /** Ticket 16: «Структура группы» and its forms. */
 export const WAY_IN = /структура группы/i;
@@ -62,12 +61,4 @@ export class StructurePages extends MorningPages {
     return this.main.getByRole('link', { name }).first();
   }
 
-  async who(name: string): Promise<void> {
-    await this.choose(WHO, name);
-  }
-
-  /** A form that was loaded again may have forgotten who. */
-  async whoAgain(name: string): Promise<void> {
-    if (!(await this.chosen(WHO)).includes(name)) await this.who(name);
-  }
 }
