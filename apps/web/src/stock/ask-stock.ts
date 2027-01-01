@@ -50,9 +50,9 @@ export interface StockReport {
   readonly isGroupComplete: boolean;
 }
 
-/** The wanted warehouse, or the first one if that is gone. */
-export function chooseWarehouse(warehouses: readonly Warehouse[], wantedId: string | undefined): Warehouse | undefined {
-  return warehouses.find(({ id }) => id === wantedId) ?? warehouses[0];
+/** The wanted warehouse. If that is gone, the one that is wanted otherwise, and then the first one. */
+export function chooseWarehouse(warehouses: readonly Warehouse[], wantedId: string | undefined, otherwiseId?: string): Warehouse | undefined {
+  return warehouses.find(({ id }) => id === wantedId) ?? warehouses.find(({ id }) => id === otherwiseId) ?? warehouses[0];
 }
 
 /** What there is in one warehouse. */
@@ -60,11 +60,11 @@ export function askItems(request: typeof fetch, warehouseId: string): Promise<Se
   return askServer(request, `/api/warehouses/${encodeURIComponent(warehouseId)}/stock`, stockSchema);
 }
 
-export async function askStock(request: typeof fetch, wantedId: string | undefined): Promise<ServerAnswer<StockReport>> {
+export async function askStock(request: typeof fetch, wantedId: string | undefined, otherwiseId?: string): Promise<ServerAnswer<StockReport>> {
   const answer = await askServer(request, '/api/warehouses', warehousesSchema);
   if (answer.state !== 'answered') return answer;
   const { warehouses } = answer.data;
-  const warehouse = chooseWarehouse(warehouses, wantedId);
+  const warehouse = chooseWarehouse(warehouses, wantedId, otherwiseId);
   if (!warehouse) return { state: 'answered', data: { warehouses, warehouseId: undefined, items: [], isGroupComplete: false } };
   const stock = await askItems(request, warehouse.id);
   if (stock.state !== 'answered') return stock;

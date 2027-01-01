@@ -1,8 +1,9 @@
 import { decimal } from '@rms/domain';
 
-import { PRICE_RISES_ADDRESS, SHIFTS_ADDRESS, STOCK_ADDRESS, venueDayAddress } from '../addresses.ts';
+import { PRICE_RISES_ADDRESS, SHIFTS_ADDRESS, stockAddress, venueDayAddress } from '../addresses.ts';
 import type { ExactNumber } from '../lib/exact-number.ts';
 import { formatPlainPercent, formatPortions } from '../lib/format.ts';
+import { describePlace, listPlace } from '../reviews/place.ts';
 import { describeForWorth } from '../reviews/worth.ts';
 import { listNames } from '../shifts/cost-reason.ts';
 import { formatQuantity } from '../stock/format.ts';
@@ -16,31 +17,29 @@ export interface Row {
   readonly kind: 'dearer' | 'below-zero' | 'unknown-dishes';
   readonly heading: string;
   readonly text: string;
-  /** The warehouse or the venue. */
+  /** Warehouse or till, venue and city. */
   readonly place: string;
   /** Undefined if nobody knows what it is worth. */
   readonly money?: ExactNumber;
   /** Where something can be done about it. */
   readonly address: string;
-  /** The page of the stock shows this one. */
-  readonly warehouseId?: string;
 }
 
-function describeDearer(rise: PriceRise): Row {
-  const { name, percent, extraCost, receipts, warehouseName } = rise;
+function describeDearer(rise: PriceRise, address: string): Row {
+  const { name, percent, extraCost, receipts } = rise;
   const { words, amount } = describeExtraCost(extraCost);
   return {
     key: `dearer/${keyOfRise(rise)}`,
     kind: 'dearer',
     heading: `${texts.dearer} ${formatPlainPercent(percent)}: ${name}`,
     text: `${describePrices(rise)}. ${receipts === 1 ? texts.oneReceipt : texts.severalReceipts} ${words} ${amount}.`,
-    place: warehouseName,
+    place: describePlace(rise),
     money: extraCost,
-    address: PRICE_RISES_ADDRESS,
+    address,
   };
 }
 
-function describeBelowZero({ warehouseId, stockItemId, warehouseName, name, unit, kind, quantity }: BelowZero): Row {
+function describeBelowZero({ warehouseId, stockItemId, name, unit, kind, quantity, ...place }: BelowZero): Row {
   // The minus of Intl is a hyphen: too short beside digits.
   const shown = formatQuantity(quantity, unit).replace('-', '−');
   return {
@@ -48,9 +47,8 @@ function describeBelowZero({ warehouseId, stockItemId, warehouseName, name, unit
     kind: 'below-zero',
     heading: `${name}: ${texts.belowZero}`,
     text: `${shown}. ${kind === 'preparation' ? texts.forgottenCooking : texts.forgottenReceipt}`,
-    place: warehouseName,
-    address: STOCK_ADDRESS,
-    warehouseId,
+    place: describePlace(place),
+    address: stockAddress(warehouseId),
   };
 }
 
@@ -63,7 +61,7 @@ function nameDish({ dishCode, dishName }: UnknownDishes['dishes'][number]): stri
   return dishCode === '' ? name : `${name}, ${texts.code}\u00A0${dishCode}`;
 }
 
-function describeUnknown({ pointOfSaleName, venueId, venueName, dishes, sum, lastDay }: UnknownDishes, index: number): Row {
+function describeUnknown({ pointOfSaleName, venueId, venueName, cityName, dishes, sum, lastDay }: UnknownDishes, index: number): Row {
   const [first] = dishes;
   const only = dishes.length === 1 ? first : undefined;
   const what = only ? nameDish(only) : `${dishes.length}\u00A0${dishWords[plurals.select(dishes.length)] ?? ''} ${texts.fromTill}`;
@@ -79,7 +77,7 @@ function describeUnknown({ pointOfSaleName, venueId, venueName, dishes, sum, las
     kind: 'unknown-dishes',
     heading: `${texts.notKnown} ${what}`,
     text: `${names}${sold}, ${texts.notCosted} ${texts.tellSomebody}`,
-    place: venueName ?? pointOfSaleName ?? texts.unknownTill,
+    place: listPlace(pointOfSaleName ?? texts.unknownTill, venueName, cityName),
     ...(revenue !== undefined && { money: sum }),
     address: venueId === null ? SHIFTS_ADDRESS : venueDayAddress(venueId, lastDay),
   };
@@ -90,7 +88,7 @@ function compareMoney({ money: one }: Row, { money: other }: Row): number {
   return Number(decimal(other).isMoreThan(one)) - Number(decimal(one).isMoreThan(other));
 }
 
-/** The largest money first, whatever it is, and then what has none. */
-export function toRows({ priceRises, belowZero, unknownDishes }: Pick<ToDealWith, 'priceRises' | 'belowZero' | 'unknownDishes'>): Row[] {
-  return [...priceRises.map(describeDearer), ...unknownDishes.map(describeUnknown), ...belowZero.map(describeBelowZero)].toSorted(compareMoney);
+/** The largest money first, whatever it is, and then what has none. `risesAddress`: the list with exactly these dearer goods. */
+export function toRows({ priceRises, belowZero, unknownDishes }: Pick<ToDealWith, 'priceRises' | 'belowZero' | 'unknownDishes'>, risesAddress: string = PRICE_RISES_ADDRESS): Row[] {
+  return [...priceRises.map((rise) => describeDearer(rise, risesAddress)), ...unknownDishes.map(describeUnknown), ...belowZero.map(describeBelowZero)].toSorted(compareMoney);
 }

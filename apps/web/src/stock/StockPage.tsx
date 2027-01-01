@@ -1,5 +1,5 @@
 import { PackageMinus, PackageOpen } from 'lucide-react';
-import { useCallback } from 'react';
+import { useCallback, useEffect } from 'react';
 
 import { COOKING_ADDRESS, COUNT_ADDRESS, OPENING_ADDRESS, PURCHASES_ADDRESS, RECEIPT_ADDRESS } from '@/addresses.ts';
 import { AppLink } from '@/components/AppLink.tsx';
@@ -21,7 +21,7 @@ import { formatAveragePrice, formatQuantity, isBelowZero } from './format.ts';
 import { NoGroup } from './NoGroup.tsx';
 import { rememberWarehouse } from './remembered-warehouse.ts';
 import { belowZeroText, emptyStockText, stockTexts } from './texts.ts';
-import { useChosenWarehouse } from './use-chosen-warehouse.ts';
+import { useShownWarehouse } from './use-shown-warehouse.ts';
 
 const ACTIONS = [
   { address: RECEIPT_ADDRESS, name: stockTexts.receive, look: mainButton },
@@ -34,11 +34,16 @@ const ACTIONS = [
 const memory: Memory<StockReport> = { data: undefined };
 
 export function StockPage() {
-  const [wantedId, choose] = useChosenWarehouse();
-  const ask = useCallback((signal: AbortSignal) => askStock(requestUntil(signal), wantedId), [wantedId]);
+  const { inAddress, chosenId, choose } = useShownWarehouse();
+  const ask = useCallback((signal: AbortSignal) => askStock(requestUntil(signal), inAddress, chosenId), [inAddress, chosenId]);
   const { state, data: report } = useQuestion(memory, ask);
 
-  const warehouse = report && chooseWarehouse(report.warehouses, wantedId);
+  const warehouse = report && chooseWarehouse(report.warehouses, inAddress, chosenId);
+  const shownId = warehouse?.id;
+  useEffect(() => {
+    // Who came here by a link looks at it as well, so the forms begin with it. An unknown one is not remembered.
+    if (inAddress !== undefined && shownId === inAddress) rememberWarehouse(inAddress);
+  }, [inAddress, shownId]);
   // Until the answer about another warehouse comes, the items on hand are not the ones of the chosen warehouse.
   const items = warehouse && report.warehouseId === warehouse.id ? report.items : undefined;
   const isGroupMissing = report && (!warehouse || (items && !report.isGroupComplete));

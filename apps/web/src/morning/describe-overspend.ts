@@ -1,12 +1,15 @@
 import type { ExactNumber } from '../lib/exact-number.ts';
-import type { Morning, MorningVenue, UnknownCost } from './ask-morning.ts';
+import type { MorningVenue, UnknownCost } from './ask-morning.ts';
 import { findMissingPart, type Sign, signOfMoney } from './numbers.ts';
+import type { ShownMorning } from './parts.ts';
 
 /** What the bright card has to say about yesterday. One thing at a time: the first that keeps the overspend from being told. */
 export type OverspendView =
   | { readonly kind: 'no_till' | 'no_shift' }
   /** Somebody has sold something, and RMS does not know in which venue. */
   | { readonly kind: 'unassigned'; readonly revenue: ExactNumber }
+  /** The same on the page of a part: maybe its venues have sold it, maybe others. The screen of the whole group tells more. */
+  | { readonly kind: 'maybe_unassigned' }
   /** `waitsFor`: only if there are other venues, whose figures are there already. */
   | { readonly kind: 'calculating'; readonly waitsFor: readonly string[] }
   | { readonly kind: 'unknown_cost'; readonly unknownCosts: readonly UnknownCost[] }
@@ -36,8 +39,9 @@ function hasOverspent({ overspend }: MorningVenue): boolean {
   return overspend !== null && signOfMoney(overspend) > 0;
 }
 
-export function describeOverspend({ group, venues, unassigned }: Pick<Morning, 'group' | 'venues' | 'unassigned'>): OverspendView {
+export function describeOverspend({ group, venues, unassigned, part }: Pick<ShownMorning, 'group' | 'venues' | 'unassigned' | 'part'>): OverspendView {
   const worked = venues.filter(({ shiftCount }) => shiftCount > 0);
+  if (group.shiftCount === 0 && unassigned.shiftCount > 0 && part) return { kind: 'maybe_unassigned' };
   if (group.shiftCount === 0 && unassigned.shiftCount > 0 && unassigned.revenue !== null) return { kind: 'unassigned', revenue: unassigned.revenue };
   if (group.shiftCount === 0) return { kind: venues.some(({ hasTill }) => hasTill) ? 'no_shift' : 'no_till' };
   if (group.state === 'calculating') {

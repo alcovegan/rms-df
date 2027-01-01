@@ -6,6 +6,20 @@ export const morningTexts = {
   olderData: 'Ниже — то, что загружено раньше.',
 } as const;
 
+/** Of a city or of a set of brands alone. It is only ever called by its name. */
+export const partTexts = {
+  /** «Лесногорье: вчера, 31 декабря» */
+  yesterday: 'вчера',
+  wholeGroup: 'Вся группа',
+  withoutBrand: 'Без бренда',
+} as const;
+
+/** There is no such part, or not any more. */
+export const unknownPartTexts = {
+  city: { heading: 'Такого города нет', explanation: 'Проверьте адрес страницы или откройте всю группу и выберите город там.' },
+  brand: { heading: 'Такого бренда нет', explanation: 'Возможно, в заведениях теперь работают другие бренды. Откройте всю группу и выберите бренд там.' },
+} as const;
+
 export const brightTexts = {
   overspent: 'Вчера переплатили за продукты',
   saved: 'Вчера уложились в план',
@@ -41,6 +55,10 @@ export const brightTexts = {
   /** The sum follows. */
   unassignedSum: 'Касса продала на',
   unassignedAdvice: 'RMS не знает, в каком заведении она работает. Сообщите тому, кто настраивает систему: после этого цифры появятся здесь.',
+
+  maybeUnassigned: 'Вчерашних продаж не видно',
+  maybeUnassignedAdvice: 'Часть вчерашних продаж не привязана к заведению. Они показаны на общем экране.',
+  openWhole: 'Открыть общий экран',
 
   noTarget: 'Плана фудкоста пока нет',
   setTarget: 'Задайте план фудкоста',
@@ -90,6 +108,10 @@ export const revenueTexts = {
 export const venuesTexts = {
   heading: 'Заведения',
   structure: 'Структура группы',
+  /** Two buttons. */
+  divided: 'Как разбить список',
+  byCity: 'По городам',
+  byBrand: 'По брендам',
   venue: 'Заведение',
   revenue: 'Выручка',
   lastDays: 'Фудкост, 28 дней',

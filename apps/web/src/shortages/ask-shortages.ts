@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { askServer, type ServerAnswer } from '../lib/ask-server.ts';
 import { exactNumberSchema } from '../lib/exact-number.ts';
 import { type Memory, pauseOfList, type QuestionView } from '../lib/use-question.ts';
+import { placeSchema } from '../reviews/place.ts';
 import { unitSchema } from '../stock/units.ts';
 
 const surplusSchema = z.object({ quantity: exactNumberSchema, at: z.iso.datetime() }).nullable();
@@ -30,20 +31,15 @@ const shortageSchema = z.object({
 });
 export type Shortage = z.infer<typeof shortageSchema>;
 
-const warehouseSchema = z.object({
-  warehouseId: z.string(),
-  warehouseName: z.string(),
-  /** Null for a warehouse of the whole group. */
-  venueName: z.string().nullable(),
-  cost: exactNumberSchema,
-  items: z.array(shortageSchema),
-});
+const warehouseSchema = placeSchema.extend({ cost: exactNumberSchema, items: z.array(shortageSchema) });
 export type WarehouseShortages = z.infer<typeof warehouseSchema>;
 
 const shortagesSchema = z.object({
   cost: exactNumberSchema,
   /** Null if nobody has ever counted. */
   lastCountAt: z.iso.datetime().nullable(),
+  /** Of each venue in which somebody has ever counted. Null: of the warehouses of the whole group. A page that is newer than its server does without. */
+  lastCounts: z.array(z.object({ venueId: z.string().nullable(), at: z.iso.datetime() })).optional(),
   /** The largest money first, and so are their items. */
   warehouses: z.array(warehouseSchema),
 });

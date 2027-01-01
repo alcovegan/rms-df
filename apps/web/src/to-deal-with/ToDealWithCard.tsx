@@ -8,9 +8,8 @@ import { secondButton } from '@/lib/button-look.ts';
 import { useQuestion } from '@/lib/use-question.ts';
 import { cn } from '@/lib/utils.ts';
 import { describeWorth } from '@/reviews/worth.ts';
-import { rememberWarehouse } from '@/stock/remembered-warehouse.ts';
 
-import { askToDealWith, pauseOfToDealWith, toDealWithMemory } from './ask-to-deal-with.ts';
+import { askToDealWith, pauseOfToDealWith, toDealWithMemory, toDealWithOfVenues } from './ask-to-deal-with.ts';
 import { type Row, toRows } from './describe-rows.ts';
 import { cardTexts as texts, cardTroubles } from './texts.ts';
 
@@ -20,12 +19,15 @@ const ask = () => askToDealWith(fetch);
 interface ToDealWithCardProps {
   /** The card above it has no shortage either, so there is really nothing left. */
   readonly isNothingMissing: boolean;
+  /** Only these. Undefined: of the whole group. */
+  readonly venueIds: readonly string[] | undefined;
+  readonly risesAddress: string;
 }
 
 /** A question of its own: without an answer to it the rest of the morning stands. */
-export function ToDealWithCard({ isNothingMissing }: ToDealWithCardProps) {
+export function ToDealWithCard({ isNothingMissing, venueIds, risesAddress }: ToDealWithCardProps) {
   const { state, data } = useQuestion(toDealWithMemory, ask, pauseOfToDealWith);
-  const rows = data && toRows(data);
+  const rows = data && toRows(venueIds ? toDealWithOfVenues(data, venueIds) : data, risesAddress);
   if (state === 'server-down' || state === 'database-down') {
     if (rows && rows.length > 0) return <Rows rows={rows} isOlder />;
     // That there was nothing before says nothing about now.
@@ -67,11 +69,11 @@ const SIGNS: Readonly<Record<Row['kind'], { readonly Icon: LucideIcon; readonly 
   'unknown-dishes': { Icon: UtensilsCrossed, look: 'bg-series-soft text-foreground' },
 };
 
-function RowLink({ row: { kind, heading, text, place, money, address, warehouseId } }: { readonly row: Row }) {
+function RowLink({ row: { kind, heading, text, place, money, address } }: { readonly row: Row }) {
   const { Icon, look } = SIGNS[kind];
   return (
     <li className="not-first:border-t">
-      <AppLink href={address} onClickCapture={() => warehouseId !== undefined && rememberWarehouse(warehouseId)} className="flex min-h-14 gap-3.5 rounded-2xl px-3 py-3.5 hover:bg-muted">
+      <AppLink href={address} className="flex min-h-14 gap-3.5 rounded-2xl px-3 py-3.5 hover:bg-muted">
         <span className={cn('grid size-11 shrink-0 place-items-center rounded-[34%]', look)}>
           <Icon aria-hidden className="size-5" />
         </span>
