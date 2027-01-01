@@ -1,6 +1,8 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
+import { readAddress } from '../apps/server/src/settings.ts';
+
 export const REPOSITORY_ROOT = fileURLToPath(new URL('..', import.meta.url));
 
 /** The single source of the default ports. `.env.example` shows the same values to a person. */
@@ -9,6 +11,8 @@ const DEFAULT_PROJECT = 'rms';
 /** The database of "pnpm dev": the same password is written in compose.yaml, and only this machine can reach it. */
 const DEFAULT_DATABASE_HOST = '127.0.0.1';
 const DEFAULT_OWNER_PASSWORD = 'rms';
+/** "pnpm dev" listens only there. */
+const PAGE_HOST = '127.0.0.1';
 /** A name or four numbers. Neither a protocol nor a port. */
 const HOST_NAME = /^[a-z0-9]([a-z0-9._-]*[a-z0-9])?$/i;
 const PRINTABLE_ASCII = /^[\x20-\x7e]+$/;
@@ -65,6 +69,16 @@ export function readDevSettings(environment: NodeJS.ProcessEnv): DevSettings {
     project: environment['COMPOSE_PROJECT_NAME'] || DEFAULT_PROJECT,
     databaseUrl: `postgres://rms:${encodeURIComponent(readOwnerPassword(environment))}@${readDatabaseHost(environment)}:${ports.DATABASE_PORT}/rms`,
   };
+}
+
+/** Where people open RMS, without a path. Without the setting it is the page of "pnpm dev". */
+export function readPageAddress(environment: NodeJS.ProcessEnv): string {
+  try {
+    return readAddress(environment) ?? `http://${PAGE_HOST}:${readPort('WEB_PORT', environment)}`;
+  } catch (error) {
+    if (!environment['RMS_ADDRESS']) throw error;
+    throw new Error('RMS_ADDRESS: нужен адрес страницы с http:// или https:// и без пути, например https://rms.devisfun.ru.', { cause: error });
+  }
 }
 
 /** Adds the variables of `.env`, if there is one. Variables that are already set win. */
