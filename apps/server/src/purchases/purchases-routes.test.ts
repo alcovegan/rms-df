@@ -1,10 +1,10 @@
 import { afterEach, expect, test, vi } from 'vitest';
 
 import type { App } from '../app.ts';
-import { ANNA } from '../stock/test-support/stock-app.ts';
 import type { OrderOutcome, OrderRefusal, RecordOrder } from './order-store.ts';
 import type { RecordAgreedPrice } from './price-store.ts';
 import { buildPurchasesApp } from './test-support/purchases-app.ts';
+import { ANNA, ANNAS_SESSION, AS_ANNA, cookieOf, NOBODYS_SESSION } from '../users/test-support/signed-in.ts';
 
 const ID = '4b3f5a52-61a7-4c55-9d5e-0c3c0f1f2a10';
 const FARM = '019b7000-0000-7000-8000-000000000901';
@@ -19,14 +19,14 @@ afterEach(async () => {
   app = undefined;
 });
 
-async function send(changes: Parameters<typeof buildPurchasesApp>[0], url: string, payload: object, user: string | undefined = ANNA.id) {
+async function send(changes: Parameters<typeof buildPurchasesApp>[0], url: string, payload: object, session = ANNAS_SESSION) {
   await app?.close();
   app = await buildPurchasesApp(changes);
-  return app.inject({ method: 'POST', url, payload, headers: { 'x-rms-user': user } });
+  return app.inject({ method: 'POST', url, payload, headers: cookieOf(session) });
 }
 const orders = (outcome: OrderOutcome) => vi.fn<RecordOrder>().mockResolvedValue(outcome);
 
-test('a price is created once, a repeated one is not, and it gets the person from the header', async () => {
+test('a price is created once, a repeated one is not, and its author is the person who is signed in', async () => {
   const recordAgreedPrice = vi.fn<RecordAgreedPrice>().mockResolvedValueOnce({ state: 'recorded' }).mockResolvedValueOnce({ state: 'repeated' });
 
   const first = await send({ recordAgreedPrice }, '/api/agreed-prices', PRICE);
@@ -51,7 +51,7 @@ test.each<[OrderRefusal, number, string]>([
 
 test('nobody unknown records anything', async () => {
   const recordOrder = orders({ state: 'recorded' });
-  const response = await send({ recordOrder }, '/api/purchase-orders', ORDER, '019b7000-0000-7000-8000-000000000999');
+  const response = await send({ recordOrder }, '/api/purchase-orders', ORDER, NOBODYS_SESSION);
 
   expect(response.statusCode).toBe(401);
   expect(recordOrder).not.toHaveBeenCalled();
@@ -67,6 +67,6 @@ test('a failure of the database does not look like a refusal: the order may be r
 test('an order that nobody knows is not found, and what is no id is wrong', async () => {
   app = await buildPurchasesApp({ readOrder: async () => undefined });
 
-  expect((await app.inject(`/api/purchase-orders/${ID}`)).statusCode).toBe(404);
-  expect((await app.inject('/api/purchase-orders/1')).statusCode).toBe(400);
+  expect((await app.inject({ url: `/api/purchase-orders/${ID}`, headers: AS_ANNA })).statusCode).toBe(404);
+  expect((await app.inject({ url: '/api/purchase-orders/1', headers: AS_ANNA })).statusCode).toBe(400);
 });

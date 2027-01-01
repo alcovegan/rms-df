@@ -6,7 +6,8 @@ import { afterEach, expect, test, vi } from 'vitest';
 import type { App, PeopleOptions } from '../app.ts';
 import type { InvitationOutcome } from './invitation-store.ts';
 import type { PersonOutcome } from './person-store.ts';
-import { BORIS, BORIS_SESSION, buildPeopleApp, cookieOf, VERA, VERAS_SESSION } from './test-support/people-app.ts';
+import { BORIS, BORIS_SESSION, buildPeopleApp, VERA, VERAS_SESSION } from './test-support/people-app.ts';
+import { cookieOf } from './test-support/signed-in.ts';
 import { createToken } from './token.ts';
 
 const ID = '4b3f5a52-61a7-4c55-9d5e-0c3c0f1f2a10';

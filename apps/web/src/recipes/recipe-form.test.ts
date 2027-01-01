@@ -31,7 +31,7 @@ test('the first recipe that has begun is in force, the others are earlier or sti
 function openForm() {
   let lastId = 0;
   const send = vi.fn<RecipeFormOptions['send']>().mockResolvedValue({ state: 'recorded', id: 'any' });
-  const form = createRecipeForm({ storage: undefined, storageKey: 'recipe', send, createId: () => `id-${(lastId += 1)}` });
+  const form = createRecipeForm({ owner: 'olga', storage: undefined, storageKey: 'recipe', send, createId: () => `id-${(lastId += 1)}` });
   const entered = () => form.getState().entered;
   const rows = () => entered().ingredients.map(({ stockItemId, quantity }) => `${stockItemId} ${quantity}`);
   return { form, send, entered, rows };
@@ -71,7 +71,7 @@ describe('a new recipe', () => {
 
   test('leaves only the person behind', async () => {
     const { form, entered } = openForm();
-    form.choose({ userId: 'olga', validFrom: '2027-01-01' });
+    form.choose({ validFrom: '2027-01-01' });
     form.choosePreparation('sauce', recipe('current', '2026-01-01'));
     await form.send({ today: TODAY });
     form.startNext();

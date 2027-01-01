@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 
 import { type Mapping, mappingOf, parseObjects } from './json.js';
+import { actorHeaders, readerHeaders } from './sessions.js';
 import { requestStatus, type StatusAnswer } from './status-api.js';
 import { list, type Named, STRUCTURE_ADDED, STRUCTURE_CHANGED, text, type User } from './stock-api.js';
 
@@ -78,14 +79,15 @@ export class StructureApi {
     this.#origin = `http://127.0.0.1:${serverPort}`;
   }
 
-  ask(path: string): Promise<StatusAnswer> {
-    return requestStatus(`${this.#origin}${path}`);
+  async ask(path: string): Promise<StatusAnswer> {
+    return requestStatus(`${this.#origin}${path}`, { headers: await readerHeaders(this.#origin) });
   }
 
-  #send(method: 'POST' | 'PUT', path: string, body: unknown, user: Pick<Named, 'id'> | undefined): Promise<StatusAnswer> {
+  async #send(method: 'POST' | 'PUT', path: string, body: unknown, user: Pick<Named, 'id'> | undefined): Promise<StatusAnswer> {
+    const own = await actorHeaders(this.#origin, user);
     return requestStatus(`${this.#origin}${path}`, {
       method,
-      headers: { 'content-type': 'application/json', ...(user === undefined ? {} : { 'x-rms-user': user.id }) },
+      headers: { 'content-type': 'application/json', ...own },
       body: JSON.stringify(body),
     });
   }

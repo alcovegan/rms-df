@@ -48,6 +48,7 @@ test('S2: from the opening balances to the sauce, its price on the stock and the
     await expect(page).toHaveURL(`${stock.system.webUrl}stock/cooking`);
     await expect.poll(() => pages.chosen(WAREHOUSE), 'the chosen warehouse is remembered').toContain(warehouse.name);
     await pages.choose(WHO, PETR);
+    await pages.choose(WAREHOUSE, warehouse.name);
     await pages.choose(PREPARATION, SAUCE);
     await expect(pages.made).toHaveAttribute('inputmode', 'decimal');
     await pages.made.fill('1');
@@ -228,6 +229,7 @@ test('a new recipe begins with the one in force, and the list shows this one, th
   await keep(page, 'recipes');
 
   await test.step('only the difference has to be entered', async () => {
+    await pages.signIn(OLGA);
     await pages.action(/нов[а-яё]+ рецептур/i).first().tap();
     await expect(pages.heading('recipes/new')).toBeVisible();
     await pages.choose(WHO, OLGA);
@@ -327,6 +329,7 @@ test('a wrong price is corrected from the journal, and the page tells the averag
   await expect(link).toBeVisible();
   await expect(link).toHaveText(/исправить цену/i);
   await expect(pages.correctionLink(cookingId), 'nobody has written a price there').toHaveCount(0);
+  await pages.signIn(OLGA);
   await link.tap();
 
   await expect(pages.correctionHeading).toBeVisible();

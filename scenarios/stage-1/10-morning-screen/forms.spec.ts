@@ -30,7 +30,6 @@ const recorded = async (venue: Venue) => (await venue.api.targetEntries(venue)).
 
 async function expectEditable(pages: MorningPages, isEditable: boolean): Promise<void> {
   await expect.poll(() => pages.target.isEditable(), { timeout: SILENT_SERVER_TIMEOUT_MS }).toBe(isEditable);
-  await expect.poll(() => pages.isChoiceOpen(WHO)).toBe(isEditable);
 }
 
 for (const trouble of ['answer lost', 'server silent', 'server hangs', 'proxy answers', 'database down'] as const) {
@@ -97,17 +96,6 @@ test('a mistake is told beside the field, what was typed stays, and nothing is s
   expect((await venue.shown()).target, 'a comma is a point').toBe('13.5');
 });
 
-test('without a person nothing is sent, and the page says what is missing', async ({ page, pageLine, venue }) => {
-  const pages = new MorningPages(page, venue.trade.stock.system.webUrl);
-  await pages.openPlan(venue.id);
-  await pages.target.fill('13');
-  const before = await pages.text();
-  if (await pages.mainButton.isEnabled()) await pages.mainButton.tap();
-  await expect.poll(() => pages.text()).not.toBe(before);
-  expect(pageLine.sent).toEqual([]);
-  await expect(pages.target).toHaveValue('13');
-});
-
 test('a draft survives another page and a new load, and belongs to its venue', async ({ page, venue, trade }) => {
   const other = new Venue(trade);
   const pages = await fillForm(page, venue, '17');
@@ -116,7 +104,6 @@ test('a draft survives another page and a new load, and belongs to its venue', a
   await expect(pages.target).toHaveValue('17');
   await pages.openPlan(venue.id);
   await expect(pages.target).toHaveValue('17');
-  expect(await pages.chosen(WHO)).toContain(OLGA);
 
   await pages.openPlan(other.id);
   await expect(pages.target, 'nobody has typed anything for this one').not.toHaveValue('17');

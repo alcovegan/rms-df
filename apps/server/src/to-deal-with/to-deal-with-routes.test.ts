@@ -1,8 +1,8 @@
 import { afterEach, expect, test, vi } from 'vitest';
 
 import type { App, ToDealWithOptions } from '../app.ts';
-import { ANNA } from '../stock/test-support/stock-app.ts';
 import { buildToDealWithApp } from './test-support/to-deal-with-app.ts';
+import { ANNA, ANNAS_SESSION, AS_ANNA, cookieOf, NOBODYS_SESSION } from '../users/test-support/signed-in.ts';
 
 const ID = '4b3f5a52-61a7-4c55-9d5e-0c3c0f1f2a10';
 const RISE = { warehouseId: '019b7000-0000-7000-8000-000000000401', stockItemId: '019b7000-0000-7000-8000-000000000601', lastReceiptId: '019b7000-0000-7000-8000-000000000701', price: '386.00' };
@@ -20,20 +20,20 @@ async function start(changes: Partial<ToDealWithOptions>): Promise<App> {
   return app;
 }
 
-function post(server: App, payload: object, userId = ANNA.id) {
-  return server.inject({ method: 'POST', url: '/api/price-rise-reviews', headers: { 'x-rms-user': userId }, payload });
+function post(server: App, payload: object, session = ANNAS_SESSION) {
+  return server.inject({ method: 'POST', url: '/api/price-rise-reviews', headers: cookieOf(session), payload });
 }
 
 test('nobody keeps the answer, and a till that RMS does not know is told as it is', async () => {
   const unknown = { pointOfSaleName: null, venueId: null, venueName: null, dishes: [{ dishCode: '', dishName: '', quantity: '1', sum: '300' }], sum: '300', lastDay: '2026-12-25' };
   const answer = { priceRises: [], belowZero: [], unknownDishes: [{ ...unknown, cityName: null }] };
-  const response = await (await start({ readToDealWith: async () => answer })).inject('/api/to-deal-with');
+  const response = await (await start({ readToDealWith: async () => answer })).inject({ url: '/api/to-deal-with', headers: AS_ANNA });
   expect([response.statusCode, response.headers['cache-control']]).toEqual([200, 'no-store']);
   expect(response.json()).toMatchObject({ priceRises: [], belowZero: [], unknownDishes: [unknown] });
 });
 
 test('a database that is away is no empty list', async () => {
-  const response = await (await start({ readToDealWith: () => Promise.reject(new Error('no connection')) })).inject('/api/to-deal-with');
+  const response = await (await start({ readToDealWith: () => Promise.reject(new Error('no connection')) })).inject({ url: '/api/to-deal-with', headers: AS_ANNA });
   expect([response.statusCode, response.json()]).toEqual([503, { error: 'database_unavailable' }]);
 });
 
@@ -61,6 +61,6 @@ test('two hundred go at once, and one more does not', async () => {
 });
 
 test('without a person nothing is recorded', async () => {
-  const response = await post(await start({}), REVIEW, '019b7000-0000-7000-8000-000000000999');
+  const response = await post(await start({}), REVIEW, NOBODYS_SESSION);
   expect([response.statusCode, response.json()]).toEqual([401, { error: 'user_unknown' }]);
 });

@@ -2,6 +2,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 
 import { type App, buildApp } from '../app.ts';
 import type { ShiftDetails, ShiftReader } from './shift-reader.ts';
+import { AS_ANNA, createOnlyAnna } from '../users/test-support/signed-in.ts';
 
 const ID = '019b7000-0000-7000-8000-000000000001';
 const SHIFT: ShiftDetails = {
@@ -26,8 +27,8 @@ afterEach(async () => {
 });
 
 async function ask(id: string, readShift: ShiftReader['readShift']) {
-  app = await buildApp({ readDatabaseTime: async () => '2026-12-24T09:00:00.000Z', shift: { readShift } });
-  const { statusCode, body } = await app.inject(`/api/shifts/${id}`);
+  app = await buildApp({ readDatabaseTime: async () => '2026-12-24T09:00:00.000Z', people: createOnlyAnna(), shift: { readShift } });
+  const { statusCode, body } = await app.inject({ url: `/api/shifts/${id}`, headers: AS_ANNA });
   return [statusCode, JSON.parse(body) as unknown];
 }
 

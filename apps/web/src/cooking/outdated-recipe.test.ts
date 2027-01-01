@@ -14,13 +14,14 @@ function openForm(...refusals: ('recipe_changed' | 'no_recipe' | 'not_enough')[]
   const send = vi.fn<CookingFormOptions['send']>();
   for (const refusal of refusals) send.mockResolvedValueOnce({ state: 'refused', refusal });
   const form = createCookingForm({
+    owner: 'anna',
     storage: undefined,
     storageKey: 'cooking',
     send,
     askClock: async () => ({ state: 'answered', data: { now: '2026-12-25T09:00:00.000Z' } }),
     createId: () => 'id',
   });
-  form.choose({ userId: 'anna', warehouseId: 'pizza', preparationId: 'sauce', quantity: '1' });
+  form.choose({ warehouseId: 'pizza', preparationId: 'sauce', quantity: '1' });
   return form;
 }
 

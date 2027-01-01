@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import type { PricedQuantity } from './exact-stock.js';
 import { type Mapping, mappingOf, parseObjects } from './json.js';
+import { actorHeaders, readerHeaders } from './sessions.js';
 import { requestStatus, type StatusAnswer } from './status-api.js';
 import { plainAmount } from './training-shifts.js';
 
@@ -141,8 +142,9 @@ export class StockApi {
   }
 
   /** Whatever the server says, also a refusal. */
-  ask(path: string): Promise<StatusAnswer> {
-    return requestStatus(`${this.#origin}${path}`, { headers: this.#headers });
+  async ask(path: string): Promise<StatusAnswer> {
+    const headers = { ...this.#headers, ...(await readerHeaders(this.#origin)) };
+    return requestStatus(`${this.#origin}${path}`, { headers });
   }
 
   async users(): Promise<User[]> {
@@ -192,15 +194,16 @@ export class StockApi {
     }));
   }
 
-  /** Sends anything as a document, also what must be refused. Without a user there is no header at all. */
+  /** Sends anything as a document, also what must be refused. Without a user there is neither cookie nor header. */
   send(kind: DocumentKind, body: unknown, user: Pick<Named, 'id'> | undefined): Promise<StatusAnswer> {
     return this.post(DOCUMENT_PATHS[kind], body, user);
   }
 
-  post(path: string, body: unknown, user: Pick<Named, 'id'> | undefined): Promise<StatusAnswer> {
+  async post(path: string, body: unknown, user: Pick<Named, 'id'> | undefined): Promise<StatusAnswer> {
+    const own = await actorHeaders(this.#origin, user);
     return requestStatus(`${this.#origin}${path}`, {
       method: 'POST',
-      headers: { ...this.#headers, 'content-type': 'application/json', ...(user === undefined ? {} : { 'x-rms-user': user.id }) },
+      headers: { ...this.#headers, 'content-type': 'application/json', ...own },
       body: JSON.stringify(body),
     });
   }

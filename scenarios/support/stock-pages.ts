@@ -1,8 +1,11 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
 import { AppPage } from './app-page.js';
+import { query } from './database.js';
+import { databaseContainer } from './docker.js';
 import type { ExactStock } from './exact-stock.js';
 import { openPage } from './open-page.js';
+import { putSession, signedInAs, systemAt, tokenFor } from './sessions.js';
 
 export const UNITS: Readonly<Record<string, string>> = { kg: 'кг', l: 'л', piece: 'шт' };
 
@@ -60,6 +63,11 @@ export const HEADINGS: Readonly<Record<StockAddress | KitchenAddress, string>> =
 const LISTS_OF_CHOICE = '[aria-haspopup="listbox"], [aria-haspopup="dialog"], [aria-haspopup="menu"], [aria-haspopup="true"]';
 export const WHO = /кто|сотрудник|приним|считае|записыва/i;
 export const WAREHOUSE = /склад/i;
+/**
+ * Fields that named the person before ticket 18. There are none any more: to choose somebody there means that they are
+ * the one who is signed in.
+ */
+export const PERSON_FIELDS = new Set<RegExp>([WHO]);
 export const ITEM = /товар/i;
 const QUANTITY = /колич/i;
 const PRICE = /цена/i;
@@ -140,7 +148,25 @@ export class StockPages extends AppPage {
       .nth(index);
   }
 
+  /**
+   * This person is signed in. A page that is open is loaded again, as after somebody else has signed in: call it before
+   * anything is typed, because drafts belong to their person.
+   */
+  async signIn(name: string): Promise<void> {
+    const system = systemAt(this.webUrl);
+    if (!system) throw new Error(`No system of the scenarios serves ${this.webUrl}`);
+    const userId = query(databaseContainer(system.project), `select id from rms.users where name = '${name}'`);
+    if ((await signedInAs(this.page.context(), system)) === userId) return;
+    const token = await tokenFor(system, userId);
+    if (token === undefined) throw new Error(`There is no person "${name}" to be signed in`);
+    await putSession(this.page.context(), this.webUrl, token);
+    if (!this.page.url().startsWith(this.webUrl)) return;
+    await openPage(this.page, this.page.url());
+    await expect(this.page.getByRole('heading', { level: 1 })).toBeVisible();
+  }
+
   async choose(name: RegExp, option: string, index = 0): Promise<void> {
+    if (PERSON_FIELDS.has(name)) return this.signIn(option);
     const field = this.choice(name, index);
     await expect(field).toBeVisible();
     if ((await field.evaluate((element) => element.tagName)) === 'SELECT') {

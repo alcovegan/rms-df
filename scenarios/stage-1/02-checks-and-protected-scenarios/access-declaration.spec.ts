@@ -1,6 +1,7 @@
 import { type ExtraRoute, type ExtraRoutes, prepareExtraRoutes } from '../../support/extra-routes.js';
 import { allowStarts, expect, test } from '../../support/fixtures.js';
 import { acceptsConnections } from '../../support/ports.js';
+import { readerHeaders } from '../../support/sessions.js';
 import { type DevSystem, NOTHING_LEFT } from '../../support/system.js';
 import { waitFor } from '../../support/waiting.js';
 
@@ -92,7 +93,9 @@ test('routes of every section of the product with every level that it has work',
     await system.waitUntilReady();
 
     const paths = added.registeredPaths();
-    const answers = await Promise.all(paths.map((path) => fetch(new URL(path, system.statusUrl))));
+    // A route that says nothing about signing in wants somebody (ticket 18).
+    const headers = await readerHeaders(system.statusUrl);
+    const answers = await Promise.all(paths.map((path) => fetch(new URL(path, system.statusUrl), { headers })));
 
     expect(paths).toHaveLength(declarations.length);
     expect(answers.filter(({ status }) => status !== 200)).toEqual([]);

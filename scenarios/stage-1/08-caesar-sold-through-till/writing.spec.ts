@@ -165,7 +165,9 @@ function calculatedTables(container: string): string[] {
     container,
     `select format('%I.%I', schemaname, tablename) from pg_tables
      where schemaname = 'rms' and has_table_privilege('rms_app', format('%I.%I', schemaname, tablename), 'DELETE')
-       and tablename !~ 'sale_lines|receipt|moment' order by 1`,
+       and tablename !~ 'sale_lines|receipt|moment'
+       -- Who may sign in and is signed in cannot be calculated again.
+       and tablename !~ '^(user|sign_in)_' order by 1`,
   )
     .split('\n')
     .filter((name) => name !== '');

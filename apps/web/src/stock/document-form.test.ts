@@ -40,6 +40,7 @@ let lastId = 0;
 function openForm(changes: Partial<DocumentFormOptions> = {}) {
   const send = vi.fn<(sent: SentDocument) => Promise<SendingOutcome>>().mockResolvedValue(RECORDED);
   const form = createDocumentForm({
+    owner: 'anna',
     storage: createTab(),
     storageKey: 'receipt',
     send,
@@ -56,7 +57,7 @@ function openForm(changes: Partial<DocumentFormOptions> = {}) {
     return line;
   };
   const fill = (quantity = '9,5') => {
-    form.choose({ userId: 'anna', warehouseId: 'pizza' });
+    form.choose({ warehouseId: 'pizza' });
     form.changeLine(firstLine().key, { stockItemId: 'chicken', quantity, price: '360' });
   };
   return { form, send, phase, lines, firstLine, fill };
@@ -117,7 +118,7 @@ describe('nobody knows whether the document is recorded', () => {
     const { form, phase, firstLine } = await loseAnswer();
     const before = form.getState().entered;
 
-    form.choose({ userId: 'petr', warehouseId: 'sushi' });
+    form.choose({ warehouseId: 'sushi' });
     form.changeLine(firstLine().key, { quantity: '1' });
     form.addLine();
     form.removeLine(firstLine().key);

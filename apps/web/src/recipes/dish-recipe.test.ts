@@ -22,7 +22,7 @@ const CHOICES: Pick<Choices, 'users' | 'stockItems'> = {
 function openForm() {
   let lastId = 0;
   const send = vi.fn<RecipeFormOptions['send']>().mockResolvedValue({ state: 'recorded', id: 'any' });
-  const form = createRecipeForm({ storage: undefined, storageKey: 'recipe', send, createId: () => `id-${(lastId += 1)}` });
+  const form = createRecipeForm({ owner: 'olga', storage: undefined, storageKey: 'recipe', send, createId: () => `id-${(lastId += 1)}` });
   const entered = () => form.getState().entered;
   const change = (stockItemId: string) => form.changeIngredient(entered().ingredients[0]?.key ?? '', { stockItemId, quantity: '7' });
   return { form, send, entered, change, origin: () => findOrigin(entered(), REPORT, [CAESAR, PASTA])?.name };
@@ -49,7 +49,6 @@ describe('a new recipe of a dish', () => {
 
   test('is sent as that of a dish and says nothing about a preparation', async () => {
     const { form, send } = openForm();
-    form.choose({ userId: 'olga' });
     form.chooseDish(CAESAR.id, CAESAR.recipes[0]);
     await form.send({ today: TODAY });
 
@@ -64,7 +63,6 @@ describe('a new recipe of a dish', () => {
 
   test('needs a dish that is there', () => {
     const { form, entered, change } = openForm();
-    form.choose({ userId: 'olga' });
     form.chooseDish(PASTA.id, undefined);
     change('chicken');
 

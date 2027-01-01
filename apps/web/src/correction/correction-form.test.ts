@@ -23,8 +23,7 @@ const SECOND = documentOf(2, '255.75', '13.25');
 
 function openForm(outcome: Awaited<ReturnType<CorrectionFormOptions['send']>> = { state: 'recorded', items: [] }) {
   const send = vi.fn<CorrectionFormOptions['send']>().mockResolvedValue(outcome);
-  const form = createCorrectionForm({ storage: undefined, storageKey: 'correction', send, createId: () => 'id' });
-  form.chooseUser('anna');
+  const form = createCorrectionForm({ owner: 'anna', storage: undefined, storageKey: 'correction', send, createId: () => 'id' });
   const entered = () => form.getState().entered;
   const shown = (document: PricedDocument) => document.lines.map((line) => shownPrice(entered(), line));
   return { form, send, entered, shown };

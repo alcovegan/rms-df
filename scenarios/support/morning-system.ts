@@ -19,6 +19,7 @@ import { findFreePorts, startSystem } from './system.js';
 import { momentOf, plainAmount, tillTime } from './training-shifts.js';
 import type { TrainingReceipt, TrainingShift } from './training-till.js';
 import { waitFor } from './waiting.js';
+import { prepareSessions } from './sessions.js';
 
 export { expect } from '@playwright/test';
 
@@ -466,6 +467,7 @@ export async function startOwnSystem(checkout: Checkout): Promise<StockSystem> {
 export async function createGroup({ system, till }: StockSystem): Promise<void> {
   const { exitCode, output } = await system.runCommand('group:create', 'M');
   expect(exitCode, output).toBe(0);
+  await prepareSessions(system.ports.server);
   await till.configure({ licensePlaces: 3 });
 }
 

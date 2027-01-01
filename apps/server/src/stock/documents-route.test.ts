@@ -2,7 +2,8 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import type { App } from '../app.ts';
 import type { DocumentRefusal, RecordDocument } from './document-store.ts';
-import { ANNA, buildStockApp } from './test-support/stock-app.ts';
+import { buildStockApp } from './test-support/stock-app.ts';
+import { ANNA, ANNAS_SESSION, cookieOf, NOBODYS_SESSION } from '../users/test-support/signed-in.ts';
 
 const RECEIPTS = '/api/goods-receipts';
 const STOCKTAKES = '/api/stocktakes';
@@ -26,7 +27,8 @@ afterEach(async () => {
 
 interface Sending {
   readonly url?: string;
-  readonly user?: string | undefined;
+  /** Undefined: no cookie at all. */
+  readonly session?: string | undefined;
 }
 
 function recorder(outcome: Awaited<ReturnType<RecordDocument>> = { state: 'recorded', items: [ROW] }) {
@@ -35,8 +37,8 @@ function recorder(outcome: Awaited<ReturnType<RecordDocument>> = { state: 'recor
 
 async function send(recordDocument: RecordDocument, payload: object, { url = RECEIPTS, ...rest }: Sending = {}) {
   app ??= await buildStockApp({ recordDocument });
-  const user = 'user' in rest ? rest.user : ANNA.id;
-  return app.inject({ method: 'POST', url, payload, headers: user === undefined ? {} : { 'x-rms-user': user } });
+  const session = 'session' in rest ? rest.session : ANNAS_SESSION;
+  return app.inject({ method: 'POST', url, payload, headers: session === undefined ? {} : cookieOf(session) });
 }
 
 describe('answers', () => {
@@ -79,7 +81,7 @@ describe('answers', () => {
 });
 
 describe('who', () => {
-  test('the document gets the person from the header', async () => {
+  test('the author is the person who is signed in', async () => {
     const recordDocument = recorder();
     await send(recordDocument, RECEIPT);
 
@@ -88,11 +90,11 @@ describe('who', () => {
 
   test.each([
     ['nobody', undefined],
-    ['somebody unknown', '019b7000-0000-7000-8000-000000000999'],
-    ['not even an id', 'anna'],
-  ])('%s records nothing', async (_what, user) => {
+    ['somebody whose session is over', NOBODYS_SESSION],
+    ['not even a token', 'anna'],
+  ])('%s records nothing', async (_what, session) => {
     const recordDocument = recorder();
-    const response = await send(recordDocument, RECEIPT, { user });
+    const response = await send(recordDocument, RECEIPT, { session });
 
     expect(response.statusCode).toBe(401);
     expect(response.json()).toEqual({ error: 'user_unknown' });
@@ -100,7 +102,7 @@ describe('who', () => {
   });
 
   test('without a database nobody can be recognised, and that is not the fault of the person', async () => {
-    app = await buildStockApp({ findUser: () => Promise.reject(new Error('Connection terminated')) });
+    app = await buildStockApp({}, { findSession: () => Promise.reject(new Error('Connection terminated')) });
 
     expect((await send(recorder(), RECEIPT)).statusCode).toBe(503);
   });

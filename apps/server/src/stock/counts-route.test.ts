@@ -5,7 +5,7 @@ import type { ShownCount } from './count-reader.ts';
 import type { RecordCount } from './count-store.ts';
 import type { DocumentRefusal } from './document-store.ts';
 import { buildCountsApp } from './test-support/counts-app.ts';
-import { ANNA } from './test-support/stock-app.ts';
+import { ANNA, ANNAS_SESSION, AS_ANNA, cookieOf, NOBODYS_SESSION } from '../users/test-support/signed-in.ts';
 
 const COUNTS = '/api/stock-counts';
 const CHICKEN = '019b7000-0000-7000-8000-000000000601';
@@ -32,11 +32,11 @@ async function start(changes: Partial<CountsOptions>): Promise<App> {
 function recorder(outcome: Awaited<ReturnType<RecordCount>> = { state: 'recorded', items: [ROW] }) {
   return vi.fn<RecordCount>().mockResolvedValue(outcome);
 }
-async function send(recordCount: RecordCount, payload: object, user: string | undefined = ANNA.id) {
-  return (await start({ recordCount })).inject({ method: 'POST', url: COUNTS, payload, headers: { 'x-rms-user': user } });
+async function send(recordCount: RecordCount, payload: object, session = ANNAS_SESSION) {
+  return (await start({ recordCount })).inject({ method: 'POST', url: COUNTS, payload, headers: cookieOf(session) });
 }
 async function ask(url: string, changes: Partial<CountsOptions>) {
-  const { statusCode, headers, json } = await (await start(changes)).inject(url);
+  const { statusCode, headers, json } = await (await start(changes)).inject({ url: url, headers: AS_ANNA });
   return { status: statusCode, cache: headers['cache-control'], body: json<unknown>() };
 }
 
@@ -67,7 +67,7 @@ describe('recording a count', () => {
   test('an unknown person records nothing', async () => {
     const recordCount = recorder();
 
-    expect((await send(recordCount, COUNT, '019b7000-0000-7000-8000-000000000999')).statusCode).toBe(401);
+    expect((await send(recordCount, COUNT, NOBODYS_SESSION)).statusCode).toBe(401);
     expect(recordCount).not.toHaveBeenCalled();
   });
 

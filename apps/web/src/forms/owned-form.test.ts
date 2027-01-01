@@ -32,7 +32,7 @@ function createStorage(): TextStorage & Pick<Storage, 'key' | 'length'> {
 let lastId = 0;
 const createId = () => `id-${(lastId += 1)}`;
 
-function open(storage: TextStorage, owner: string | undefined, outcomes: Outcome[] = []) {
+function open(storage: TextStorage, owner: string, outcomes: Outcome[] = []) {
   const send = vi.fn<(sent: Sent) => Promise<Outcome>>(async () => outcomes.shift() ?? { state: 'recorded' });
   const form = createSendingForm<Entered, Sent, object, void>({
     owner,
@@ -40,7 +40,7 @@ function open(storage: TextStorage, owner: string | undefined, outcomes: Outcome
     storageKey: KEY,
     enteredSchema,
     sentSchema,
-    createEmpty: (last) => ({ userId: last?.userId ?? '', warehouseId: last?.warehouseId ?? '', lines: [{ key: createId(), quantity: '' }] }),
+    createEmpty: (last) => ({ userId: owner, warehouseId: last?.warehouseId ?? '', lines: [{ key: createId(), quantity: '' }] }),
     prepare: async (id, { userId }) => ({ sent: { userId, body: { id } } }),
     send,
     createId,

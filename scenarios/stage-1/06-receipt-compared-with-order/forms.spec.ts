@@ -52,7 +52,7 @@ const FORMS = {
       },
       number: pages.price(),
       entered: '350,5',
-      choices: [WHO, SUPPLIER, ITEM],
+      choices: [SUPPLIER, ITEM],
       recorded: async () => Number(query(purchases.stock.container, `select count(*) from rms.agreed_prices where supplier_id = '${supplier.id}'`)),
       takeId: async (id) => purchases.agree(purchases.supplier(), meat, '1', { id }),
     };
@@ -73,7 +73,7 @@ const FORMS = {
       },
       number: pages.quantity(),
       entered: '9,5',
-      choices: [WHO, WAREHOUSE, SUPPLIER, ITEM],
+      choices: [WAREHOUSE, SUPPLIER, ITEM],
       recorded: async () => (await purchases.api.orders()).filter((order) => order.warehouse.id === warehouse.id).length,
       takeId: async (id) => purchases.order(orderOf(supplier, stock.newWarehouse(), [orderLine('1', price)], { id })),
     };
@@ -95,7 +95,7 @@ const FORMS = {
       },
       number: pages.quantity(),
       entered: '9,5',
-      choices: [WHO, WAREHOUSE, ORDER],
+      choices: [WAREHOUSE, ORDER],
       recorded: async () => (await deal.shown()).receipts.length,
       takeId: async (id) => stock.record('goods_receipt', documentOf(stock.newWarehouse(), [documentLine(meat, '1', '1')], { id })),
     };
@@ -144,7 +144,7 @@ for (const [what, prepare] of Object.entries(FORMS)) {
         await expect.poll(() => pages.text()).not.toMatch(/повторить отправку|неизвестно/i);
         await expectSettled(form);
         await form.open();
-        await expect.poll(() => pages.isChoiceOpen(WHO)).toBe(true);
+        await expect(form.number).toBeEditable();
       });
     }
 
@@ -215,7 +215,7 @@ for (const [what, prepare] of Object.entries(FORMS)) {
       expect(pageLine.sent.at(-1)?.body['id']).not.toBe(id);
     });
 
-    test('a mistake in the number is named next to its field, and without a person nothing is sent either', async ({ page, pageLine, purchases }) => {
+    test('a mistake in the number is named next to its field, and the number alone is not sent either', async ({ page, pageLine, purchases }) => {
       const form = await prepare(purchases, page);
       const { pages, number } = form;
       await form.open();
@@ -236,7 +236,7 @@ for (const [what, prepare] of Object.entries(FORMS)) {
       await expect.poll(() => form.recorded(), 'without mistakes').toBe(1);
       pageLine.sent.length = 0;
 
-      // Another tab: here the person stays chosen.
+      // Another tab: what was chosen here stays chosen.
       const tab = await page.context().newPage();
       const line = new PageLine(tab);
       await line.connect();
@@ -279,11 +279,12 @@ test.describe('a receipt that was begun before there were orders', () => {
     const { item, warehouse, entered } = await enteredBy(purchases);
     await leaveDraft(page, { id: DRAFT_ID.replace('6a1', '6a2'), entered });
     const pages = new PurchasePages(page, stock.system.webUrl);
+    // A draft of the version before goes to the person whom it names.
+    await pages.signIn(PETR);
     await pages.open('stock/receipt');
 
     await expect(pages.quantity()).toHaveValue('9,5');
     await expect(pages.price()).toHaveValue('360');
-    expect(await pages.chosen(WHO)).toContain(PETR);
     expect(await pages.chosen(WAREHOUSE)).toContain(warehouse.name);
     expect(await pages.chosen(ITEM)).toMatch(named(item));
     expect(await pages.chosenOrder()).toContain(WITHOUT_ORDER);
@@ -298,6 +299,7 @@ test.describe('a receipt that was begun before there were orders', () => {
     await stock.record('goods_receipt', body, await stock.user(PETR));
     await leaveDraft(page, { id: body.id, entered, sent: { userId, body } });
     const pages = new PurchasePages(page, stock.system.webUrl);
+    await pages.signIn(PETR);
     await pages.open('stock/receipt');
     await expect.poll(() => pages.quantity().isEditable()).toBe(false);
     await pages.expectText(/повтор/i);

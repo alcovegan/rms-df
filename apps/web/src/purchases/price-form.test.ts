@@ -13,7 +13,7 @@ const ENTERED: EnteredPrice = { userId: 'olga', supplierId: 'farm', stockItemId:
 
 function openForm() {
   const send = vi.fn<PriceFormOptions['send']>().mockResolvedValue({ state: 'recorded', id: 'price' });
-  const form = createPriceForm({ storage: undefined, storageKey: 'price', send, createId: () => 'id' });
+  const form = createPriceForm({ owner: 'olga', storage: undefined, storageKey: 'price', send, createId: () => 'id' });
   form.choose(ENTERED);
   return { form, send };
 }

@@ -1,7 +1,6 @@
-import { type App, buildApp, type StockOptions } from '../../app.ts';
+import { type App, buildApp, type PeopleOptions, type StockOptions } from '../../app.ts';
+import { ANNA, createOnlyAnna } from '../../users/test-support/signed-in.ts';
 import type { StockReader } from '../stock-store.ts';
-
-export const ANNA = { id: '019b7000-0000-7000-8000-000000000501', name: 'Анна Волкова', position: 'управляющий' };
 
 function notExpected(): Promise<never> {
   return Promise.reject(new Error('The test does not expect this question'));
@@ -14,13 +13,14 @@ const NO_READER: StockReader = {
   readAuditLog: notExpected,
 };
 
-/** The server without a database. Anna is the only person it knows. */
-export function buildStockApp(changes: Partial<StockOptions>): Promise<App> {
+/** The server without a database. Anna is the only person who is signed in. */
+export function buildStockApp(changes: Partial<StockOptions>, people: Partial<PeopleOptions> = {}): Promise<App> {
   return buildApp({
     readDatabaseTime: notExpected,
+    people: createOnlyAnna(people),
     stock: {
-      readUsers: async () => [ANNA],
-      findUser: async (id) => (id === ANNA.id ? ANNA : undefined),
+      readUsers: async () => [{ ...ANNA, access: 'active' }],
+      findUser: notExpected,
       recordDocument: notExpected,
       reader: NO_READER,
       ...changes,

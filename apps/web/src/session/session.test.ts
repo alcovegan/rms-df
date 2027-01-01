@@ -106,10 +106,12 @@ test('the person stays the same object as long as nothing about them is new', as
   expect(session.getState().person).toEqual({ ...ANNA, isOwner: true });
 });
 
-test('a server that does not answer is not waited for', () => {
-  const { session } = open([]);
+test('if the server does not answer, whoever the page remembers does not wait for it', async () => {
+  const { session: first, storage } = open([is(ANNA)]);
+  await first.check();
+  const { session } = open([], storage);
   session.settle();
-  expect(session.getState()).toMatchObject({ person: undefined, isSettled: true });
+  expect(session.getState()).toMatchObject({ person: ANNA, isSettled: true });
 });
 
 test.each([

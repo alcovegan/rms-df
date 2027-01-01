@@ -58,11 +58,11 @@ describe('mistakes', () => {
   };
 
   test('there are none', () => {
-    expect(find()).toEqual({ isUserMissing: false, isWarehouseMissing: false, count: 0 });
+    expect(find()).toMatchObject({ isWarehouseMissing: false, count: 0 });
   });
 
   test('of an empty form', () => {
-    expect(find({ userId: '', warehouseId: '', preparationId: '', quantity: '' })).toMatchObject({ preparation: 'missing', quantity: 'missing', count: 4 });
+    expect(find({ warehouseId: '', preparationId: '', quantity: '' })).toMatchObject({ preparation: 'missing', quantity: 'missing', count: 3 });
   });
 
   test('goods are not cooked', () => {

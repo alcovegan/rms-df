@@ -3,6 +3,7 @@ import { afterEach, expect, test } from 'vitest';
 import { type App, buildApp } from '../app.ts';
 import type { ExchangeReport } from './exchange.ts';
 import type { LoadedShift, LoadedShifts } from './shift-store.ts';
+import { AS_ANNA, createOnlyAnna } from '../users/test-support/signed-in.ts';
 
 const SHIFT: LoadedShift = {
   id: '019b7000-0000-7000-8000-000000000001',
@@ -29,9 +30,10 @@ afterEach(async () => {
 async function ask(readShifts: () => Promise<LoadedShifts>, report: ExchangeReport = CALM) {
   app = await buildApp({
     readDatabaseTime: async () => '2026-12-24T09:00:00.000Z',
+    people: createOnlyAnna(),
     shifts: { readShifts, readExchangeReport: () => report },
   });
-  return app.inject('/api/shifts');
+  return app.inject({ url: '/api/shifts', headers: AS_ANNA });
 }
 
 test('returns the shifts and how the exchange is doing', async () => {

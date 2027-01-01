@@ -55,6 +55,8 @@ test('S4: 3.2 kg are counted instead of 4, and nobody is told of the 4 before th
   });
 
   await test.step('the count, and neither the page nor an answer tells what the books say', async () => {
+    // Before the watcher starts: signing in loads the page again.
+    await pages.signIn(PETR);
     const watch = new BookWatch(page, BOOKS);
     // Nothing that the stock has asked for is still on its way.
     await page.waitForResponse((response) => response.url().endsWith(`${warehouse.id}/stock`));

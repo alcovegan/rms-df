@@ -2,7 +2,8 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import type { App } from '../app.ts';
 import type { RecordDocument } from '../stock/document-store.ts';
-import { BORIS, BORIS_SESSION, buildPeopleApp, cookieOf, VERA, VERAS_SESSION } from './test-support/people-app.ts';
+import { BORIS, BORIS_SESSION, buildPeopleApp, VERA, VERAS_SESSION } from './test-support/people-app.ts';
+import { cookieOf } from './test-support/signed-in.ts';
 import { createToken } from './token.ts';
 
 const RECEIPT = {

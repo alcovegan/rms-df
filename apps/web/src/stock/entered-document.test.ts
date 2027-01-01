@@ -30,8 +30,7 @@ function entered(...lines: EnteredLine[]): EnteredDocument {
 test('a receipt without mistakes', () => {
   const receipt = entered(line(), line({ price: '362,50' }));
 
-  expect(findMistakes('goods_receipt', receipt, CHOICES)).toEqual({
-    isUserMissing: false,
+  expect(findMistakes('goods_receipt', receipt, CHOICES)).toMatchObject({
     isWarehouseMissing: false,
     lines: [{}, {}],
     count: 0,
@@ -39,20 +38,19 @@ test('a receipt without mistakes', () => {
 });
 
 test('nothing is filled in: every field has its mistake', () => {
-  const empty = { userId: '', warehouseId: '', lines: [line({ stockItemId: '', quantity: '', price: '' })] };
+  const empty = { userId: 'anna', warehouseId: '', lines: [line({ stockItemId: '', quantity: '', price: '' })] };
 
-  expect(findMistakes('goods_receipt', empty, CHOICES)).toEqual({
-    isUserMissing: true,
+  expect(findMistakes('goods_receipt', empty, CHOICES)).toMatchObject({
     isWarehouseMissing: true,
     lines: [{ stockItemId: 'missing', quantity: 'missing', price: 'missing' }],
-    count: 5,
+    count: 4,
   });
 });
 
 test('what has disappeared from the lists has to be chosen again', () => {
-  const old = { ...entered(line({ stockItemId: 'gone' })), userId: 'gone', warehouseId: 'gone' };
+  const old = { ...entered(line({ stockItemId: 'gone' })), warehouseId: 'gone' };
 
-  expect(findMistakes('goods_receipt', old, CHOICES)).toMatchObject({ isUserMissing: true, isWarehouseMissing: true, count: 3 });
+  expect(findMistakes('goods_receipt', old, CHOICES)).toMatchObject({ isWarehouseMissing: true, count: 2 });
 });
 
 test('zero and an item that stands twice: differently for a receipt and for an opening balance', () => {

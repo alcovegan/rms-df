@@ -1,6 +1,7 @@
 import { dumpDatabase, query, readTables, type Row, type Tables } from '../../support/database.js';
 import { allowStarts, expect, test } from '../../support/fixtures.js';
 import { mappingOf } from '../../support/json.js';
+import { dismissGuest, readerHeaders } from '../../support/sessions.js';
 import { requestStatus } from '../../support/status-api.js';
 import type { DevSystem } from '../../support/system.js';
 import { waitFor } from '../../support/waiting.js';
@@ -17,11 +18,13 @@ test.describe.configure({ mode: 'default' });
  */
 async function waitForFirstPoll(system: DevSystem): Promise<void> {
   await waitFor('RMS has asked the till for the first time', FIRST_POLL_TIMEOUT_MS, async () => {
-    const { status, body } = await requestStatus(`http://127.0.0.1:${system.ports.server}/api/shifts`);
+    const url = `http://127.0.0.1:${system.ports.server}/api/shifts`;
+    const { status, body } = await requestStatus(url, { headers: await readerHeaders(url) });
     if (status === 404) return true;
     const { state } = mappingOf(mappingOf(body)['exchange']);
     return status === 200 && state !== 'waiting' ? true : undefined;
   });
+  dismissGuest(system.project);
 }
 
 async function createGroup(system: DevSystem): Promise<Tables> {

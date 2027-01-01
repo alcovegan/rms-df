@@ -10,8 +10,7 @@ const salt = riseOf({ stockItemId: 'salt' });
 
 function create() {
   const send = vi.fn<ReviewFormOptions<RiseReviewBody>['send']>(async ({ body }) => ({ state: 'recorded', id: body.id }));
-  const form = createRiseReviewForm({ storage: undefined, send, createId: () => 'id' });
-  form.chooseUser('olga');
+  const form = createRiseReviewForm({ owner: 'olga', storage: undefined, send, createId: () => 'id' });
   form.setChosen([chicken, salt], true);
   return { form, send };
 }
@@ -51,13 +50,13 @@ function keptBefore(sent?: object): TextStorage {
 }
 
 test('a draft from before the sum was remembered: nothing is chosen', () => {
-  const form = createRiseReviewForm({ storage: keptBefore(), send: vi.fn<ReviewFormOptions<RiseReviewBody>['send']>(), createId: () => 'id' });
+  const form = createRiseReviewForm({ owner: 'olga', storage: keptBefore(), send: vi.fn<ReviewFormOptions<RiseReviewBody>['send']>(), createId: () => 'id' });
   expect(form.getState()).toMatchObject({ entered: { chosen: [], changed: [] }, phase: { name: 'editing' } });
 });
 
 test('a review of then whose fate is not known is repeated as it was', async () => {
   const send = vi.fn<ReviewFormOptions<RiseReviewBody>['send']>(async ({ body }) => ({ state: 'recorded', id: body.id }));
-  const form = createRiseReviewForm({ storage: keptBefore({}), send, createId: () => 'id' });
+  const form = createRiseReviewForm({ owner: 'olga', storage: keptBefore({}), send, createId: () => 'id' });
   expect(form.getState().phase.name).toBe('unknown');
   await form.send([]);
   expect(send).toHaveBeenCalledExactlyOnceWith({ userId: 'olga', body: { id: 'old', priceRises: [{ warehouseId: 'warehouse', stockItemId: 'chicken', lastReceiptId: 'receipt', price: '386' }] } });
