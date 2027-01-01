@@ -8,7 +8,7 @@ const VENUE = '019b7000-0000-7000-8000-000000000301';
 const ID = '4b3f5a52-61a7-4c55-9d5e-0c3c0f1f2a10';
 const DAY = '2026-12-25';
 const NOTHING = { state: 'calculated', shiftCount: 0, openShiftCount: 0, receiptCount: 0, revenue: null, comparedRevenue: null, cost: null, foodCost: null, revenueWithoutCost: null, overspend: null, deviation: null } as const;
-const MORNING = { day: DAY, comparedDay: '2026-12-18', group: { ...NOTHING, target: null }, venues: [], unassigned: { shiftCount: 0, revenue: '0' }, days: [], lastSuccessAt: '2026-12-26T05:00:00.000Z' };
+const MORNING = { day: DAY, comparedDay: '2026-12-18', group: { ...NOTHING, target: null }, venues: [], cities: [], brands: [], unassigned: { shiftCount: 0, revenue: '0' }, days: [], lastSuccessAt: '2026-12-26T05:00:00.000Z' };
 
 let app: App | undefined;
 
