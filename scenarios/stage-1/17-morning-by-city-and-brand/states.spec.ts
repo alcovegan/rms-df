@@ -138,9 +138,10 @@ test('the morning of a part has its shortages, rises and last count alone; its f
   for (const other of [parts.RIVER_ITEM, parts.COMMON_ITEM, parts.COMMON_RISE, RIVER.name, LAKE.name]) await pages.expectNoText(new RegExp(other));
 
   pageLine.answerWith({ '/api/shortages': parts.NOTHING_MISSING });
-  await expect.poll(async () => (await pages.card()).text, { timeout: PAGE_UPDATE_TIMEOUT_MS }).toMatch(/последний раз считали 20 декабря/i);
+  // Without a shortage the card has no heading.
+  await pages.expectText(/последний раз считали 20 декабря/i, PAGE_UPDATE_TIMEOUT_MS);
   pageLine.answerWith({ '/api/shortages': { ...parts.NOTHING_MISSING, lastCounts: [{ venueId: null, at: '2026-12-26T09:20:00.000Z' }] } });
-  await expect.poll(async () => (await pages.card()).text, { timeout: PAGE_UPDATE_TIMEOUT_MS }).toMatch(NEVER_COUNTED_HERE);
+  await pages.expectText(NEVER_COUNTED_HERE, PAGE_UPDATE_TIMEOUT_MS);
   pageLine.answerWith({ '/api/morning': parts.groupedMorning(VENUES, GROUP, [parts.cityPart(FOREST, VENUES, parts.figures('10999', '4444')), ...CITIES.slice(1)], BRANDS) });
   await expect.poll(() => pages.brightText(), { timeout: PAGE_UPDATE_TIMEOUT_MS }).toMatch(shownRoubles(4444));
 });

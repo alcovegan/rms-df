@@ -87,10 +87,10 @@ test('a city where nobody has counted says so, whatever the group has counted', 
   await countOne(groupShop(trade), '100');
   const pages = pagesOf(stock, page);
   await pages.openPart('cities', city.id);
-  await expect.poll(async () => (await pages.card()).text).toMatch(NEVER_COUNTED_HERE);
-  expect((await pages.card()).text).not.toMatch(/₽/);
+  await pages.expectText(NEVER_COUNTED_HERE);
+  await pages.expectNoText(/₽/);
   await pages.openPart('brands', brand.id);
-  await expect.poll(async () => (await pages.card()).text).toMatch(NEVER_COUNTED_HERE);
+  await pages.expectText(NEVER_COUNTED_HERE);
   await expect(pages.main.getByRole('link', { name: ALL_GROUP })).toHaveAttribute('href', '/');
 });
 

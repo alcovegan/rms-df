@@ -98,8 +98,9 @@ test.describe('the order on a phone', () => {
     expect(row.text.indexOf(parts.FOREST.name), 'the name comes first').toBeLessThan(row.text.search(shownRoubles(10_400)));
     // The bright card may name a venue too, so its row is found by where it leads.
     const below = await pages.venueLink(parts.VENUES[0]?.id ?? '', DAY).last().boundingBox();
-    const figure = await pages.main.getByText(shownRoubles(10_400)).first().boundingBox();
-    expect(below?.y, 'the venues are below the figures of their part').toBeGreaterThan(figure?.y ?? Number.POSITIVE_INFINITY);
+    // The figures stand inside of the row that leads to the part.
+    const own = await (await pages.linkTo(`/cities/${parts.FOREST.id}`)).boundingBox();
+    expect(below?.y, 'the venues are below the figures of their part').toBeGreaterThanOrEqual(own ? own.y + own.height : Number.POSITIVE_INFINITY);
     const next = await (await pages.linkTo(`/cities/${parts.RIVER.id}`)).boundingBox();
     expect(next?.y, 'and above the next part').toBeGreaterThan(below?.y ?? Number.POSITIVE_INFINITY);
   });
