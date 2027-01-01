@@ -4,6 +4,7 @@ import { attachOutputOnFailure, test } from '../../support/fixtures.js';
 import { FOR_SAUCE, Kitchen, SAUCE } from '../../support/kitchen-system.js';
 import { findFreePort } from '../../support/ports.js';
 import { CAESAR, expect, PASTA, PIZZA_WAREHOUSE, Trade } from '../../support/sales-system.js';
+import { readerHeaders } from '../../support/sessions.js';
 import { SmallIiko } from '../../support/small-iiko.js';
 import { parseUtcTime, requestStatus } from '../../support/status-api.js';
 import { documentLine, documentOf, minutesAgo, type Named } from '../../support/stock-api.js';
@@ -168,10 +169,12 @@ test('the commands refuse in words what cannot be done, and nothing is sold', as
 test('a database that hangs: the new addresses say so within five seconds', async () => {
   const origin = `http://127.0.0.1:${system.ports.server}`;
   const { id } = await trade.api.waitForCosts(DEFAULT_SHIFT);
+  // Before the database hangs: nobody could be signed in after.
+  const headers = await readerHeaders(origin);
   docker('pause', system.databaseContainer);
   try {
     for (const path of [`/api/shifts/${id}`, '/api/dishes', '/api/shifts']) {
-      const answer = await requestStatus(`${origin}${path}`);
+      const answer = await requestStatus(`${origin}${path}`, { headers });
       expect.soft(answer, path).toMatchObject({ status: 503, body: { error: 'database_unavailable' } });
       expect.soft(answer.durationMs, path).toBeLessThan(DATABASE_ANSWER_MS);
     }

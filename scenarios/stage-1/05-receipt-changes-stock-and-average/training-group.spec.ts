@@ -7,6 +7,7 @@ import { databaseContainer, docker, removeProject } from '../../support/docker.j
 import { allowStarts } from '../../support/fixtures.js';
 import { mappingOf, parseObject, parseObjects } from '../../support/json.js';
 import { copyRows } from '../../support/old-database.js';
+import { GUEST } from '../../support/sessions.js';
 import { StockApi } from '../../support/stock-api.js';
 import { CHICKEN, CREAM, EGG, expect, SCENARIO_ITEM, SCENARIO_WAREHOUSE, test } from '../../support/stock-system.js';
 import { cleanEnvironment, createProjectName, findFreePorts } from '../../support/system.js';
@@ -16,7 +17,8 @@ test.describe.configure({ mode: 'default', timeout: 60_000 });
 
 test('without a group every list is empty, and that is not an error', async ({ stock }) => {
   expect(stock.answersWithoutGroup).toMatchObject({
-    '/api/users': { status: 200, body: { users: [] } },
+    // Nobody is there but the guest of the helpers, who has to be to ask anything at all.
+    '/api/users': { status: 200, body: { users: [{ name: GUEST }] } },
     '/api/warehouses': { status: 200, body: { warehouses: [] } },
     '/api/stock-items': { status: 200, body: { stockItems: [] } },
     '/api/audit-log': { status: 200, body: { entries: [] } },
@@ -153,8 +155,9 @@ test('`group:create M` brings people and goods to a group M from before this tic
     query(container, `insert into rms.legal_entities (name) values ('${OLD_NAME}')`);
     const { exitCode, output } = await system.runCommand('group:create', 'M');
     expect(exitCode, output).not.toBe(0);
-    expect(await api.users()).toEqual([]);
-    expect(await api.stockItems()).toEqual([]);
+    // From the database: without people nobody could ask the server.
+    expect(readRows(container, 'rms.users')).toEqual([]);
+    expect(readRows(container, 'rms.stock_items')).toEqual([]);
     query(container, 'delete from rms.legal_entities');
   });
 

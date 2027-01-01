@@ -21,7 +21,7 @@ for (const trouble of ['answer lost', 'server hangs'] as const) {
     const pages = new StructurePages(page, stock.system.webUrl);
     const name = ownName('Повтор');
     await pages.openForm('venue');
-    await pages.who(OLGA);
+    await pages.signIn(OLGA);
     await pages.nameField.fill(name);
     await pages.choose(/город/i, city.name);
     await pages.address.fill('ул. Тихая, 3');
@@ -33,7 +33,6 @@ for (const trouble of ['answer lost', 'server hangs'] as const) {
     pageLine.repair();
     await pages.openForm('venue');
     await expect(pages.nameField).toHaveValue(name);
-    await pages.whoAgain(OLGA);
     await pages.mainButton.tap();
     await expect.poll(() => pageLine.sent.length).toBe(2);
     await expect.poll(async () => (await founder.api.structure()).venues.map((venue) => venue.name)).toContain(name);
@@ -49,11 +48,10 @@ test('two quick taps add one city, and what was typed stays in the tab until the
   const pages = new StructurePages(page, stock.system.webUrl);
   const name = ownName('Дважды');
   await pages.openForm('city');
-  await pages.who(OLGA);
+  await pages.signIn(OLGA);
   await pages.nameField.fill(name);
   await pages.openForm('city');
   await expect(pages.nameField).toHaveValue(name);
-  await pages.whoAgain(OLGA);
   const box = await pages.mainButton.boundingBox();
   if (!box) throw new Error('The button is on the screen');
   const release = pageLine.hold();
@@ -70,7 +68,7 @@ test('a taken name is told at the field with the name that is there already, and
   const city = await founder.city();
   const pages = new StructurePages(page, stock.system.webUrl);
   await pages.openForm('city');
-  await pages.who(OLGA);
+  await pages.signIn(OLGA);
   await pages.nameField.fill(`  ${city.name.toUpperCase()}`);
   await pages.mainButton.tap();
   await expect.poll(async () => (await pages.textsNear(pages.nameField)).join(' ')).toMatch(TAKEN);
@@ -87,7 +85,7 @@ test('somebody else has renamed it meanwhile: the page says what it is now, and 
   const pages = new StructurePages(page, stock.system.webUrl);
   await pages.openForm('city', city.id);
   await expect(pages.nameField).toHaveValue(city.name);
-  await pages.who(OLGA);
+  await pages.signIn(OLGA);
   const [mine, theirs] = [ownName('Моё'), ownName('Чужое')];
   await pages.nameField.fill(mine);
   expect((await founder.api.put('city', city.id, { name: theirs, seen: { name: city.name } }, await founder.user())).status).toBe(200);
@@ -115,7 +113,7 @@ test('a warehouse of the whole group is added from the page, for the legal entit
   const pages = new StructurePages(page, stock.system.webUrl);
   const name = ownName('Центральный');
   await pages.openForm('warehouse');
-  await pages.who(OLGA);
+  await pages.signIn(OLGA);
   await pages.nameField.fill(name);
   await pages.choose(/где|заведени/i, 'Общий склад группы');
   await pages.choose(/юридическ|юрлиц/i, entity.name);

@@ -11,7 +11,7 @@ import type { Shop } from '../../support/sales-system.js';
 import { documentLine, documentOf, type StockItem } from '../../support/stock-api.js';
 import { counted } from '../../support/stock-counts-api.js';
 import { expect, test } from '../../support/stock-counts-system.js';
-import { WAREHOUSE, WHO } from '../../support/stock-pages.js';
+import { WAREHOUSE } from '../../support/stock-pages.js';
 import { ANNA } from '../../support/stock-system.js';
 
 /** Everything that the earlier forms promise holds for a count too: once, whatever happens to the answer. */
@@ -44,7 +44,7 @@ async function fillForm(page: Page, shop: Shop): Promise<OpenForm> {
 /** Everything that belongs to the document: nothing of it can be changed, or all of it can. */
 async function expectEditable({ pages, oil, salt }: OpenForm, isEditable: boolean): Promise<void> {
   for (const item of [oil, salt]) await expect.poll(() => pages.field(item).isEditable(), { timeout: SILENT_SERVER_TIMEOUT_MS }).toBe(isEditable);
-  for (const name of [WHO, WAREHOUSE]) await expect.poll(() => pages.isChoiceOpen(name), `the choice ${String(name)}`).toBe(isEditable);
+  await expect.poll(() => pages.isChoiceOpen(WAREHOUSE), 'the choice of the warehouse').toBe(isEditable);
 }
 
 /** How many counts the journal of the warehouse has. */
@@ -156,7 +156,6 @@ test('after a refusal the form can be emptied: the quantities go, the person and
   await clear.tap();
 
   await expect(pages.field(oil)).toHaveValue('');
-  expect(await pages.chosen(WHO)).toContain(ANNA);
   expect(await pages.chosen(WAREHOUSE)).toContain(shop.warehouse.name);
   await pages.openCount();
   await pages.choose(WAREHOUSE, shop.warehouse.name);
@@ -171,7 +170,6 @@ test('a draft is still there after a look at another page and after loading the 
   await pages.openCount();
   await expect(pages.field(oil)).toHaveValue('9');
   await expect(pages.field(salt)).toHaveValue('');
-  expect(await pages.chosen(WHO)).toContain(ANNA);
   expect(await pages.chosen(WAREHOUSE)).toContain(shop.warehouse.name);
 });
 

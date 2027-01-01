@@ -30,7 +30,6 @@ const recorded = async (venue: Venue) => (await venue.api.targetEntries(venue)).
 
 async function expectEditable(pages: MorningPages, isEditable: boolean): Promise<void> {
   await expect.poll(() => pages.target.isEditable(), { timeout: SILENT_SERVER_TIMEOUT_MS }).toBe(isEditable);
-  await expect.poll(() => pages.isChoiceOpen(WHO)).toBe(isEditable);
 }
 
 for (const trouble of ['answer lost', 'server silent', 'server hangs', 'proxy answers', 'database down'] as const) {
@@ -116,7 +115,6 @@ test('a draft survives another page and a new load, and belongs to its venue', a
   await expect(pages.target).toHaveValue('17');
   await pages.openPlan(venue.id);
   await expect(pages.target).toHaveValue('17');
-  expect(await pages.chosen(WHO)).toContain(OLGA);
 
   await pages.openPlan(other.id);
   await expect(pages.target, 'nobody has typed anything for this one').not.toHaveValue('17');

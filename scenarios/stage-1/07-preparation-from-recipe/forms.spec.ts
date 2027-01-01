@@ -67,7 +67,7 @@ const FORMS = {
       },
       number: pages.made,
       entered: '1,5',
-      choices: [WHO, WAREHOUSE, PREPARATION],
+      choices: [WAREHOUSE, PREPARATION],
       expectNoDraft: async () => {
         await pages.open('stock/cooking');
         await expect(pages.made).toHaveValue('');
@@ -92,7 +92,7 @@ const FORMS = {
       },
       number: pages.taken(),
       entered: '1,5',
-      choices: [WHO, PREPARATION, INGREDIENT],
+      choices: [PREPARATION, INGREDIENT],
       expectNoDraft: async () => {
         await pages.open('recipes/new');
         // Neither the preparation nor its ingredients are chosen any more.
@@ -117,7 +117,7 @@ const FORMS = {
       },
       number: pages.price(),
       entered: '260,5',
-      choices: [WHO],
+      choices: [],
       expectNoDraft: async () => {
         await kitchen.api.sendCorrection('goods_receipt', receipt.id, correctionOf(2, { 1: '270' }), user);
         await pages.openCorrection(receipt.id);
@@ -179,7 +179,7 @@ for (const [what, prepare] of Object.entries(FORMS)) {
         await expect.poll(() => pages.text()).not.toMatch(/повторить отправку|неизвестно/i);
         await expectSettled(form);
         await form.open();
-        await expect.poll(() => pages.isChoiceOpen(WHO)).toBe(true);
+        await expect(form.number).toBeEditable();
       });
     }
 
@@ -210,7 +210,6 @@ for (const [what, prepare] of Object.entries(FORMS)) {
       await form.pages.goTo('journal');
       await form.open();
       await expect(form.number).toHaveValue(form.entered);
-      expect(await form.pages.chosen(WHO)).toContain(ANNA);
       await form.open();
       await expect(form.number).toHaveValue(form.entered);
 

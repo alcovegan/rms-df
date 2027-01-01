@@ -4,6 +4,7 @@ import { dayAfter } from '../../support/kitchen-api.js';
 import { MorningApi, SHOWN_DAYS } from '../../support/morning-api.js';
 import { createGroup, expect, expectedGroup, minutesTo, simpleShop, startOwnSystem, test, tradeOf, Venue, waitPastMidnight } from '../../support/morning-system.js';
 import { Shop } from '../../support/sales-system.js';
+import { withGuest } from '../../support/sessions.js';
 import { EXCHANGE_STATES } from '../../support/shifts-api.js';
 import type { StockSystem } from '../../support/stock-system.js';
 import { START_TIMEOUT_MS } from '../../support/system.js';
@@ -66,14 +67,14 @@ async function check(message: string): Promise<void> {
 }
 
 test('an empty database is a good morning too: no venue, and nothing is 0', async () => {
-  const morning = await api().morning();
+  // Somebody has to be signed in to ask, and leaves before the group is created.
+  const [morning, { exchange }] = await withGuest(running().system.ports.server, async () => [await api().morning(), await running().shifts.read()] as const);
   expect(morning).toMatchObject({ group: { ...NOTHING, target: null }, venues: [] });
   expect(morning.unassigned.shiftCount).toBe(0);
   expect([null, '0']).toContain(morning.unassigned.revenue);
   expect(morning.days).toHaveLength(SHOWN_DAYS);
   for (const one of morning.days) expect(one).toMatchObject({ state: 'calculated', revenue: null, foodCost: null, overspend: null, target: null });
   expect(morning.comparedDay).toBe(dayAfter(morning.day, -7));
-  const { exchange } = await running().shifts.read();
   expect(Object.keys(morning.exchange).toSorted(), 'as with the shifts').toEqual(Object.keys(exchange).toSorted());
   expect(EXCHANGE_STATES).toContain(morning.exchange['state']);
 

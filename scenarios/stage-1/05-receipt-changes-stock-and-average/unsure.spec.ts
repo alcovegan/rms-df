@@ -30,7 +30,7 @@ async function expectEditable(pages: StockPages, isEditable: boolean): Promise<v
   for (const field of [pages.quantity(), pages.price()]) {
     await expect.poll(() => field.isEditable(), { timeout: SILENT_SERVER_TIMEOUT_MS }).toBe(isEditable);
   }
-  for (const name of [WHO, WAREHOUSE, ITEM]) {
+  for (const name of [WAREHOUSE, ITEM]) {
     await expect.poll(() => pages.isChoiceOpen(name), `the choice ${String(name)}`).toBe(isEditable);
   }
   await expect.poll(() => pages.canAddLine(), 'a new line').toBe(isEditable);
@@ -234,7 +234,6 @@ test('goods that somebody has counted meanwhile: the page does not lead to count
   await expect(pages.quantity()).toHaveValue('');
   await expect(pages.price()).toHaveValue('');
   expect(await pages.chosen(WAREHOUSE), 'the person and the warehouse stay').toContain(warehouse.name);
-  expect(await pages.chosen(WHO)).toContain(ANNA);
   expect(await stock.onlyRow(warehouse)).toMatchObject({ quantity: '14.5' });
   await pages.open('stock/receipt');
   await expect(pages.quantity(), 'the draft is really gone').toHaveValue('');

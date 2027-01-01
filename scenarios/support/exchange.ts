@@ -1,5 +1,6 @@
 import { attachOutputOnFailure, test } from './fixtures.js';
 import { findFreePort } from './ports.js';
+import { prepareSessions } from './sessions.js';
 import { ShiftsApi } from './shifts-api.js';
 import { type DevSystem, findFreePorts, START_TIMEOUT_MS, startSystem, type SystemPorts } from './system.js';
 import { TillLine } from './till-line.js';
@@ -53,6 +54,7 @@ export function shareExchange(): () => Exchange {
         ports,
         environment: { ...fastExchange(line, till.access), TRAINING_TILL_SHIFTS: 'none', TZ: MACHINE_TIME_ZONE },
       });
+      await prepareSessions(ports.server);
       shared = { system, line, till, api: new ShiftsApi(ports.server) };
     } catch (error) {
       await line.cut();

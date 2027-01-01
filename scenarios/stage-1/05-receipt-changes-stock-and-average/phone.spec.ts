@@ -48,7 +48,6 @@ async function fillReceipt(pages: StockPages, warehouse: Named, quantity = '9,5'
 async function expectFilled(pages: StockPages, warehouse: Named, quantity = '9,5', price = '360'): Promise<void> {
   await expect(pages.quantity()).toHaveValue(quantity);
   await expect(pages.price()).toHaveValue(price);
-  expect(await pages.chosen(WHO)).toContain(ANNA);
   expect(await pages.chosen(WAREHOUSE)).toContain(warehouse.name);
   expect(await pages.chosen(ITEM)).toContain(CHICKEN);
 }

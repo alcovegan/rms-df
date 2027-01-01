@@ -13,6 +13,8 @@ export type PageTrouble =
   /** The server has done everything, only the page never hears about it. */
   | 'answer lost';
 
+const SESSION_PATH = '/api/session';
+
 /** Reading or recording: they are broken separately. */
 type Errand = 'questions' | 'documents';
 
@@ -48,7 +50,7 @@ async function spoil(route: Route, trouble: PageTrouble): Promise<void> {
  * all the time, and Chromium drops its own requests then (see `open-page.ts`).
  */
 export class PageLine {
-  /** Documents that the page has sent, whatever has become of them. */
+  /** Documents that the page has sent, whatever has become of them. Signing in and out is not among them. */
   readonly sent: SentDocument[] = [];
   /** Addresses that the page has asked for, with everything after the question mark. */
   readonly asked: string[] = [];
@@ -90,7 +92,7 @@ export class PageLine {
   }
 
   /**
-   * Answers for the server. An address ending with `*` stands for everything that begins like it. `POST /api/…` is only
+   * Answers for the server. `/api/session` is answered so only if it is named. An address ending with `*` stands for everything that begins like it. `POST /api/…` is only
    * the answer to a document, for addresses that also answer questions.
    */
   answerWith(answers: Readonly<Record<string, unknown>>): void {
@@ -131,7 +133,13 @@ export class PageLine {
     const request = route.request();
     const errand = errandOf(route);
     const { pathname, search } = new URL(request.url());
-    if (errand === 'documents') {
+    // Who is signed in is asked past everything: a broken, held or prepared server would show «Вход» instead of the
+    // state that the scenario is about. Only an answer for exactly this address replaces it.
+    if (pathname === SESSION_PATH && errand === 'questions') {
+      const prepared = this.#answers.get(pathname);
+      return route.fulfill(prepared === undefined ? { response: await route.fetch() } : { json: prepared });
+    }
+    if (errand === 'documents' && pathname !== SESSION_PATH) {
       const body: unknown = request.postDataJSON();
       this.sent.push({ path: pathname, userId: request.headers()['x-rms-user'], body: mappingOf(body) });
     }
