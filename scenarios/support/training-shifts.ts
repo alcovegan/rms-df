@@ -6,12 +6,14 @@ const MOSCOW_OFFSET = '+03:00';
 const MOSCOW_OFFSET_MS = 3 * 3_600_000;
 const DAY_MS = 24 * 3_600_000;
 const FIRST_NUMBER = 501;
+/** The training till gives the next number to a shift that a sale of now opens. That one must not belong to another scenario. */
+const NUMBERS_BETWEEN = 10;
 
 let nextNumber = FIRST_NUMBER;
 
 /** RMS keeps what it has loaded, so every scenario works with shifts of its own. */
 export function newShiftNumber(): number {
-  nextNumber += 1;
+  nextNumber += NUMBERS_BETWEEN;
   return nextNumber;
 }
 
