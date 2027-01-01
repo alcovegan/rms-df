@@ -168,7 +168,7 @@ function stateOf(source: Mapping): DayState {
   return state;
 }
 
-function readFigures(source: Mapping): Figures {
+export function readFigures(source: Mapping): Figures {
   return {
     state: stateOf(source),
     shiftCount: whole(source, 'shiftCount'),
@@ -185,7 +185,7 @@ function readFigures(source: Mapping): Figures {
 }
 
 /** Exactly as it is written: without zeros at the end, and no minus before a zero. */
-function percentOrNull(source: Mapping, name: string): string | null {
+export function percentOrNull(source: Mapping, name: string): string | null {
   const value = textOrNull(source, name);
   if (value !== null && value !== plainAmount(value)) throw new Error(`"${name}" is written "${value}", expected "${plainAmount(value)}"`);
   return value;
@@ -203,7 +203,7 @@ function readCauses(source: Mapping): ShownCause[] {
   }));
 }
 
-function readDays(source: Mapping): ChartDay[] {
+export function readDays(source: Mapping): ChartDay[] {
   return objects(source, 'days').map((day) => ({
     day: text(day, 'day'),
     state: stateOf(day),
