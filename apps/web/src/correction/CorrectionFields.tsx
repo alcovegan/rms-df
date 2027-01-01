@@ -89,7 +89,7 @@ interface DocumentFactsProps {
 
 function DocumentFacts({ document: { kind, warehouseName, happenedAt, userName }, now }: DocumentFactsProps) {
   return (
-    <div className="flex min-w-0 flex-col gap-0.5 px-1 text-[15px]">
+    <div className="flex min-w-0 flex-col gap-0.5 px-1 text-[15px] md:only:col-span-2">
       <h2 className="text-lg leading-snug font-medium tracking-tight">
         {kindNames[kind]}, <span className="num">{formatMoment(happenedAt, now)}</span>
       </h2>

@@ -38,10 +38,10 @@ interface OrderHintProps {
   readonly isOrderOffered: boolean;
 }
 
-/** What the choice of an order means: below it, and on a wide screen beside it. */
+/** What the choice of an order means: below it, and on a wide screen beside it or, if nothing stands beside it, over the whole width. */
 export function OrderHint({ order, now, isOrderOffered }: OrderHintProps) {
   return (
-    <p className="px-1 text-[15px] leading-snug text-pretty text-muted-foreground md:self-center">
+    <p className="px-1 text-[15px] leading-snug text-pretty text-muted-foreground md:self-center md:odd:col-span-2">
       {order ? `${texts.orderOf} ${formatMoment(order.at, now)}. ${texts.count}` : `${isOrderOffered ? `${texts.waitingHere} ` : ''}${texts.offAgreement}`}
     </p>
   );

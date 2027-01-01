@@ -110,8 +110,9 @@ export function OrderFields({ form, formState: { entered, phase }, choices, repo
             mistake={isChecked && mistakes.isSupplierMissing ? orderMistakes.supplier : undefined}
             onValue={(id) => form.chooseSupplier(id, findPricesInForce(report, id))}
           />
+          {/* Beside the supplier, or over the whole width if nothing stands beside it. */}
           {isSupplierKnown && !hasNoPrices && phase.name === 'editing' && (
-            <div className="px-1 text-[15px] leading-snug text-muted-foreground md:self-center">
+            <div className="px-1 text-[15px] leading-snug text-muted-foreground md:self-center md:odd:col-span-2">
               <p className="text-pretty">{texts.onlyAgreed}</p>
               <AppLink href={AGREED_PRICE_ADDRESS} className="flex min-h-11 items-center self-start font-medium text-foreground underline underline-offset-4">
                 {texts.agree}

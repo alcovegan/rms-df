@@ -83,9 +83,17 @@ function hasSameRows(one: readonly object[], other: readonly object[]): boolean 
   return rows === others;
 }
 
-/** Nobody can write a recipe without people and preparations, so it need not be looked for. */
+/**
+ * Whether there is no group yet. People alone are none: the first owner comes before everything else. Nobody can write a recipe
+ * without preparations, so it need not be looked for.
+ */
+export function isWithoutGroup(stored: StoredGroup): boolean {
+  return [stored.cities ?? [], stored.stockItems, ...STRUCTURE.map((part) => stored[part])].every((rows) => rows.length === 0);
+}
+
+/** Not even a person. */
 export function isEmpty(stored: StoredGroup): boolean {
-  return [stored.cities ?? [], ...[...STRUCTURE, ...PEOPLE_AND_GOODS].map((part) => stored[part])].every((rows) => rows.length === 0);
+  return isWithoutGroup(stored) && stored.users.length === 0;
 }
 
 /** The rows whose key is not there yet. Undefined if there is none. */

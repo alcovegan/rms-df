@@ -7,6 +7,7 @@ import { ChoiceField, NumberField } from '@/components/fields.tsx';
 import { InfoCard } from '@/components/InfoCard.tsx';
 import { LoadingCard } from '@/components/LoadingCard.tsx';
 import { Card } from '@/components/ui/card.tsx';
+import { useFieldGrid } from '@/forms/field-grid.ts';
 import { ActionBar, MainButton, PhaseNotice } from '@/forms/FormParts.tsx';
 import { WhoField } from '@/forms/WhoField.tsx';
 import type { Shortage } from '@/forms/send.ts';
@@ -46,6 +47,7 @@ function isDown(state: QuestionView<unknown>['state']): state is 'server-down' |
 
 export function CookingFields({ form, formState: { entered, phase }, choices, report, recipesState, stock: { state: stockState, data: warehouse } }: CookingFieldsProps) {
   const { fields, isChecked, showMistakes, forget } = useChecking();
+  const fieldGrid = useFieldGrid(3);
   const { isLeft, leave } = useLeftFields<'quantity'>();
   const [chosenWarehouseId, rememberChoice] = useChosenWarehouse();
 
@@ -95,7 +97,7 @@ export function CookingFields({ form, formState: { entered, phase }, choices, re
       </PhaseNotice>
       {foreignWarehouse && phase.name !== 'unknown' && <ForeignDraft warehouse={foreignWarehouse} />}
       <fieldset ref={fields} disabled={phase.name !== 'editing'} className="flex min-w-0 flex-col gap-3">
-        <Card className="grid gap-4 p-4 shadow-card ring-0 sm:p-5 md:grid-cols-2">
+        <Card className={cn('grid gap-4 p-4 shadow-card ring-0 sm:p-5', fieldGrid)}>
           <WhoField label={texts.user} value={entered.userId} users={choices.users} isMissing={isChecked && mistakes.isUserMissing} onValue={(userId) => form.choose({ userId })} />
           <ChoiceField
             label={texts.warehouse}
