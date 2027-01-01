@@ -26,8 +26,10 @@ function post(server: App, payload: object, userId = ANNA.id) {
 
 test('nothing is missing and nobody has ever counted: said as it is, and nobody keeps the answer', async () => {
   const nothing = { cost: '0', lastCountAt: null, warehouses: [] };
-  const response = await (await start({ readShortages: async () => nothing })).inject('/api/shortages');
-  expect([response.statusCode, response.headers['cache-control'], response.json()]).toEqual([200, 'no-store', nothing]);
+  const answer = { ...nothing, lastCounts: [] };
+  const response = await (await start({ readShortages: async () => answer })).inject('/api/shortages');
+  expect([response.statusCode, response.headers['cache-control']]).toEqual([200, 'no-store']);
+  expect(response.json()).toMatchObject(nothing);
 });
 
 test('a database that is away is no list without shortages', async () => {

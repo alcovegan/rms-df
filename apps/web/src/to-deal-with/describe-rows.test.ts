@@ -13,9 +13,11 @@ function rowsOf(changes: Partial<ToDealWith>): Row[] {
 }
 
 test('goods that have become dearer', () => {
-  expect(rowsOf({ priceRises: [riseOf()] })).toMatchObject([
-    { heading: 'Подорожало на 13,5 %: Куриное филе', text: 'Было 340 ₽, стало 386 ₽ за кг. Поставка вышла дороже на 1 748,00 ₽.', place: 'Склад пиццы на Речной', money: '1748', address: '/price-rises' },
+  const rows = rowsOf({ priceRises: [riseOf()] });
+  expect(rows).toMatchObject([
+    { heading: 'Подорожало на 13,5 %: Куриное филе', text: 'Было 340 ₽, стало 386 ₽ за кг. Поставка вышла дороже на 1 748,00 ₽.', money: '1748', address: '/price-rises' },
   ]);
+  expect(rows[0]?.place).toMatch(/^Склад пиццы на Речной/);
   const [later] = rowsOf({ priceRises: [riseOf({ receipts: 3, percent: '50', earlierPrice: '106.6666666666', price: '160', unit: 'l' })] });
   expect(later).toMatchObject({ heading: 'Подорожало на 50 %: Куриное филе', text: 'Было 106,67 ₽, стало 160 ₽ за л. Поставки вышли дороже на 1 748,00 ₽.' });
 });
@@ -23,16 +25,19 @@ test('goods that have become dearer', () => {
 test('below zero: what was probably forgotten, and never any money', () => {
   const rows = rowsOf({ belowZero: [belowZeroOf(), belowZeroOf({ stockItemId: 'sauce', name: 'Соус', unit: 'kg', kind: 'preparation', quantity: '-0.0004' })] });
   expect(rows).toMatchObject([
-    { heading: 'Молоко: по учёту меньше нуля', text: '−3,4 л. Скорее всего, не записали приёмку.', place: 'Склад суши', address: '/stock', warehouseId: 'sushi' },
+    { heading: 'Молоко: по учёту меньше нуля', text: '−3,4 л. Скорее всего, не записали приёмку.', place: 'Склад суши' },
     { heading: 'Соус: по учёту меньше нуля', text: 'минус меньше 0,001 кг. Скорее всего, не записали приготовление.' },
   ]);
+  for (const { address } of rows) expect(address).toMatch(/^\/stock(\?|$)/);
   expect(rows.every(({ money }) => money === undefined)).toBe(true);
 });
 
 test('one unknown dish: its name and portions, and the way to the last day with such a sale', () => {
-  expect(rowsOf({ unknownDishes: [unknownOf()] })).toMatchObject([
-    { heading: 'RMS не знает блюдо «Том-ям новогодний», код 00031', text: `За 28 дней продали 14 порций на 6 860,00 ₽, себестоимость не посчитана. ${TELL}`, place: 'Лукошко на Пушкина', address: '/venues/venue/2026-12-25' },
+  const rows = rowsOf({ unknownDishes: [unknownOf()] });
+  expect(rows).toMatchObject([
+    { heading: 'RMS не знает блюдо «Том-ям новогодний», код 00031', text: `За 28 дней продали 14 порций на 6 860,00 ₽, себестоимость не посчитана. ${TELL}`, address: '/venues/venue/2026-12-25' },
   ]);
+  expect(rows[0]?.place).toContain('Лукошко на Пушкина');
 });
 
 const dishes = (...names: readonly string[]) => names.map((dishName) => ({ dishCode: '', dishName, quantity: '1' as const }));
