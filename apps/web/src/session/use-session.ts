@@ -6,7 +6,6 @@ import { openStorage } from '../lib/storage.ts';
 import { PAUSE_MS } from '../lib/use-question.ts';
 
 import { askSession } from './ask-session.ts';
-import type { Person } from './person.ts';
 import { createSession, type SessionState } from './session.ts';
 
 /** One for the whole page, and it lives as long as the tab. */
@@ -39,9 +38,4 @@ export function useSession(): SessionState {
     };
   }, []);
   return state;
-}
-
-/** Who is signed in. TEMPORARY, ticket 18, step C: nobody sees a page without that, so then it is never undefined. */
-export function usePerson(): Person | undefined {
-  return useSyncExternalStore(session.subscribe, () => session.getState().person);
 }

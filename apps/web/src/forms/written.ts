@@ -24,9 +24,9 @@ export function hasMore(entered: unknown, empty: unknown): boolean {
   return JSON.stringify(withoutNothing(entered)) !== JSON.stringify(withoutNothing(empty));
 }
 
-/** Where the draft of a person lies. Without a person it is the place that every draft had before there was signing in. */
-export function draftKey(storageKey: string, owner: string | undefined): string {
-  return owner === undefined ? storageKey : `${storageKey}:${owner}`;
+/** Where the draft of a person lies. */
+export function draftKey(storageKey: string, owner: string): string {
+  return `${storageKey}:${owner}`;
 }
 
 const draftSchema = z.object({ isWritten: z.boolean().optional(), sent: z.unknown().optional() });

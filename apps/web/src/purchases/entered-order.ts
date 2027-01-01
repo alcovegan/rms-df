@@ -42,7 +42,6 @@ export interface OrderLineMistakes {
 }
 
 export interface OrderMistakes {
-  readonly isUserMissing: boolean;
   readonly isWarehouseMissing: boolean;
   readonly isSupplierMissing: boolean;
   /** In the order of the lines. */
@@ -63,12 +62,11 @@ function findItemMistake(lines: readonly EnteredOrderLine[], index: number, pric
 
 /** Everything that keeps the order from being sent. `prices`: those in force today with the chosen supplier. */
 export function findOrderMistakes(
-  { userId, warehouseId, supplierId, lines }: EnteredOrder,
-  { users, warehouses }: Pick<Choices, 'users' | 'warehouses'>,
+  { warehouseId, supplierId, lines }: EnteredOrder,
+  { warehouses }: Pick<Choices, 'warehouses'>,
   suppliers: readonly Pick<Supplier, 'id'>[],
   prices: readonly AgreedPrice[],
 ): OrderMistakes {
-  const isUserMissing = !users.some(({ id }) => id === userId);
   const isWarehouseMissing = !warehouses.some(({ id }) => id === warehouseId);
   const isSupplierMissing = !suppliers.some(({ id }) => id === supplierId);
   const lineMistakes = lines.map(({ quantity }, index): OrderLineMistakes => {
@@ -79,8 +77,8 @@ export function findOrderMistakes(
       ...(quantityMistake && { quantity: quantityMistake }),
     };
   });
-  const count = [isUserMissing, isWarehouseMissing, isSupplierMissing].filter(Boolean).length + lineMistakes.flatMap((mistakes) => Object.keys(mistakes)).length;
-  return { isUserMissing, isWarehouseMissing, isSupplierMissing, lines: lineMistakes, count };
+  const count = [isWarehouseMissing, isSupplierMissing].filter(Boolean).length + lineMistakes.flatMap((mistakes) => Object.keys(mistakes)).length;
+  return { isWarehouseMissing, isSupplierMissing, lines: lineMistakes, count };
 }
 
 export function hasOrderContent({ supplierId, lines }: EnteredOrder): boolean {

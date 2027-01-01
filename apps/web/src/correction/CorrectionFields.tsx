@@ -4,12 +4,10 @@ import { NumberField } from '@/components/fields.tsx';
 import { InfoCard } from '@/components/InfoCard.tsx';
 import { Card } from '@/components/ui/card.tsx';
 import { ActionBar, MainButton, PhaseNotice } from '@/forms/FormParts.tsx';
-import { WhoField } from '@/forms/WhoField.tsx';
 import { priceMistakes } from '@/forms/texts.ts';
 import { useChecking } from '@/forms/use-checking.ts';
 import { useLeftFields } from '@/forms/use-left-fields.ts';
 import { formatMoment } from '@/lib/format.ts';
-import type { Choices } from '@/stock/ask-stock.ts';
 import { formatPrice, formatQuantity } from '@/stock/format.ts';
 import { unitNames } from '@/stock/units.ts';
 
@@ -23,13 +21,12 @@ interface CorrectionFieldsProps {
   readonly formState: CorrectionFormState;
   readonly document: PricedDocument;
   readonly now: Date;
-  readonly choices: Choices;
 }
 
-export function CorrectionFields({ form, formState: { entered, phase }, document, now, choices }: CorrectionFieldsProps) {
+export function CorrectionFields({ form, formState: { entered, phase }, document, now }: CorrectionFieldsProps) {
   const { fields, isChecked, showMistakes, forget } = useChecking();
   const { isLeft, leave } = useLeftFields<string>();
-  const mistakes = findCorrectionMistakes(entered, document, choices);
+  const mistakes = findCorrectionMistakes(entered, document);
   const isChangedSince = phase.name === 'editing' && phase.refusal !== 'changed_meanwhile' && isBegunEarlier(entered, document);
 
   const send = (): void => {
@@ -44,16 +41,15 @@ export function CorrectionFields({ form, formState: { entered, phase }, document
     forget();
     form.clear();
   };
-  const warnings = mistakes.isUnchanged && !mistakes.isUserMissing ? texts.unchanged : texts.mistakes;
+  const warnings = mistakes.isUnchanged ? texts.unchanged : texts.mistakes;
 
   return (
     <>
       <PhaseNotice phase={phase} fate={correctionFate} refusals={correctionRefusals} onClear={clear} />
       {isChangedSince && <InfoCard Icon={FilePen}>{texts.changedSince}</InfoCard>}
       <fieldset ref={fields} disabled={phase.name !== 'editing'} className="flex min-w-0 flex-col gap-3">
-        <Card className="grid gap-4 p-4 shadow-card ring-0 sm:p-5 md:grid-cols-2">
+        <Card className="p-4 shadow-card ring-0 sm:p-5">
           <DocumentFacts document={document} now={now} />
-          <WhoField label={texts.user} value={entered.userId} users={choices.users} isMissing={isChecked && mistakes.isUserMissing} onValue={form.chooseUser} />
         </Card>
         <Card className="gap-0 px-4 py-1 shadow-card ring-0 sm:px-5">
           <ul>

@@ -61,7 +61,7 @@ function OpenCooking({ formState, recipes, stock }: OpenCookingProps) {
   const cookingForm = usePersonalForm(cookingFormOf);
   const { phase } = formState;
   const refusal = phase.name === 'editing' ? phase.refusal : undefined;
-  const lists = useChoices(refusal === 'user_unknown' || refusal === 'not_found');
+  const lists = useChoices(refusal === 'not_found');
   const { choices } = lists;
   useSuggestedWarehouse(cookingForm.suggestWarehouse, choices);
 

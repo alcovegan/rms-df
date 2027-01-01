@@ -59,7 +59,7 @@ export function createCookingForm({ askClock: ask, send, ...options }: CookingFo
     },
     enteredSchema: enteredCookingSchema,
     sentSchema: sentCookingSchema,
-    createEmpty: (last) => ({ userId: last?.userId ?? '', warehouseId: last?.warehouseId ?? '', preparationId: '', quantity: '' }),
+    createEmpty: (last) => ({ userId: options.owner, warehouseId: last?.warehouseId ?? '', preparationId: '', quantity: '' }),
     async prepare(id, entered, { recipeId }) {
       const clock = await ask();
       if (clock.state !== 'answered') return { trouble: clock.state };

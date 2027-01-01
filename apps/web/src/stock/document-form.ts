@@ -24,7 +24,7 @@ type Form = SendingForm<EnteredDocument, SentDocument, RecordedItems, void>;
 
 export interface DocumentForm extends Omit<Form, 'change' | 'suggest'> {
   /** Another warehouse has other orders: then the chosen one goes. */
-  readonly choose: (change: Partial<Pick<EnteredDocument, 'userId' | 'warehouseId' | 'isEarlier' | 'cameAt'>>) => void;
+  readonly choose: (change: Partial<Pick<EnteredDocument, 'warehouseId' | 'isEarlier' | 'cameAt'>>) => void;
   /** The warehouse to begin with, as long as nothing is written yet. */
   readonly suggestWarehouse: (warehouseId: string) => void;
   readonly changeLine: (key: string, change: Partial<Omit<EnteredLine, 'key'>>) => void;
@@ -54,7 +54,7 @@ export function createDocumentForm({ askClock, ...options }: DocumentFormOptions
     ...options,
     enteredSchema: enteredDocumentSchema,
     sentSchema: sentDocumentSchema,
-    createEmpty: (last) => ({ userId: last?.userId ?? '', warehouseId: last?.warehouseId ?? '', lines: [emptyLine()] }),
+    createEmpty: (last) => ({ userId: options.owner, warehouseId: last?.warehouseId ?? '', lines: [emptyLine()] }),
     async prepare(id, entered) {
       const clock = await askClock();
       if (clock.state !== 'answered') return { trouble: clock.state };

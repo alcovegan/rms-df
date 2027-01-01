@@ -11,16 +11,14 @@ export const planBodySchema = z.object({ id: z.string(), venueId: z.string(), pe
 export type PlanBody = z.infer<typeof planBodySchema>;
 
 export interface PlanMistakes {
-  readonly isUserMissing: boolean;
   readonly percent?: NumberProblem;
   readonly count: number;
 }
 
 /** Everything that keeps the target from being sent. */
-export function findPlanMistakes({ userId, percent: entered }: EnteredPlan, users: readonly { readonly id: string }[]): PlanMistakes {
-  const isUserMissing = !users.some(({ id }) => id === userId);
+export function findPlanMistakes({ percent: entered }: EnteredPlan): PlanMistakes {
   const percent = findNumberProblem(toNumberText(entered), FOOD_COST_TARGET);
-  return { isUserMissing, ...(percent && { percent }), count: [isUserMissing, percent].filter(Boolean).length };
+  return { ...(percent && { percent }), count: percent ? 1 : 0 };
 }
 
 /** Only for a target without mistakes. */

@@ -59,7 +59,6 @@ export function findNeeds(recipe: Recipe, quantity: string, stock: readonly Stoc
 }
 
 export interface CookingMistakes {
-  readonly isUserMissing: boolean;
   readonly isWarehouseMissing: boolean;
   readonly preparation?: 'missing' | 'no_recipe';
   readonly quantity?: NumberProblem | 'lacking';
@@ -68,12 +67,11 @@ export interface CookingMistakes {
 
 /** Everything that keeps the cooking from being sent. `recipe`: the one in force today. */
 export function findCookingMistakes(
-  { userId, warehouseId, preparationId, quantity }: EnteredCooking,
-  { users, warehouses, stockItems }: Choices,
+  { warehouseId, preparationId, quantity }: EnteredCooking,
+  { warehouses, stockItems }: Choices,
   recipe: Recipe | undefined,
   needs: readonly Need[],
 ): CookingMistakes {
-  const isUserMissing = !users.some(({ id }) => id === userId);
   const isWarehouseMissing = !warehouses.some(({ id }) => id === warehouseId);
   const isChosen = stockItems.some(({ id, kind }) => id === preparationId && kind === 'preparation');
   const withoutRecipe = recipe ? undefined : 'no_recipe';
@@ -81,11 +79,10 @@ export function findCookingMistakes(
   const lacking = needs.some(({ isLacking }) => isLacking) ? 'lacking' : undefined;
   const wrongQuantity = findNumberProblem(toNumberText(quantity), RECIPE_QUANTITY) ?? lacking;
   return {
-    isUserMissing,
     isWarehouseMissing,
     ...(preparation && { preparation }),
     ...(wrongQuantity && { quantity: wrongQuantity }),
-    count: [isUserMissing, isWarehouseMissing, preparation, wrongQuantity].filter(Boolean).length,
+    count: [isWarehouseMissing, preparation, wrongQuantity].filter(Boolean).length,
   };
 }
 

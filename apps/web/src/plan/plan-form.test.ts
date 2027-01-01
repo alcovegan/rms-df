@@ -61,5 +61,5 @@ test.each([
   ['13,55', 'too_many_places'],
   ['тринадцать', 'not_a_number'],
 ])('%j as a target: %s', (percent, mistake) => {
-  expect(findPlanMistakes({ userId: OLGA, percent }, [{ id: OLGA }]).percent).toBe(mistake);
+  expect(findPlanMistakes({ userId: OLGA, percent }).percent).toBe(mistake);
 });

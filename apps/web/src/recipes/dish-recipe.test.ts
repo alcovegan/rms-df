@@ -14,8 +14,7 @@ const CAESAR: Dish = { id: 'caesar', name: 'Салат «Цезарь»', brandN
 const PASTA: Dish = { ...CAESAR, id: 'pasta', name: 'Паста карбонара', recipes: [] };
 const SAUCE: Preparation = { id: 'sauce', name: 'Соус «Цезарь»', unit: 'kg', recipes: [recipe('of-sauce', 'oil', '2')] };
 const REPORT: PreparationsReport = { today: TODAY, preparations: [SAUCE] };
-const CHOICES: Pick<Choices, 'users' | 'stockItems'> = {
-  users: [{ id: 'olga', name: 'Ольга Соколова', position: 'владелец' }],
+const CHOICES: Pick<Choices, 'stockItems'> = {
   stockItems: [{ id: 'chicken', name: 'Куриное филе', unit: 'kg', kind: 'goods' }],
 };
 

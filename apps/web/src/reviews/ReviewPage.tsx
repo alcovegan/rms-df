@@ -14,7 +14,6 @@ import { mainButton, secondButton } from '@/lib/button-look.ts';
 import { requestUntil } from '@/lib/request-until.ts';
 import { useQuestion } from '@/lib/use-question.ts';
 import type { PartOfGroup } from '@/morning/parts.ts';
-import { usePeople } from '@/stock/use-people.ts';
 
 import type { ReviewFormState, SeenFacts } from './review-form.ts';
 import type { AskedList, ReviewedThings } from './reviewed-things.ts';
@@ -50,7 +49,6 @@ export function ReviewPage<List extends AskedList, One, Seen extends SeenFacts, 
   useEffect(() => form.open(), [form]);
   const { phase } = formState;
   const { state, list: whole, now, doneCount } = useOpenList(things, phase);
-  const people = usePeople();
   // The choice is one for all pages of these things, so it follows everything that is open: what was chosen on another one stays.
   const open = useMemo(() => whole && warehousesOf(whole), [whole, warehousesOf]);
   useEffect(() => {
@@ -60,7 +58,7 @@ export function ReviewPage<List extends AskedList, One, Seen extends SeenFacts, 
   const warehouses = list && part ? warehousesOf(list) : open;
   const morningAddress = part ? pageOfPartAddress(part) : MORNING_ADDRESS;
 
-  const trouble = [state, people.data ? 'answered' : people.state].find((one) => one === 'server-down' || one === 'database-down');
+  const trouble = state === 'server-down' || state === 'database-down' ? state : undefined;
   const isUnsettled = phase.name === 'unknown' || phase.name === 'sending';
   const isListed = warehouses !== undefined && warehouses.length > 0;
   return (
@@ -70,13 +68,13 @@ export function ReviewPage<List extends AskedList, One, Seen extends SeenFacts, 
         <PageHeading explanation={isListed && texts.explanation}>{part ? `${part.name}: ${texts.headingOfPart}` : texts.heading}</PageHeading>
       </div>
       <div aria-live="polite" className="empty:hidden">
-        {trouble && <ConnectionNotice state={trouble}>{list && people.data ? reviewTexts.olderData : isUnsettled && reviewFate.unknownWithoutForm}</ConnectionNotice>}
+        {trouble && <ConnectionNotice state={trouble}>{list ? reviewTexts.olderData : isUnsettled && reviewFate.unknownWithoutForm}</ConnectionNotice>}
       </div>
-      {warehouses && (isListed || isUnsettled) && people.data && (
-        <ReviewFields things={things} form={form} formState={formState} users={people.data.users} warehouses={warehouses} now={now} doneCount={doneCount} />
+      {warehouses && (isListed || isUnsettled) && (
+        <ReviewFields things={things} form={form} formState={formState} warehouses={warehouses} now={now} doneCount={doneCount} />
       )}
-      {!(list && people.data) && !trouble && <LoadingCard text={texts.loading} />}
-      {list && people.data && !isListed && !isUnsettled && (doneCount === undefined ? describeNothing(list, now, part !== undefined) : <AllReviewed text={texts.allReviewed} morningAddress={morningAddress} />)}
+      {!list && !trouble && <LoadingCard text={texts.loading} />}
+      {list && !isListed && !isUnsettled && (doneCount === undefined ? describeNothing(list, now, part !== undefined) : <AllReviewed text={texts.allReviewed} morningAddress={morningAddress} />)}
     </>
   );
 }

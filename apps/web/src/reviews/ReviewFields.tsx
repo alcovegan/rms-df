@@ -3,9 +3,7 @@ import { CircleCheck } from 'lucide-react';
 
 import { Card } from '@/components/ui/card.tsx';
 import { ActionBar, MainButton, PhaseNotice } from '@/forms/FormParts.tsx';
-import { WhoField } from '@/forms/WhoField.tsx';
 import { useChecking } from '@/forms/use-checking.ts';
-import type { Choices } from '@/stock/ask-stock.ts';
 
 import type { ReviewForm, ReviewFormState, SeenFacts } from './review-form.ts';
 import type { AskedList, ReviewedThings, ReviewedWarehouse } from './reviewed-things.ts';
@@ -16,7 +14,6 @@ interface ReviewFieldsProps<List extends AskedList, One, Seen extends SeenFacts,
   readonly things: ReviewedThings<List, One, Seen, Body>;
   readonly form: ReviewForm<One, Seen, Body>;
   readonly formState: ReviewFormState<Seen, Body>;
-  readonly users: Choices['users'];
   readonly warehouses: readonly ReviewedWarehouse<One>[];
   readonly now: Date;
   /** How many were reviewed right before. Undefined as soon as the person goes on. */
@@ -27,7 +24,6 @@ export function ReviewFields<List extends AskedList, One, Seen extends SeenFacts
   things: { keyOf, describeChoice, Row, texts },
   form,
   formState: { entered, phase },
-  users,
   warehouses,
   now,
   doneCount,
@@ -35,7 +31,6 @@ export function ReviewFields<List extends AskedList, One, Seen extends SeenFacts
   const { fields, isChecked, showMistakes, forget } = useChecking();
   const chosenKeys = new Set(entered.chosen.map(({ key }) => key));
   const chosen = warehouses.flatMap(({ items }) => items.filter((one) => chosenKeys.has(keyOf(one))));
-  const isUserMissing = !users.some(({ id }) => id === entered.userId);
   /** After a recording the next one can be chosen at once. */
   const isEditable = phase.name === 'editing' || phase.name === 'recorded';
   const isTooMany = chosen.length > MOST_REVIEWED_AT_ONCE;
@@ -43,11 +38,10 @@ export function ReviewFields<List extends AskedList, One, Seen extends SeenFacts
   const findWarning = (): string | undefined => {
     if (!isChecked || !isEditable) return undefined;
     if (chosen.length === 0) return texts.nothingChosen;
-    if (isTooMany) return texts.tooMany;
-    return isUserMissing ? reviewTexts.mistakes : undefined;
+    return isTooMany ? texts.tooMany : undefined;
   };
   const send = (): void => {
-    if (phase.name !== 'unknown' && (isUserMissing || chosen.length === 0 || isTooMany)) {
+    if (phase.name !== 'unknown' && (chosen.length === 0 || isTooMany)) {
       showMistakes();
       return;
     }
@@ -64,9 +58,8 @@ export function ReviewFields<List extends AskedList, One, Seen extends SeenFacts
       <PhaseNotice phase={phase} fate={reviewFate} refusals={texts.refusals} clear={reviewTexts.clear} onClear={clear} />
       {/* While the fate of the review is not known, nobody may change it. */}
       <fieldset ref={fields} disabled={!isEditable} className="flex min-w-0 flex-col gap-3 sm:gap-4">
-        <Card className="grid gap-4 p-4 shadow-card ring-0 sm:p-5 md:grid-cols-2 md:items-center md:gap-x-8">
+        <Card className="p-4 shadow-card ring-0 sm:p-5">
           <p className="px-1 text-[15px] leading-snug">{texts.meaning}</p>
-          <WhoField label={reviewTexts.user} value={entered.userId} users={users} isMissing={isChecked && isUserMissing} mistake={reviewTexts.userMistake} onValue={form.chooseUser} />
         </Card>
         {warehouses.map((warehouse) => (
           <WarehouseCard key={warehouse.warehouseId} warehouse={warehouse} keyOf={keyOf} Row={Row} chosen={chosenKeys} changed={entered.changed} now={now} onChoose={form.setChosen} />

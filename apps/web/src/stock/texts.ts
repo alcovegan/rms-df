@@ -31,12 +31,12 @@ export const emptyStockText: NoticeText = {
 
 export const noGroupText: NoticeText = {
   heading: 'Сначала нужна группа',
-  explanation: `В базе не хватает складов, людей или товаров. Выполните в терминале команду ${GROUP_COMMAND}: она создаст учебную группу или добавит в неё недостающее. Страница обновится сама.`,
+  explanation: `В базе не хватает складов или товаров. Выполните в терминале команду ${GROUP_COMMAND}: она создаст учебную группу или добавит в неё недостающее. Страница обновится сама.`,
 };
 
 export const formTexts = {
   ...sendingTexts,
-  loading: 'Загружаем людей, склады и товары…',
+  loading: 'Загружаем склады и товары…',
   warehouse: 'Склад',
   item: 'Товар',
   line: 'Строка',
@@ -133,7 +133,6 @@ export function describeForeignDraft(warehouseName: string): string {
 interface DocumentTexts extends FateTexts {
   readonly heading: string;
   readonly explanation: string;
-  readonly user: string;
   readonly send: string;
   readonly recorded: string;
   readonly next: string;
@@ -143,7 +142,6 @@ export const documentTexts: Readonly<Record<DocumentKind, DocumentTexts>> = {
   goods_receipt: {
     heading: 'Приёмка',
     explanation: 'Запишите то, что привезли на самом деле.',
-    user: 'Кто принимает',
     send: 'Принять',
     recorded: 'Приёмка записана',
     next: 'Принять ещё',
@@ -155,7 +153,6 @@ export const documentTexts: Readonly<Record<DocumentKind, DocumentTexts>> = {
   stocktake: {
     heading: 'Начальный остаток',
     explanation: 'Запишите, сколько товара лежит на складе сейчас и по какой цене он куплен. Для каждого товара это делают один раз.',
-    user: 'Кто считает',
     send: 'Записать',
     recorded: 'Начальный остаток записан',
     next: 'Ввести ещё',

@@ -2,7 +2,6 @@ import { formatPhone, readPhone } from '@rms/domain';
 import { KeyRound } from 'lucide-react';
 import { type SubmitEvent, useEffect, useState } from 'react';
 
-import { MORNING_ADDRESS, SIGN_IN_ADDRESS } from '@/addresses.ts';
 import { ConnectionNotice } from '@/components/ConnectionNotice.tsx';
 import { PasswordField, PhoneField } from '@/components/fields.tsx';
 import { InfoCard } from '@/components/InfoCard.tsx';
@@ -16,7 +15,6 @@ import { cn } from '@/lib/utils.ts';
 import { signIn } from '@/session/ask-session.ts';
 import type { SessionState } from '@/session/session.ts';
 import { session } from '@/session/use-session.ts';
-import { openAddress } from '@/use-address.ts';
 
 import { describeWait, signInTexts as texts } from './texts.ts';
 import { useWait } from './use-wait.ts';
@@ -52,7 +50,6 @@ export function SignInPage({ ended, trouble: sessionTrouble }: Pick<SessionState
     setSending(false);
     switch (outcome.state) {
       case 'signed-in':
-        if (window.location.pathname === SIGN_IN_ADDRESS) openAddress(MORNING_ADDRESS);
         session.begin(outcome.person);
         return;
       case 'wait':

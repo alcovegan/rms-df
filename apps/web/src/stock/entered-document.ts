@@ -54,7 +54,6 @@ export interface LineMistakes {
 }
 
 export interface Mistakes {
-  readonly isUserMissing: boolean;
   readonly isWarehouseMissing: boolean;
   /** In the order of the lines. */
   readonly lines: readonly LineMistakes[];
@@ -79,8 +78,7 @@ function findItemMistake(kind: DocumentKind, lines: readonly EnteredLine[], inde
 }
 
 /** Everything that keeps the document from being sent. */
-export function findMistakes(kind: DocumentKind, { userId, warehouseId, lines }: EnteredDocument, choices: Choices): Mistakes {
-  const isUserMissing = !choices.users.some(({ id }) => id === userId);
+export function findMistakes(kind: DocumentKind, { warehouseId, lines }: EnteredDocument, choices: Choices): Mistakes {
   const isWarehouseMissing = !choices.warehouses.some(({ id }) => id === warehouseId);
   const lineMistakes = lines.map(({ quantity, price }, index): LineMistakes => {
     const itemMistake = findItemMistake(kind, lines, index, choices);
@@ -92,8 +90,8 @@ export function findMistakes(kind: DocumentKind, { userId, warehouseId, lines }:
       ...(priceMistake && { price: priceMistake }),
     };
   });
-  const count = Number(isUserMissing) + Number(isWarehouseMissing) + lineMistakes.flatMap((mistakes) => Object.keys(mistakes)).length;
-  return { isUserMissing, isWarehouseMissing, lines: lineMistakes, count };
+  const count = Number(isWarehouseMissing) + lineMistakes.flatMap((mistakes) => Object.keys(mistakes)).length;
+  return { isWarehouseMissing, lines: lineMistakes, count };
 }
 
 /** Whether something has been typed: a chosen item alone is quickly chosen again. */

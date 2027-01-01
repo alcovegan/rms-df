@@ -27,7 +27,6 @@ type Form<One, Seen extends SeenFacts, Body> = SendingForm<EnteredReview<Seen>, 
 export type ReviewFormState<Seen extends SeenFacts, Body> = FormState<EnteredReview<Seen>, SentReview<Body>, RecordedReview>;
 
 export interface ReviewForm<One, Seen extends SeenFacts, Body> extends Omit<Form<One, Seen, Body>, 'change' | 'suggest' | 'adjust'> {
-  readonly chooseUser: (userId: string) => void;
   readonly setChosen: (some: readonly One[], isChosen: boolean) => void;
   /** A fresh list has come: only what is still open, and as the person has seen it, stays chosen. */
   readonly follow: (open: readonly One[]) => void;
@@ -66,7 +65,7 @@ export function createReviewFormOf<One, Seen extends SeenFacts, Body>(
       changed: z.array(z.string()),
     }),
     sentSchema: z.object({ userId: z.string(), body: bodySchema }),
-    createEmpty: (last): EnteredReview<Seen> => ({ userId: last?.userId ?? '', chosen: [], changed: [] }),
+    createEmpty: (): EnteredReview<Seen> => ({ userId: options.owner, chosen: [], changed: [] }),
     // The list stays on the page after a recording, and it can go on at once.
     leaveRest: ({ userId }): EnteredReview<Seen> => ({ userId, chosen: [], changed: [] }),
     // Without the clock: nobody is asked when they have looked at something.
@@ -81,7 +80,6 @@ export function createReviewFormOf<One, Seen extends SeenFacts, Body>(
   const isAsSeen = (seen: SeenFacts, now: One | undefined): boolean => now !== undefined && Object.entries(seenOf(now)).every(([name, text]) => seen[name] === text);
   return {
     ...form,
-    chooseUser: (userId) => goOn({ userId }),
     setChosen(some, isChosen) {
       const keys = new Set(some.map(keyOf));
       const { chosen, changed } = entered();

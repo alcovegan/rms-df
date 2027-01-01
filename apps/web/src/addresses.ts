@@ -33,8 +33,6 @@ export const JOURNAL_ADDRESS = '/journal';
 /** Cities, venues, brands, legal entities and warehouses. A form follows. */
 export const STRUCTURE_ADDRESS = '/structure';
 
-/** TEMPORARY, ticket 18, step C: then every address shows «Вход» to whoever is not signed in. */
-export const SIGN_IN_ADDRESS = '/sign-in';
 /** The token follows after a `#`: that part never leaves the browser, so it gets into no log. */
 export const INVITE_ADDRESS = '/invite';
 /** The person who is signed in. */

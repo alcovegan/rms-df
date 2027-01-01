@@ -72,7 +72,6 @@ export const structureFormTexts = {
   ...sendingTexts,
   loading: 'Загружаем структуру…',
   toStructure: 'К структуре группы',
-  user: 'Кто записывает',
   add: 'Добавить',
   correct: 'Исправить',
   asAnother: 'Добавить как новое',

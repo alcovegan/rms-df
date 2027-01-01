@@ -5,7 +5,6 @@ import { ChoiceField, DayField, NumberField } from '@/components/fields.tsx';
 import { InfoCard } from '@/components/InfoCard.tsx';
 import { Card } from '@/components/ui/card.tsx';
 import { ActionBar, MainButton, PhaseNotice } from '@/forms/FormParts.tsx';
-import { WhoField } from '@/forms/WhoField.tsx';
 import { dayMistakes, priceMistakes } from '@/forms/texts.ts';
 import { useChecking } from '@/forms/use-checking.ts';
 import { useLeftFields } from '@/forms/use-left-fields.ts';
@@ -69,7 +68,6 @@ export function PriceFields({ form, formState: { entered, phase }, choices, repo
       <PhaseNotice phase={phase} fate={priceFate} refusals={priceRefusals} onClear={clear} />
       <fieldset ref={fields} disabled={phase.name !== 'editing'} className="flex min-w-0 flex-col gap-3">
         <Card className="grid gap-4 p-4 shadow-card ring-0 sm:p-5 md:grid-cols-2">
-          <WhoField label={texts.user} value={entered.userId} users={choices.users} isMissing={isChecked && mistakes.isUserMissing} onValue={(userId) => form.choose({ userId })} />
           <ChoiceField
             label={texts.supplier}
             value={entered.supplierId}

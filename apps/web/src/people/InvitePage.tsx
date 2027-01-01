@@ -2,7 +2,7 @@ import { findPasswordProblem, formatPhone } from '@rms/domain';
 import { Link2Off, UserRound } from 'lucide-react';
 import { type SubmitEvent, useCallback, useEffect, useState } from 'react';
 
-import { MORNING_ADDRESS, SIGN_IN_ADDRESS } from '@/addresses.ts';
+import { MORNING_ADDRESS } from '@/addresses.ts';
 import { AppLink } from '@/components/AppLink.tsx';
 import { ConnectionNotice } from '@/components/ConnectionNotice.tsx';
 import { EmptyCard } from '@/components/EmptyCard.tsx';
@@ -16,7 +16,8 @@ import { mainButton } from '@/lib/button-look.ts';
 import { type Memory, useQuestion } from '@/lib/use-question.ts';
 import { cn } from '@/lib/utils.ts';
 import { acceptInvitation, type InvitedPerson, lookAtInvitation, signIn, type SigningInOutcome } from '@/session/ask-session.ts';
-import { session, usePerson } from '@/session/use-session.ts';
+import type { Person } from '@/session/person.ts';
+import { session } from '@/session/use-session.ts';
 import { openAddress } from '@/use-address.ts';
 
 import { forgetToken, takeToken } from './invitation-token.ts';
@@ -26,8 +27,8 @@ import { useWait } from './use-wait.ts';
 /** A link may be cancelled while somebody thinks about a password. */
 const USUAL_PAUSE_MS = 15_000;
 
-/** What the link of the owner opens. */
-export function InvitePage() {
+/** What the link of the owner opens. `person`: whoever is signed in here so far. */
+export function InvitePage({ person }: { readonly person: Person | undefined }) {
   const [token, setToken] = useState(takeToken);
   useEffect(() => {
     // Another link in the same tab changes only the part after the `#`, and the page is not loaded again.
@@ -35,10 +36,10 @@ export function InvitePage() {
     window.addEventListener('hashchange', takeAnother);
     return () => window.removeEventListener('hashchange', takeAnother);
   }, []);
-  return token === undefined ? <Over /> : <OpenInvitation key={token} token={token} />;
+  return token === undefined ? <Over /> : <OpenInvitation key={token} token={token} person={person} />;
 }
 
-function OpenInvitation({ token }: { readonly token: string }) {
+function OpenInvitation({ token, person }: Pick<NewPasswordProps, 'token' | 'person'>) {
   const [memory] = useState<Memory<InvitedPerson | null>>(() => ({ data: undefined }));
   const ask = useCallback(() => lookAtInvitation(fetch, token), [token]);
   const { state, data } = useQuestion(memory, ask, USUAL_PAUSE_MS);
@@ -49,20 +50,20 @@ function OpenInvitation({ token }: { readonly token: string }) {
   const isDown = state === 'server-down' || state === 'database-down';
 
   if (isOver || invited === null) return <Over />;
-  if (invited) return <NewPassword token={token} invited={invited} trouble={isDown ? state : undefined} onSend={() => setSentFor(invited)} onOver={() => setOver(true)} />;
+  if (invited) return <NewPassword token={token} person={person} invited={invited} trouble={isDown ? state : undefined} onSend={() => setSentFor(invited)} onOver={() => setOver(true)} />;
   return <div aria-live="polite">{isDown ? <ConnectionNotice state={state} /> : <LoadingCard text={texts.loading} />}</div>;
 }
 
 interface NewPasswordProps {
   readonly token: string;
+  readonly person: Person | undefined;
   readonly invited: InvitedPerson;
   readonly trouble: Trouble | undefined;
   readonly onSend: () => void;
   readonly onOver: () => void;
 }
 
-function NewPassword({ token, invited: { name, phone }, trouble: askingTrouble, onSend, onOver }: NewPasswordProps) {
-  const person = usePerson();
+function NewPassword({ token, person, invited: { name, phone }, trouble: askingTrouble, onSend, onOver }: NewPasswordProps) {
   const [password, setPassword] = useState('');
   const [isSending, setSending] = useState(false);
   const [isChecked, setChecked] = useState(false);
@@ -153,8 +154,8 @@ function Over() {
       <EmptyCard Icon={Link2Off} heading={texts.over}>
         {texts.askForAnother}
       </EmptyCard>
-      {/* Step C of ticket 18: the morning, where «Вход» stands then. */}
-      <AppLink href={SIGN_IN_ADDRESS} className={cn(mainButton, 'sm:self-center')}>
+      {/* «Вход» stands at every address. Whoever is signed in already sees their morning. */}
+      <AppLink href={MORNING_ADDRESS} className={cn(mainButton, 'sm:self-center')}>
         {texts.toSignIn}
       </AppLink>
     </>

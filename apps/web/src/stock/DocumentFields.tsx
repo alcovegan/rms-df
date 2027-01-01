@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from 'react';
 import { ChoiceField } from '@/components/fields.tsx';
 import { Card } from '@/components/ui/card.tsx';
 import { ActionBar, MainButton, PhaseNotice } from '@/forms/FormParts.tsx';
-import { WhoField } from '@/forms/WhoField.tsx';
 import { useChecking } from '@/forms/use-checking.ts';
 import { secondButton } from '@/lib/button-look.ts';
 import { formatMoney } from '@/lib/format.ts';
@@ -144,7 +143,6 @@ export function DocumentFields({ kind, form, formState: { entered, phase }, choi
       {/* While the fate of the document is not known, nobody may change it. */}
       <fieldset ref={fields} disabled={phase.name !== 'editing'} className="flex min-w-0 flex-col gap-3">
         <Card className="grid gap-4 p-4 shadow-card ring-0 sm:p-5 md:grid-cols-2">
-          <WhoField label={texts.user} value={entered.userId} users={choices.users} isMissing={isChecked && mistakes.isUserMissing} onValue={(userId) => form.choose({ userId })} />
           <ChoiceField
             label={formTexts.warehouse}
             value={entered.warehouseId}

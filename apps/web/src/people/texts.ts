@@ -1,7 +1,6 @@
 import { formatPhone, LONGEST_PASSWORD, type PasswordProblem, SHORTEST_PASSWORD, type TextProblem } from '@rms/domain';
 
 import { commonRefusals, type FateTexts, type RefusalTexts, sendingTexts } from '../forms/texts.ts';
-import { OWNER_COMMAND } from '../system/texts.ts';
 
 const SECONDS_IN_MINUTE = 60;
 const plural = new Intl.PluralRules('ru');
@@ -112,11 +111,6 @@ export const employeesTexts = {
   noPhone: 'Номера нет',
   phoneFirst: 'Чтобы дать ссылку, сначала впишите номер.',
   toEmployees: 'К сотрудникам',
-} as const;
-
-export const noEmployeesText = {
-  heading: 'Людей пока нет',
-  explanation: `Первого владельца добавляет команда ${OWNER_COMMAND}.`,
 } as const;
 
 export const givingTroubles = {

@@ -11,7 +11,6 @@ const warehouseSchema = z.object({
   venueName: z.string().nullable(),
 });
 const warehousesSchema = z.object({ warehouses: z.array(warehouseSchema) });
-const usersSchema = z.object({ users: z.array(z.object({ id: z.string(), name: z.string(), position: z.string() })) });
 /** The server always tells it. An item without it is ordinary goods. */
 const kindSchema = z.enum(['goods', 'preparation']).optional();
 const stockItemsSchema = z.object({ stockItems: z.array(z.object({ id: z.string(), name: z.string(), unit: unitSchema, kind: kindSchema })) });
@@ -46,7 +45,7 @@ export interface StockReport {
   /** The one that the items belong to. Undefined if there are no warehouses at all. */
   readonly warehouseId: string | undefined;
   readonly items: readonly StockRow[];
-  /** Whether there is everything that a document needs. A group from an earlier version has neither people nor items. */
+  /** Whether there is everything that a document needs. A group from an earlier version has no items. */
   readonly isGroupComplete: boolean;
 }
 
@@ -70,7 +69,7 @@ export async function askStock(request: typeof fetch, wantedId: string | undefin
   if (stock.state !== 'answered') return stock;
   const { items } = stock.data;
   const report = { warehouses, warehouseId: warehouse.id, items };
-  // Where something has been recorded, there were people and items to record it with.
+  // Where something has been recorded, there were items to record it with.
   if (items.length > 0) return { state: 'answered', data: { ...report, isGroupComplete: true } };
   const choices = await askChoices(request);
   if (choices.state !== 'answered') return choices;
@@ -79,31 +78,23 @@ export async function askStock(request: typeof fetch, wantedId: string | undefin
 
 /** Everything that a document can be put together from. */
 export interface Choices {
-  readonly users: z.infer<typeof usersSchema>['users'];
   readonly warehouses: readonly Warehouse[];
   readonly stockItems: readonly StockItem[];
 }
 
-/** The people who record something. */
-export function askUsers(request: typeof fetch): Promise<ServerAnswer<Pick<Choices, 'users'>>> {
-  return askServer(request, '/api/users', usersSchema);
-}
-
 export async function askChoices(request: typeof fetch): Promise<ServerAnswer<Choices>> {
-  const [users, warehouses, stockItems] = await Promise.all([
-    askUsers(request),
+  const [warehouses, stockItems] = await Promise.all([
     askServer(request, '/api/warehouses', warehousesSchema),
     askServer(request, '/api/stock-items', stockItemsSchema),
   ]);
-  if (users.state !== 'answered') return users;
   if (warehouses.state !== 'answered') return warehouses;
   if (stockItems.state !== 'answered') return stockItems;
-  return { state: 'answered', data: { ...users.data, ...warehouses.data, ...stockItems.data } };
+  return { state: 'answered', data: { ...warehouses.data, ...stockItems.data } };
 }
 
-/** Without any one of the three nobody can fill in a document. */
-export function isComplete({ users, warehouses, stockItems }: Choices): boolean {
-  return users.length > 0 && warehouses.length > 0 && stockItems.length > 0;
+/** Without either of the two nobody can fill in a document. */
+export function isComplete({ warehouses, stockItems }: Choices): boolean {
+  return warehouses.length > 0 && stockItems.length > 0;
 }
 
 export type ClockAnswer = ServerAnswer<z.infer<typeof clockSchema>>;

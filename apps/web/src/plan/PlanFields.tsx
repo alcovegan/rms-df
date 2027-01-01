@@ -4,12 +4,10 @@ import { NumberField } from '@/components/fields.tsx';
 import { InfoCard } from '@/components/InfoCard.tsx';
 import { Card } from '@/components/ui/card.tsx';
 import { ActionBar, MainButton, PhaseNotice } from '@/forms/FormParts.tsx';
-import { WhoField } from '@/forms/WhoField.tsx';
 import { useChecking } from '@/forms/use-checking.ts';
 import { useLeftFields } from '@/forms/use-left-fields.ts';
 import { formatCalendarDay, formatPlainPercent } from '@/lib/format.ts';
 import type { MorningVenue } from '@/morning/ask-morning.ts';
-import type { Choices } from '@/stock/ask-stock.ts';
 
 import { describeEarlierDays } from './earlier-days.ts';
 import { findPlanMistakes } from './entered-plan.ts';
@@ -19,16 +17,15 @@ import { percentMistakes, planFate, planRefusals, planTexts as texts } from './t
 interface PlanFieldsProps {
   readonly form: PlanForm;
   readonly formState: PlanFormState;
-  readonly users: Choices['users'];
   readonly venue: MorningVenue;
   /** Yesterday in the venue. */
   readonly yesterday: string;
 }
 
-export function PlanFields({ form, formState: { entered, phase }, users, venue, yesterday }: PlanFieldsProps) {
+export function PlanFields({ form, formState: { entered, phase }, venue, yesterday }: PlanFieldsProps) {
   const { fields, isChecked, showMistakes, forget } = useChecking();
   const { isLeft, leave } = useLeftFields<'percent'>();
-  const mistakes = findPlanMistakes(entered, users);
+  const mistakes = findPlanMistakes(entered);
   const isPercentTold = isChecked || (isLeft('percent') && entered.percent.trim() !== '');
 
   const send = (): void => {
@@ -49,7 +46,6 @@ export function PlanFields({ form, formState: { entered, phase }, users, venue, 
       <PhaseNotice phase={phase} fate={planFate} refusals={planRefusals} onClear={clear} />
       <fieldset ref={fields} disabled={phase.name !== 'editing'} className="flex min-w-0 flex-col gap-3">
         <Card className="grid gap-4 p-4 shadow-card ring-0 sm:p-5 md:grid-cols-2">
-          <WhoField label={texts.user} value={entered.userId} users={users} isMissing={isChecked && mistakes.isUserMissing} onValue={(userId) => form.choose({ userId })} />
           <NumberField
             label={texts.percent}
             value={entered.percent}

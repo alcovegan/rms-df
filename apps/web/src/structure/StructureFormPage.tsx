@@ -11,8 +11,6 @@ import { usePersonalForm } from '@/forms/personal-forms.ts';
 import { mainButton } from '@/lib/button-look.ts';
 import { decodeId } from '@/lib/decode-id.ts';
 import { cn } from '@/lib/utils.ts';
-import { NoGroup } from '@/stock/NoGroup.tsx';
-import { usePeople } from '@/stock/use-people.ts';
 import { useAddress } from '@/use-address.ts';
 
 import { findPart } from './entered-structure.ts';
@@ -36,10 +34,8 @@ function FormOf({ kind, id }: PartInAddress) {
   const formState = useSyncExternalStore(form.subscribe, form.getState);
   useEffect(() => form.open(), [form]);
   const { phase } = formState;
-  const { state: structureState, data: structure } = useStructure(phase.name === 'recorded' || (phase.name === 'editing' && phase.refusal !== undefined));
-  const people = usePeople();
+  const { state, data: structure } = useStructure(phase.name === 'recorded' || (phase.name === 'editing' && phase.refusal !== undefined));
   const isUnknown = structure !== undefined && id !== undefined && findPart(structure, kind, id) === undefined;
-  const state = structureState === 'answered' ? people.state : structureState;
 
   return (
     <>
@@ -54,10 +50,10 @@ function FormOf({ kind, id }: PartInAddress) {
       </div>
       {phase.name === 'recorded' ? (
         <RecordedStructure kind={kind} body={phase.sent.body} isCorrection={id !== undefined} structure={structure} />
-      ) : structure && !isUnknown && people.data && people.data.users.length > 0 ? (
-        <StructureFields kind={kind} id={id} form={form} formState={formState} users={people.data.users} structure={structure} />
+      ) : structure && !isUnknown ? (
+        <StructureFields kind={kind} id={id} form={form} formState={formState} structure={structure} />
       ) : (
-        <Instead state={state} isPartUnknown={structureState === 'answered' && isUnknown} hasNoPeople={people.data?.users.length === 0} isUnsettled={phase.name === 'unknown'} />
+        <Instead state={state} isPartUnknown={state === 'answered' && isUnknown} isUnsettled={phase.name === 'unknown'} />
       )}
     </>
   );
@@ -66,13 +62,12 @@ function FormOf({ kind, id }: PartInAddress) {
 interface InsteadProps {
   readonly state: 'loading' | 'answered' | 'server-down' | 'database-down';
   readonly isPartUnknown: boolean;
-  readonly hasNoPeople: boolean;
   /** Something was sent from here, and nobody knows what has become of it. */
   readonly isUnsettled: boolean;
 }
 
 /** In the place of the form while something for it is missing. */
-function Instead({ state, isPartUnknown, hasNoPeople, isUnsettled }: InsteadProps) {
+function Instead({ state, isPartUnknown, isUnsettled }: InsteadProps) {
   if (state === 'server-down' || state === 'database-down') {
     return (
       <div aria-live="polite">
@@ -92,5 +87,5 @@ function Instead({ state, isPartUnknown, hasNoPeople, isUnsettled }: InsteadProp
       </>
     );
   }
-  return hasNoPeople ? <NoGroup /> : <LoadingCard text={texts.loading} />;
+  return <LoadingCard text={texts.loading} />;
 }

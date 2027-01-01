@@ -19,7 +19,6 @@ type Form = SendingForm<EnteredStructure, SentStructure, RecordedStructure, Stru
 export type StructureFormState = FormState<EnteredStructure, SentStructure, RecordedStructure>;
 
 export interface StructureForm extends Omit<Form, 'change' | 'suggest' | 'adjust'> {
-  readonly chooseUser: (userId: string) => void;
   /** `structure`: as the person sees it while they type. */
   readonly choose: (change: TypedValues, structure: Structure) => void;
   /** After the refusal `changed_meanwhile` the page has shown how it is now. What was typed stays. */
@@ -43,7 +42,7 @@ export function createStructureForm({ kind, id, ...options }: StructureFormOptio
     storageKey: `rms:draft:structure:${kind}:${id ?? 'new'}`,
     enteredSchema: enteredStructureSchema,
     sentSchema: sentStructureSchema,
-    createEmpty: (last): EnteredStructure => ({ userId: last?.userId ?? '', typed: {}, seen: null }),
+    createEmpty: (): EnteredStructure => ({ userId: options.owner, typed: {}, seen: null }),
     // Without the clock: the server itself knows since when a brand works in a venue.
     prepare: async (newId, { userId, typed, seen }, structure: Structure) => {
       const body = toStructureBody(KINDS[kind][id === undefined ? 'added' : 'corrected'], shownValues(typed, partIn(structure)), structure, options.createId);
@@ -53,7 +52,6 @@ export function createStructureForm({ kind, id, ...options }: StructureFormOptio
   const entered = () => form.getState().entered;
   return {
     ...form,
-    chooseUser: (userId) => change({ ...entered(), userId }),
     choose(choice, structure) {
       const { typed, seen } = entered();
       change({ ...entered(), typed: { ...typed, ...choice }, seen: seen ?? partIn(structure) ?? null });

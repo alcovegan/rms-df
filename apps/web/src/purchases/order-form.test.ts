@@ -28,7 +28,7 @@ function reportWith(id: string, price: '350' | '365' = '350'): SuppliersReport {
 }
 const PRICES = findPricesInForce(reportWith('chicken-1'), 'farm');
 const FRESH = findPricesInForce(reportWith('chicken-2', '365'), 'farm');
-const CHOICES = { users: [{ id: 'anna', name: 'Анна', position: '' }], warehouses: [{ id: 'pizza', name: 'Склад', venueName: null }] };
+const CHOICES = { warehouses: [{ id: 'pizza', name: 'Склад', venueName: null }] };
 
 function openForm(...outcomes: Awaited<ReturnType<OrderFormOptions['send']>>[]) {
   const send = vi.fn<OrderFormOptions['send']>().mockResolvedValue({ state: 'recorded', id: 'order' });

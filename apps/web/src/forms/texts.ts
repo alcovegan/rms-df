@@ -27,7 +27,6 @@ export const sendingTexts = {
   repeat: 'Повторить отправку',
   asAnother: 'Оформить как новый документ',
   clear: 'Очистить форму',
-  chooseUser: 'Выберите себя',
   goneFromList: 'Больше нет в списке',
 } as const;
 
@@ -45,17 +44,11 @@ export const commonRefusals = {
     explanation:
       'Так бывает, если страницу открыли в двух вкладках. Посмотрите в журнале, нет ли там этого документа. Если есть, нажмите «Очистить форму». Если нет, оформите его как новый: введённое останется.',
   },
-  user_unknown: {
-    heading: 'RMS не знает этого человека',
-    explanation: 'Ничего не записано. Выберите себя в списке ещё раз.',
-  },
   invalid_request: {
     heading: 'RMS не приняла документ',
     explanation: 'Ничего не записано. Проверьте числа и отправьте ещё раз. Если не поможет, сообщите тому, кто настраивает систему.',
   },
 } as const satisfies RefusalTexts;
-
-export const userMistake = 'Выберите, кто записывает';
 
 export const dayMistakes: Readonly<Record<DayMistake, string>> = {
   day: 'Введите дату целиком',

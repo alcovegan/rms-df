@@ -1,37 +1,34 @@
 import { formatPhone } from '@rms/domain';
-import { UsersRound } from 'lucide-react';
 import { useState } from 'react';
 
 import { employeeAddress, employeeLinkAddress, ME_ADDRESS, NEW_EMPLOYEE_ADDRESS } from '@/addresses.ts';
 import { AppLink } from '@/components/AppLink.tsx';
 import { BackLink } from '@/components/BackLink.tsx';
 import { ConnectionNotice } from '@/components/ConnectionNotice.tsx';
-import { EmptyCard } from '@/components/EmptyCard.tsx';
 import { LoadingCard } from '@/components/LoadingCard.tsx';
 import { PageHeading } from '@/components/PageHeading.tsx';
 import { Card } from '@/components/ui/card.tsx';
 import { mainButton } from '@/lib/button-look.ts';
 import { cn } from '@/lib/utils.ts';
-import { usePerson } from '@/session/use-session.ts';
-import { TextWithCommand } from '@/system/TextWithCommand.tsx';
+import { usePerson } from '@/session/person-context.ts';
 import { openAddress } from '@/use-address.ts';
 
 import type { Employee } from './ask-employees.ts';
 import { describeGivingTrouble } from './describe-giving-trouble.ts';
 import { giveLink } from './given-link.ts';
-import { accessNames, employeesTexts as texts, meTexts, noEmployeesText } from './texts.ts';
+import { accessNames, employeesTexts as texts, meTexts } from './texts.ts';
 import { useEmployees } from './use-employees.ts';
 
 /** Everybody who works here. Only an owner can change something. */
 export function EmployeesPage() {
   const person = usePerson();
-  const ownerId = person?.isOwner ? person.id : undefined;
+  const ownerId = person.isOwner ? person.id : undefined;
   const { state, data } = useEmployees();
   const isDown = state === 'server-down' || state === 'database-down';
   return (
     <>
       <div>
-        {person && <BackLink href={ME_ADDRESS}>{meTexts.heading}</BackLink>}
+        <BackLink href={ME_ADDRESS}>{meTexts.heading}</BackLink>
         <PageHeading explanation={texts.explanation}>{texts.heading}</PageHeading>
       </div>
       <div aria-live="polite" className="empty:hidden">
@@ -43,12 +40,7 @@ export function EmployeesPage() {
           {texts.add}
         </AppLink>
       )}
-      {data?.users.length === 0 && (
-        <EmptyCard Icon={UsersRound} heading={noEmployeesText.heading}>
-          <TextWithCommand text={noEmployeesText.explanation} />
-        </EmptyCard>
-      )}
-      {data && data.users.length > 0 && (
+      {data && (
         <Card className="gap-0 px-4 py-1 shadow-card ring-0 sm:px-5">
           <ul className="divide-y">
             {data.users.map((employee) => (

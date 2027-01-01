@@ -41,7 +41,6 @@ export interface CountFormOptions extends FormOwner {
 export type CountFormState = FormState<EnteredCount, SentCount, RecordedCount>;
 
 export interface CountForm extends Pick<SendingForm<EnteredCount, SentCount, RecordedCount, CountContext>, 'getState' | 'subscribe' | 'open' | 'send' | 'startAnother' | 'clear'> {
-  readonly chooseUser: (userId: string) => void;
   readonly chooseWarehouse: (warehouseId: string) => void;
   /** The warehouse that was looked at last, once for every visit: what was typed for another one waits there. */
   readonly suggestWarehouse: (warehouseId: string) => void;
@@ -55,7 +54,7 @@ export function createCountForm({ askClock, ...options }: CountFormOptions): Cou
     storageKey: 'rms:draft:stock_count',
     enteredSchema: enteredCountSchema,
     sentSchema: sentCountSchema,
-    createEmpty: (last): EnteredCount => (last ? withoutQuantities(last) : { userId: '', warehouseId: '', quantities: {}, parts: {} }),
+    createEmpty: (last): EnteredCount => (last ? withoutQuantities(last) : { userId: options.owner, warehouseId: '', quantities: {}, parts: {} }),
     leaveRest: withoutSent,
     // Also what waits for another warehouse: emptying the form would leave that.
     isWritten: ({ quantities }) => Object.keys(quantities).length > 0,
@@ -78,7 +77,6 @@ export function createCountForm({ askClock, ...options }: CountFormOptions): Cou
       isSuggestionTaken = false;
       return form.open();
     },
-    chooseUser: (userId) => form.change({ ...entered(), userId }),
     chooseWarehouse: (warehouseId) => form.change({ ...entered(), warehouseId }),
     suggestWarehouse(warehouseId) {
       if (isSuggestionTaken) return;

@@ -1,16 +1,13 @@
-import { commonRefusals, type FateTexts, type NoticeText, type RefusalTexts, sendingTexts } from '../forms/texts.ts';
+import { type FateTexts, type NoticeText, type RefusalTexts } from '../forms/texts.ts';
 
 /** The same on every page on which people choose what they have looked at. */
 export const reviewTexts = {
   toMorning: 'К утреннему экрану',
   olderData: 'Ниже — то, что загружено раньше.',
-  user: 'Кто разобрал',
   chooseAll: 'Выбрать все',
   send: 'Отметить разобранными',
   asAnother: 'Отправить как новый разбор',
   clear: 'Снять выбор',
-  mistakes: sendingTexts.mistakes,
-  userMistake: 'Выберите, кто разобрал',
   /** The number follows. */
   done: 'Отмечено:',
   inJournal: 'Запись в журнале.',
@@ -47,7 +44,6 @@ export const reviewFate: FateTexts = {
 
 /** Whatever was reviewed. */
 export const commonReviewRefusals = {
-  user_unknown: commonRefusals.user_unknown,
   recorded_differently: {
     heading: 'Под этим номером уже записан другой разбор',
     explanation: 'Так бывает, если страницу открыли в двух вкладках. Выбранное осталось: отправьте его как новый разбор.',

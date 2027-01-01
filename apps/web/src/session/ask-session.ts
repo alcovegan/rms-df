@@ -3,12 +3,12 @@ import { z } from 'zod';
 import { askServer, type ServerAnswer } from '../lib/ask-server.ts';
 import { type Person, personSchema } from './person.ts';
 
-/** TEMPORARY, ticket 18, step C: `nullable` goes, then nobody is a refusal. */
-const sessionSchema = z.object({ user: personSchema.nullable() });
-export type SessionAnswer = ServerAnswer<z.infer<typeof sessionSchema>>;
+const signedInSchema = z.object({ user: personSchema });
+/** Null: nobody is signed in. */
+export type SessionAnswer = ServerAnswer<{ readonly user: Person | null }>;
 
 export function askSession(request: typeof fetch): Promise<SessionAnswer> {
-  return askServer(request, '/api/session', sessionSchema, { whenSignedOut: { user: null } });
+  return askServer<{ user: Person | null }>(request, '/api/session', signedInSchema, { whenSignedOut: { user: null } });
 }
 
 /** Longer than a question: many passwords may be waiting for their turn. */
@@ -20,7 +20,6 @@ const refusalSchema = z.discriminatedUnion('error', [
   z.object({ error: z.literal('invitation_over') }),
 ]);
 const databaseDownSchema = z.object({ error: z.literal('database_unavailable') });
-const signedInSchema = z.object({ user: personSchema });
 
 export type SigningInOutcome =
   | { readonly state: 'signed-in'; readonly person: Person }

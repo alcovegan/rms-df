@@ -6,7 +6,6 @@ export const cookingTexts = {
   ...sendingTexts,
   heading: 'Приготовление',
   explanation: 'Запишите, сколько заготовки вышло на самом деле. Ингредиенты спишутся по рецептуре.',
-  user: 'Кто готовит',
   warehouse: 'Склад',
   chooseWarehouse: 'Выберите склад',
   preparation: 'Заготовка',
