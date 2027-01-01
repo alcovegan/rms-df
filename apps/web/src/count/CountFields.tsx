@@ -8,6 +8,7 @@ import { EmptyCard } from '@/components/EmptyCard.tsx';
 import { ChoiceField } from '@/components/fields.tsx';
 import { LoadingCard } from '@/components/LoadingCard.tsx';
 import { Card } from '@/components/ui/card.tsx';
+import { useFieldGrid } from '@/forms/field-grid.ts';
 import { ActionBar, MainButton, PhaseNotice } from '@/forms/FormParts.tsx';
 import { WhoField } from '@/forms/WhoField.tsx';
 import { useChecking } from '@/forms/use-checking.ts';
@@ -31,6 +32,7 @@ interface CountFieldsProps {
 
 export function CountFields({ form, formState: { entered, phase }, choices }: CountFieldsProps) {
   const { fields, isChecked, showMistakes, forget } = useChecking();
+  const fieldGrid = useFieldGrid(1);
   const { isLeft, leave } = useLeftFields<string>();
   /** Somebody has pressed the button with more quantities than go at once. */
   const [isToldTooMany, setToldTooMany] = useState(false);
@@ -86,7 +88,7 @@ export function CountFields({ form, formState: { entered, phase }, choices }: Co
       </PhaseNotice>
       {/* While the fate of the count is not known, nobody may change it. */}
       <fieldset ref={fields} disabled={!isEditing} className="flex min-w-0 flex-col gap-3">
-        <Card className="grid gap-4 p-4 shadow-card ring-0 sm:p-5 md:grid-cols-2">
+        <Card className={cn('grid gap-4 p-4 shadow-card ring-0 sm:p-5', fieldGrid)}>
           <WhoField label={texts.user} value={userId} users={choices.users} isMissing={isChecked && !user} onValue={form.chooseUser} />
           <ChoiceField
             label={texts.warehouse}

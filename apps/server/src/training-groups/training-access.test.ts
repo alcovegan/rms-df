@@ -4,7 +4,7 @@ import { expect, test } from 'vitest';
 import { groupC } from './group-c.ts';
 import { TRAINING_PASSWORD } from './group-content.ts';
 import { groupM } from './group-m.ts';
-import { findMissingAccess, type StoredAccess } from './training-access.ts';
+import { findMissingAccess, findTakenPhone, type StoredAccess } from './training-access.ts';
 
 const { access = [] } = groupM;
 const WHOLE: StoredAccess[] = access.map(({ userId, phone, isOwner = false }) => ({ userId, phone, isOwner, hasPassword: true }));
@@ -41,4 +41,12 @@ test('a number and a password of their own stay', () => {
 test('the number of somebody else stays theirs', () => {
   const taken = [...change(0, { phone: null }), { userId: 'somebody', phone: access[0]?.phone ?? '', isOwner: false, hasPassword: false }];
   expect(findMissingAccess(taken, access)).toEqual([]);
+});
+
+test('a number of the group that somebody else has is found, whoever of the group has it is no stranger', () => {
+  const owner = { userId: 'vera', phone: '+79001234567', isOwner: true, hasPassword: true };
+  expect(findTakenPhone([owner], access)).toBeUndefined();
+  expect(findTakenPhone([...WHOLE, owner, { ...owner, userId: 'nobody', phone: null }], access)).toBeUndefined();
+  const taken = { ...owner, phone: access[1]?.phone ?? '' };
+  expect(findTakenPhone([owner, taken], access)).toBe(taken);
 });

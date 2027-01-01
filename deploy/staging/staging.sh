@@ -139,6 +139,7 @@ declare -A SETTINGS=(
   [DATABASE_APP_PASSWORD]=''
   [STAGING_MIN_FREE_GB]=8
   [STAGING_START_SECONDS]=180
+  [STAGING_GROUP]=M
 )
 
 # The file is read and not executed. A value may stand in quotes, and nothing in it has a special meaning.
@@ -209,6 +210,7 @@ read_settings() {
   require_setting DATABASE_APP_PASSWORD '^[!-~]+$' 'нужны латинские буквы, цифры и знаки без пробелов'
   require_number STAGING_MIN_FREE_GB 1000000
   require_number STAGING_START_SECONDS 3600
+  require_setting STAGING_GROUP '^[MC]$' 'нужна латинская буква M или C'
 
   PROJECT=${SETTINGS[STAGING_PROJECT]}
   REPOSITORY=${SETTINGS[STAGING_IMAGE]%:*}

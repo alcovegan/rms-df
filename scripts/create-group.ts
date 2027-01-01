@@ -2,22 +2,25 @@
  * Script: fill the running database with a training group, "pnpm group:create M" or "pnpm group:create C".
  *
  * Created: 2026-12-24
- * Last updated: 2027-01-01
+ * Last updated: 2027-01-02
  * Status: active
  *
  * Purpose: gives scenarios and people the same data to work with: cities, venues, brands, legal entities, warehouses, people,
  *   goods, preparations, dishes with their prices and recipes, the tills that sell them, and suppliers with agreed prices.
  * Why this exists: decisions are checked on three training groups, section 2 of the product description. M is a small group in one
  *   city, C a network in three. K is not ready.
- * When to use: on a clean system started by "pnpm dev", and once more when a newer version of RMS has added something to
+ * When to use: on a clean system started by "pnpm dev", also if its first owner is there already, and once more when a newer version of RMS has added something to
  *   the group.
- * When not to use: on a database with real data. The command refuses it anyway.
+ * When not to use: on a database with real data. The command refuses it as soon as there is a city, a venue or goods. People alone
+ *   are no group, and the training people who are added then sign in with a password that everybody knows, one of them as an owner.
  * Inputs: the name of the group; DATABASE_HOST, DATABASE_PORT and DATABASE_OWNER_PASSWORD from the environment or .env.
  *   `--if-missing`: a database that already has a group, this one or another, is no error. Staging says so before every
  *   start of a version.
  * Outputs: what was created and how to sign in; exit code 0 if the group is there, otherwise 1.
  * Side effects: writes rows to the schema `rms`, all of them or none.
- * Safety: changes nothing if the database has a venue, a brand or any other part of a group. Shifts of the till do not count.
+ * Safety: changes nothing if the database has a venue, a brand or any other part of a group. Shifts of the till do not count, and
+ *   neither do people: whoever is there stays exactly as they are, and if one of them has a number of the training group, nothing is
+ *   created.
  *   The only exception is this very group from an earlier version: people, stock items, dishes, recipes, points of sale,
  *   suppliers and agreed prices that it lacks are added, also if documents have been recorded already. So are phone numbers,
  *   the training password and the owner. Whoever has a number or a password already keeps it.
@@ -56,7 +59,7 @@ const GROUPS = new Map<string, NamedGroup>([
   ['С', C],
 ]);
 
-const PROBLEMS: Readonly<Record<Exclude<FillResult['state'], 'filled' | 'completed'>, string>> = {
+const PROBLEMS: Readonly<Record<Exclude<FillResult['state'], 'filled' | 'completed' | 'phone-taken'>, string>> = {
   'not-migrated': 'в базе ещё нет таблиц. Выполните pnpm db:migrate и повторите.',
   'not-empty': 'в базе уже есть группа, ничего не изменено. Учебную группу создают только там, где группы ещё нет.',
 };
@@ -90,6 +93,7 @@ async function createGroup(letter: string | undefined, isExistingFine: boolean):
       console.log(
         `Учебная группа ${name} создана: ${structure}, ${describe(group, group.access?.length ?? 0)}.`,
       );
+      if (result.hadPeople) console.log('Люди, которые уже были, остались как есть.');
       console.log(HOW_TO_SIGN_IN);
       return;
     case 'completed':
@@ -102,6 +106,8 @@ async function createGroup(letter: string | undefined, isExistingFine: boolean):
       if (!isExistingFine) throw new Error(PROBLEMS[result.state]);
       console.log('Группа уже есть, ничего не изменено.');
       return;
+    case 'phone-taken':
+      throw new Error(`номер ${result.phone} нужен учебной группе, а он уже у другого человека: ${result.by}. Ничего не изменено. Дайте этому человеку другой номер и повторите.`);
     case 'not-migrated':
       throw new Error(PROBLEMS[result.state]);
   }

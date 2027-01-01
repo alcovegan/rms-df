@@ -4,11 +4,13 @@ import { useRef, useState } from 'react';
 import { ChoiceField, DayField, NumberField } from '@/components/fields.tsx';
 import { InfoCard } from '@/components/InfoCard.tsx';
 import { Card } from '@/components/ui/card.tsx';
+import { useFieldGrid } from '@/forms/field-grid.ts';
 import { ActionBar, MainButton, PhaseNotice } from '@/forms/FormParts.tsx';
 import { WhoField } from '@/forms/WhoField.tsx';
 import { dayMistakes, priceMistakes } from '@/forms/texts.ts';
 import { useChecking } from '@/forms/use-checking.ts';
 import { useLeftFields } from '@/forms/use-left-fields.ts';
+import { cn } from '@/lib/utils.ts';
 import type { Choices, StockItem } from '@/stock/ask-stock.ts';
 import { findOfferedItems } from '@/stock/entered-document.ts';
 import { formatPrice } from '@/stock/format.ts';
@@ -30,6 +32,7 @@ interface PriceFieldsProps {
 
 export function PriceFields({ form, formState: { entered, phase }, choices, report: { today, suppliers } }: PriceFieldsProps) {
   const { fields, isChecked, showMistakes, forget } = useChecking();
+  const fieldGrid = useFieldGrid(5);
   const { isLeft, leave } = useLeftFields<'price'>();
   const [isEndIncomplete, setEndIncomplete] = useState(false);
   const endField = useRef<HTMLInputElement>(null);
@@ -68,7 +71,7 @@ export function PriceFields({ form, formState: { entered, phase }, choices, repo
     <>
       <PhaseNotice phase={phase} fate={priceFate} refusals={priceRefusals} onClear={clear} />
       <fieldset ref={fields} disabled={phase.name !== 'editing'} className="flex min-w-0 flex-col gap-3">
-        <Card className="grid gap-4 p-4 shadow-card ring-0 sm:p-5 md:grid-cols-2">
+        <Card className={cn('grid gap-4 p-4 shadow-card ring-0 sm:p-5', fieldGrid)}>
           <WhoField label={texts.user} value={entered.userId} users={choices.users} isMissing={isChecked && mistakes.isUserMissing} onValue={(userId) => form.choose({ userId })} />
           <ChoiceField
             label={texts.supplier}

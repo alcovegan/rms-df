@@ -6,10 +6,12 @@ import { AppLink } from '@/components/AppLink.tsx';
 import { type Choice, ChoiceField, TextField } from '@/components/fields.tsx';
 import { InfoCard } from '@/components/InfoCard.tsx';
 import { Card } from '@/components/ui/card.tsx';
+import { useFieldGrid } from '@/forms/field-grid.ts';
 import { ActionBar, MainButton, PhaseNotice } from '@/forms/FormParts.tsx';
 import { WhoField } from '@/forms/WhoField.tsx';
 import { useChecking } from '@/forms/use-checking.ts';
 import { useLeftFields } from '@/forms/use-left-fields.ts';
+import { cn } from '@/lib/utils.ts';
 import type { Choices } from '@/stock/ask-stock.ts';
 
 import { nameOf, type Structure } from './ask-structure.ts';
@@ -41,6 +43,11 @@ interface StructureFieldsProps {
   readonly structure: Structure;
 }
 
+/** Every form without brands has one, two or three fields. */
+function countOf({ length }: readonly StructureField[]): 1 | 2 | 3 {
+  return length <= 1 ? 1 : length === 2 ? 2 : 3;
+}
+
 /** One form for all kinds: `kinds.ts` tells which fields each of them has. */
 export function StructureFields({ kind, id, form, formState: { entered, phase }, users, structure }: StructureFieldsProps) {
   const { fields: fieldset, isChecked, showMistakes, forget } = useChecking();
@@ -48,6 +55,7 @@ export function StructureFields({ kind, id, form, formState: { entered, phase },
   const part = id === undefined ? undefined : findPart(structure, kind, id);
   const values = shownValues(entered.typed, part);
   const fields = shownFields(kind, id, structure);
+  const fieldGrid = useFieldGrid(fields.includes('brandIds') ? 'venue' : countOf(fields));
   const mistakes = findStructureMistakes(fields, values, structure);
   const isUserMissing = !users.some((user) => user.id === entered.userId);
   const isNothingNew = id !== undefined && isUnchanged(entered);
@@ -131,7 +139,7 @@ export function StructureFields({ kind, id, form, formState: { entered, phase },
         );
       case 'brandIds':
         return (
-          <div key={field} className="flex min-w-0 flex-col md:col-span-2">
+          <div key={field} className="flex min-w-0 flex-col md:col-span-full">
             <BrandsField brands={structure.brands} chosen={values.brandIds} mistake={mistakeOf(field)} onChosen={(brandIds) => choose({ brandIds })} />
             <AddLink kind="brand" />
           </div>
@@ -145,7 +153,7 @@ export function StructureFields({ kind, id, form, formState: { entered, phase },
         {refusal === 'changed_meanwhile' && part && <CurrentPart part={part} structure={structure} />}
       </PhaseNotice>
       <fieldset ref={fieldset} disabled={phase.name !== 'editing'} className="flex min-w-0 flex-col gap-3">
-        <Card className="grid items-start gap-4 p-4 shadow-card ring-0 sm:p-5 md:grid-cols-2">
+        <Card className={cn('grid items-start gap-4 p-4 shadow-card ring-0 sm:p-5', fieldGrid)}>
           <WhoField label={texts.user} value={entered.userId} users={users} isMissing={isChecked && isUserMissing} onValue={form.chooseUser} />
           {fields.map(renderField)}
         </Card>
