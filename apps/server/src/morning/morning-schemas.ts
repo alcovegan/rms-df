@@ -40,19 +40,27 @@ const chartDaysSchema = z
   .array(figuresSchema.pick({ state: true, revenue: true, foodCost: true, revenueWithoutCost: true, overspend: true }).extend({ day: daySchema, target: targetSchema }))
   .describe('28 days, the oldest first');
 
+const groupFiguresSchema = figuresSchema.extend({ target: targetSchema.describe('Of the whole revenue. Null if a venue with a revenue has none') });
+const partSchema = groupFiguresSchema.extend({
+  venueIds: z.array(z.uuid()).describe('The venues that it is made of now, in the order of `venues`. They are the same for all its days'),
+  days: chartDaysSchema,
+});
+const PARTS_IN_ORDER = 'The largest overspend first, then those without one by name';
+
 export const morningSchema = z
   .object({
     day: daySchema.describe('Yesterday in the venues, by the clock of the database'),
     comparedDay: daySchema.describe('The same weekday a week before'),
     exchange: exchangeSchema,
-    group: figuresSchema.extend({ target: targetSchema.describe('Of the whole revenue. Null if a venue with a revenue has none') }),
+    group: groupFiguresSchema,
     venues: z
       .array(
         figuresSchema.extend({
           id: z.uuid(),
           name: z.string(),
+          cityId: z.uuid(),
           city: z.string(),
-          brandNames: z.array(z.string()),
+          brandNames: z.array(z.string()).describe('Of the brands that work there on the day, or today if none did then'),
           hasTill: z.boolean().describe('Whether a till takes from one of its warehouses'),
           target: targetSchema,
           hasEarlierTarget: z.boolean().describe('Whether a target begins before the day. If not, one that is set now counts for all earlier days too'),
@@ -71,6 +79,17 @@ export const morningSchema = z
         }),
       )
       .describe('The largest overspend first, then those without one by name'),
+    cities: z
+      .array(partSchema.extend({ id: z.uuid(), name: z.string() }))
+      .describe(`Every city with a venue. Each says "calculating" only for its own venues. All of them together are the group. ${PARTS_IN_ORDER}`),
+    brands: z
+      .array(
+        partSchema.extend({
+          id: z.string().describe('The ids of its brands in lower case, sorted and joined with "+". "none" without a brand'),
+          brands: z.array(z.object({ id: z.uuid(), name: z.string() })).describe('By name'),
+        }),
+      )
+      .describe(`One for every set of brands: the venues in which exactly these brands work. All of them together are the group. ${PARTS_IN_ORDER}`),
     unassigned: z.object({ shiftCount: countSchema, revenue: roublesSchema }).describe('Shifts of the day that belong to no venue. They are in no other sum'),
     days: chartDaysSchema,
   })

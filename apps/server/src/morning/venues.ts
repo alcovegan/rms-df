@@ -4,9 +4,15 @@ import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { brands, cities, foodCostTargets, pointsOfSale, venueBrands, venues, warehouses } from '../database/schema.ts';
 
+export interface Brand {
+  readonly id: string;
+  readonly name: string;
+}
+
 export interface Venue {
   readonly id: string;
   readonly name: string;
+  readonly cityId: string;
   readonly city: string;
   readonly brandNames: string[];
   /** A till takes from one of its warehouses. */
@@ -18,23 +24,40 @@ export function worksOn(day: string) {
   return and(lte(venueBrands.startsOn, day), or(isNull(venueBrands.endsOn), gt(venueBrands.endsOn, day)));
 }
 
-/** All of them by name, with the brands that work there on the day. */
-export async function readVenues(transaction: NodePgDatabase, day: string): Promise<Venue[]> {
-  const rows = await transaction.select({ id: venues.id, name: venues.name, city: cities.name }).from(venues).innerJoin(cities, eq(cities.id, venues.cityId)).orderBy(asc(venues.name), asc(venues.id));
-  const working = await transaction
-    .select({ venueId: venueBrands.venueId, name: brands.name })
+interface BrandOfVenue extends Brand, Pick<typeof venueBrands.$inferSelect, 'startsOn' | 'endsOn'> {}
+
+/** The brands that work in a venue on the day. Of a venue that had none then, for example because it was added today: those of today. */
+export function brandsOfVenue(links: readonly BrandOfVenue[], day: string, today: string): Brand[] {
+  const on = (one: string) => links.filter(({ startsOn, endsOn }) => startsOn <= one && (endsOn === null || endsOn > one)).map(({ id, name }) => ({ id, name }));
+  const then = on(day);
+  return then.length > 0 ? then : on(today);
+}
+
+export interface VenueWithBrands extends Venue {
+  /** By name. */
+  readonly brands: readonly Brand[];
+}
+
+/** All of them by name, with the brands of the day, see `brandsOfVenue`. */
+export async function readVenues(transaction: NodePgDatabase, day: string, today: string): Promise<VenueWithBrands[]> {
+  const rows = await transaction.select({ id: venues.id, name: venues.name, cityId: venues.cityId, city: cities.name }).from(venues).innerJoin(cities, eq(cities.id, venues.cityId)).orderBy(asc(venues.name), asc(venues.id));
+  const links = await transaction
+    .select({ venueId: venueBrands.venueId, id: brands.id, name: brands.name, startsOn: venueBrands.startsOn, endsOn: venueBrands.endsOn })
     .from(venueBrands)
     .innerJoin(brands, eq(brands.id, venueBrands.brandId))
-    .where(worksOn(day))
+    .where(or(worksOn(day), worksOn(today)))
     .orderBy(asc(brands.name), asc(brands.id));
   const tills = await transaction
     .selectDistinct({ venueId: warehouses.venueId })
     .from(pointsOfSale)
     .innerJoin(warehouses, eq(warehouses.id, pointsOfSale.warehouseId))
     .where(isNotNull(warehouses.venueId));
-  const brandsOf = Map.groupBy(working, ({ venueId }) => venueId);
+  const linksOf = Map.groupBy(links, ({ venueId }) => venueId);
   const withTill = new Set(tills.map(({ venueId }) => venueId));
-  return rows.map((venue) => ({ ...venue, brandNames: (brandsOf.get(venue.id) ?? []).map(({ name }) => name), hasTill: withTill.has(venue.id) }));
+  return rows.map((venue) => {
+    const own = brandsOfVenue(linksOf.get(venue.id) ?? [], day, today);
+    return { ...venue, brands: own, brandNames: own.map(({ name }) => name), hasTill: withTill.has(venue.id) };
+  });
 }
 
 export interface Targets {
