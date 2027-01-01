@@ -60,8 +60,8 @@ test('Vera hires Anna by a link, Anna records a receipt under her name, and a ne
   await evening.waitForBlock([new RegExp(name), new RegExp(warehouse.name)]);
 
   await openPage(page, `${stock.system.webUrl}employees`);
-  await main.getByText(name).tap();
-  await action(/новая ссылка/i).tap();
+  // Others in the list may be called Anna as well.
+  await main.getByRole('listitem').filter({ hasText: name }).getByRole('button', { name: /новая ссылка/i }).tap();
   const second = await invitationLink();
   const newDevice = await annasPhone(browser);
   await openPage(newDevice, `${second.address}/invite#${second.token}`);
