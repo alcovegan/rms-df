@@ -3,7 +3,7 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { answerDatabaseFailure, RECORDING_ERRORS } from '../api-errors.ts';
 import { addQuestion } from '../question-route.ts';
 import { CREATED, REFUSALS, REPEATED } from '../refusals.ts';
-import { type FindUser, requireUser, userOf } from '../users/identify-user.ts';
+import { userOf } from '../users/identify-user.ts';
 import { shortageReviewSchema, toReview } from './review-body.ts';
 import type { RecordReview } from './review-store.ts';
 import type { ReadShortages } from './shortage-reader.ts';
@@ -24,12 +24,10 @@ export const shortagesRoute: FastifyPluginAsyncZod<ShortagesRouteOptions> = asyn
 };
 
 export interface ReviewRouteOptions {
-  readonly findUser: FindUser;
   readonly recordReview: RecordReview;
 }
 
-export const reviewRoute: FastifyPluginAsyncZod<ReviewRouteOptions> = async (app, { findUser, recordReview }) => {
-  requireUser(app, findUser);
+export const reviewRoute: FastifyPluginAsyncZod<ReviewRouteOptions> = async (app, { recordReview }) => {
   app.post(
     '/api/shortage-reviews',
     {

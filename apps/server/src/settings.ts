@@ -41,6 +41,13 @@ const serverSchema = z.object({
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
 });
 
+const addressSchema = z.object({
+  RMS_ADDRESS: z
+    .url({ protocol: /^https?$/, abort: true })
+    .refine(isBareAddress)
+    .transform((address) => new URL(address).origin),
+});
+
 const versionSchema = z.object({
   RMS_VERSION: z.string().regex(FULL_COMMIT),
   // Only UTC, the letter Z at the end.
@@ -96,6 +103,14 @@ function readEnvironment<T>(schema: z.ZodType<T>, environment: NodeJS.ProcessEnv
 export function readServerSettings(environment: NodeJS.ProcessEnv): ServerSettings {
   const data = readEnvironment(serverSchema, { ...environment, HOST: environment['HOST'] || DEFAULT_HOST });
   return { host: data.HOST, port: data.PORT, databaseUrl: data.DATABASE_URL };
+}
+
+/**
+ * Where people open RMS, without a path. Undefined if nobody has said it: `pnpm dev` always does. Over HTTPS the cookie of a
+ * session goes nowhere else.
+ */
+export function readAddress(environment: NodeJS.ProcessEnv): string | undefined {
+  return environment['RMS_ADDRESS'] ? readEnvironment(addressSchema, environment).RMS_ADDRESS : undefined;
 }
 
 /** The image brings both variables. In development there is neither, and half of a version is a mistake. */

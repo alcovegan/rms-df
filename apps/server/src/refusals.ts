@@ -8,11 +8,13 @@ import type { CookingRefusal } from './stock/cooking-store.ts';
 import type { CorrectionRefusal } from './stock/correction-store.ts';
 import type { DocumentRefusal } from './stock/document-store.ts';
 import type { StructureRefusal } from './structure/structure-rules.ts';
+import type { InvitationRefusal } from './users/invitation-store.ts';
+import type { PersonRefusal } from './users/person-rules.ts';
 
 export const CREATED = 201;
 export const REPEATED = 200;
 
-export type Refusal = DocumentRefusal | CookingRefusal | CorrectionRefusal | RecipeRefusal | PriceRefusal | OrderRefusal | TargetRefusal | ReviewRefusal | StructureRefusal['reason'];
+export type Refusal = DocumentRefusal | CookingRefusal | CorrectionRefusal | RecipeRefusal | PriceRefusal | OrderRefusal | TargetRefusal | ReviewRefusal | StructureRefusal['reason'] | PersonRefusal['reason'] | InvitationRefusal['reason'];
 
 interface RefusalAnswer {
   readonly status: 400 | 404 | 409;
@@ -45,4 +47,6 @@ export const REFUSALS: Readonly<Record<Refusal, RefusalAnswer>> = {
   order_of_another_warehouse: conflict('order_of_another_warehouse'),
   name_taken: conflict('name_taken'),
   umbrella_has_umbrella: conflict('umbrella_has_umbrella'),
+  phone_taken: conflict('phone_taken'),
+  phone_missing: conflict('phone_missing'),
 };

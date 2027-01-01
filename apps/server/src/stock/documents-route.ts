@@ -3,7 +3,7 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 
 import { answerDatabaseFailure, RECORDING_ERRORS } from '../api-errors.ts';
 import { CREATED, REFUSALS, REPEATED } from '../refusals.ts';
-import { type FindUser, requireUser, userOf } from '../users/identify-user.ts';
+import { userOf } from '../users/identify-user.ts';
 import { goodsReceiptSchema, stocktakeSchema, toContent } from './document-body.ts';
 import type { RecordDocument } from './document-store.ts';
 import { receivedSchema, recordedSchema } from './stock-schemas.ts';
@@ -37,12 +37,10 @@ const ADDRESSES: readonly DocumentAddress[] = [
 ];
 
 export interface DocumentsRouteOptions {
-  readonly findUser: FindUser;
   readonly recordDocument: RecordDocument;
 }
 
-export const documentsRoute: FastifyPluginAsyncZod<DocumentsRouteOptions> = async (app, { findUser, recordDocument }) => {
-  requireUser(app, findUser);
+export const documentsRoute: FastifyPluginAsyncZod<DocumentsRouteOptions> = async (app, { recordDocument }) => {
   for (const { kind, url, summary, access, body, answer } of ADDRESSES) {
     app.post(
       url,

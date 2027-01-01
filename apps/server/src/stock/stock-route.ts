@@ -31,7 +31,7 @@ export const stockRoute: FastifyPluginAsyncZod<StockReader> = async (app, reader
       schema: {
         summary: 'Who recorded what and when, a hundred entries at once',
         querystring: z.object({ before: idSchema.optional().describe('An entry: the hundred before it come. Without it the latest ones') }),
-        response: { 200: auditLogSchema, 400: apiErrorSchema, 404: apiErrorSchema, 503: apiErrorSchema },
+        response: { 200: auditLogSchema, 400: apiErrorSchema, 401: apiErrorSchema, 404: apiErrorSchema, 503: apiErrorSchema },
       },
     },
     async (request, reply) => {
@@ -53,7 +53,7 @@ export const stockRoute: FastifyPluginAsyncZod<StockReader> = async (app, reader
       schema: {
         summary: 'Balances of the items that have ever moved in the warehouse',
         params: z.object({ id: z.uuid() }),
-        response: { 200: stockSchema, 400: apiErrorSchema, 404: apiErrorSchema, 503: apiErrorSchema },
+        response: { 200: stockSchema, 400: apiErrorSchema, 401: apiErrorSchema, 404: apiErrorSchema, 503: apiErrorSchema },
       },
     },
     async (request, reply) => {

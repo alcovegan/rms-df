@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 import { answerDatabaseFailure, RECORDING_ERRORS } from '../api-errors.ts';
 import { CREATED, REFUSALS, REPEATED } from '../refusals.ts';
-import { type FindUser, requireUser, userOf } from '../users/identify-user.ts';
+import { userOf } from '../users/identify-user.ts';
 import type { CorrectPrices } from './correction-store.ts';
 import { idSchema, priceCorrectionSchema, toCorrection } from './document-body.ts';
 import { correctedSchema } from './stock-schemas.ts';
@@ -16,12 +16,10 @@ const ADDRESSES = [
 ] as const satisfies readonly { readonly kind: MovementKind; readonly url: string; readonly access: object }[];
 
 export interface CorrectionsRouteOptions {
-  readonly findUser: FindUser;
   readonly correctPrices: CorrectPrices;
 }
 
-export const correctionsRoute: FastifyPluginAsyncZod<CorrectionsRouteOptions> = async (app, { findUser, correctPrices }) => {
-  requireUser(app, findUser);
+export const correctionsRoute: FastifyPluginAsyncZod<CorrectionsRouteOptions> = async (app, { correctPrices }) => {
   for (const { kind, url, access } of ADDRESSES) {
     app.post(
       url,

@@ -6,7 +6,7 @@ import { answerDatabaseFailure, RECORDING_ERRORS } from '../api-errors.ts';
 import { addQuestion } from '../question-route.ts';
 import { CREATED, REFUSALS, REPEATED } from '../refusals.ts';
 import { idSchema } from '../stock/document-body.ts';
-import { type FindUser, requireUser, userOf } from '../users/identify-user.ts';
+import { userOf } from '../users/identify-user.ts';
 import {
   correctedBrandSchema,
   correctedNameSchema,
@@ -35,9 +35,7 @@ export const structureRoute: FastifyPluginAsyncZod<StructureRouteOptions> = asyn
   });
 };
 
-export interface StructureRecordingOptions extends StructureEditor {
-  readonly findUser: FindUser;
-}
+export type StructureRecordingOptions = StructureEditor;
 
 const DECIDES = { access: { section: 'group_structure', level: 'decides' } } as const;
 const ERRORS = { ...RECORDING_ERRORS, 409: structureConflictSchema } as const;
@@ -63,8 +61,7 @@ async function answerRecording(request: FastifyRequest, reply: FastifyReply, id:
   }
 }
 
-export const structureRecordingRoute: FastifyPluginAsyncZod<StructureRecordingOptions> = async (app, { findUser, addToStructure, correctStructure }) => {
-  requireUser(app, findUser);
+export const structureRecordingRoute: FastifyPluginAsyncZod<StructureRecordingOptions> = async (app, { addToStructure, correctStructure }) => {
   for (const { url, kind, what, added, corrected } of PARTS) {
     app.post(
       url,

@@ -18,7 +18,7 @@ export const documentRoute: FastifyPluginAsyncZod<DocumentRouteOptions> = async 
       schema: {
         summary: 'A document as it is in force, with all corrections',
         params: z.object({ id: idSchema }),
-        response: { 200: documentSchema, 400: apiErrorSchema, 404: apiErrorSchema, 503: apiErrorSchema },
+        response: { 200: documentSchema, 400: apiErrorSchema, 401: apiErrorSchema, 404: apiErrorSchema, 503: apiErrorSchema },
       },
     },
     async (request, reply) => {

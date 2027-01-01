@@ -2,7 +2,7 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 
 import { answerDatabaseFailure, RECORDING_ERRORS } from '../api-errors.ts';
 import { CREATED, REFUSALS, REPEATED } from '../refusals.ts';
-import { type FindUser, requireUser, userOf } from '../users/identify-user.ts';
+import { userOf } from '../users/identify-user.ts';
 import type { RecordCooking } from './cooking-store.ts';
 import { cookingSchema, toCooking } from './document-body.ts';
 import { cookedSchema, cookingRefusalSchema } from './stock-schemas.ts';
@@ -10,12 +10,10 @@ import { cookedSchema, cookingRefusalSchema } from './stock-schemas.ts';
 const CONFLICT = 409;
 
 export interface CookingRouteOptions {
-  readonly findUser: FindUser;
   readonly recordCooking: RecordCooking;
 }
 
-export const cookingRoute: FastifyPluginAsyncZod<CookingRouteOptions> = async (app, { findUser, recordCooking }) => {
-  requireUser(app, findUser);
+export const cookingRoute: FastifyPluginAsyncZod<CookingRouteOptions> = async (app, { recordCooking }) => {
   app.post(
     '/api/cookings',
     {

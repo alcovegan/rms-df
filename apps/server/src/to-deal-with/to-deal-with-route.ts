@@ -3,7 +3,7 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { answerDatabaseFailure, RECORDING_ERRORS } from '../api-errors.ts';
 import { addQuestion } from '../question-route.ts';
 import { CREATED, REFUSALS, REPEATED } from '../refusals.ts';
-import { type FindUser, requireUser, userOf } from '../users/identify-user.ts';
+import { userOf } from '../users/identify-user.ts';
 import { riseReviewSchema, toRiseReview } from './rise-review-body.ts';
 import type { RecordRiseReview } from './rise-review-store.ts';
 import type { ReadToDealWith } from './to-deal-with-reader.ts';
@@ -24,12 +24,10 @@ export const toDealWithRoute: FastifyPluginAsyncZod<ToDealWithRouteOptions> = as
 };
 
 export interface RiseReviewRouteOptions {
-  readonly findUser: FindUser;
   readonly recordRiseReview: RecordRiseReview;
 }
 
-export const riseReviewRoute: FastifyPluginAsyncZod<RiseReviewRouteOptions> = async (app, { findUser, recordRiseReview }) => {
-  requireUser(app, findUser);
+export const riseReviewRoute: FastifyPluginAsyncZod<RiseReviewRouteOptions> = async (app, { recordRiseReview }) => {
   app.post(
     '/api/price-rise-reviews',
     {

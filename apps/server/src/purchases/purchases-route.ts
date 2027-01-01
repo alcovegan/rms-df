@@ -44,7 +44,7 @@ export const purchasesRoute: FastifyPluginAsyncZod<PurchasesReader> = async (app
       schema: {
         summary: 'An order compared with everything that has come for it',
         params: z.object({ id: idSchema }),
-        response: { 200: orderSchema, 400: apiErrorSchema, 404: apiErrorSchema, 503: apiErrorSchema },
+        response: { 200: orderSchema, 400: apiErrorSchema, 401: apiErrorSchema, 404: apiErrorSchema, 503: apiErrorSchema },
       },
     },
     async (request, reply) => {

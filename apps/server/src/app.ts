@@ -35,7 +35,9 @@ import { statusRoute, type StatusRouteOptions } from './system/status-route.ts';
 import { versionRoute, type VersionRouteOptions } from './system/version-route.ts';
 import { shiftsRoute, type ShiftsRouteOptions } from './till/shifts-route.ts';
 import { riseReviewRoute, type RiseReviewRouteOptions, toDealWithRoute, type ToDealWithRouteOptions } from './to-deal-with/to-deal-with-route.ts';
-import { usersRoute, type UsersRouteOptions } from './users/users-route.ts';
+import { type FindUser, identifyUsers } from './users/identify-user.ts';
+import { sessionRoute, type SessionRouteOptions } from './users/session-route.ts';
+import { peopleRoute, type PeopleRouteOptions, usersRoute, type UsersRouteOptions } from './users/users-route.ts';
 
 export interface AppOptions extends StatusRouteOptions, VersionRouteOptions {
   readonly logger?: FastifyServerOptions['logger'];
@@ -47,9 +49,15 @@ export interface AppOptions extends StatusRouteOptions, VersionRouteOptions {
   readonly menu?: DishesRouteOptions;
   /** Without them there are neither addresses of the stock nor of the people who record documents. */
   readonly stock?: StockOptions;
+  /** Without them nobody can sign in and nobody can be invited. */
+  readonly people?: PeopleOptions;
 }
 
+export type PeopleOptions = SessionRouteOptions & PeopleRouteOptions;
+
 export interface StockOptions extends DocumentsRouteOptions, UsersRouteOptions {
+  /** TEMPORARY, ticket 18, step C: who somebody is that has only named themselves. */
+  readonly findUser: FindUser;
   readonly reader: StockReader;
   /** Without them there are neither addresses of the recipes nor of cookings and corrections. */
   readonly kitchen?: KitchenOptions;
@@ -67,22 +75,19 @@ export interface StockOptions extends DocumentsRouteOptions, UsersRouteOptions {
   readonly structure?: StructureOptions;
 }
 
-export type StructureOptions = StructureRouteOptions & Omit<StructureRecordingOptions, 'findUser'>;
+export type StructureOptions = StructureRouteOptions & StructureRecordingOptions;
 
-export type ToDealWithOptions = ToDealWithRouteOptions & Omit<RiseReviewRouteOptions, 'findUser'>;
+export type ToDealWithOptions = ToDealWithRouteOptions & RiseReviewRouteOptions;
 
-export type ShortagesOptions = ShortagesRouteOptions & Omit<ReviewRouteOptions, 'findUser'>;
+export type ShortagesOptions = ShortagesRouteOptions & ReviewRouteOptions;
 
-export type MorningOptions = MorningRouteOptions & Omit<TargetRouteOptions, 'findUser'>;
+export type MorningOptions = MorningRouteOptions & TargetRouteOptions;
 
-export type CountsOptions = CountReader & Omit<CountRecordingOptions, 'findUser'>;
+export type CountsOptions = CountReader & CountRecordingOptions;
 
-export type KitchenOptions = Omit<
-  PreparationsRouteOptions & RecipesRouteOptions & CookingRouteOptions & CorrectionsRouteOptions & DocumentRouteOptions,
-  'findUser'
->;
+export type KitchenOptions = PreparationsRouteOptions & RecipesRouteOptions & CookingRouteOptions & CorrectionsRouteOptions & DocumentRouteOptions;
 
-export type PurchasesOptions = PurchasesReader & Omit<PurchasesRecordingOptions, 'findUser'>;
+export type PurchasesOptions = PurchasesReader & PurchasesRecordingOptions;
 
 export type App = Awaited<ReturnType<typeof buildApp>>;
 
@@ -105,11 +110,13 @@ const OPENAPI_VERSION = '3.1.0';
 const openapiDescriptionSchema = z.looseObject({ openapi: z.string() });
 
 /** The whole HTTP interface without a port and without a database, so tests can call it directly. */
-export async function buildApp({ logger = false, readDatabaseTime, version, shifts, shift, menu, stock }: AppOptions) {
+export async function buildApp({ logger = false, readDatabaseTime, version, shifts, shift, menu, stock, people }: AppOptions) {
   // The page asks for the status every few seconds: a line for each request would bury everything else.
   const logController = new LogController({ disableRequestLogging: true });
   const app = Fastify({ logger, logController, frameworkErrors: answerError }).withTypeProvider<ZodTypeProvider>();
   requireAccessDeclarations(app);
+  // Before every route, also before those that somebody adds later: whoever forgets about it has a closed one.
+  identifyUsers(app, { findSession: people?.findSession, findUser: stock?.findUser });
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
 
@@ -125,7 +132,7 @@ export async function buildApp({ logger = false, readDatabaseTime, version, shif
     '/api/openapi.json',
     {
       schema: { hide: true, response: { 200: openapiDescriptionSchema } },
-      config: { access: { section: 'system', level: 'sees' } },
+      config: { access: { section: 'system', level: 'sees' }, isOpen: true },
     },
     () => ({ openapi: OPENAPI_VERSION, ...app.swagger() }),
   );
@@ -133,46 +140,50 @@ export async function buildApp({ logger = false, readDatabaseTime, version, shif
   await app.register(statusRoute, { readDatabaseTime });
   await app.register(versionRoute, { version });
   await app.register(clockRoute, { readDatabaseTime });
+  if (people) {
+    await app.register(sessionRoute, people);
+    await app.register(peopleRoute, people);
+  }
   if (shifts) await app.register(shiftsRoute, shifts);
   if (shift) await app.register(shiftRoute, shift);
   if (menu) await app.register(dishesRoute, menu);
   if (stock) {
     await app.register(usersRoute, { readUsers: stock.readUsers });
     await app.register(stockRoute, stock.reader);
-    const { findUser, recordDocument, kitchen, purchases, counts, morning, shortages, toDealWith, structure } = stock;
-    await app.register(documentsRoute, { findUser, recordDocument });
+    const { recordDocument, kitchen, purchases, counts, morning, shortages, toDealWith, structure } = stock;
+    await app.register(documentsRoute, { recordDocument });
     if (kitchen) {
       await app.register(preparationsRoute, { readPreparations: kitchen.readPreparations });
-      await app.register(recipesRoute, { findUser, recordRecipe: kitchen.recordRecipe });
-      await app.register(cookingRoute, { findUser, recordCooking: kitchen.recordCooking });
-      await app.register(correctionsRoute, { findUser, correctPrices: kitchen.correctPrices });
+      await app.register(recipesRoute, { recordRecipe: kitchen.recordRecipe });
+      await app.register(cookingRoute, { recordCooking: kitchen.recordCooking });
+      await app.register(correctionsRoute, { correctPrices: kitchen.correctPrices });
       await app.register(documentRoute, { readDocument: kitchen.readDocument });
     }
     if (purchases) {
       await app.register(purchasesRoute, purchases);
       const { recordAgreedPrice, recordOrder } = purchases;
-      await app.register(purchasesRecordingRoute, { findUser, recordAgreedPrice, recordOrder });
+      await app.register(purchasesRecordingRoute, { recordAgreedPrice, recordOrder });
     }
     if (counts) {
       await app.register(countsRoute, counts);
-      await app.register(countRecordingRoute, { findUser, recordCount: counts.recordCount });
+      await app.register(countRecordingRoute, { recordCount: counts.recordCount });
     }
     if (morning) {
       await app.register(morningRoute, morning);
-      await app.register(targetRoute, { findUser, recordTarget: morning.recordTarget });
+      await app.register(targetRoute, { recordTarget: morning.recordTarget });
     }
     if (shortages) {
       await app.register(shortagesRoute, shortages);
-      await app.register(reviewRoute, { findUser, recordReview: shortages.recordReview });
+      await app.register(reviewRoute, { recordReview: shortages.recordReview });
     }
     if (toDealWith) {
       await app.register(toDealWithRoute, toDealWith);
-      await app.register(riseReviewRoute, { findUser, recordRiseReview: toDealWith.recordRiseReview });
+      await app.register(riseReviewRoute, { recordRiseReview: toDealWith.recordRiseReview });
     }
     if (structure) {
       const { readStructure, addToStructure, correctStructure } = structure;
       await app.register(structureRoute, { readStructure });
-      await app.register(structureRecordingRoute, { findUser, addToStructure, correctStructure });
+      await app.register(structureRecordingRoute, { addToStructure, correctStructure });
     }
   }
   return app;

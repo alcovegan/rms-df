@@ -53,7 +53,7 @@ export const shiftsRoute: FastifyPluginAsyncZod<ShiftsRouteOptions> = async (app
       config: { access: { section: 'sales_and_shifts', level: 'sees' } },
       schema: {
         summary: 'Shifts loaded from the till, and how the exchange with it is doing',
-        response: { 200: shiftsReportSchema, 503: apiErrorSchema },
+        response: { 200: shiftsReportSchema, 401: apiErrorSchema, 503: apiErrorSchema },
       },
     },
     async (request, reply) => {

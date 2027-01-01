@@ -3,19 +3,17 @@ import { z } from 'zod';
 
 import { answerDatabaseFailure, RECORDING_ERRORS } from '../api-errors.ts';
 import { CREATED, REFUSALS, REPEATED } from '../refusals.ts';
-import { type FindUser, requireUser, userOf } from '../users/identify-user.ts';
+import { userOf } from '../users/identify-user.ts';
 import { recipeSchema, toRecipe } from './recipe-body.ts';
 import type { RecordRecipe } from './recipe-store.ts';
 
 const recordedRecipeSchema = z.object({ id: z.uuid() }).meta({ id: 'RecordedRecipe' });
 
 export interface RecipesRouteOptions {
-  readonly findUser: FindUser;
   readonly recordRecipe: RecordRecipe;
 }
 
-export const recipesRoute: FastifyPluginAsyncZod<RecipesRouteOptions> = async (app, { findUser, recordRecipe }) => {
-  requireUser(app, findUser);
+export const recipesRoute: FastifyPluginAsyncZod<RecipesRouteOptions> = async (app, { recordRecipe }) => {
   app.post(
     '/api/recipes',
     {

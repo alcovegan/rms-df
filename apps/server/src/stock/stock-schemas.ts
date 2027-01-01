@@ -2,7 +2,7 @@ import { DOCUMENT_KINDS } from '@rms/domain';
 import { z } from 'zod';
 
 import { apiErrorSchema } from '../api-errors.ts';
-import { CHANGED_FIELDS, DOCUMENT_ACTIONS, STOCK_ITEM_KINDS, STRUCTURE_KINDS, UNITS } from '../database/schema.ts';
+import { CHANGED_FIELDS, DOCUMENT_ACTIONS, PERSON_FIELDS, STOCK_ITEM_KINDS, STRUCTURE_KINDS, UNITS } from '../database/schema.ts';
 
 export const exactNumberSchema = z.string().regex(/^-?\d+(\.\d+)?$/);
 export const unitSchema = z.enum(UNITS);
@@ -280,10 +280,41 @@ const changeEntrySchema = entrySchema.extend({
   lines: z.array(z.never()),
 });
 
+const byCommandSchema = z.literal(true).optional().describe('A command on the server has done it. The author is the person themself then');
+
+const personEntrySchema = entrySchema.extend({
+  action: z.literal('user_added'),
+  name: z.string(),
+  position: z.string(),
+  phone: z.string(),
+  byCommand: byCommandSchema,
+  lines: z.array(z.never()),
+});
+
+const personChangeEntrySchema = entrySchema.extend({
+  action: z.literal('user_changed'),
+  name: z.string().describe('The one before'),
+  changes: z.array(z.object({ field: z.enum(PERSON_FIELDS), from: z.string().nullable().describe('Null: there was no phone'), to: z.string().nullable() })).readonly().describe('Only what is different'),
+  byCommand: byCommandSchema,
+  lines: z.array(z.never()),
+});
+
+const invitationEntrySchema = entrySchema.extend({
+  action: z.literal('invitation_given'),
+  name: z.string().describe('Whom the link was given to'),
+  byCommand: byCommandSchema,
+  lines: z.array(z.never()),
+});
+
+const passwordEntrySchema = entrySchema.extend({
+  action: z.literal('password_set').describe('The person has chosen it with a link'),
+  lines: z.array(z.never()),
+});
+
 export const auditLogSchema = z
   .object({
     entries: z
-      .array(z.discriminatedUnion('action', [documentEntrySchema, recipeEntrySchema, shiftEntrySchema, agreedPriceEntrySchema, orderEntrySchema, targetEntrySchema, shortageReviewEntrySchema, priceRiseReviewEntrySchema, additionEntrySchema, changeEntrySchema]))
+      .array(z.discriminatedUnion('action', [documentEntrySchema, recipeEntrySchema, shiftEntrySchema, agreedPriceEntrySchema, orderEntrySchema, targetEntrySchema, shortageReviewEntrySchema, priceRiseReviewEntrySchema, additionEntrySchema, changeEntrySchema, personEntrySchema, personChangeEntrySchema, invitationEntrySchema, passwordEntrySchema]))
       .describe('The last recorded first'),
     hasOlder: z.boolean().describe('Whether there are entries before the last one here'),
   })

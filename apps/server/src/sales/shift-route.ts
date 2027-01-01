@@ -56,7 +56,7 @@ export const shiftRoute: FastifyPluginAsyncZod<Pick<ShiftReader, 'readShift'>> =
       schema: {
         summary: 'One shift: what it has sold, what that costs and what it has taken from the stock',
         params: z.object({ id: idSchema }),
-        response: { 200: detailsSchema, 400: apiErrorSchema, 404: apiErrorSchema, 503: apiErrorSchema },
+        response: { 200: detailsSchema, 400: apiErrorSchema, 401: apiErrorSchema, 404: apiErrorSchema, 503: apiErrorSchema },
       },
     },
     async (request, reply) => {
