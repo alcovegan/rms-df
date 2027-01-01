@@ -65,12 +65,14 @@ services:
     profiles: [migration]
     restart: "no"
     # A group that is whole, or that somebody has changed, is no error.
-    command: [sh, -c, node scripts/migrate.ts && node scripts/create-group.ts M --if-missing]
+    command: [sh, -c, node scripts/migrate.ts && node scripts/create-group.ts $$STAGING_GROUP --if-missing]
     environment:
       DATABASE_HOST: database
       DATABASE_PORT: "5432"
       DATABASE_OWNER_PASSWORD: ${DATABASE_OWNER_PASSWORD:?}
       DATABASE_APP_PASSWORD: ${DATABASE_APP_PASSWORD:?}
+      # An earlier staging.sh, which starts the next version once, does not know it.
+      STAGING_GROUP: ${STAGING_GROUP:-M}
     networks: [inside]
     mem_limit: 384m
     memswap_limit: 384m
@@ -85,6 +87,8 @@ services:
       # Not a secret: nobody outside of this network can reach the till.
       TRAINING_TILL_LOGIN: rms
       TRAINING_TILL_PASSWORD: training
+      # Empty: one shift of yesterday. "network": one in every venue of group C.
+      TRAINING_TILL_SHIFTS: ${TRAINING_TILL_SHIFTS:-}
     networks: [inside]
     mem_limit: 192m
     memswap_limit: 192m
