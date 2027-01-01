@@ -41,12 +41,15 @@ export function InvitePage() {
 function OpenInvitation({ token }: { readonly token: string }) {
   const [memory] = useState<Memory<InvitedPerson | null>>(() => ({ data: undefined }));
   const ask = useCallback(() => lookAtInvitation(fetch, token), [token]);
-  const { state, data: invited } = useQuestion(memory, ask, USUAL_PAUSE_MS);
+  const { state, data } = useQuestion(memory, ask, USUAL_PAUSE_MS);
   const [isOver, setOver] = useState(false);
+  /** From the first sending on, the link may be used up by this very page: then only the answer to the sending counts. */
+  const [sentFor, setSentFor] = useState<InvitedPerson>();
+  const invited = sentFor ?? data;
   const isDown = state === 'server-down' || state === 'database-down';
 
   if (isOver || invited === null) return <Over />;
-  if (invited) return <NewPassword token={token} invited={invited} trouble={isDown ? state : undefined} onOver={() => setOver(true)} />;
+  if (invited) return <NewPassword token={token} invited={invited} trouble={isDown ? state : undefined} onSend={() => setSentFor(invited)} onOver={() => setOver(true)} />;
   return <div aria-live="polite">{isDown ? <ConnectionNotice state={state} /> : <LoadingCard text={texts.loading} />}</div>;
 }
 
@@ -54,10 +57,11 @@ interface NewPasswordProps {
   readonly token: string;
   readonly invited: InvitedPerson;
   readonly trouble: Trouble | undefined;
+  readonly onSend: () => void;
   readonly onOver: () => void;
 }
 
-function NewPassword({ token, invited: { name, phone }, trouble: askingTrouble, onOver }: NewPasswordProps) {
+function NewPassword({ token, invited: { name, phone }, trouble: askingTrouble, onSend, onOver }: NewPasswordProps) {
   const person = usePerson();
   const [password, setPassword] = useState('');
   const [isSending, setSending] = useState(false);
@@ -72,6 +76,7 @@ function NewPassword({ token, invited: { name, phone }, trouble: askingTrouble, 
     return outcome.state === 'over' && trouble !== undefined ? signIn(fetch, { phone, password }) : outcome;
   };
   const send = async (): Promise<void> => {
+    onSend();
     setSending(true);
     const outcome = await save();
     setSending(false);
