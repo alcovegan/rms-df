@@ -162,6 +162,7 @@ test('a dish without a recipe gets one on the phone, and the shift that has sold
   });
 
   await test.step('the form offers dishes and preparations, and no dish among the ingredients', async () => {
+    await pages.signIn(OLGA);
     await pages.action(/новая рецептура/i).first().tap();
     await expect(pages.heading('recipes/new')).toBeVisible();
     const offered = await pages.offered(DISH_OR_PREPARATION);

@@ -13,7 +13,7 @@ import { type Mapping, mappingOf, textOf } from './json.js';
 import { isPortFree } from './ports.js';
 import { descendantsOf, sendSignal } from './processes.js';
 import { Registry } from './registry.js';
-import { readerHeaders, registerSystem } from './sessions.js';
+import { forgetSessions, readerHeaders, registerSystem } from './sessions.js';
 import { ImageWorkshop, STAGING_TAG, type StagingVersion, VERSION_LABEL, type VersionChanges } from './staging-images.js';
 import { CHICKEN } from './stock-system.js';
 import { documentLine, documentOf, type Named, StockApi } from './stock-api.js';
@@ -143,7 +143,7 @@ export class Stand {
     this.current = options.first;
     this.#hash = options.hash;
     this.api = new StockApi(options.port, { authorization: basicAuthorization() });
-    registerSystem([options.port], { project: this.project, headers: { authorization: basicAuthorization() }, isRecreated: true });
+    registerSystem([options.port], { project: this.project, headers: { authorization: basicAuthorization() } });
     this.#settings = {
       STAGING_IMAGE: `${options.repository}:${STAGING_TAG}`,
       STAGING_PORT: String(options.port),
@@ -198,6 +198,11 @@ export class Stand {
 
   start(...args: string[]): StagingCommand {
     const command = new StagingCommand(this.script, args, bareEnvironment());
+    // The script may make the database anew. Sessions are kept otherwise, so that the helpers do not connect to it while
+    // the script copies it.
+    const forget = () => forgetSessions(this.project);
+    forget();
+    void command.exited.then(forget, forget);
     this.#commands.push(command);
     return command;
   }

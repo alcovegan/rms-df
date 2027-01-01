@@ -26,8 +26,6 @@ export interface KnownSystem {
   /** Where the API of the system is asked from Node. */
   readonly origin: string;
   readonly headers: Readonly<Record<string, string>>;
-  /** Its database may be made anew at any moment, so that no session of it is kept. */
-  readonly isRecreated: boolean;
 }
 
 const systems = new Map<number, KnownSystem>();
@@ -42,9 +40,9 @@ const signedOut = new WeakSet<BrowserContext>();
 /** @param ports The first one is asked for the API, pages may be opened on any of them. */
 export function registerSystem(
   ports: readonly number[],
-  { project, headers = {}, isRecreated = false }: Partial<KnownSystem> & Pick<KnownSystem, 'project'>,
+  { project, headers = {} }: Partial<KnownSystem> & Pick<KnownSystem, 'project'>,
 ): void {
-  const system = { project, headers, isRecreated, origin: `http://127.0.0.1:${ports[0]}` };
+  const system = { project, headers, origin: `http://127.0.0.1:${ports[0]}` };
   for (const port of ports) systems.set(port, system);
 }
 
@@ -99,7 +97,7 @@ function insertSessions(system: KnownSystem, container: string, userIds: readonl
     if (!made.has(id)) continue;
     result.set(id, token);
     issued.set(token, { project: system.project, userId: id });
-    if (!system.isRecreated) tokens.set(`${system.project} ${id}`, token);
+    tokens.set(`${system.project} ${id}`, token);
   }
   return result;
 }
@@ -149,7 +147,7 @@ function readerOf(system: KnownSystem): string | undefined {
       query(container, `insert into rms.users (id, name, position) values ('${id}', '${GUEST}', 'управляющий')`);
       guests.set(system.project, id);
     }
-    if (!system.isRecreated) readers.set(system.project, id);
+    readers.set(system.project, id);
     return id;
   });
 }
@@ -199,12 +197,16 @@ export function forgetSessions(project: string): void {
   readers.delete(project);
 }
 
+/** The guest stays through `group:create`: for a page that is open while the group is made and must stay signed in. */
+export function keepGuest(project: string): void {
+  guests.delete(project);
+}
+
 /** The database is again as if nobody had asked. */
 export function dismissGuest(project: string): void {
   const id = guests.get(project);
   if (id === undefined) return;
-  const system = { project, origin: '', headers: {}, isRecreated: false };
-  const container = databaseContainer(system.project);
+  const container = databaseContainer(project);
   for (const table of [SESSION_TABLE, 'rms.user_access']) query(container, `delete from ${table} where user_id = '${id}'`);
   query(container, `delete from rms.users where id = '${id}'`);
   guests.delete(project);

@@ -162,7 +162,7 @@ export class StockPages extends AppPage {
     await putSession(this.page.context(), this.webUrl, token);
     if (!this.page.url().startsWith(this.webUrl)) return;
     await openPage(this.page, this.page.url());
-    await expect(this.main.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    await expect(this.page.getByRole('heading', { level: 1 })).toBeVisible();
   }
 
   async choose(name: RegExp, option: string, index = 0): Promise<void> {

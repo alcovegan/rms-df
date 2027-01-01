@@ -94,6 +94,7 @@ test('S1: from the agreed price over the order and the receipt to the difference
   });
 
   await test.step('the receipt: 9.5 kg at 360, and nothing is filled in beforehand', async () => {
+    await pages.signIn(PETR);
     await pages.receiveOrder(supplier);
     expect(await pages.chosen(WAREHOUSE)).toContain(warehouse.name);
     await pages.waitForBlock([named(chicken), shownOrdered('10'), /договор/i, shownPrice('350')]);
@@ -193,6 +194,7 @@ test('the rest comes later: the same order is received once more, and everything
   await pages.openPurchases();
   await pages.waitForBlock([named(deal.supplier), shownLess('4')]);
 
+  await pages.signIn(PETR);
   await pages.receiveOrder(deal.supplier);
   await pages.waitForBlock([named(meat), shownOrdered('10'), /уже привезли/i, shownQuantity('6')]);
   await expect(pages.quantity()).toHaveValue('');
