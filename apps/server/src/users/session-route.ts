@@ -16,6 +16,8 @@ export interface SessionRouteOptions extends SessionStore, Pick<InvitationStore,
 
 /** They tell only about whoever asks, and a person without a session has to get here. */
 const OPEN = { access: { section: 'employees_and_roles', level: 'sees' }, isOpen: true } as const;
+/** The longest password takes less. Everybody may send something here, and it waits in the memory until its turn. */
+const MOST_BYTES = 8 * 1024;
 const GONE = 410;
 const TOO_MANY = 429;
 
@@ -33,6 +35,7 @@ export const sessionRoute: FastifyPluginAsyncZod<SessionRouteOptions> = async (a
     '/api/session',
     {
       config: OPEN,
+      bodyLimit: MOST_BYTES,
       schema: {
         summary: 'Signs in for 30 days. The session of this browser so far ends',
         body: signInSchema,
@@ -91,6 +94,7 @@ export const sessionRoute: FastifyPluginAsyncZod<SessionRouteOptions> = async (a
     '/api/invitations/look',
     {
       config: OPEN,
+      bodyLimit: MOST_BYTES,
       schema: { summary: 'Whom a link is for', body: lookSchema, response: { 200: invitedSchema, 400: apiErrorSchema, [GONE]: apiErrorSchema, 503: apiErrorSchema } },
     },
     async (request, reply) => {
@@ -107,6 +111,7 @@ export const sessionRoute: FastifyPluginAsyncZod<SessionRouteOptions> = async (a
     '/api/invitations/accept',
     {
       config: OPEN,
+      bodyLimit: MOST_BYTES,
       schema: {
         summary: 'Sets the password, ends all sessions of the person and signs this browser in',
         body: acceptanceSchema,

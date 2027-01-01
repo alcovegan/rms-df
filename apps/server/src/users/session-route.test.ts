@@ -110,3 +110,16 @@ test('a password that finds no room in the queue may come again', async () => {
   const acceptInvitation = () => Promise.reject(new TooBusyError());
   expect(await send('POST', '/api/invitations/accept', { acceptInvitation }, { payload: { token: LINK, password: 'long enough' } })).toMatchObject({ status: 429, body: { error: 'too_many_attempts' } });
 });
+
+test.each(['/api/session', '/api/invitations/look', '/api/invitations/accept'])('%s takes no large body: everybody could fill the memory with it', async (url) => {
+  const filler = 'a'.repeat(8 * 1024);
+  expect(await send('POST', url, {}, { payload: { phone: '+79001234567', token: LINK, password: 'long enough', filler } })).toMatchObject({ status: 413, body: { error: 'invalid_request' } });
+});
+
+test('the longest password fits, however it is written', async () => {
+  const acceptInvitation = vi.fn<PeopleOptions['acceptInvitation']>().mockResolvedValue({ user: VERA, token: NEW_SESSION });
+  app = await buildPeopleApp({ acceptInvitation });
+  const escaped = '\\ud83c\\udf55'.repeat(200);
+  const response = await app.inject({ method: 'POST', url: '/api/invitations/accept', headers: { 'content-type': 'application/json' }, payload: `{"token":"${LINK}","password":"${escaped}"}` });
+  expect(response.statusCode).toBe(200);
+});
