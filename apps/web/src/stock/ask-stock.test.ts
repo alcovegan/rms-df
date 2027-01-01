@@ -38,6 +38,14 @@ describe('the stock', () => {
     });
   });
 
+  test.each([
+    ['sushi', 'pizza', 'sushi'],
+    ['closed-long-ago', 'sushi', 'sushi'],
+    ['closed-long-ago', 'gone-too', 'pizza'],
+  ])('an address that names %s is followed if it can be, otherwise it is as without one: %s', async (inAddress, chosen, shown) => {
+    expect(await askStock(serverWith(answers), inAddress, chosen)).toMatchObject({ data: { warehouseId: shown } });
+  });
+
   test('without any warehouse there is nothing to ask about', async () => {
     const answer = await askStock(serverWith({ '/api/warehouses': { warehouses: [] } }), 'pizza');
 

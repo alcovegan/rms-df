@@ -1,8 +1,9 @@
-import { ArrowLeft, PackageCheck } from 'lucide-react';
+import { PackageCheck } from 'lucide-react';
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 
-import { JOURNAL_ADDRESS, MORNING_ADDRESS } from '@/addresses.ts';
+import { JOURNAL_ADDRESS, MORNING_ADDRESS, pageOfPartAddress } from '@/addresses.ts';
 import { AppLink } from '@/components/AppLink.tsx';
+import { BackLink } from '@/components/BackLink.tsx';
 import { ConnectionNotice } from '@/components/ConnectionNotice.tsx';
 import { EmptyCard } from '@/components/EmptyCard.tsx';
 import { LoadingCard } from '@/components/LoadingCard.tsx';
@@ -11,6 +12,7 @@ import type { NoticeText } from '@/forms/texts.ts';
 import { mainButton, secondButton } from '@/lib/button-look.ts';
 import { requestUntil } from '@/lib/request-until.ts';
 import { useQuestion } from '@/lib/use-question.ts';
+import type { PartOfGroup } from '@/morning/parts.ts';
 import { usePeople } from '@/stock/use-people.ts';
 
 import type { ReviewFormState, SeenFacts } from './review-form.ts';
@@ -34,17 +36,27 @@ function useOpenList<List extends AskedList, One, Seen extends SeenFacts, Body e
   return { state, list, now, doneCount: recorded && countReviewed(recorded) };
 }
 
-export function ReviewPage<List extends AskedList, One, Seen extends SeenFacts, Body extends { readonly id: string }>({ things }: { readonly things: ReviewedThings<List, One, Seen, Body> }) {
-  const { form, warehousesOf, describeNothing, texts } = things;
+interface ReviewPageProps<List extends AskedList, One, Seen extends SeenFacts, Body extends { readonly id: string }> {
+  readonly things: ReviewedThings<List, One, Seen, Body>;
+  /** Only the things of its venues are shown and sent. Undefined: everything. */
+  readonly part?: PartOfGroup;
+}
+
+export function ReviewPage<List extends AskedList, One, Seen extends SeenFacts, Body extends { readonly id: string }>({ things, part }: ReviewPageProps<List, One, Seen, Body>) {
+  const { form, warehousesOf, ofVenues, describeNothing, texts } = things;
   const formState = useSyncExternalStore(form.subscribe, form.getState);
   useEffect(() => form.open(), [form]);
   const { phase } = formState;
-  const { state, list, now, doneCount } = useOpenList(things, phase);
+  const { state, list: whole, now, doneCount } = useOpenList(things, phase);
   const people = usePeople();
-  const warehouses = useMemo(() => list && warehousesOf(list), [list, warehousesOf]);
+  // The choice is one for all pages of these things, so it follows everything that is open: what was chosen on another one stays.
+  const open = useMemo(() => whole && warehousesOf(whole), [whole, warehousesOf]);
   useEffect(() => {
-    if (warehouses) form.follow(warehouses.flatMap(({ items }) => items));
-  }, [form, warehouses]);
+    if (open) form.follow(open.flatMap(({ items }) => items));
+  }, [form, open]);
+  const list = whole && part ? ofVenues(whole, part.venueIds) : whole;
+  const warehouses = list && part ? warehousesOf(list) : open;
+  const morningAddress = part ? pageOfPartAddress(part) : MORNING_ADDRESS;
 
   const trouble = [state, people.data ? 'answered' : people.state].find((one) => one === 'server-down' || one === 'database-down');
   const isUnsettled = phase.name === 'unknown' || phase.name === 'sending';
@@ -52,11 +64,8 @@ export function ReviewPage<List extends AskedList, One, Seen extends SeenFacts, 
   return (
     <>
       <div>
-        <AppLink href={MORNING_ADDRESS} className="ml-1 inline-flex min-h-11 items-center gap-1.5 px-1 text-[15px] font-medium text-muted-foreground hover:text-foreground">
-          <ArrowLeft aria-hidden className="size-4" />
-          {reviewTexts.toMorning}
-        </AppLink>
-        <PageHeading explanation={isListed && texts.explanation}>{texts.heading}</PageHeading>
+        <BackLink href={morningAddress}>{part?.name ?? reviewTexts.toMorning}</BackLink>
+        <PageHeading explanation={isListed && texts.explanation}>{part ? `${part.name}: ${texts.headingOfPart}` : texts.heading}</PageHeading>
       </div>
       <div aria-live="polite" className="empty:hidden">
         {trouble && <ConnectionNotice state={trouble}>{list && people.data ? reviewTexts.olderData : isUnsettled && reviewFate.unknownWithoutForm}</ConnectionNotice>}
@@ -65,12 +74,12 @@ export function ReviewPage<List extends AskedList, One, Seen extends SeenFacts, 
         <ReviewFields things={things} formState={formState} users={people.data.users} warehouses={warehouses} now={now} doneCount={doneCount} />
       )}
       {!(list && people.data) && !trouble && <LoadingCard text={texts.loading} />}
-      {list && people.data && !isListed && !isUnsettled && (doneCount === undefined ? describeNothing(list, now) : <AllReviewed text={texts.allReviewed} />)}
+      {list && people.data && !isListed && !isUnsettled && (doneCount === undefined ? describeNothing(list, now, part !== undefined) : <AllReviewed text={texts.allReviewed} morningAddress={morningAddress} />)}
     </>
   );
 }
 
-function AllReviewed({ text: { heading, explanation } }: { readonly text: NoticeText }) {
+function AllReviewed({ text: { heading, explanation }, morningAddress }: { readonly text: NoticeText; readonly morningAddress: string }) {
   useEffect(() => {
     // Without a returned value: newer browsers return a promise, and React would take it for a cleanup.
     window.scrollTo(0, 0);
@@ -83,7 +92,7 @@ function AllReviewed({ text: { heading, explanation } }: { readonly text: Notice
         </EmptyCard>
       </div>
       <div className="flex flex-col gap-2 sm:flex-row">
-        <AppLink href={MORNING_ADDRESS} className={mainButton}>
+        <AppLink href={morningAddress} className={mainButton}>
           {reviewTexts.toMorning}
         </AppLink>
         <AppLink href={JOURNAL_ADDRESS} className={secondButton}>

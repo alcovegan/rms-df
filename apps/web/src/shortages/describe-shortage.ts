@@ -2,6 +2,7 @@ import { decimal } from '@rms/domain';
 
 import type { ExactNumber } from '../lib/exact-number.ts';
 import { formatCalendarDay, formatDayAndTime, localDayOf } from '../lib/format.ts';
+import type { Place } from '../reviews/place.ts';
 import { formatQuantity } from '../stock/format.ts';
 import type { Shortage, Shortages } from './ask-shortages.ts';
 import { shortageTexts as texts } from './texts.ts';
@@ -21,16 +22,15 @@ export function describePeriod({ since, countedAt }: Pick<Shortage, 'since' | 'c
   return `${texts.from} ${beginning} ${texts.to} ${end}`;
 }
 
-export interface PlacedShortage {
+export interface PlacedShortage extends Pick<Place, 'warehouseName' | 'venueName' | 'cityName'> {
   readonly shortage: Shortage;
-  readonly warehouseName: string;
   /** Everything that is missing there. */
   readonly inWarehouse: readonly Shortage[];
 }
 
 /** Of all warehouses together, the largest money first. */
 export function largestOf({ warehouses }: Pick<Shortages, 'warehouses'>, count: number): PlacedShortage[] {
-  const all = warehouses.flatMap(({ warehouseName, items }) => items.map((shortage) => ({ shortage, warehouseName, inWarehouse: items })));
+  const all = warehouses.flatMap(({ warehouseName, venueName, cityName, items }) => items.map((shortage) => ({ shortage, warehouseName, venueName, cityName, inWarehouse: items })));
   const compare = ({ shortage: { cost: one } }: PlacedShortage, { shortage: { cost: other } }: PlacedShortage): number => {
     if (decimal(one).isMoreThan(other)) return -1;
     return decimal(other).isMoreThan(one) ? 1 : 0;

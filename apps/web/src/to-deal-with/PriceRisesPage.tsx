@@ -5,10 +5,11 @@ import { AppLink } from '@/components/AppLink.tsx';
 import { EmptyCard } from '@/components/EmptyCard.tsx';
 import { ChoiceRow } from '@/reviews/ChoiceRow.tsx';
 import type { ReviewedThings, RowProps } from '@/reviews/reviewed-things.ts';
+import { PartReviewPage } from '@/reviews/PartReviewPage.tsx';
 import { ReviewPage } from '@/reviews/ReviewPage.tsx';
 import { describeChoice } from '@/reviews/worth.ts';
 
-import { askToDealWith, pauseOfToDealWith, type PriceRise, type ToDealWith, toDealWithMemory } from './ask-to-deal-with.ts';
+import { askToDealWith, pauseOfToDealWith, type PriceRise, type ToDealWith, toDealWithMemory, toDealWithOfVenues } from './ask-to-deal-with.ts';
 import { describeExtraCost, describeGrowth, describeReceipts, groupByWarehouse, keyOfRise } from './describe-rise.ts';
 import { type RiseReviewBody, riseReviewForm, type SeenRise } from './rise-review-form.ts';
 import { listTexts as texts, nothingDearerText, riseTexts } from './texts.ts';
@@ -20,6 +21,7 @@ const PRICE_RISES: ReviewedThings<ToDealWith, PriceRise, SeenRise, RiseReviewBod
   pause: pauseOfToDealWith,
   keyOf: keyOfRise,
   warehousesOf: ({ priceRises }) => groupByWarehouse(priceRises),
+  ofVenues: toDealWithOfVenues,
   withoutReviewed(list, { priceRises: reviewed }) {
     const gone = new Set(reviewed.map(keyOfRise));
     return { ...list, priceRises: list.priceRises.filter((rise) => !gone.has(keyOfRise(rise))) };
@@ -37,6 +39,10 @@ const PRICE_RISES: ReviewedThings<ToDealWith, PriceRise, SeenRise, RiseReviewBod
 
 export function PriceRisesPage() {
   return <ReviewPage things={PRICE_RISES} />;
+}
+
+export function PartPriceRisesPage() {
+  return <PartReviewPage things={PRICE_RISES} />;
 }
 
 function RiseRow({ one: rise, isChosen, hasChanged, now, onChoose }: RowProps<PriceRise>) {

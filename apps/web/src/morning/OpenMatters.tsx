@@ -1,21 +1,26 @@
+import { pageOfPartAddress, PRICE_RISES_ADDRESS, SHORTAGES_ADDRESS } from '@/addresses.ts';
 import { useQuestion } from '@/lib/use-question.ts';
 import { askShortages, isNothingMissing, pauseOfShortages, shortagesMemory } from '@/shortages/ask-shortages.ts';
+import { shortagesOfVenues } from '@/shortages/chosen-shortages.ts';
 import { ShortagesCard } from '@/shortages/ShortagesCard.tsx';
 import { ToDealWithCard } from '@/to-deal-with/ToDealWithCard.tsx';
+
+import type { PartOfGroup } from './parts.ts';
 
 const ask = () => askShortages(fetch);
 
 /**
  * What waits for a person. Another matter than the overspend, so the shortages are a question of their own: without an answer
  * to it the rest of the morning stands. The second card has to know the answer too: beside a shortage it is not true that there is
- * nothing to deal with.
+ * nothing to deal with. On the page of a part both are only about its venues.
  */
-export function OpenMatters() {
-  const shortages = useQuestion(shortagesMemory, ask, pauseOfShortages);
+export function OpenMatters({ part }: { readonly part: PartOfGroup | undefined }) {
+  const whole = useQuestion(shortagesMemory, ask, pauseOfShortages);
+  const shortages = part && whole.data ? { ...whole, data: shortagesOfVenues(whole.data, part.venueIds) } : whole;
   return (
     <>
-      <ShortagesCard {...shortages} />
-      <ToDealWithCard isNothingMissing={isNothingMissing(shortages)} />
+      <ShortagesCard {...shortages} isOfPart={part !== undefined} listAddress={part ? pageOfPartAddress(part, 'shortages') : SHORTAGES_ADDRESS} />
+      <ToDealWithCard isNothingMissing={isNothingMissing(shortages)} venueIds={part?.venueIds} risesAddress={part ? pageOfPartAddress(part, 'price-rises') : PRICE_RISES_ADDRESS} />
     </>
   );
 }

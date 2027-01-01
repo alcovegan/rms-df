@@ -2,8 +2,8 @@ import { z } from 'zod';
 
 import { STOCK_ITEM_KINDS } from '../database/schema.ts';
 import { exactNumberSchema, unitSchema } from '../stock/stock-schemas.ts';
+import { cityNameSchema, placeSchema } from '../structure/place-schema.ts';
 
-const placeSchema = z.object({ warehouseId: z.uuid(), warehouseName: z.string(), venueName: z.string().nullable().describe('Null for a warehouse of the whole group') });
 const itemSchema = placeSchema.extend({ stockItemId: z.uuid(), name: z.string(), unit: unitSchema });
 
 const priceRiseSchema = itemSchema.extend({
@@ -27,6 +27,7 @@ const unknownDishesSchema = z.object({
   pointOfSaleName: z.string().nullable().describe('Null if RMS does not know the till'),
   venueId: z.uuid().nullable(),
   venueName: z.string().nullable(),
+  cityName: cityNameSchema,
   dishes: z
     .array(
       z.object({

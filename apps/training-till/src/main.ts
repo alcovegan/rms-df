@@ -1,6 +1,6 @@
 import { isIP } from 'node:net';
 
-import { createDefaultShifts } from './default-shifts.ts';
+import { createFirstShifts } from './default-shifts.ts';
 import { spreadOverShift } from './shifts.ts';
 import { createTill } from './till.ts';
 
@@ -25,13 +25,10 @@ function readText(name: string): string {
   return text;
 }
 
-/** Scenarios begin with an empty till and put there what they need. */
-const NO_SHIFTS = 'none';
-
 const till = createTill({
   login: readText('TRAINING_TILL_LOGIN'),
   password: readText('TRAINING_TILL_PASSWORD'),
-  shifts: process.env['TRAINING_TILL_SHIFTS'] === NO_SHIFTS ? [] : createDefaultShifts(new Date()).map(spreadOverShift),
+  shifts: createFirstShifts(process.env['TRAINING_TILL_SHIFTS'], new Date()).map(spreadOverShift),
 });
 
 function stop(): void {

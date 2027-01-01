@@ -3,20 +3,17 @@ import { z } from 'zod';
 import { askServer, type ServerAnswer } from '../lib/ask-server.ts';
 import { exactNumberSchema } from '../lib/exact-number.ts';
 import { type Memory, pauseOfList } from '../lib/use-question.ts';
+import { placeSchema } from '../reviews/place.ts';
 import { unitSchema } from '../stock/units.ts';
 
 /** An item in a warehouse. */
-const placeSchema = z.object({
-  warehouseId: z.string(),
-  warehouseName: z.string(),
-  /** Null for a warehouse of the whole group. */
-  venueName: z.string().nullable(),
+const itemSchema = placeSchema.extend({
   stockItemId: z.string(),
   name: z.string(),
   unit: unitSchema,
 });
 
-const priceRiseSchema = placeSchema.extend({
+const priceRiseSchema = itemSchema.extend({
   /** Of the receipt right before the rise. */
   earlierPrice: exactNumberSchema,
   /** Of the last receipt. */
@@ -32,7 +29,7 @@ const priceRiseSchema = placeSchema.extend({
 });
 export type PriceRise = z.infer<typeof priceRiseSchema>;
 
-const belowZeroSchema = placeSchema.extend({ kind: z.enum(['goods', 'preparation']), quantity: exactNumberSchema });
+const belowZeroSchema = itemSchema.extend({ kind: z.enum(['goods', 'preparation']), quantity: exactNumberSchema });
 export type BelowZero = z.infer<typeof belowZeroSchema>;
 
 const unknownDishesSchema = z.object({
@@ -40,6 +37,7 @@ const unknownDishesSchema = z.object({
   pointOfSaleName: z.string().nullable(),
   venueId: z.string().nullable(),
   venueName: z.string().nullable(),
+  cityName: z.string().nullable().optional(),
   /** The largest revenue first. A code or a name is empty if the till has told none. */
   dishes: z.array(z.object({ dishCode: z.string(), dishName: z.string(), quantity: exactNumberSchema })),
   sum: exactNumberSchema,
@@ -63,6 +61,12 @@ export interface ToDealWith extends z.infer<typeof toDealWithSchema> {
 export async function askToDealWith(request: typeof fetch, askedAfter?: string): Promise<ServerAnswer<ToDealWith>> {
   const answer = await askServer(request, '/api/to-deal-with', toDealWithSchema);
   return answer.state === 'answered' ? { state: 'answered', data: { ...answer.data, askedAfter } } : answer;
+}
+
+/** Only of these venues. What belongs to none of them, for example a till that RMS does not know, is a matter of the whole group. */
+export function toDealWithOfVenues(all: ToDealWith, venueIds: readonly string[]): ToDealWith {
+  const isOwn = ({ venueId }: { readonly venueId?: string | null | undefined }): boolean => typeof venueId === 'string' && venueIds.includes(venueId);
+  return { ...all, priceRises: all.priceRises.filter(isOwn), belowZero: all.belowZero.filter(isOwn), unknownDishes: all.unknownDishes.filter(isOwn) };
 }
 
 /** The card of the morning screen and the list of the dearer goods show the same. */

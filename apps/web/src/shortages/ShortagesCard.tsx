@@ -1,6 +1,6 @@
 import { ArrowRight, CircleAlert, ClipboardList, Hourglass, PackageCheck } from 'lucide-react';
 
-import { COUNT_ADDRESS, SHORTAGES_ADDRESS } from '@/addresses.ts';
+import { COUNT_ADDRESS } from '@/addresses.ts';
 import { AppLink } from '@/components/AppLink.tsx';
 import { InfoCard } from '@/components/InfoCard.tsx';
 import { Card } from '@/components/ui/card.tsx';
@@ -9,6 +9,7 @@ import { formatCalendarDay, localDayOf } from '@/lib/format.ts';
 import type { QuestionView } from '@/lib/use-question.ts';
 import { cn } from '@/lib/utils.ts';
 import { BigNumber } from '@/morning/BigNumber.tsx';
+import { describePlace } from '@/reviews/place.ts';
 import { describeWorth } from '@/reviews/worth.ts';
 import { formatQuantity } from '@/stock/format.ts';
 
@@ -19,7 +20,13 @@ import { cardTexts as texts, cardTroubles, shortageTexts } from './texts.ts';
 
 const SHOWN = 3;
 
-export function ShortagesCard({ state, data, now }: QuestionView<Shortages>) {
+interface ShortagesCardProps extends QuestionView<Shortages> {
+  /** It is about a part of the group, and so is the list. */
+  readonly isOfPart: boolean;
+  readonly listAddress: string;
+}
+
+export function ShortagesCard({ state, data, now, isOfPart, listAddress }: ShortagesCardProps) {
   const isDown = state === 'server-down' || state === 'database-down';
   if (!data) {
     if (!isDown) return <InfoCard Icon={Hourglass}>{texts.loading}</InfoCard>;
@@ -29,8 +36,8 @@ export function ShortagesCard({ state, data, now }: QuestionView<Shortages>) {
       </InfoCard>
     );
   }
-  if (data.warehouses.length > 0) return <Missing shortages={data} now={now} isOlder={isDown} />;
-  return data.lastCountAt === null ? <NeverCounted /> : <NothingMissing lastCountAt={data.lastCountAt} now={now} />;
+  if (data.warehouses.length > 0) return <Missing shortages={data} now={now} isOlder={isDown} listAddress={listAddress} />;
+  return data.lastCountAt === null ? <NeverCounted text={isOfPart ? texts.neverCountedHere : texts.neverCounted} /> : <NothingMissing lastCountAt={data.lastCountAt} now={now} />;
 }
 
 function NothingMissing({ lastCountAt, now }: { readonly lastCountAt: string; readonly now: Date }) {
@@ -41,12 +48,12 @@ function NothingMissing({ lastCountAt, now }: { readonly lastCountAt: string; re
   );
 }
 
-function NeverCounted() {
+function NeverCounted({ text }: { readonly text: string }) {
   return (
     <Card className="gap-4 p-4 text-[15px] leading-snug shadow-card ring-0 sm:flex-row sm:items-center sm:justify-between sm:p-5">
       <p className="flex min-w-0 gap-3">
         <ClipboardList aria-hidden className="mt-0.5 size-5 shrink-0" />
-        <span className="min-w-0 text-pretty">{texts.neverCounted}</span>
+        <span className="min-w-0 text-pretty">{text}</span>
       </p>
       <AppLink href={COUNT_ADDRESS} className={cn(secondButton, 'shrink-0')}>
         {texts.count}
@@ -55,7 +62,12 @@ function NeverCounted() {
   );
 }
 
-function Missing({ shortages, now, isOlder }: { readonly shortages: Shortages; readonly now: Date; readonly isOlder: boolean }) {
+interface MissingProps extends Pick<ShortagesCardProps, 'now' | 'listAddress'> {
+  readonly shortages: Shortages;
+  readonly isOlder: boolean;
+}
+
+function Missing({ shortages, now, isOlder, listAddress }: MissingProps) {
   const count = keysOf(shortages).length;
   const worth = describeWorth(shortages.cost);
   return (
@@ -69,7 +81,7 @@ function Missing({ shortages, now, isOlder }: { readonly shortages: Shortages; r
             </div>
           )}
         </div>
-        <AppLink href={SHORTAGES_ADDRESS} className={cn(secondButton, 'max-sm:order-last max-sm:w-full')}>
+        <AppLink href={listAddress} className={cn(secondButton, 'max-sm:order-last max-sm:w-full')}>
           {count > SHOWN ? `${texts.lookAtAll} ${count}` : texts.look}
           <ArrowRight aria-hidden className="size-[18px]" />
         </AppLink>
@@ -85,7 +97,7 @@ function Missing({ shortages, now, isOlder }: { readonly shortages: Shortages; r
   );
 }
 
-function Row({ shortage, warehouseName, inWarehouse, now }: PlacedShortage & { readonly now: Date }) {
+function Row({ shortage, inWarehouse, now, ...place }: PlacedShortage & { readonly now: Date }) {
   const { name, quantity, unit, cost } = shortage;
   const worth = describeWorth(cost);
   const together = describeTogether(shortage, inWarehouse);
@@ -100,7 +112,7 @@ function Row({ shortage, warehouseName, inWarehouse, now }: PlacedShortage & { r
         <span className="num font-medium empty:max-md:hidden md:min-w-28 md:text-right">{worth}</span>
       </p>
       <p className="text-sm text-muted-foreground wrap-anywhere md:col-span-2">
-        {warehouseName}, {describePeriod(shortage, now)}
+        {describePlace(place)}, {describePeriod(shortage, now)}
       </p>
       {together !== undefined && <p className="text-sm leading-snug md:col-span-2">{together}</p>}
     </li>

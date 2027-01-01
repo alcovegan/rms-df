@@ -73,6 +73,21 @@ test('without a venue the row names the till, if RMS knows it, and leads to the 
   expect(new Set(rows.map(({ key }) => key)).size).toBe(3);
 });
 
+test('warehouses and tills of one name are told apart by venue and city', () => {
+  const [forest, river] = [{ venueId: 'forest', venueName: 'Лесная', cityName: 'Лесногорье' }, { venueId: 'river', venueName: 'Лесная', cityName: 'Верхний Яр' }];
+  const rows = rowsOf({
+    priceRises: [riseOf({ warehouseName: 'Кухня', ...forest })],
+    belowZero: [belowZeroOf({ warehouseName: 'Кухня', ...river }), belowZeroOf({ warehouseName: 'Общий', venueId: null, cityName: null })],
+    unknownDishes: [unknownOf({ pointOfSaleName: 'Касса', ...forest }), unknownOf({ pointOfSaleName: 'Касса', ...river, sum: '1' }), unknownOf({ venueId: null, venueName: null, cityName: null, sum: '0' })],
+  });
+  expect(rows.map(({ place }) => place)).toEqual(['Касса, Лесная, Лесногорье', 'Кухня, Лесная, Лесногорье', 'Касса, Лесная, Верхний Яр', 'Касса на Пушкина', 'Кухня, Лесная, Верхний Яр', 'Общий']);
+});
+
+test('below zero leads to its own warehouse, and in a part of the group the dearer goods to the list of the part', () => {
+  const rows = toRows({ priceRises: [riseOf()], belowZero: [belowZeroOf()], unknownDishes: [] }, '/cities/forest/price-rises');
+  expect(rows.map(({ address }) => address)).toEqual(['/cities/forest/price-rises', '/stock?warehouse=sushi']);
+});
+
 test('the largest money first, whatever it is, and what has none at the end by name', () => {
   const rows = rowsOf({
     priceRises: [riseOf({ name: 'Рис', extraCost: '900.5' }), riseOf({ stockItemId: 'salt', name: 'Соль', extraCost: '30' })],

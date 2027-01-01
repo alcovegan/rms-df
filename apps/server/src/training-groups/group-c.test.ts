@@ -34,6 +34,22 @@ test('the till belongs to the first venue', () => {
   expect(warehouses.find(({ id }) => id === point?.warehouseId)?.venueId).toBe(venues[0]?.id);
 });
 
+test('every venue has one point of sale, and where there is a bar it sells from the kitchen', () => {
+  const places = pointsOfSale.map(({ warehouseId }) => warehouses.find(({ id }) => id === warehouseId));
+  expect(places.map((warehouse) => warehouse?.venueId)).toEqual(venues.map(({ id }) => id));
+  expect(places.filter((warehouse) => /бар/i.test(warehouse?.name ?? ''))).toEqual([]);
+  expect(new Set(pointsOfSale.map(({ id }) => id)).size).toBe(6);
+});
+
+test('a group C from before that gets the five others, and nothing else', () => {
+  const earlier = { ...groupC, venueBrands: groupC.venueBrands.map((link) => ({ ...link, endsOn: null })), pointsOfSale: groupM.pointsOfSale?.map((point) => ({ ...point, name: 'Касса на Вокзальной', warehouseId: warehouses[0]?.id ?? '' })) ?? [] };
+  expect(findMissingPart(earlier, groupC)).toEqual({ users: [], stockItems: [], pointsOfSale: pointsOfSale.slice(1) });
+});
+
+test('group M still has one point of sale', () => {
+  expect(groupM.pointsOfSale).toHaveLength(1);
+});
+
 test('an owner, two managers and an assistant', () => {
   expect(users.map(({ position }) => position.split(',')[0])).toEqual(['владелец', 'управляющий', 'управляющий', 'помощник управляющего']);
 });

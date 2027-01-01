@@ -15,8 +15,11 @@ const OWNER = '019b7000-0000-7000-8000-000000010501';
 const FIRST_VENUE = '019b7000-0000-7000-8000-000000010301';
 const VENUE_WITH_BAR = '019b7000-0000-7000-8000-000000010302';
 const FIRST_WAREHOUSE = '019b7000-0000-7000-8000-000000010401';
+const KITCHEN_BESIDE_BAR = '019b7000-0000-7000-8000-000000010402';
 
-/** The network in three cities. The ids never change: scenarios may rely on them. The training till belongs to the first venue. */
+const goods = goodsOf({ ownerId: OWNER, brandId: CANTEEN_BRAND, warehouseId: FIRST_WAREHOUSE, pointOfSaleName: 'Касса на Вокзальной' });
+
+/** The network in three cities. The ids never change: scenarios and the training till rely on them. */
 export const groupC: TrainingGroup = {
   cities: [
     { id: '019b7000-0000-7000-8000-000000010001', name: FOREST_CITY },
@@ -51,7 +54,7 @@ export const groupC: TrainingGroup = {
   ],
   warehouses: [
     { id: FIRST_WAREHOUSE, name: 'Склад на Вокзальной', venueId: FIRST_VENUE, legalEntityId: COMPANY },
-    { id: '019b7000-0000-7000-8000-000000010402', name: 'Кухня на Набережной', venueId: VENUE_WITH_BAR, legalEntityId: COMPANY },
+    { id: KITCHEN_BESIDE_BAR, name: 'Кухня на Набережной', venueId: VENUE_WITH_BAR, legalEntityId: COMPANY },
     { id: '019b7000-0000-7000-8000-000000010403', name: 'Бар на Набережной', venueId: VENUE_WITH_BAR, legalEntityId: ENTREPRENEUR },
     { id: '019b7000-0000-7000-8000-000000010404', name: 'Склад на Лесной', venueId: '019b7000-0000-7000-8000-000000010303', legalEntityId: COMPANY },
     { id: '019b7000-0000-7000-8000-000000010405', name: 'Склад на Рыночной', venueId: '019b7000-0000-7000-8000-000000010304', legalEntityId: COMPANY },
@@ -64,5 +67,15 @@ export const groupC: TrainingGroup = {
     { id: '019b7000-0000-7000-8000-000000010503', name: 'Дарья Климова', position: `управляющий, ${RIVER_CITY}` },
     { id: '019b7000-0000-7000-8000-000000010504', name: 'Егор Белов', position: 'помощник управляющего' },
   ],
-  ...goodsOf({ ownerId: OWNER, brandId: CANTEEN_BRAND, warehouseId: FIRST_WAREHOUSE, pointOfSaleName: 'Касса на Вокзальной' }),
+  ...goods,
+  // Every venue sells, so that there is a city to compare another one with. A venue with a bar sells from its kitchen: the dishes are
+  // made there.
+  pointsOfSale: [
+    ...(goods.pointsOfSale ?? []),
+    { id: '019b7000-0000-7000-8000-000000010602', name: 'Касса на Набережной', warehouseId: KITCHEN_BESIDE_BAR },
+    { id: '019b7000-0000-7000-8000-000000010603', name: 'Касса на Лесной', warehouseId: '019b7000-0000-7000-8000-000000010404' },
+    { id: '019b7000-0000-7000-8000-000000010604', name: 'Касса на Рыночной', warehouseId: '019b7000-0000-7000-8000-000000010405' },
+    { id: '019b7000-0000-7000-8000-000000010605', name: 'Касса на Заречной', warehouseId: '019b7000-0000-7000-8000-000000010406' },
+    { id: '019b7000-0000-7000-8000-000000010606', name: 'Касса на Озёрной', warehouseId: '019b7000-0000-7000-8000-000000010407' },
+  ],
 };

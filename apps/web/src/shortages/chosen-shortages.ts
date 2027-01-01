@@ -22,6 +22,15 @@ export function describeChoice(chosen: readonly Shortage[]): string | undefined 
   return describeChoiceOf(chosen.map(({ cost }) => cost));
 }
 
+/** Only of these venues, with their sum and their last count. A warehouse of the whole group belongs to none of them. */
+export function shortagesOfVenues(shortages: Shortages, venueIds: readonly string[]): Shortages {
+  const isOwn = (venueId: string | null | undefined): boolean => typeof venueId === 'string' && venueIds.includes(venueId);
+  const warehouses = shortages.warehouses.filter(({ venueId }) => isOwn(venueId));
+  const lastCounts = shortages.lastCounts?.filter(({ venueId }) => isOwn(venueId)) ?? [];
+  const lastCountAt = lastCounts.reduce<string | null>((last, { at }) => (last !== null && Date.parse(last) >= Date.parse(at) ? last : at), null);
+  return { ...shortages, warehouses, lastCounts, lastCountAt, cost: sumOfCosts(warehouses) };
+}
+
 /** The list as it is right after these were reviewed, so that nobody has to wait for the next answer. */
 export function withoutReviewed(shortages: Shortages, reviewed: readonly Pick<Shortage, 'countId' | 'stockItemId'>[]): Shortages {
   const gone = new Set(reviewed.map(keyOf));

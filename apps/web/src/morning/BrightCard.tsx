@@ -1,33 +1,35 @@
 import { ArrowRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 
-import { planAddress, SHIFTS_ADDRESS, venueDayAddress } from '@/addresses.ts';
+import { MORNING_ADDRESS, planAddress, SHIFTS_ADDRESS, venueDayAddress } from '@/addresses.ts';
 import { AppLink } from '@/components/AppLink.tsx';
 import { Card } from '@/components/ui/card.tsx';
 import { mainButton } from '@/lib/button-look.ts';
 import { formatCalculatedMoney } from '@/lib/format.ts';
 import { formatSignedMoney } from '@/lib/signed-format.ts';
 import { cn } from '@/lib/utils.ts';
+import type { Shift } from '@/shifts/ask-shifts.ts';
 import { countReceipts, formatMoney } from '@/shifts/format.ts';
 import { useShifts } from '@/shifts/use-shifts.ts';
 
-import type { Morning, MorningVenue } from './ask-morning.ts';
+import type { MorningVenue } from './ask-morning.ts';
 import { BigNumber } from './BigNumber.tsx';
 import { DailyChart, hasValues } from './DailyChart.tsx';
 import { type ComparedView, describeOverspend, mainCauses, type OverspendView } from './describe-overspend.ts';
 import { withoutSign } from './numbers.ts';
 import { explainUnknownCosts } from './explain-costs.ts';
+import type { ShownMorning } from './parts.ts';
 import { ReasonList } from './ReasonList.tsx';
 import { brightTexts as texts } from './texts.ts';
 
 const CHART_HEIGHT = 208;
 
 /** How much was overspent yesterday, where and why. If nobody can tell that, what is missing. */
-export function BrightCard({ morning, now }: { readonly morning: Morning; readonly now: Date }) {
+export function BrightCard({ morning, now }: { readonly morning: ShownMorning; readonly now: Date }) {
   const view = describeOverspend(morning);
   return (
     <Card className="gap-0 bg-hero p-5 text-base leading-snug text-hero-foreground ring-0 sm:p-8">
-      <Answer view={view} day={morning.day} />
+      <Answer view={view} day={morning.day} isPart={morning.part !== undefined} />
       {hasValues('overspend', morning.days) && (
         <div className="mt-7">
           <DailyChart kind="overspend" days={morning.days} height={CHART_HEIGHT} now={now} />
@@ -37,18 +39,31 @@ export function BrightCard({ morning, now }: { readonly morning: Morning; readon
   );
 }
 
-function Answer({ view, day }: { readonly view: OverspendView; readonly day: string }) {
+function Answer({ view, day, isPart }: { readonly view: OverspendView; readonly day: string; readonly isPart: boolean }) {
   switch (view.kind) {
     case 'compared':
       return <Compared view={view} day={day} />;
     case 'no_shift':
-      return <NoShift day={day} />;
+      return isPart ? <NoShift /> : <NoShiftInGroup day={day} />;
     case 'no_till':
       return <Missing heading={texts.noTill}>{texts.noTillAdvice}</Missing>;
     case 'unassigned':
       return (
         <Missing heading={texts.unassigned}>
           {texts.unassignedSum} <span className="num font-medium">{formatMoney(view.revenue)}</span>. {texts.unassignedAdvice}
+        </Missing>
+      );
+    case 'maybe_unassigned':
+      return (
+        <Missing
+          heading={texts.maybeUnassigned}
+          action={
+            <AppLink href={MORNING_ADDRESS} className={mainButton}>
+              {texts.openWhole}
+            </AppLink>
+          }
+        >
+          {texts.maybeUnassignedAdvice}
         </Missing>
       );
     case 'calculating':
@@ -150,10 +165,13 @@ function Worst({ venue, view: { sign, isAmongOthers, isOneOfGroup } }: { readonl
   );
 }
 
-/** Maybe the first shift has only just begun. The page of the shifts knows. */
-function NoShift({ day }: { readonly day: string }) {
+/** Maybe the first shift has only just begun. The page of the shifts knows, but not in which venue: a part does not ask it. */
+function NoShiftInGroup({ day }: { readonly day: string }) {
   const { data: report } = useShifts();
-  const today = report?.shifts.find(({ accountingDay }) => accountingDay !== null && accountingDay > day);
+  return <NoShift today={report?.shifts.find(({ accountingDay }) => accountingDay !== null && accountingDay > day)} />;
+}
+
+function NoShift({ today }: { readonly today?: Shift | undefined }) {
   return (
     <Missing
       heading={texts.noShift}

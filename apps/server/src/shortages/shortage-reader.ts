@@ -1,10 +1,11 @@
 import { sumOf } from '@rms/domain';
-import { asc, eq, inArray, max } from 'drizzle-orm';
+import { asc, desc, eq, inArray, max } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import type { Database } from '../database/database.ts';
-import { documents, documentVersions, type stockItems, users, venues, warehouses } from '../database/schema.ts';
+import { cities, documents, documentVersions, type stockItems, users, venues, warehouses } from '../database/schema.ts';
 import { readItems } from '../stock/document-versions.ts';
+import { type Place, PLACE } from '../structure/places.ts';
 import { type OpenShortage, readOpenShortages } from './open-shortages.ts';
 
 type StockItem = typeof stockItems.$inferSelect;
@@ -20,19 +21,23 @@ export interface ShownShortage extends Pick<OpenShortage, 'countId' | 'stockItem
   readonly countsTogether: number;
 }
 
-export interface WarehouseShortages {
-  readonly warehouseId: string;
-  readonly warehouseName: string;
-  /** Null for a warehouse of the whole group. */
-  readonly venueName: string | null;
+export interface WarehouseShortages extends Place {
   readonly cost: string;
   readonly items: ShownShortage[];
+}
+
+export interface LastCount {
+  /** Null: of the warehouses of the whole group. */
+  readonly venueId: string | null;
+  readonly at: string;
 }
 
 export interface Shortages {
   readonly cost: string;
   /** Null if nobody has ever counted anything. */
   readonly lastCountAt: string | null;
+  /** Of each venue in which somebody has ever counted, the newest first. */
+  readonly lastCounts: LastCount[];
   readonly warehouses: WarehouseShortages[];
 }
 
@@ -49,15 +54,24 @@ function describe({ countId, stockItemId, quantity, cost, countedAt, since, prev
   return { countId, stockItemId, name, unit, kind, quantity: quantity.toString(), cost: cost.toString(), countedAt, userName, since, previousSurplus, nextSurplus, reviewedBefore, countsTogether: counts.length };
 }
 
-async function readAll(transaction: NodePgDatabase): Promise<Shortages> {
-  const [counted] = await transaction
-    .select({ lastAt: max(documentVersions.happenedAt) })
+async function readLastCounts(transaction: NodePgDatabase): Promise<LastCount[]> {
+  const lastAt = max(documentVersions.happenedAt);
+  const rows = await transaction
+    .select({ venueId: warehouses.venueId, at: lastAt })
     .from(documentVersions)
     .innerJoin(documents, eq(documents.id, documentVersions.documentId))
-    .where(eq(documents.kind, 'stock_count'));
-  const lastCountAt = counted?.lastAt?.toISOString() ?? null;
+    .innerJoin(warehouses, eq(warehouses.id, documentVersions.warehouseId))
+    .where(eq(documents.kind, 'stock_count'))
+    .groupBy(warehouses.venueId)
+    .orderBy(desc(lastAt), asc(warehouses.venueId));
+  return rows.flatMap(({ venueId, at }) => (at === null ? [] : [{ venueId, at: at.toISOString() }]));
+}
+
+async function readAll(transaction: NodePgDatabase): Promise<Shortages> {
+  const lastCounts = await readLastCounts(transaction);
+  const lastCountAt = lastCounts[0]?.at ?? null;
   const open = await readOpenShortages(transaction);
-  if (open.length === 0) return { cost: '0', lastCountAt, warehouses: [] };
+  if (open.length === 0) return { cost: '0', lastCountAt, lastCounts, warehouses: [] };
 
   // By name: of the same money the name decides.
   const items = await readItems(transaction, [...new Set(open.map(({ stockItemId }) => stockItemId))]);
@@ -66,14 +80,15 @@ async function readAll(transaction: NodePgDatabase): Promise<Shortages> {
   const nameOfAuthor = new Map(authors.map(({ id, name }) => [id, name]));
   const byWarehouse = Map.groupBy(open, ({ warehouseId }) => warehouseId);
   const places = await transaction
-    .select({ id: warehouses.id, name: warehouses.name, venueName: venues.name })
+    .select(PLACE)
     .from(warehouses)
     .leftJoin(venues, eq(venues.id, warehouses.venueId))
+    .leftJoin(cities, eq(cities.id, venues.cityId))
     .where(inArray(warehouses.id, [...byWarehouse.keys()]))
     .orderBy(asc(warehouses.name), asc(warehouses.id));
 
-  const inWarehouses = places.map(({ id, name, venueName }) => {
-    const own = byWarehouse.get(id) ?? [];
+  const inWarehouses = places.map((where) => {
+    const own = byWarehouse.get(where.warehouseId) ?? [];
     const inOrder = own
       .flatMap((shortage) => {
         const place = placeOf.get(shortage.stockItemId) ?? 0;
@@ -82,9 +97,7 @@ async function readAll(transaction: NodePgDatabase): Promise<Shortages> {
       })
       .toSorted(({ shortage: one, place }, { shortage: other, place: otherPlace }) => compareCosts(one, other) || place - otherPlace || Date.parse(other.countedAt) - Date.parse(one.countedAt));
     return {
-      warehouseId: id,
-      warehouseName: name,
-      venueName,
+      ...where,
       cost: sumOf(own.map(({ cost }) => cost)),
       items: inOrder.map(({ shortage, item }) => describe(shortage, item, nameOfAuthor.get(shortage.authorId) ?? '')),
     };
@@ -92,6 +105,7 @@ async function readAll(transaction: NodePgDatabase): Promise<Shortages> {
   return {
     cost: sumOf(inWarehouses.map(({ cost }) => cost)).toString(),
     lastCountAt,
+    lastCounts,
     warehouses: inWarehouses.toSorted(compareCosts).map((one) => ({ ...one, cost: one.cost.toString() })),
   };
 }

@@ -33,7 +33,7 @@ const NO_DAY = {
 export const morningRoute: FastifyPluginAsyncZod<MorningRouteOptions> = async (app, { readMorning, readVenueDay, readDishSales, readExchangeReport }) => {
   addQuestion(app, {
     url: '/api/morning',
-    summary: 'Revenue, food cost and overspend of yesterday, for every venue and for all of them together, with 28 days to compare',
+    summary: 'Revenue, food cost and overspend of yesterday, for every venue, city and set of brands and for all of them together, with 28 days to compare',
     access: SEES_COSTS,
     answer: morningSchema,
     read: async () => {

@@ -3,6 +3,8 @@ import type { ComponentType, ReactNode } from 'react';
 
 import {
   AGREED_PRICE_ADDRESS,
+  BRANDS_ADDRESS,
+  CITIES_ADDRESS,
   COOKING_ADDRESS,
   CORRECTION_ADDRESS,
   COUNT_ADDRESS,
@@ -11,7 +13,9 @@ import {
   NEW_ORDER_ADDRESS,
   NEW_RECIPE_ADDRESS,
   OPENING_ADDRESS,
+  type PageOfPart,
   partInAddress,
+  partPageInAddress,
   PRICE_RISES_ADDRESS,
   PURCHASES_ADDRESS,
   RECEIPT_ADDRESS,
@@ -32,6 +36,7 @@ import { CountResultPage } from '@/count/CountResultPage.tsx';
 import { JournalPage } from '@/journal/JournalPage.tsx';
 import { cn } from '@/lib/utils.ts';
 import { MorningPage } from '@/morning/MorningPage.tsx';
+import { PartMorningPage } from '@/morning/PartMorningPage.tsx';
 import { PlanPage } from '@/plan/PlanPage.tsx';
 import { OrderPage } from '@/purchases/OrderPage.tsx';
 import { PricePage } from '@/purchases/PricePage.tsx';
@@ -40,14 +45,14 @@ import { NewRecipePage } from '@/recipes/NewRecipePage.tsx';
 import { RecipesPage } from '@/recipes/RecipesPage.tsx';
 import { ShiftPage } from '@/shifts/ShiftPage.tsx';
 import { ShiftsPage } from '@/shifts/ShiftsPage.tsx';
-import { ShortagesPage } from '@/shortages/ShortagesPage.tsx';
+import { PartShortagesPage, ShortagesPage } from '@/shortages/ShortagesPage.tsx';
 import { OpeningPage, ReceiptPage } from '@/stock/DocumentPage.tsx';
 import { StockPage } from '@/stock/StockPage.tsx';
 import { StructureFormPage } from '@/structure/StructureFormPage.tsx';
 import { StructurePage } from '@/structure/StructurePage.tsx';
 import { correctionHeadings, newHeadings } from '@/structure/texts.ts';
 import { SystemPage } from '@/system/SystemPage.tsx';
-import { PriceRisesPage } from '@/to-deal-with/PriceRisesPage.tsx';
+import { PartPriceRisesPage, PriceRisesPage } from '@/to-deal-with/PriceRisesPage.tsx';
 import { VenueDayPage } from '@/venue-day/VenueDayPage.tsx';
 
 import { appTexts } from './texts.ts';
@@ -95,7 +100,16 @@ const PAGES_OF_ONE: readonly AppPage[] = [
 const PLAN: AppPage = { address: VENUES_ADDRESS, name: appTexts.plan, Page: PlanPage };
 const VENUE_DAY: AppPage = { address: VENUES_ADDRESS, name: appTexts.venueDay, Page: VenueDayPage };
 
+/** The address of each of them begins with the city or with the brands that it is about. */
+const PAGES_OF_PART: Readonly<Record<PageOfPart, Pick<AppPage, 'name' | 'Page'>>> = {
+  morning: { name: appTexts.morning, Page: PartMorningPage },
+  shortages: { name: appTexts.shortages, Page: PartShortagesPage },
+  'price-rises': { name: appTexts.priceRises, Page: PartPriceRisesPage },
+};
+
 function findPage(address: string): AppPage {
+  const partOfGroup = partPageInAddress(address);
+  if (partOfGroup) return { address: partOfGroup.grouping === 'city' ? CITIES_ADDRESS : BRANDS_ADDRESS, ...PAGES_OF_PART[partOfGroup.page] };
   const venue = venueInAddress(address);
   if (venue) return venue.isPlan ? PLAN : VENUE_DAY;
   const part = partInAddress(address);
@@ -152,11 +166,11 @@ interface PageLinkProps {
 
 function PageLink({ page, current, children }: PageLinkProps) {
   const { address } = page;
-  // The forms of documents belong to the stock, a new recipe to the recipes, a shift to the shifts, a venue, the
-  // shortages, the dearer goods and the structure of the group to the morning.
+  // The forms of documents belong to the stock, a new recipe to the recipes, a shift to the shifts, a city, a brand,
+  // a venue, the shortages, the dearer goods and the structure of the group to the morning.
   // The purchases have no place of their own here: at 360 px there is no room for one more name, and the way to them begins
   // on the page of the stock.
-  const isInside = current.startsWith(`${address}/`) || (address === STOCK_ADDRESS && current.startsWith(PURCHASES_ADDRESS)) || (page === MORNING && [VENUES_ADDRESS, SHORTAGES_ADDRESS, PRICE_RISES_ADDRESS, STRUCTURE_ADDRESS].includes(current));
+  const isInside = current.startsWith(`${address}/`) || (address === STOCK_ADDRESS && current.startsWith(PURCHASES_ADDRESS)) || (page === MORNING && [CITIES_ADDRESS, BRANDS_ADDRESS, VENUES_ADDRESS, SHORTAGES_ADDRESS, PRICE_RISES_ADDRESS, STRUCTURE_ADDRESS].includes(current));
   const isCurrent = current === address;
   return (
     <AppLink

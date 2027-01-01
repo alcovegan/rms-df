@@ -4,6 +4,7 @@ import { Card } from '@/components/ui/card.tsx';
 import { cn } from '@/lib/utils.ts';
 
 import { CHECKBOX } from './checkbox-look.ts';
+import { listPlace } from './place.ts';
 import type { ReviewedWarehouse, RowProps } from './reviewed-things.ts';
 import { reviewTexts } from './texts.ts';
 
@@ -19,14 +20,15 @@ interface WarehouseCardProps<One> {
   readonly onChoose: (some: readonly One[], isChosen: boolean) => void;
 }
 
-export function WarehouseCard<One>({ warehouse: { warehouseName, venueName, worth, items }, keyOf, Row, chosen, changed, now, onChoose }: WarehouseCardProps<One>) {
+export function WarehouseCard<One>({ warehouse: { warehouseName, venueName, cityName, worth, items }, keyOf, Row, chosen, changed, now, onChoose }: WarehouseCardProps<One>) {
+  const around = listPlace(venueName, cityName);
   const count = items.filter((one) => chosen.has(keyOf(one))).length;
   return (
     <Card className="gap-0 px-2 py-4 text-[15px] leading-snug shadow-card ring-0 sm:px-3 sm:py-5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 px-3">
         {/* The sum stands beside the venue: on a phone the first product has to be seen without scrolling. */}
-        <h2 className={cn('min-w-0 text-lg leading-snug font-medium tracking-tight wrap-anywhere', venueName !== null && 'w-full')}>{warehouseName}</h2>
-        {venueName !== null && <p className="min-w-0 text-muted-foreground wrap-anywhere">{venueName}</p>}
+        <h2 className={cn('min-w-0 text-lg leading-snug font-medium tracking-tight wrap-anywhere', around !== '' && 'w-full')}>{warehouseName}</h2>
+        {around !== '' && <p className="min-w-0 text-muted-foreground wrap-anywhere">{around}</p>}
         {worth !== undefined && <p className="num ml-auto text-lg leading-snug font-medium tracking-tight">{worth}</p>}
       </div>
       {items.length > 1 && <ChooseAll state={count === 0 ? 'none' : count < items.length ? 'some' : 'all'} onChoose={(isChosen) => onChoose(items, isChosen)} />}

@@ -52,6 +52,8 @@ export type ChartDay = z.infer<typeof chartDaySchema>;
 const venueSchema = figuresSchema.extend({
   id: z.string(),
   name: z.string(),
+  /** A page that is newer than its server does without. */
+  cityId: z.string().optional(),
   city: z.string(),
   brandNames: z.array(z.string()),
   hasTill: z.boolean(),
@@ -64,14 +66,21 @@ const venueSchema = figuresSchema.extend({
 });
 export type MorningVenue = z.infer<typeof venueSchema>;
 
+const groupSchema = figuresSchema.extend({ target: targetSchema });
+const partSchema = groupSchema.extend({ id: z.string(), venueIds: z.array(z.string()), days: z.array(chartDaySchema) });
+
 const morningSchema = z.object({
   /** Yesterday in the venues. */
   day: z.iso.date(),
   comparedDay: z.iso.date(),
   exchange: exchangeSchema,
-  group: figuresSchema.extend({ target: targetSchema }),
+  group: groupSchema,
   /** The largest overspend first. */
   venues: z.array(venueSchema),
+  /** The largest overspend first. A page that is newer than its server does without both, and then it shows only the venues. */
+  cities: z.array(partSchema.extend({ name: z.string() })).optional(),
+  /** One for every set of brands that work together in a venue. */
+  brands: z.array(partSchema.extend({ brands: z.array(z.object({ id: z.string(), name: z.string() })) })).optional(),
   /** Shifts that belong to no venue. */
   unassigned: z.object({ shiftCount: z.int(), revenue: exactNumberSchema.nullable() }),
   /** 28 of the whole group, the oldest first. */

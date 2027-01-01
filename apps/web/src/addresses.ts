@@ -1,3 +1,5 @@
+import { decodeId } from './lib/decode-id.ts';
+
 /** What yesterday was like: the first page of the day has the shortest address. */
 export const MORNING_ADDRESS = '/';
 /** The id of a venue follows, and then a day or the plan. */
@@ -7,6 +9,10 @@ const PLAN = 'plan';
 export const SHORTAGES_ADDRESS = '/shortages';
 /** Goods that have become dearer. */
 export const PRICE_RISES_ADDRESS = '/price-rises';
+/** The id of a city follows, and then maybe one of its lists. */
+export const CITIES_ADDRESS = '/cities';
+/** The same of a set of brands. */
+export const BRANDS_ADDRESS = '/brands';
 /** Shows whether the parts of the system work together. */
 export const SYSTEM_ADDRESS = '/system';
 export const SHIFTS_ADDRESS = '/shifts';
@@ -82,6 +88,41 @@ export function venueInAddress(path: string): VenueInAddress | undefined {
   return venueId === undefined || more.length > 0 ? undefined : { venueId, day, isPlan: day === PLAN };
 }
 
+/** What the venues of the group can be divided by: cities, or sets of brands. */
+export const GROUPINGS = ['city', 'brand'] as const;
+export type Grouping = (typeof GROUPINGS)[number];
+const ADDRESS_OF_GROUPING: Readonly<Record<Grouping, string>> = { city: CITIES_ADDRESS, brand: BRANDS_ADDRESS };
+
+/** A city or a set of brands. */
+export interface NamedPart {
+  readonly grouping: Grouping;
+  readonly id: string;
+}
+
+/** What can be looked at of a part alone. */
+const PAGES_OF_PART = ['morning', 'shortages', 'price-rises'] as const;
+export type PageOfPart = (typeof PAGES_OF_PART)[number];
+/** Behind the id. The lists are called as those of the whole group. */
+const ENDINGS: Readonly<Record<PageOfPart, string>> = { morning: '', shortages: SHORTAGES_ADDRESS, 'price-rises': PRICE_RISES_ADDRESS };
+
+/** The id stays as it is: a `+` between the ids of brands means itself there. */
+export function pageOfPartAddress({ grouping, id }: NamedPart, page: PageOfPart = 'morning'): string {
+  return `${ADDRESS_OF_GROUPING[grouping]}/${id}${ENDINGS[page]}`;
+}
+
+export interface PartPageInAddress extends NamedPart {
+  readonly page: PageOfPart;
+}
+
+/** Which part of the group an address names. Whether there is such a part is up to the server. */
+export function partPageInAddress(path: string): PartPageInAddress | undefined {
+  const grouping = GROUPINGS.find((one) => path.startsWith(`${ADDRESS_OF_GROUPING[one]}/`));
+  if (!grouping) return undefined;
+  const [id = '', list = '', ...more] = path.slice(ADDRESS_OF_GROUPING[grouping].length + 1).split('/');
+  const page = PAGES_OF_PART.find((one) => ENDINGS[one] === (list === '' ? '' : `/${list}`));
+  return id === '' || more.length > 0 || !page ? undefined : { grouping, id: decodeId(id).toLowerCase(), page };
+}
+
 /** What a count has found. */
 export function countAddress(countId: string): string {
   return `${COUNT_ADDRESS}/${countId}`;
@@ -89,6 +130,18 @@ export function countAddress(countId: string): string {
 
 export function correctionAddress(documentId: string): string {
   return `${CORRECTION_ADDRESS}/${documentId}`;
+}
+
+const WAREHOUSE = 'warehouse';
+
+/** What there is in this warehouse. It works in a new tab as well. */
+export function stockAddress(warehouseId: string): string {
+  return `${STOCK_ADDRESS}?${new URLSearchParams({ [WAREHOUSE]: warehouseId }).toString()}`;
+}
+
+/** The warehouse that the part of the address after the question mark names. Undefined if it names none. */
+export function warehouseInAddress(search: string): string | undefined {
+  return new URLSearchParams(search).get(WAREHOUSE) || undefined;
 }
 
 const ORDER = 'order';

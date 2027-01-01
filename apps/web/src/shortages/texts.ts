@@ -13,6 +13,8 @@ export const cardTexts = {
   /** The day of the last count follows. */
   nothing: 'Неразобранных недостач нет, последний раз считали',
   neverCounted: 'Товар ещё не считали. Посчитайте, и RMS покажет, чего не хватает.',
+  /** In a part of the group: elsewhere somebody may have counted. */
+  neverCountedHere: 'Инвентаризаций не было: товар здесь ещё не считали. Посчитайте, и RMS покажет, чего не хватает.',
   count: 'Посчитать товар',
   tryAgain: 'Страница спросит ещё раз сама.',
   olderData: 'Недостачи не обновились, здесь то, что загружено раньше.',
@@ -62,6 +64,7 @@ const reviewRefusals = {
 
 export const listTexts = {
   heading: 'Недостачи',
+  headingOfPart: 'недостачи',
   explanation: WHAT_IT_IS,
   loading: 'Загружаем недостачи…',
   meaning: 'Отметьте то, что уже посмотрели. Оно уйдёт в журнал, снять отметку нельзя. Остатки и деньги не изменятся.',
@@ -84,6 +87,12 @@ export const nothingMissingText = {
   /** The day follows. */
   lastCount: 'Последний раз считали',
 } as const;
+
+/** In a part of the group. */
+export const neverCountedHereText: NoticeText = {
+  heading: 'Инвентаризаций не было',
+  explanation: 'Товар здесь ещё не считали. Посчитайте, сколько его лежит на складе. RMS сравнит это с учётом и покажет здесь, чего не хватает.',
+};
 
 export const neverCountedText: NoticeText = {
   heading: 'Товар ещё не считали',
