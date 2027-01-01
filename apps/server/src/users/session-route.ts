@@ -2,7 +2,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
-import { answerDatabaseFailure, type ApiError, apiErrorSchema } from '../api-errors.ts';
+import { answerDatabaseFailure, apiErrorSchema } from '../api-errors.ts';
 import type { InvitationStore } from './invitation-store.ts';
 import { BUSY_RETRY_SECONDS, TooBusyError } from './password-queue.ts';
 import { acceptanceSchema, invitedSchema, lookSchema, signedInSchema, signInSchema, waitSchema } from './people-schemas.ts';
@@ -58,18 +58,14 @@ export const sessionRoute: FastifyPluginAsyncZod<SessionRouteOptions> = async (a
     '/api/session',
     {
       config: OPEN,
-      // TEMPORARY, ticket 18, step C: then nobody is 401 as well, and the answer always has a user.
-      schema: { summary: 'Who is signed in', response: { 200: z.union([signedInSchema, z.object({ user: z.null() })]), 401: apiErrorSchema, 503: apiErrorSchema } },
+      schema: { summary: 'Who is signed in', response: { 200: signedInSchema, 401: apiErrorSchema, 503: apiErrorSchema } },
     },
     async (request, reply) => {
       const token = earlierSessionOf(request);
-      // TEMPORARY, step C: a page works without a session, so it is no mistake to have none.
-      if (token === undefined) return { user: null };
       try {
-        const user = await findSession(token);
-        if (user) return { user };
-        // TEMPORARY, step C: the page could not go on without a session as long as the browser sends this one.
-        return await reply.code(401).header('set-cookie', endedSessionCookie({ isSecure })).send({ error: 'user_unknown' } satisfies ApiError);
+        const user = token === undefined ? undefined : await findSession(token);
+        // A cookie that is over stays where it is: in another tab somebody may have just got a new one.
+        return user ? { user } : await reply.code(401).send({ error: 'user_unknown' });
       } catch (error) {
         return answerDatabaseFailure(request, reply, error);
       }

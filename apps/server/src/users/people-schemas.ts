@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 import { apiErrorSchema } from '../api-errors.ts';
 import { idSchema } from '../stock/document-body.ts';
-import { ACCESS_STATES } from './user-store.ts';
+import { ACCESS_STATES } from './user-reader.ts';
 
 const phoneSchema = z.string().describe('+79001234567');
 const personSchema = z.object({ id: z.uuid(), name: z.string(), position: z.string() });
@@ -17,12 +17,10 @@ export const usersSchema = z
   .object({
     users: z.array(
       personSchema.extend({
-        // TEMPORARY, ticket 18, step C: always there. Until then an earlier test expects a server that knows nothing about signing in.
-        phone: knownPhoneSchema.optional(),
-        isOwner: z.boolean().optional(),
+        phone: knownPhoneSchema,
+        isOwner: z.boolean(),
         access: z
           .enum(ACCESS_STATES)
-          .optional()
           .describe('invited: no password yet, but a link that still works. active: has a password'),
       }),
     ),

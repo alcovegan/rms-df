@@ -20,7 +20,6 @@ export function buildStockApp(changes: Partial<StockOptions>, people: Partial<Pe
     people: createOnlyAnna(people),
     stock: {
       readUsers: async () => [{ ...ANNA, access: 'active' }],
-      findUser: notExpected,
       recordDocument: notExpected,
       reader: NO_READER,
       ...changes,
