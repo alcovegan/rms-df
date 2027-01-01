@@ -41,15 +41,7 @@ export function findGivenLink(userId: string): GivenLink | undefined {
   return shown?.userId === userId ? shown : undefined;
 }
 
-let leaving: ReturnType<typeof setTimeout> | undefined;
-
-/** Somebody looks at the link. The returned function tells that they have left, and then it is gone. */
-export function keepGivenLink(link: GivenLink): () => void {
-  clearTimeout(leaving);
-  return () => {
-    // Not at once: React opens every page twice while the interface is being developed.
-    leaving = setTimeout(() => {
-      if (shown === link) shown = undefined;
-    });
-  };
+/** Whoever comes back to its page finds nothing. */
+export function forgetGivenLink(link: GivenLink): void {
+  if (shown === link) shown = undefined;
 }

@@ -100,7 +100,7 @@ export const accessNames = { active: 'Может войти', invited: 'Приг
 
 export const employeesTexts = {
   heading: 'Сотрудники',
-  explanation: 'Кто работает в группе и может ли войти.',
+  explanation: 'Все люди группы: должность, номер и есть ли вход.',
   loading: 'Загружаем список…',
   olderData: 'Ниже — то, что загружено раньше.',
   add: 'Добавить сотрудника',

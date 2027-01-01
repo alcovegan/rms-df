@@ -1,5 +1,5 @@
 import { Link2Off } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 
 import { EMPLOYEES_ADDRESS, invitationLink } from '@/addresses.ts';
 import { AppLink } from '@/components/AppLink.tsx';
@@ -11,7 +11,7 @@ import { mainButton, secondButton } from '@/lib/button-look.ts';
 import { formatMoment } from '@/lib/format.ts';
 import { cn } from '@/lib/utils.ts';
 
-import { findGivenLink, type GivenLink, keepGivenLink } from './given-link.ts';
+import { findGivenLink, forgetGivenLink, type GivenLink } from './given-link.ts';
 import { QrCode } from './QrCode.tsx';
 import { employeesTexts, linkTexts as texts } from './texts.ts';
 
@@ -48,7 +48,8 @@ function Given({ link }: { readonly link: GivenLink }) {
     // Without a returned value: newer browsers return a promise, and React would take it for a cleanup.
     window.scrollTo(0, 0);
   }, []);
-  useEffect(() => keepGivenLink(link), [link]);
+  // Before anything else is painted: whoever comes back in the next moment must not find it either. This page has it already.
+  useLayoutEffect(() => () => forgetGivenLink(link), [link]);
   const copy = async (): Promise<void> => {
     try {
       await navigator.clipboard.writeText(address);

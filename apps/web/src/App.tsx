@@ -174,7 +174,7 @@ export function App() {
   const isOwnPage = current === ME_ADDRESS || current === EMPLOYEES_ADDRESS;
   return (
     <Frame title={name} navigation={<Navigation current={current} hasMark={person !== undefined} />} mark={person && <PersonMark person={person} isCurrent={isOwnPage} className="max-md:absolute max-md:top-1 max-md:right-0" />}>
-      {person && hasReplaced && <ReplacedNotice key={person.id} name={person.name} />}
+      {person && hasReplaced && <ReplacedNotice key={`replaced by ${person.id}`} name={person.name} />}
       {/* Another person is another page: nothing that somebody has typed or opened may stay for the next one. */}
       {isSettled ? <Page key={person?.id ?? ''} /> : <LoadingCard text={appTexts.loading} />}
     </Frame>

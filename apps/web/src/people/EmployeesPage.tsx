@@ -72,7 +72,7 @@ function Row({ employee, ownerId }: { readonly employee: Employee; readonly owne
           {isOwner && position.toLowerCase() !== 'владелец' && `, ${texts.owner}`}
         </p>
       </div>
-      <div className="flex flex-wrap items-baseline gap-x-4 text-[15px] md:w-64 md:flex-col md:gap-0.5">
+      <div className="flex flex-wrap items-baseline gap-x-4 text-[15px] md:w-52 md:flex-col lg:w-64 md:gap-0.5">
         <p className="num">{phone === null ? texts.noPhone : formatPhone(phone)}</p>
         <p className={access === 'active' ? 'text-good' : 'text-muted-foreground'}>{accessNames[access]}</p>
       </div>
@@ -98,7 +98,7 @@ function Actions({ employee, ownerId }: { readonly employee: Employee; readonly 
   };
   const giveName = access === 'active' ? texts.giveAnother : texts.give;
   return (
-    <div className="flex flex-col md:w-64 md:items-end">
+    <div className="flex flex-col md:w-56 md:items-end lg:w-64">
       <div className="flex gap-x-6">
         <AppLink href={employeeAddress(id)} aria-label={`${texts.correct}: ${name}`} className={ACTION}>
           {texts.correct}
