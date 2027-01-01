@@ -19,6 +19,8 @@ const COUNTED_MINUTES_AGO = 2;
 const FIGURES = ['comparedRevenue', 'cost', 'deviation', 'foodCost', 'openShiftCount', 'overspend', 'receiptCount', 'revenue', 'revenueWithoutCost', 'shiftCount', 'state'];
 const OF_MORNING = ['comparedDay', 'day', 'days', 'exchange', 'group', 'unassigned', 'venues'];
 const OF_VENUE = [...FIGURES, 'brandNames', 'causes', 'city', 'days', 'hasEarlierTarget', 'hasTill', 'id', 'name', 'target', 'unknownCosts'].toSorted();
+/** Ticket 17 adds the cities and the brands beside these, and the city of a venue. They may be there or not. */
+const keysWithout = (source: object, ...mayBeThere: readonly string[]) => Object.keys(source).filter((key) => !mayBeThere.includes(key)).toSorted();
 const OF_DAY = [...FIGURES, 'causes', 'day', 'dishes', 'items', 'shifts', 'target', 'venue'].toSorted();
 
 test('S59: 0.8 kg are missing for 282.48 beside an overspend of 34.66, and neither figure of the morning changes', async ({ venue, day, trade, stock }) => {
@@ -85,9 +87,9 @@ test('no field of the morning speaks about a count', async ({ venue, day, trade,
   const { shop, chicken } = await sellCaesar(venue, day, { openedAt: `${dayAfter(day, -40)}T10:00:00`, isOneReceipt: true });
   await new Shelf(shop).count([[chicken, '12.2']], COUNTED_MINUTES_AGO);
   const whole = mappingOf((await morning.ask()).body);
-  expect(Object.keys(whole).toSorted()).toEqual(OF_MORNING);
+  expect(keysWithout(whole, 'brands', 'cities')).toEqual(OF_MORNING);
   const own = parseObjects(JSON.stringify(whole['venues'])).find(({ id }) => id === venue.id);
-  expect(Object.keys(own ?? {}).toSorted()).toEqual(OF_VENUE);
+  expect(keysWithout(own ?? {}, 'cityId')).toEqual(OF_VENUE);
   expect(Object.keys(mappingOf(whole['group'])).toSorted()).toEqual([...FIGURES, 'target'].toSorted());
   expect(Object.keys(mappingOf((await new MorningApi(trade.stock.api).askDay(venue.id, day)).body)).toSorted()).toEqual(OF_DAY);
 });
