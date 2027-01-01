@@ -358,7 +358,6 @@ test.describe('all goods that have become dearer', () => {
 
   test('it says what the mark means before anybody makes it: the next receipt is compared with the new price, and a mistyped one is corrected first', async ({ page, pageLine, stock }) => {
     const pages = await openList(page, pageLine, stock);
-    await expect(pages.choice(WHO_REVIEWED)).toBeVisible();
     await expect(pages.mainButton).toHaveText(/отметить разобранн/i);
     await pages.expectText(FROM_NOW_ON);
     await pages.expectText(CORRECT_IT_FIRST);
@@ -393,18 +392,13 @@ test.describe('all goods that have become dearer', () => {
     await pages.expectNoChoice();
   });
 
-  for (const [what, act, words] of [
-    ['a choice', (pages: ToDealWithPages) => pages.choose(WHO_REVIEWED, ANNA), /выберите|отметьте|ничего не выбра|не выбран/i],
-    ['a person', (pages: ToDealWithPages) => pages.checkbox(DEARER_EGGS).click(), /выберите[^.]{0,40}(себя|кто|человек|сотрудник)|кто разобрал[^.]{0,40}выберите/i],
-  ] as const) {
-    test(`without ${what} nothing is sent, and the page says what is missing`, async ({ page, pageLine, stock }) => {
-      const pages = await openList(page, pageLine, stock);
-      await act(pages);
-      if (await pages.mainButton.isEnabled()) await pages.mainButton.click();
-      await pages.expectText(words);
-      expect(pageLine.sent).toEqual([]);
-    });
-  }
+  test('without a choice nothing is sent, and the page says what is missing', async ({ page, pageLine, stock }) => {
+    const pages = await openList(page, pageLine, stock);
+    await pages.choose(WHO_REVIEWED, ANNA);
+    if (await pages.mainButton.isEnabled()) await pages.mainButton.click();
+    await pages.expectText(/выберите|отметьте|ничего не выбра|не выбран/i);
+    expect(pageLine.sent).toEqual([]);
+  });
 
   test('more than 200 chosen: said in words, nothing is sent, and the choice stays', async ({ page, pageLine, stock }) => {
     const pages = await openList(page, pageLine, stock, TOO_MANY);
@@ -433,7 +427,6 @@ test.describe('all goods that have become dearer', () => {
       expect(row.text).not.toMatch(name(DEARER_OIL.name));
       await pages.expectChosen(DEARER_OIL);
       await pages.expectChoice(1, '812.50');
-      expect(await pages.chosen(WHO_REVIEWED)).toContain(OLGA);
     });
   }
 

@@ -448,7 +448,6 @@ test.describe('all shortages', () => {
 
   test('it says what the mark means before anybody makes it', async ({ page, pageLine, stock }) => {
     const pages = await openList(page, pageLine, stock);
-    await expect(pages.choice(WHO_REVIEWED)).toBeVisible();
     await expect(pages.mainButton).toHaveText(/отметить разобранн/i);
     await pages.expectText(INTO_JOURNAL);
     await pages.expectText(NOTHING_CHANGES);
@@ -461,15 +460,6 @@ test.describe('all shortages', () => {
     if (await pages.mainButton.isEnabled()) await pages.mainButton.click();
     await pages.expectText(NOTHING_CHOSEN);
     expect(pageLine.sent).toEqual([]);
-  });
-
-  test('without a person nothing is sent, the page says what is missing, and the choice stays', async ({ page, pageLine, stock }) => {
-    const pages = await openList(page, pageLine, stock);
-    await pages.checkbox(EGGS).click();
-    if (await pages.mainButton.isEnabled()) await pages.mainButton.click();
-    await pages.expectText(/выберите[^.]{0,40}(себя|кто|человек|сотрудник)|кто разобрал[^.]{0,40}выберите/i);
-    expect(pageLine.sent).toEqual([]);
-    await pages.expectChosen(EGGS);
   });
 
   test('nothing is missing, and nobody has ever counted', async ({ page, pageLine, stock }) => {
@@ -494,7 +484,6 @@ test.describe('all shortages', () => {
     await pages.expectText(name(FLOUR.name), PAGE_UPDATE_TIMEOUT_MS);
     await pages.expectChosen(EGGS);
     await pages.expectText(shownChosen(1, '144.00'));
-    expect(await pages.chosen(WHO_REVIEWED)).toContain(prepared.OLGA);
   });
 });
 

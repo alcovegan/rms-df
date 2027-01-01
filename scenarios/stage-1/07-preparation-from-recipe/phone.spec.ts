@@ -48,6 +48,7 @@ test('S2: from the opening balances to the sauce, its price on the stock and the
     await expect(page).toHaveURL(`${stock.system.webUrl}stock/cooking`);
     await expect.poll(() => pages.chosen(WAREHOUSE), 'the chosen warehouse is remembered').toContain(warehouse.name);
     await pages.choose(WHO, PETR);
+    await pages.choose(WAREHOUSE, warehouse.name);
     await pages.choose(PREPARATION, SAUCE);
     await expect(pages.made).toHaveAttribute('inputmode', 'decimal');
     await pages.made.fill('1');

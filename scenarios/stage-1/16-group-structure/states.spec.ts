@@ -49,7 +49,7 @@ test('a new venue is asked whose its warehouse is only if there are several lega
   await pages.openForm('venue');
   await expect(pages.brandBox('Лапоть Блины')).toBeVisible();
   await expect(pages.choice(/юридическ|юрлиц/i)).toHaveCount(0);
-  await pages.who('Ольга Соколова');
+  await pages.signIn('Ольга Соколова');
   await pages.nameField.fill('Чайная');
   await pages.choose(/город/i, NORTH.name);
   await pages.address.fill('ул. Мира, 1');

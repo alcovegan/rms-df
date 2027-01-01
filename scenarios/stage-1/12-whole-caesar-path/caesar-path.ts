@@ -188,6 +188,7 @@ export class CaesarPath {
     await pages.start('purchases/order');
     expect(await pages.chosen(WAREHOUSE), 'the warehouse of «Склад» is suggested').toContain(PIZZA_WAREHOUSE);
     await pages.choose(WHO, ANNA);
+    await pages.choose(WAREHOUSE, PIZZA_WAREHOUSE);
     await pages.choose(SUPPLIER, CHICKEN_SUPPLIER);
     await pages.choose(ITEM, CHICKEN);
     await pages.expectText(shownPrice('350'));

@@ -59,6 +59,7 @@ test('S3: S1 and S2 on the phone, ten portions at the till, and the open page sh
     await pages.goTo('stock');
     await pages.action(/^приготовить/i).first().tap();
     await pages.choose(WHO, PETR);
+    await pages.choose(WAREHOUSE, shop.warehouse.name);
     await pages.choose(PREPARATION, SAUCE);
     await pages.made.fill('2');
     await pages.mainButton.tap();

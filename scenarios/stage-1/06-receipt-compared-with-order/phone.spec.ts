@@ -69,6 +69,7 @@ test('S1: from the agreed price over the order and the receipt to the difference
     await pages.start('purchases/order');
     expect(await pages.chosen(WAREHOUSE), 'the warehouse of the page «Склад» is suggested').toContain(warehouse.name);
     await pages.choose(WHO, ANNA);
+    await pages.choose(WAREHOUSE, warehouse.name);
     await pages.choose(SUPPLIER, supplier.name);
     await pages.choose(ITEM, CHICKEN);
     await pages.expectText(shownPrice('350'));
@@ -142,6 +143,7 @@ test('several items: what is removed has not come, what is added nobody has orde
   const garlic = await purchases.kitchen.goods();
   const deal = await purchases.deal([[meat, '10', '350'], [eggs, '30', '12'], [oil, '2', '250']]);
   const pages = pagesOf(purchases, page);
+  await pages.signIn(PETR);
   await pages.openPurchases();
   await pages.receiveOrder(deal.supplier);
   await expect(pages.quantity(2)).toBeVisible();
@@ -211,6 +213,7 @@ test('a receipt without an order: nothing stands in the way, and it is marked ev
   const [warehouse, { meat }] = [stock.newWarehouse(), await purchases.goods()];
   const deal = await purchases.deal([[meat, '10', '350']], warehouse);
   const pages = pagesOf(purchases, page);
+  await pages.signIn(PETR);
   await pages.open('stock/receipt');
   await pages.choose(WAREHOUSE, warehouse.name);
   expect(await pages.chosenOrder()).toContain(WITHOUT_ORDER);
@@ -379,6 +382,7 @@ test.describe('the choice of an order in a receipt', () => {
     const done = await purchases.deal([[meat, '1', '350']], here.warehouse);
     await done.receive([[meat, '1', '350']]);
     const pages = pagesOf(purchases, page);
+    await pages.signIn(PETR);
     await pages.open('stock/receipt');
     await pages.choose(WAREHOUSE, here.warehouse.name);
     await expect.poll(() => pages.offered(ORDER)).toMatch(named(here.supplier));

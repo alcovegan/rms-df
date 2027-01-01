@@ -124,6 +124,7 @@ test('two receipts of one order in one tab: the numbers of the first never stand
   const { meat } = await purchases.goods();
   const deal = await purchases.deal([[meat, '10', '350']]);
   const pages = pagesOf(purchases, page);
+  await pages.signIn(PETR);
   const receive = async (quantity: string) => {
     await pages.receiveOrder(deal.supplier);
     await pages.choose(WHO, PETR);
@@ -150,6 +151,7 @@ test('«Вернуть» puts the finger into the quantity of the line, and afte
   const { meat, oil } = await purchases.goods();
   const deal = await purchases.deal([[meat, '10', '350'], [oil, '2', '250']]);
   const pages = pagesOf(purchases, page);
+  await pages.signIn(PETR);
   await pages.openPurchases();
   await pages.receiveOrder(deal.supplier);
   await expect(pages.quantity(1)).toBeVisible();
@@ -192,7 +194,10 @@ test('one line too many: the page says how many there may be and how many there 
   });
   // Typing four hundred numbers would take long: a draft with all lines but one of the order and one more.
   const typed = [{ stockItemId: extra.id }, ...items.slice(1)].map(({ stockItemId }, index) => ({ key: `line-${index}`, stockItemId, quantity: '1', price: '10' }));
-  const user = LISTS['/api/users'].users[0]?.id;
+  const [person] = LISTS['/api/users'].users;
+  const user = person?.id;
+  // The draft names a person of the prepared list, so that one has to be signed in.
+  pageLine.answerWith({ '/api/session': { user: { ...person, phone: null, isOwner: false } } });
   const draft = { id: randomUUID(), entered: { userId: user, warehouseId: WAITING_ORDER.warehouse.id, lines: typed } };
   await page.addInitScript((value) => sessionStorage.setItem('rms:draft:goods_receipt', value), JSON.stringify(draft));
   const pages = new PurchasePages(page, stock.system.webUrl);

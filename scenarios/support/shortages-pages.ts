@@ -8,7 +8,7 @@ import { openPage } from './open-page.js';
 import { giveOwnClock } from './phone-clock.js';
 import { NOW } from './prepared-shortages.js';
 import type { Named } from './stock-api.js';
-import { shownQuantity } from './stock-pages.js';
+import { PERSON_FIELDS, shownQuantity } from './stock-pages.js';
 
 /**
  * The page has to notice by itself what somebody else has done. The shared system collects the open shortages of every
@@ -38,6 +38,7 @@ export const NOTHING_LEFT = new RegExp(`${NO_SHORTAGES.source}|${ALL_REVIEWED.so
 export const CARD_FAILS = /недостач[^.]{0,80}(не (удалось|загруз|получ|отвеча|ответил|можем|знаем|известн)|недоступ|неизвестн)|(не (удалось|загруз|получ|можем|знаем)|недоступ|неизвестн)[^.]{0,80}недостач/i;
 export const LOOK_AT_ALL = /посмотреть/i;
 export const WHO_REVIEWED = /кто разобрал/i;
+PERSON_FIELDS.add(WHO_REVIEWED);
 export const OPEN_RESULT = /открыть итог/i;
 /** Where it goes, and what does not change. */
 export const INTO_JOURNAL = /журнал/i;

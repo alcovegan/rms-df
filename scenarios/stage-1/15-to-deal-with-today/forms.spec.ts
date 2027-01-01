@@ -36,9 +36,8 @@ async function choose(page: Page, desk: Desk, person: string, ...items: readonly
 
 /** Whether a person can choose something else: another person or another item. */
 async function expectEditable(pages: ToDealWithPages, item: StockItem, isEditable: boolean): Promise<void> {
-  await expect.poll(() => pages.isChoiceOpen(WHO_REVIEWED), { timeout: SILENT_SERVER_TIMEOUT_MS }).toBe(isEditable);
   const checkbox = pages.checkbox(item);
-  await expect.poll(async () => (await checkbox.count()) > 0 && (await checkbox.isEnabled())).toBe(isEditable);
+  await expect.poll(async () => (await checkbox.count()) > 0 && (await checkbox.isEnabled()), { timeout: SILENT_SERVER_TIMEOUT_MS }).toBe(isEditable);
 }
 
 /** These rises as RMS tells them now. */
@@ -72,7 +71,6 @@ test('two of three are reviewed: said so, they are gone, the third one stays, an
 
   const ofRice = await seen(desk, rice);
   await pages.checkbox(rice).check();
-  if (!(await pages.chosen(WHO_REVIEWED)).includes(OLGA)) await pages.choose(WHO_REVIEWED, OLGA);
   await pages.mainButton.tap();
   await expect(pages.checkbox(rice)).toHaveCount(0);
   desk.rememberReview(ofRice);
