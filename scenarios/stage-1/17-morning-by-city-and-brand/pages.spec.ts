@@ -38,12 +38,13 @@ test('the morning of a city has the shortages and the things to deal with of its
   const pages = pagesOf(stock, page);
   await pages.openPart('cities', north.id);
   const place = placeOf(here.shop.warehouse.name, here.venue.name, north.name);
+  const inOneLine = `${here.shop.warehouse.name}, ${here.venue.name}, ${north.name}`;
   await expect.poll(async () => (await pages.card()).text).toContain(here.missing.item.name);
   const shortages = (await pages.card()).text;
   expect(shortages, 'the sum of this city').toMatch(shownRoubles(111));
-  expect(shortages).toContain(place);
+  expect(shortages).toContain(inOneLine);
   await expect.poll(async () => (await pages.toDo()).text).toContain(here.dearer.name);
-  expect((await pages.toDo()).text).toContain(place);
+  expect((await pages.toDo()).text).toContain(inOneLine);
   for (const other of [there, common]) {
     for (const name of [other.missing.item.name, other.dearer.name, other.shop.warehouse.name]) await pages.expectNoText(literal(name));
   }
