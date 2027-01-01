@@ -1,13 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import type { ServerAnswer } from '@/lib/ask-server.ts';
 import { keepAsking } from '@/lib/keep-asking.ts';
 import { type Memory, PAUSE_MS } from '@/lib/use-question.ts';
-import { usePerson } from '@/session/use-session.ts';
 
 import { askChoices, type Choices, isComplete } from './ask-stock.ts';
 
-/** People, warehouses and items change rarely. */
+/** Warehouses and items change rarely. */
 const USUAL_PAUSE_MS = 15_000;
 /** All forms use the same lists. */
 const memory: Memory<Choices> = { data: undefined };
@@ -18,7 +17,7 @@ export interface ChoicesView {
 }
 
 /**
- * People, warehouses and items to choose from. Once everything is there, the page hears only of what has changed: a new
+ * Warehouses and items to choose from. Once everything is there, the page hears only of what has changed: a new
  * warehouse or a new name comes in, and a failure does not disturb whoever fills in a form.
  * `isOutdated`: the server knows that something in the lists is gone, so they are asked for once more.
  */
@@ -38,7 +37,5 @@ export function useChoices(isOutdated: boolean): ChoicesView {
       page: document,
     });
   }, [isOutdated]);
-  // TEMPORARY, ticket 18, step C: whoever is signed in cannot record anything for somebody else.
-  const person = usePerson();
-  return useMemo(() => (person && view.choices ? { ...view, choices: { ...view.choices, users: [person] } } : view), [person, view]);
+  return view;
 }

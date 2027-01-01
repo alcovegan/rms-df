@@ -3,9 +3,8 @@ import { Plus } from 'lucide-react';
 import { ChoiceField, DayField, NumberField } from '@/components/fields.tsx';
 import { RemoveButton } from '@/components/RemoveButton.tsx';
 import { Card } from '@/components/ui/card.tsx';
-import { useFieldGrid } from '@/forms/field-grid.ts';
+import { fieldGrids } from '@/forms/field-grid.ts';
 import { ActionBar, MainButton, PhaseNotice } from '@/forms/FormParts.tsx';
-import { WhoField } from '@/forms/WhoField.tsx';
 import { quantityMistakes } from '@/forms/texts.ts';
 import { useChecking } from '@/forms/use-checking.ts';
 import { useLeftFields } from '@/forms/use-left-fields.ts';
@@ -31,7 +30,6 @@ interface RecipeFieldsProps {
 
 export function RecipeFields({ form, formState: { entered, phase }, choices, report, dishes }: RecipeFieldsProps) {
   const { fields, isChecked, showMistakes, forget } = useChecking();
-  const fieldGrid = useFieldGrid('recipe');
   const { isLeft, leave } = useLeftFields<'output'>();
   const { today, preparations } = report;
   const mistakes = findRecipeMistakes(entered, choices, dishes);
@@ -70,8 +68,7 @@ export function RecipeFields({ form, formState: { entered, phase }, choices, rep
     <>
       <PhaseNotice phase={phase} fate={recipeFate} refusals={recipeRefusals} onClear={clear} />
       <fieldset ref={fields} disabled={phase.name !== 'editing'} className="flex min-w-0 flex-col gap-3">
-        <Card className={cn('grid gap-4 p-4 shadow-card ring-0 sm:p-5', fieldGrid)}>
-          <WhoField label={texts.user} value={entered.userId} users={choices.users} isMissing={isChecked && mistakes.isUserMissing} onValue={(userId) => form.choose({ userId })} />
+        <Card className={cn('grid gap-4 p-4 shadow-card ring-0 sm:p-5', fieldGrids.recipe)}>
           <ChoiceField
             label={texts.preparation}
             value={chosenId}

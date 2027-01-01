@@ -35,7 +35,7 @@ import { statusRoute, type StatusRouteOptions } from './system/status-route.ts';
 import { versionRoute, type VersionRouteOptions } from './system/version-route.ts';
 import { shiftsRoute, type ShiftsRouteOptions } from './till/shifts-route.ts';
 import { riseReviewRoute, type RiseReviewRouteOptions, toDealWithRoute, type ToDealWithRouteOptions } from './to-deal-with/to-deal-with-route.ts';
-import { type FindUser, identifyUsers } from './users/identify-user.ts';
+import { identifyUsers } from './users/identify-user.ts';
 import { sessionRoute, type SessionRouteOptions } from './users/session-route.ts';
 import { peopleRoute, type PeopleRouteOptions, usersRoute, type UsersRouteOptions } from './users/users-route.ts';
 
@@ -47,17 +47,15 @@ export interface AppOptions extends StatusRouteOptions, VersionRouteOptions {
   readonly shift?: Pick<ShiftReader, 'readShift'>;
   /** Without it there is no address of the dishes. */
   readonly menu?: DishesRouteOptions;
-  /** Without them there are neither addresses of the stock nor of the people who record documents. */
+  /** Without them there are neither addresses of the stock nor the list of the people. */
   readonly stock?: StockOptions;
-  /** Without them nobody can sign in and nobody can be invited. */
+  /** Without them nobody can sign in, so only what is open works. */
   readonly people?: PeopleOptions;
 }
 
 export type PeopleOptions = SessionRouteOptions & PeopleRouteOptions;
 
 export interface StockOptions extends DocumentsRouteOptions, UsersRouteOptions {
-  /** TEMPORARY, ticket 18, step C: who somebody is that has only named themselves. */
-  readonly findUser: FindUser;
   readonly reader: StockReader;
   /** Without them there are neither addresses of the recipes nor of cookings and corrections. */
   readonly kitchen?: KitchenOptions;
@@ -116,7 +114,7 @@ export async function buildApp({ logger = false, readDatabaseTime, version, shif
   const app = Fastify({ logger, logController, frameworkErrors: answerError }).withTypeProvider<ZodTypeProvider>();
   requireAccessDeclarations(app);
   // Before every route, also before those that somebody adds later: whoever forgets about it has a closed one.
-  identifyUsers(app, { findSession: people?.findSession, findUser: stock?.findUser });
+  identifyUsers(app, people?.findSession);
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
 

@@ -35,7 +35,6 @@ export const recipeFormTexts = {
   ...sendingTexts,
   heading: 'Новая рецептура',
   explanation: 'Взяли и получилось — разные числа: часть остаётся в кастрюле и на ножах.',
-  user: 'Кто записывает',
   preparation: 'Блюдо или заготовка',
   choosePreparation: 'Выберите блюдо или заготовку',
   dishes: 'Блюда',

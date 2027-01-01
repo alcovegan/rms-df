@@ -5,7 +5,6 @@ import type { Choices, StockRow } from '../stock/ask-stock.ts';
 import { type EnteredCooking, findCookingMistakes, findNeeds, toCookingBody } from './entered-cooking.ts';
 
 const CHOICES: Choices = {
-  users: [{ id: 'anna', name: 'Анна Волкова', position: 'управляющий' }],
   warehouses: [{ id: 'pizza', name: 'Склад пиццы на Речной', venueName: null }],
   stockItems: [
     { id: 'oil', name: 'Масло оливковое', unit: 'l', kind: 'goods' },

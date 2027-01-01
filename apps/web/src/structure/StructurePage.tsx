@@ -10,8 +10,6 @@ import { PageHeading } from '@/components/PageHeading.tsx';
 import { Card } from '@/components/ui/card.tsx';
 import { mainButton, secondButton } from '@/lib/button-look.ts';
 import { cn } from '@/lib/utils.ts';
-import { NoGroup } from '@/stock/NoGroup.tsx';
-import { usePeople } from '@/stock/use-people.ts';
 
 import { nameOf, type Structure } from './ask-structure.ts';
 import { KINDS } from './kinds.ts';
@@ -21,7 +19,6 @@ import { useStructure } from './use-structure.ts';
 /** What the group consists of, and the way to every form that changes it. */
 export function StructurePage() {
   const { state, data: structure } = useStructure();
-  const people = usePeople();
   const isDown = state === 'server-down' || state === 'database-down';
   return (
     <>
@@ -30,8 +27,7 @@ export function StructurePage() {
         {isDown && <ConnectionNotice state={state}>{structure && texts.olderData}</ConnectionNotice>}
       </div>
       {!structure && !isDown && <LoadingCard text={texts.loading} />}
-      {/* Whoever adds something has to be somebody. */}
-      {structure && (people.data?.users.length === 0 ? <NoGroup /> : <Parts structure={structure} />)}
+      {structure && <Parts structure={structure} />}
     </>
   );
 }

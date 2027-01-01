@@ -26,7 +26,6 @@ type Form = SendingForm<EnteredCorrection, SentCorrection, RecordedCorrection, C
 export type CorrectionFormState = FormState<EnteredCorrection, SentCorrection, RecordedCorrection>;
 
 export interface CorrectionForm extends Omit<Form, 'change' | 'suggest'> {
-  readonly chooseUser: (userId: string) => void;
   /** `document`: the one that the person sees while they type. */
   readonly changePrice: (lineNumber: number, price: string, document: PricedDocument) => void;
 }
@@ -44,7 +43,7 @@ export function createCorrectionForm(options: CorrectionFormOptions): Correction
     ...options,
     enteredSchema: enteredCorrectionSchema,
     sentSchema: sentCorrectionSchema,
-    createEmpty: (last) => ({ userId: last?.userId ?? '', version: null, prices: {} }),
+    createEmpty: () => ({ userId: options.owner, version: null, prices: {} }),
     // Without the clock: a correction keeps the moment of its document.
     prepare: async (id, entered, { document }) => ({
       sent: { userId: entered.userId, kind: document.kind, body: toCorrectionBody(id, entered, document) },
@@ -53,7 +52,6 @@ export function createCorrectionForm(options: CorrectionFormOptions): Correction
   const entered = () => form.getState().entered;
   return {
     ...form,
-    chooseUser: (userId) => change({ ...entered(), userId }),
     changePrice(lineNumber, price, { version }) {
       const { version: begun, prices } = entered();
       change({ ...entered(), version: begun ?? version, prices: { ...prices, [lineNumber]: price } });

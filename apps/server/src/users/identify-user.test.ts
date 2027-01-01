@@ -1,6 +1,9 @@
+import { subscribe, unsubscribe } from 'node:diagnostics_channel';
+
+import type { FastifyInstance, RouteOptions } from 'fastify';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
-import type { App } from '../app.ts';
+import { type App, buildApp } from '../app.ts';
 import type { RecordDocument } from '../stock/document-store.ts';
 import { BORIS, BORIS_SESSION, buildPeopleApp, VERA, VERAS_SESSION } from './test-support/people-app.ts';
 import { cookieOf } from './test-support/signed-in.ts';
@@ -80,5 +83,58 @@ test('an unknown address is unknown, also with a session that is over', async ()
   for (const headers of [{}, cookieOf(createToken()), cookieOf(BORIS_SESSION)]) {
     expect((await app.inject({ url: '/api/nothing-here', headers })).statusCode).toBe(404);
     expect((await app.inject({ method: 'POST', url: '/api/warehouses-of-nobody', headers })).statusCode).toBe(404);
+  }
+});
+
+/** Fastify announces the server before it has any routes. */
+async function startAndListRoutes(): Promise<{ readonly server: App; readonly routes: RouteOptions[] }> {
+  const routes: RouteOptions[] = [];
+  const watch = (message: unknown): void => {
+    (message as { fastify: FastifyInstance }).fastify.addHook('onRoute', (route) => void routes.push(route));
+  };
+  subscribe('fastify.initialization', watch);
+  try {
+    app = await buildPeopleApp();
+  } finally {
+    unsubscribe('fastify.initialization', watch);
+  }
+  return { server: app, routes };
+}
+
+const OPEN = [
+  'DELETE /api/session',
+  'GET /api/openapi.json',
+  'GET /api/session',
+  'GET /api/system/status',
+  'GET /api/system/version',
+  'POST /api/invitations/accept',
+  'POST /api/invitations/look',
+  'POST /api/session',
+];
+
+test('only these routes work without signing in, every other one is closed, whoever the header names', async () => {
+  const { server, routes } = await startAndListRoutes();
+  const nameOf = ({ method, url }: RouteOptions) => `${[method].flat().join()} ${url}`;
+  const ofPeople = routes.filter(({ method }) => method !== 'HEAD');
+  expect(new Set(ofPeople.filter(({ config }) => config?.isOpen).map(nameOf))).toEqual(new Set(OPEN));
+  const answers = new Map<string, unknown>();
+  for (const route of routes.filter(({ config }) => !config?.isOpen)) {
+    for (const method of [route.method].flat()) {
+      const response = await server.inject({ method: method as 'GET', url: route.url, headers: { 'x-rms-user': VERA.id } });
+      answers.set(`${method} ${route.url}`, response.statusCode);
+    }
+  }
+  expect(answers.size).toBeGreaterThan(5);
+  expect([...answers].filter(([, status]) => status !== 401)).toEqual([]);
+});
+
+test('a route that somebody adds later is closed as well, and so is a server that knows nobody', async () => {
+  const config = { access: { section: 'system', level: 'sees' } } as const;
+  for (const build of [() => buildPeopleApp(), () => buildApp({ readDatabaseTime: async () => '2027-01-01T10:00:00.000Z' })]) {
+    app = await build();
+    app.get('/api/later', { config }, () => 'later');
+    expect((await app.inject('/api/later')).statusCode).toBe(401);
+    expect((await app.inject({ url: '/api/later', headers: cookieOf(createToken()) })).statusCode).toBe(401);
+    await app.close();
   }
 });

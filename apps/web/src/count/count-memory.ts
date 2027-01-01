@@ -8,11 +8,9 @@ import { type CountForm, createCountForm, sendCount } from './count-form.ts';
 export const USUAL_PAUSE_MS = 15_000;
 
 export const countFormOf = personalForms((common) => createCountForm({ ...common, send: (sent) => sendCount(fetch, sent), askClock: () => askClock(fetch) }));
-/** TEMPORARY, ticket 18, step C: the form of nobody, only an earlier test still asks for it. */
-export const countForm = countFormOf(undefined);
 
 /** The form and «Склад» open with this warehouse. What was typed for any of them stays where it is. */
-export function beginWith(warehouseId: string, form: CountForm = countForm): void {
+export function beginWith(warehouseId: string, form: CountForm): void {
   rememberWarehouse(warehouseId);
   form.chooseWarehouse(warehouseId);
 }

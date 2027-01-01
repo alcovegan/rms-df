@@ -79,7 +79,6 @@ export interface IngredientMistakes {
 }
 
 export interface RecipeMistakes {
-  readonly isUserMissing: boolean;
   /** Neither a preparation nor a dish is chosen. */
   readonly isPreparationMissing: boolean;
   readonly validFrom?: DayMistake;
@@ -99,10 +98,9 @@ function findItemMistake({ preparationId, ingredients }: EnteredRecipe, index: n
 /** Everything that keeps the recipe from being sent. */
 export function findRecipeMistakes(
   entered: EnteredRecipe,
-  { users, stockItems }: Pick<Choices, 'users' | 'stockItems'>,
+  { stockItems }: Pick<Choices, 'stockItems'>,
   dishes: readonly Pick<Dish, 'id'>[] = [],
 ): RecipeMistakes {
-  const isUserMissing = !users.some(({ id }) => id === entered.userId);
   const isPreparationMissing = entered.dishId
     ? !dishes.some(({ id }) => id === entered.dishId)
     : !stockItems.some(({ id, kind }) => id === entered.preparationId && kind === 'preparation');
@@ -114,9 +112,9 @@ export function findRecipeMistakes(
     return { ...(itemMistake && { stockItemId: itemMistake }), ...(quantityMistake && { quantity: quantityMistake }) };
   });
   const count =
-    [isUserMissing, isPreparationMissing, validFrom, output].filter(Boolean).length +
+    [isPreparationMissing, validFrom, output].filter(Boolean).length +
     ingredients.flatMap((mistakes) => Object.keys(mistakes)).length;
-  return { isUserMissing, isPreparationMissing, ...(validFrom && { validFrom }), ...(output && { output }), ingredients, count };
+  return { isPreparationMissing, ...(validFrom && { validFrom }), ...(output && { output }), ingredients, count };
 }
 
 /** Only for a recipe without mistakes. */

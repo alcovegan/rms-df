@@ -22,7 +22,7 @@ type Form = SendingForm<EnteredRecipe, SentRecipe, RecordedRecipe, RecipeContext
 export type RecipeFormState = FormState<EnteredRecipe, SentRecipe, RecordedRecipe>;
 
 export interface RecipeForm extends Omit<Form, 'change' | 'suggest'> {
-  readonly choose: (change: Partial<Pick<EnteredRecipe, 'userId' | 'validFrom'>>) => void;
+  readonly choose: (change: Partial<Pick<EnteredRecipe, 'validFrom'>>) => void;
   /** Begins with the recipe in force of the preparation, unless the person has written numbers of their own. */
   readonly choosePreparation: (preparationId: string, current: Recipe | undefined) => void;
   /** The same for a dish: a recipe is either for the one or for the other. */
@@ -50,7 +50,7 @@ export function createRecipeForm(options: RecipeFormOptions): RecipeForm {
     ...options,
     enteredSchema: enteredRecipeSchema,
     sentSchema: sentRecipeSchema,
-    createEmpty: (last) => ({ userId: last?.userId ?? '', preparationId: '', dishId: '', validFrom: null, ...beginWith(undefined, createId) }),
+    createEmpty: () => ({ userId: options.owner, preparationId: '', dishId: '', validFrom: null, ...beginWith(undefined, createId) }),
     // Without the clock: a recipe has a day and no moment.
     prepare: async (id, entered, { today }) => ({ sent: { userId: entered.userId, body: toRecipeBody(id, entered, today) } }),
   });

@@ -58,7 +58,12 @@ test.each([{}, { phone: '+79001234567' }, { phone: 1, password: 'rms-training' }
 
 test('who is signed in', async () => {
   expect(await send('GET', '/api/session', {}, { headers: cookieOf(VERAS_SESSION) })).toMatchObject({ status: 200, body: { user: VERA } });
-  expect(await send('GET', '/api/session', {}, { headers: cookieOf(createToken()) })).toMatchObject({ status: 401, body: { error: 'user_unknown' } });
+});
+
+test.each([['no session', {}], ['a session that is over', cookieOf(createToken())]])('with %s nobody is signed in, and the cookie of another tab stays', async (_what, headers) => {
+  const answer = await send('GET', '/api/session', {}, { headers });
+  expect(answer).toMatchObject({ status: 401, body: { error: 'user_unknown' } });
+  expect(answer.headers['set-cookie']).toBeUndefined();
 });
 
 test('signing out ends the session in the database and in the browser', async () => {

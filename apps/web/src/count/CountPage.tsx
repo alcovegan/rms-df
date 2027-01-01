@@ -43,7 +43,7 @@ function OpenCount({ formState }: { readonly formState: CountFormState }) {
   const countForm = usePersonalForm(countFormOf);
   const { phase } = formState;
   const refusal = phase.name === 'editing' ? phase.refusal : undefined;
-  const { state, choices } = useChoices(refusal === 'user_unknown' || refusal === 'not_found');
+  const { state, choices } = useChoices(refusal === 'not_found');
   useSuggestedWarehouse(countForm.suggestWarehouse, choices);
 
   if (choices && isComplete(choices)) return <CountFields form={countForm} formState={formState} choices={choices} />;

@@ -60,7 +60,7 @@ function OpenRecipe({ formState, state, report, menu }: OpenRecipeProps) {
   const recipeForm = usePersonalForm(recipeFormOf);
   const { phase } = formState;
   const refusal = phase.name === 'editing' ? phase.refusal : undefined;
-  const lists = useChoices(refusal === 'user_unknown' || refusal === 'not_found');
+  const lists = useChoices(refusal === 'not_found');
   const { choices } = lists;
 
   if (report?.preparations.length === 0 && menu?.dishes.length === 0) return <NoPreparations />;

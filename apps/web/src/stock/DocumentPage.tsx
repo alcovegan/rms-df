@@ -100,7 +100,7 @@ function OpenReceipt(props: Omit<OpenDocumentProps, 'orders' | 'isOrderUnknown' 
 function OpenDocument({ kind, form, formState, orders, isOrderUnknown = false, counted }: OpenDocumentProps) {
   const { phase } = formState;
   const refusal = phase.name === 'editing' ? phase.refusal : undefined;
-  const { state, choices } = useChoices(refusal === 'user_unknown' || refusal === 'not_found');
+  const { state, choices } = useChoices(refusal === 'not_found');
   useSuggestedWarehouse(form.suggestWarehouse, choices);
 
   if (choices && isComplete(choices) && (!orders || orders.data)) {

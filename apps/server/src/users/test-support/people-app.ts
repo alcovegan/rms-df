@@ -19,7 +19,6 @@ export function buildPeopleApp(people: Partial<PeopleOptions> = {}, stock: Parti
     people: createPeople(new Map([[VERAS_SESSION, VERA], [BORIS_SESSION, BORIS]]), people),
     stock: {
       readUsers: notExpected,
-      findUser: async (id) => [VERA, BORIS].find((user) => user.id === id),
       recordDocument: notExpected,
       reader: { readWarehouses: async () => [], readStockItems: notExpected, readStock: notExpected, readAuditLog: notExpected },
       ...stock,

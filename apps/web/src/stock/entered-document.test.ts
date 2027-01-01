@@ -12,7 +12,6 @@ import {
 } from './entered-document.ts';
 
 const CHOICES: Choices = {
-  users: [{ id: 'anna', name: 'Анна Волкова', position: 'управляющий' }],
   warehouses: [{ id: 'pizza', name: 'Склад пиццы на Речной', venueName: 'Пицца на Речной' }],
   stockItems: [
     { id: 'chicken', name: 'Куриное филе', unit: 'kg' },

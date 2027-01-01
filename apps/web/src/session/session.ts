@@ -23,7 +23,10 @@ export interface Session {
   readonly subscribe: (onChange: () => void) => () => void;
   /** Asks the server who is signed in. Never rejects. */
   readonly check: () => Promise<SessionState>;
-  /** The server does not answer: what the page remembers has to be enough for now. */
+  /**
+   * The server does not answer: what the page remembers has to be enough for now. If it remembers nobody, it goes on waiting:
+   * «Вход» would be wrong for somebody who is signed in.
+   */
   readonly settle: () => void;
   /** This page has just signed somebody in. */
   readonly begin: (person: Person) => void;
@@ -88,7 +91,7 @@ export function createSession({ storage, ask }: SessionOptions): Session {
       return state;
     },
     settle() {
-      if (!state.isSettled) show({ ...state, isSettled: true });
+      if (!state.isSettled && state.person) show({ ...state, isSettled: true });
     },
     begin(person) {
       round += 1;

@@ -11,9 +11,6 @@ import { usePersonalForm } from '@/forms/personal-forms.ts';
 import { mainButton } from '@/lib/button-look.ts';
 import { decodeId } from '@/lib/decode-id.ts';
 import { cn } from '@/lib/utils.ts';
-import { isComplete } from '@/stock/ask-stock.ts';
-import { ChoicesTrouble } from '@/stock/ChoicesTrouble.tsx';
-import { useChoices } from '@/stock/use-choices.ts';
 import { useAddress } from '@/use-address.ts';
 
 import { type CorrectionForm, correctionFormOf, type CorrectionFormState } from './correction-form.ts';
@@ -56,7 +53,6 @@ function OpenCorrection({ documentId, form, formState }: OpenCorrectionProps) {
   const { phase } = formState;
   const refusal = phase.name === 'editing' ? phase.refusal : undefined;
   const { state, document, now } = useDocument(documentId, refusal === 'changed_meanwhile');
-  const lists = useChoices(refusal === 'user_unknown');
 
   if (document === null) return <NothingToCorrect reason="unknown" />;
   if (document?.kind === 'cooking' || document?.kind === 'stock_count') return <NothingToCorrect reason={document.kind} />;
@@ -70,13 +66,7 @@ function OpenCorrection({ documentId, form, formState }: OpenCorrectionProps) {
     }
     return <LoadingCard text={correctionTexts.loading} />;
   }
-  const { choices } = lists;
-  if (choices && isComplete(choices)) return <CorrectionFields form={form} formState={formState} document={document} now={now} choices={choices} />;
-  return (
-    <ChoicesTrouble state={lists.state} isGroupMissing={choices !== undefined}>
-      {phase.name === 'unknown' && correctionFate.unknownWithoutForm}
-    </ChoicesTrouble>
-  );
+  return <CorrectionFields form={form} formState={formState} document={document} now={now} />;
 }
 
 function NothingToCorrect({ reason }: { readonly reason: keyof typeof nothingToCorrect }) {

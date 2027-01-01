@@ -33,7 +33,7 @@ export function createPlanForm({ venueId, ...options }: PlanFormOptions): PlanFo
     storageKey: `rms:draft:food_cost_target:${venueId}`,
     enteredSchema: enteredPlanSchema,
     sentSchema: sentPlanSchema,
-    createEmpty: (last) => ({ userId: last?.userId ?? '', percent: '' }),
+    createEmpty: () => ({ userId: options.owner, percent: '' }),
     // Without the clock: the server itself knows since when a target holds.
     prepare: async (id, entered) => ({ sent: { userId: entered.userId, body: toPlanBody(id, venueId, entered) } }),
   });

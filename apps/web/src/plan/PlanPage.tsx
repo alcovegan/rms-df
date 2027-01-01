@@ -13,8 +13,6 @@ import { decodeId } from '@/lib/decode-id.ts';
 import { useQuestion } from '@/lib/use-question.ts';
 import { cn } from '@/lib/utils.ts';
 import { askMorning, morningMemory } from '@/morning/ask-morning.ts';
-import { NoGroup } from '@/stock/NoGroup.tsx';
-import { usePeople } from '@/stock/use-people.ts';
 import { openAddress, useAddress } from '@/use-address.ts';
 
 import { planFormOf } from './plan-form.ts';
@@ -41,9 +39,7 @@ function PlanOf({ venueId }: { readonly venueId: string }) {
     if (isRecorded) openAddress(MORNING_ADDRESS);
   }, [isRecorded]);
   const morning = useQuestion(morningMemory, askVenues, USUAL_PAUSE_MS);
-  const people = usePeople();
   const venue = morning.data?.venues.find(({ id }) => id === venueId);
-  const state = morning.state === 'answered' ? people.state : morning.state;
 
   return (
     <>
@@ -65,10 +61,10 @@ function PlanOf({ venueId }: { readonly venueId: string }) {
           {texts.heading}
         </PageHeading>
       </div>
-      {venue && morning.data && people.data && people.data.users.length > 0 ? (
-        <PlanFields form={form} formState={formState} users={people.data.users} venue={venue} yesterday={morning.data.day} />
+      {venue && morning.data ? (
+        <PlanFields form={form} formState={formState} venue={venue} yesterday={morning.data.day} />
       ) : (
-        <Instead state={state} isVenueUnknown={morning.state === 'answered' && !venue} hasNoPeople={people.data?.users.length === 0} isUnsettled={formState.phase.name === 'unknown'} />
+        <Instead state={morning.state} isVenueUnknown={morning.state === 'answered' && !venue} isUnsettled={formState.phase.name === 'unknown'} />
       )}
     </>
   );
@@ -77,13 +73,12 @@ function PlanOf({ venueId }: { readonly venueId: string }) {
 interface InsteadProps {
   readonly state: 'loading' | 'answered' | 'server-down' | 'database-down';
   readonly isVenueUnknown: boolean;
-  readonly hasNoPeople: boolean;
   /** Something was sent from here, and nobody knows what has become of it. */
   readonly isUnsettled: boolean;
 }
 
 /** In the place of the form while something for it is missing. */
-function Instead({ state, isVenueUnknown, hasNoPeople, isUnsettled }: InsteadProps) {
+function Instead({ state, isVenueUnknown, isUnsettled }: InsteadProps) {
   if (state === 'server-down' || state === 'database-down') {
     return (
       <div aria-live="polite">
@@ -103,5 +98,5 @@ function Instead({ state, isVenueUnknown, hasNoPeople, isUnsettled }: InsteadPro
       </>
     );
   }
-  return hasNoPeople ? <NoGroup /> : <LoadingCard text={texts.loading} />;
+  return <LoadingCard text={texts.loading} />;
 }

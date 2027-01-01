@@ -10,7 +10,6 @@ import { LoadingCard } from '@/components/LoadingCard.tsx';
 import { RemoveButton } from '@/components/RemoveButton.tsx';
 import { Card } from '@/components/ui/card.tsx';
 import { ActionBar, MainButton, PhaseNotice } from '@/forms/FormParts.tsx';
-import { WhoField } from '@/forms/WhoField.tsx';
 import { quantityMistakes } from '@/forms/texts.ts';
 import { useChecking } from '@/forms/use-checking.ts';
 import { useLeftFields } from '@/forms/use-left-fields.ts';
@@ -91,7 +90,6 @@ export function OrderFields({ form, formState: { entered, phase }, choices, repo
       {/* While the fate of the order is not known, nobody may change it. */}
       <fieldset ref={fields} disabled={phase.name !== 'editing'} className="flex min-w-0 flex-col gap-3">
         <Card className="grid gap-4 p-4 shadow-card ring-0 sm:p-5 md:grid-cols-2">
-          <WhoField label={texts.user} value={entered.userId} users={choices.users} isMissing={isChecked && mistakes.isUserMissing} onValue={(userId) => form.choose({ userId })} />
           <ChoiceField
             label={texts.warehouse}
             value={warehouseId}
@@ -110,9 +108,8 @@ export function OrderFields({ form, formState: { entered, phase }, choices, repo
             mistake={isChecked && mistakes.isSupplierMissing ? orderMistakes.supplier : undefined}
             onValue={(id) => form.chooseSupplier(id, findPricesInForce(report, id))}
           />
-          {/* Beside the supplier, or over the whole width if nothing stands beside it. */}
           {isSupplierKnown && !hasNoPrices && phase.name === 'editing' && (
-            <div className="px-1 text-[15px] leading-snug text-muted-foreground md:self-center md:odd:col-span-2">
+            <div className="px-1 text-[15px] leading-snug text-muted-foreground md:col-span-2">
               <p className="text-pretty">{texts.onlyAgreed}</p>
               <AppLink href={AGREED_PRICE_ADDRESS} className="flex min-h-11 items-center self-start font-medium text-foreground underline underline-offset-4">
                 {texts.agree}

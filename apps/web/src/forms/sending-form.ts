@@ -39,19 +39,16 @@ export type Prepared<Sent> =
 
 /** Whose form it is. */
 export interface FormOwner {
-  /**
-   * The id of the person who is signed in: what they type is theirs, and nobody else finds it. TEMPORARY, ticket 18, step C:
-   * undefined as long as people choose themselves in the form.
-   */
-  readonly owner?: string | undefined;
+  /** The id of the person who is signed in: what they type is theirs, and nobody else finds it. */
+  readonly owner: string;
 }
 
-export interface SendingFormOptions<Entered extends object, Sent, Answer, Context> extends FormOwner {
+export interface SendingFormOptions<Entered, Sent, Answer, Context> extends FormOwner {
   readonly storage: TextStorage | undefined;
   readonly storageKey: string;
   readonly enteredSchema: z.ZodType<Entered>;
   readonly sentSchema: z.ZodType<Sent>;
-  /** What a new form begins with. Something of the last one may stay, for example the person. */
+  /** What a new form begins with. Something of the last one may stay, for example the warehouse. */
   readonly createEmpty: (last: Entered | undefined) => Entered;
   /**
    * Only for a form that is recorded in parts: what stays in it after this part. It is kept like everything else that was
@@ -108,22 +105,21 @@ const namedDraftSchema = z.object({ entered: z.object({ userId: z.string() }) })
  * A form that records something exactly once, whatever happens to the answer. It lives as long as the tab: an answer that
  * comes after the person has left the page is not lost.
  */
-export function createSendingForm<Entered extends object, Sent, Answer extends object, Context>(
+export function createSendingForm<Entered, Sent, Answer extends object, Context>(
   options: SendingFormOptions<Entered, Sent, Answer, Context>,
 ): SendingForm<Entered, Sent, Answer, Context> {
   type State = FormState<Entered, Sent, Answer>;
   const { storage, owner, enteredSchema, sentSchema, createEmpty, leaveRest, createId } = options;
   const storageKey = draftKey(options.storageKey, owner);
   const isWritten = options.isWritten ?? ((entered: Entered) => hasMore(entered, createEmpty(entered)));
-  const own = (entered: Entered): Entered => (owner === undefined ? entered : { ...entered, userId: owner });
   const draftSchema: z.ZodType<Draft<Entered, Sent>> = z.object({ id: z.string(), entered: enteredSchema, sent: sentSchema.optional() });
 
   const write = (kept: Draft<Entered, Sent> | undefined): void => {
-    writeStored(storage, storageKey, owner === undefined || !kept ? kept : { ...kept, isWritten: isWritten(kept.entered) });
+    writeStored(storage, storageKey, kept && { ...kept, isWritten: isWritten(kept.entered) });
   };
-  /** The draft that has no owner yet, if it names this person. */
+  /** A draft from before there was signing in has no owner in its key. It belongs to the person whom it names. */
   const claimDraft = (): Draft<Entered, Sent> | undefined => {
-    if (owner === undefined || readStored(storage, options.storageKey, namedDraftSchema)?.entered.userId !== owner) return undefined;
+    if (readStored(storage, options.storageKey, namedDraftSchema)?.entered.userId !== owner) return undefined;
     const claimed = readStored(storage, options.storageKey, draftSchema);
     if (!claimed) return undefined;
     write(claimed);
@@ -132,10 +128,10 @@ export function createSendingForm<Entered extends object, Sent, Answer extends o
   };
   const findDraft = (): Draft<Entered, Sent> | undefined => {
     const found = readStored(storage, storageKey, draftSchema);
-    return found && (found.sent !== undefined || owner === undefined || isWritten(found.entered)) ? found : (claimDraft() ?? found);
+    return found && (found.sent !== undefined || isWritten(found.entered)) ? found : (claimDraft() ?? found);
   };
 
-  let draft: Draft<Entered, Sent> = findDraft() ?? { id: createId(), entered: own(createEmpty(undefined)) };
+  let draft: Draft<Entered, Sent> = findDraft() ?? { id: createId(), entered: createEmpty(undefined) };
   let state: State = { entered: draft.entered, phase: { name: draft.sent ? 'unknown' : 'editing' } };
   let leaving: ReturnType<typeof setTimeout> | undefined;
   /** Emptied by the person, who still sees what has stayed in it: no suggestion must replace that before they leave. */
@@ -160,7 +156,7 @@ export function createSendingForm<Entered extends object, Sent, Answer extends o
   };
 
   const begin = (entered: Entered): void => {
-    draft = { id: createId(), entered: own(entered) };
+    draft = { id: createId(), entered };
     write(leaveRest && draft);
   };
 
@@ -173,7 +169,7 @@ export function createSendingForm<Entered extends object, Sent, Answer extends o
   /** `isRepeated`: it had been sent before, and nobody knows what has become of it then. */
   const settle = (sent: Sent, outcome: SendingOutcome<Answer>, isRepeated: boolean): void => {
     const isNobodyIn = outcome.state === 'refused' && (outcome.refusal === 'user_unknown' || outcome.refusal === 'user_changed');
-    if (owner !== undefined && isNobodyIn) {
+    if (isNobodyIn) {
       // The server has looked at nothing but the session, and the page asks who it is. The form waits for its person as it was.
       if (isRepeated) show({ name: 'unknown' });
       else {

@@ -30,7 +30,6 @@ export const priceBodySchema = z.object({
 export type PriceBody = z.infer<typeof priceBodySchema>;
 
 export interface PriceMistakes {
-  readonly isUserMissing: boolean;
   readonly isSupplierMissing: boolean;
   readonly isItemMissing: boolean;
   readonly price?: NumberProblem;
@@ -42,13 +41,12 @@ export interface PriceMistakes {
 /** Everything that keeps the price from being sent. */
 export function findPriceMistakes(
   entered: EnteredPrice,
-  { users, stockItems }: Pick<Choices, 'users' | 'stockItems'>,
+  { stockItems }: Pick<Choices, 'stockItems'>,
   suppliers: readonly Pick<Supplier, 'id'>[],
   today: string,
   /** Only a part of the last day is filled in. It looks like none at all, and then the price would have no end. */
   isEndIncomplete = false,
 ): PriceMistakes {
-  const isUserMissing = !users.some(({ id }) => id === entered.userId);
   const isSupplierMissing = !suppliers.some(({ id }) => id === entered.supplierId);
   const isItemMissing = !stockItems.some(({ id, kind }) => id === entered.stockItemId && kind !== 'preparation');
   const price = findNumberProblem(toNumberText(entered.price), AGREED_PRICE);
@@ -57,8 +55,8 @@ export function findPriceMistakes(
   const isBeforeFirst = entered.validTo !== '' && !validFrom && entered.validTo < firstDay;
   const hasEnd = entered.validTo !== '' || isEndIncomplete;
   const validTo = hasEnd ? (findDayMistake(entered.validTo) ?? (isBeforeFirst ? 'beforeFirst' : undefined)) : undefined;
-  const count = [isUserMissing, isSupplierMissing, isItemMissing, price, validFrom, validTo].filter(Boolean).length;
-  return { isUserMissing, isSupplierMissing, isItemMissing, ...(price && { price }), ...(validFrom && { validFrom }), ...(validTo && { validTo }), count };
+  const count = [isSupplierMissing, isItemMissing, price, validFrom, validTo].filter(Boolean).length;
+  return { isSupplierMissing, isItemMissing, ...(price && { price }), ...(validFrom && { validFrom }), ...(validTo && { validTo }), count };
 }
 
 /** Only for a price without mistakes. */

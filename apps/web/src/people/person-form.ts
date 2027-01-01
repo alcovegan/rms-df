@@ -42,7 +42,7 @@ export function createPersonForm({ id, ...options }: PersonFormOptions): PersonF
     storageKey: `rms:draft:person:${id ?? 'new'}`,
     enteredSchema: enteredPersonSchema,
     sentSchema: sentPersonSchema,
-    createEmpty: (last): EnteredPerson => ({ userId: last?.userId ?? '', typed: {}, seen: null }),
+    createEmpty: (): EnteredPerson => ({ userId: options.owner, typed: {}, seen: null }),
     // Without the clock: nobody is asked since when somebody works here.
     prepare: async (newId, { userId, typed, seen }, shown: Shown) => {
       const body = toPersonBody(shownPerson(typed, shown));

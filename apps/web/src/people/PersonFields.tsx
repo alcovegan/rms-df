@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 
 import { PhoneField, TextField } from '@/components/fields.tsx';
 import { Card } from '@/components/ui/card.tsx';
-import { useFieldGrid } from '@/forms/field-grid.ts';
+import { fieldGrids } from '@/forms/field-grid.ts';
 import { ActionBar, MainButton, PhaseNotice } from '@/forms/FormParts.tsx';
 import { useChecking } from '@/forms/use-checking.ts';
 import { useLeftFields } from '@/forms/use-left-fields.ts';
@@ -27,7 +27,6 @@ interface PersonFieldsProps {
 
 export function PersonFields({ id, form, formState: { entered, phase }, employee, users, onSend }: PersonFieldsProps) {
   const { fields, isChecked, showMistakes, forget } = useChecking();
-  const fieldGrid = useFieldGrid(3);
   const { isLeft, leave } = useLeftFields<PersonField>();
   const values = shownPerson(entered.typed, employee);
   const mistakes = findPersonMistakes(values);
@@ -76,7 +75,7 @@ export function PersonFields({ id, form, formState: { entered, phase }, employee
         )}
       </PhaseNotice>
       <fieldset ref={fields} disabled={phase.name !== 'editing'} className="flex min-w-0 flex-col gap-3">
-        <Card className={cn('grid items-start gap-4 p-4 shadow-card ring-0 sm:p-5', fieldGrid)}>
+        <Card className={cn('grid items-start gap-4 p-4 shadow-card ring-0 sm:p-5', fieldGrids.three)}>
           <TextField label={texts.name} value={values.name} mistake={mistakeOf('name')} onValue={(name) => type({ name })} onLeave={leave('name')} />
           <TextField label={texts.position} value={values.position} mistake={mistakeOf('position')} onValue={(position) => type({ position })} onLeave={leave('position')} />
           <div className="flex min-w-0 flex-col gap-1.5">

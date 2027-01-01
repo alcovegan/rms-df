@@ -13,7 +13,7 @@ import { usePersonalForm } from '@/forms/personal-forms.ts';
 import { RecordedCard } from '@/forms/RecordedCard.tsx';
 import type { Refusal, Trouble } from '@/forms/send.ts';
 import { mainButton, secondButton } from '@/lib/button-look.ts';
-import { usePerson } from '@/session/use-session.ts';
+import { usePerson } from '@/session/person-context.ts';
 import { openAddress } from '@/use-address.ts';
 
 import { describeGivingTrouble } from './describe-giving-trouble.ts';
@@ -31,9 +31,9 @@ export function PersonFormPage({ id }: { readonly id: string | undefined }) {
     <>
       <div>
         <BackLink href={EMPLOYEES_ADDRESS}>{employeesTexts.toEmployees}</BackLink>
-        <PageHeading explanation={id === undefined && person?.isOwner && texts.newExplanation}>{id === undefined ? texts.newHeading : texts.correctionHeading}</PageHeading>
+        <PageHeading explanation={id === undefined && person.isOwner && texts.newExplanation}>{id === undefined ? texts.newHeading : texts.correctionHeading}</PageHeading>
       </div>
-      {person?.isOwner ? <FormOf id={id} ownerId={person.id} /> : <InfoCard Icon={LockKeyhole}>{texts.onlyOwner}</InfoCard>}
+      {person.isOwner ? <FormOf id={id} ownerId={person.id} /> : <InfoCard Icon={LockKeyhole}>{texts.onlyOwner}</InfoCard>}
     </>
   );
 }

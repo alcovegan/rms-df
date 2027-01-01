@@ -2,7 +2,7 @@ import { formatPhone } from '@rms/domain';
 import { TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 
-import { EMPLOYEES_ADDRESS, SIGN_IN_ADDRESS } from '@/addresses.ts';
+import { EMPLOYEES_ADDRESS, MORNING_ADDRESS } from '@/addresses.ts';
 import { AppLink } from '@/components/AppLink.tsx';
 import { ConnectionNotice } from '@/components/ConnectionNotice.tsx';
 import { Notice } from '@/components/Notice.tsx';
@@ -13,21 +13,16 @@ import { findUnsent } from '@/forms/written.ts';
 import { mainButton, secondButton } from '@/lib/button-look.ts';
 import { openStorage } from '@/lib/storage.ts';
 import { signOut } from '@/session/ask-session.ts';
-import { initialsOf, type Person } from '@/session/person.ts';
-import { session, usePerson } from '@/session/use-session.ts';
+import { usePerson } from '@/session/person-context.ts';
+import { initialsOf } from '@/session/person.ts';
+import { session } from '@/session/use-session.ts';
 import { openAddress } from '@/use-address.ts';
 
-import { SignInPage } from './SignInPage.tsx';
 import { describeUnsent, meTexts as texts } from './texts.ts';
 
 /** Who is signed in, and the way out. */
 export function MePage() {
-  const person = usePerson();
-  // TEMPORARY, ticket 18, step C: until then somebody may get here without being signed in.
-  return person ? <Me person={person} /> : <SignInPage ended={undefined} trouble={undefined} />;
-}
-
-function Me({ person: { id, name, position, phone } }: { readonly person: Person }) {
+  const { id, name, position, phone } = usePerson();
   const [unsent, setUnsent] = useState<readonly string[]>([]);
   const [isLeaving, setLeaving] = useState(false);
   const [trouble, setTrouble] = useState<Trouble>();
@@ -41,8 +36,8 @@ function Me({ person: { id, name, position, phone } }: { readonly person: Person
       setTrouble(outcome);
       return;
     }
-    // Not the page of somebody else for whoever comes next. Step C of ticket 18: the morning, where «Вход» stands then.
-    openAddress(SIGN_IN_ADDRESS);
+    // Whoever comes next begins with the morning and not with the page of somebody else.
+    openAddress(MORNING_ADDRESS);
     session.end();
   };
   const askOrLeave = (): void => {

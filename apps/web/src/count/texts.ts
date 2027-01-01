@@ -6,7 +6,6 @@ export const countTexts = {
   /** What to do before, when to count, and why no figure of the books is shown. */
   explanation:
     'Сначала запишите все приёмки и приготовления. Забытую приёмку можно записать и потом: укажите время привоза. Считайте, пока кухня не работает: проданное исказит итог. Остаток по учёту RMS не показывает, чтобы не влиять на подсчёт.',
-  user: 'Кто считает',
   warehouse: 'Склад',
   chooseWarehouse: 'Выберите склад',
   loading: 'Загружаем список товаров…',

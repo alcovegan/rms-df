@@ -5,15 +5,14 @@ import { answerDatabaseFailure, RECORDING_ERRORS, apiErrorSchema } from '../api-
 import { addQuestion } from '../question-route.ts';
 import { CREATED, REFUSALS, REPEATED } from '../refusals.ts';
 import { idSchema } from '../stock/document-body.ts';
-import { requireOwner, type User, userOf } from './identify-user.ts';
+import { requireOwner, userOf } from './identify-user.ts';
 import type { InvitationStore } from './invitation-store.ts';
 import { correctedPersonSchema, invitationSchema, newPersonSchema, recordedPersonSchema, usersSchema } from './people-schemas.ts';
 import type { PersonEditor } from './person-store.ts';
-import type { ListedUser } from './user-store.ts';
+import type { ReadUsers } from './user-reader.ts';
 
 export interface UsersRouteOptions {
-  /** TEMPORARY, ticket 18, step C: all of `ListedUser`. */
-  readonly readUsers: () => Promise<readonly (User & Partial<ListedUser>)[]>;
+  readonly readUsers: ReadUsers;
 }
 
 export const usersRoute: FastifyPluginAsyncZod<UsersRouteOptions> = async (app, { readUsers }) => {
@@ -22,7 +21,7 @@ export const usersRoute: FastifyPluginAsyncZod<UsersRouteOptions> = async (app, 
     summary: 'Everybody who works here, and whether they can sign in',
     access: { section: 'employees_and_roles', level: 'sees' },
     answer: usersSchema,
-    read: async () => ({ users: [...(await readUsers())] }),
+    read: async () => ({ users: await readUsers() }),
   });
 };
 

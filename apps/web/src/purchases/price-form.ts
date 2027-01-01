@@ -38,7 +38,7 @@ export function createPriceForm(options: PriceFormOptions): PriceForm {
     ...options,
     enteredSchema: enteredPriceSchema,
     sentSchema: sentPriceSchema,
-    createEmpty: (last) => ({ userId: last?.userId ?? '', supplierId: last?.supplierId ?? '', stockItemId: '', price: '', validFrom: null, validTo: '' }),
+    createEmpty: (last) => ({ userId: options.owner, supplierId: last?.supplierId ?? '', stockItemId: '', price: '', validFrom: null, validTo: '' }),
     // Without the clock: a price has days and no moment.
     prepare: async (id, entered, { today }) => ({ sent: { userId: entered.userId, body: toPriceBody(id, entered, today) } }),
   });

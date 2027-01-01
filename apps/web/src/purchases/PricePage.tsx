@@ -49,7 +49,7 @@ function OpenPrice({ formState, suppliers }: OpenPriceProps) {
   const priceForm = usePersonalForm(priceFormOf);
   const { phase } = formState;
   const refusal = phase.name === 'editing' ? phase.refusal : undefined;
-  const lists = useChoices(refusal === 'user_unknown' || refusal === 'not_found');
+  const lists = useChoices(refusal === 'not_found');
   const { choices } = lists;
 
   if (suppliers.data && choices && isComplete(choices)) {

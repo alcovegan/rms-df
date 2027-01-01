@@ -8,13 +8,13 @@ import { EmptyCard } from '@/components/EmptyCard.tsx';
 import { ChoiceField } from '@/components/fields.tsx';
 import { LoadingCard } from '@/components/LoadingCard.tsx';
 import { Card } from '@/components/ui/card.tsx';
-import { useFieldGrid } from '@/forms/field-grid.ts';
+import { fieldGrids } from '@/forms/field-grid.ts';
 import { ActionBar, MainButton, PhaseNotice } from '@/forms/FormParts.tsx';
-import { WhoField } from '@/forms/WhoField.tsx';
 import { useChecking } from '@/forms/use-checking.ts';
 import { useLeftFields } from '@/forms/use-left-fields.ts';
 import { mainButton, secondButton } from '@/lib/button-look.ts';
 import { cn } from '@/lib/utils.ts';
+import { usePerson } from '@/session/person-context.ts';
 import type { Choices } from '@/stock/ask-stock.ts';
 import { rememberWarehouse } from '@/stock/remembered-warehouse.ts';
 
@@ -32,14 +32,13 @@ interface CountFieldsProps {
 
 export function CountFields({ form, formState: { entered, phase }, choices }: CountFieldsProps) {
   const { fields, isChecked, showMistakes, forget } = useChecking();
-  const fieldGrid = useFieldGrid(1);
   const { isLeft, leave } = useLeftFields<string>();
   /** Somebody has pressed the button with more quantities than go at once. */
   const [isToldTooMany, setToldTooMany] = useState(false);
-  const { userId, warehouseId } = entered;
+  const { warehouseId } = entered;
+  const person = usePerson();
   const { state, items } = useSheet(warehouseId);
 
-  const user = choices.users.find(({ id }) => id === userId);
   const warehouse = choices.warehouses.find(({ id }) => id === warehouseId);
   const quantities = quantitiesOf(entered);
   const sheet = items ?? [];
@@ -47,7 +46,7 @@ export function CountFields({ form, formState: { entered, phase }, choices }: Co
   /** What goes at once. */
   const part = firstPart(counted);
   const isTooMany = part.length < counted.length;
-  const isWrong = !user || !warehouse || hasMistakes(entered, part);
+  const isWrong = !warehouse || hasMistakes(entered, part);
 
   const isEditing = phase.name === 'editing';
   const sendPart = (): void => {
@@ -57,7 +56,7 @@ export function CountFields({ form, formState: { entered, phase }, choices }: Co
     }
     forget();
     setToldTooMany(false);
-    void form.send({ userName: user?.name ?? '', warehouseName: warehouse?.name ?? '', counted: part, isPart: isTooMany });
+    void form.send({ userName: person.name, warehouseName: warehouse?.name ?? '', counted: part, isPart: isTooMany });
   };
   const send = (): void => {
     if (!isEditing || !isTooMany) {
@@ -88,8 +87,7 @@ export function CountFields({ form, formState: { entered, phase }, choices }: Co
       </PhaseNotice>
       {/* While the fate of the count is not known, nobody may change it. */}
       <fieldset ref={fields} disabled={!isEditing} className="flex min-w-0 flex-col gap-3">
-        <Card className={cn('grid gap-4 p-4 shadow-card ring-0 sm:p-5', fieldGrid)}>
-          <WhoField label={texts.user} value={userId} users={choices.users} isMissing={isChecked && !user} onValue={form.chooseUser} />
+        <Card className={cn('grid gap-4 p-4 shadow-card ring-0 sm:p-5', fieldGrids.one)}>
           <ChoiceField
             label={texts.warehouse}
             value={warehouseId}

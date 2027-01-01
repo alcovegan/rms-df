@@ -37,7 +37,7 @@ import { createInvitationStore } from './users/invitation-store.ts';
 import { createPasswordQueue } from './users/password-queue.ts';
 import { createPersonEditor } from './users/person-store.ts';
 import { createSessionStore } from './users/session-store.ts';
-import { createUserStore } from './users/user-store.ts';
+import { createUserReader } from './users/user-reader.ts';
 
 /** Every password takes a core and 32 MiB for a tenth of a second. Whoever comes while so many wait already is told to come again. */
 const PASSWORDS = { atOnce: 2, mostWaiting: 100 };
@@ -81,7 +81,7 @@ const app = await buildApp({
   menu: { readDishes: createDishReader({ ...database, dayOf }) },
   people: { ...createSessionStore(signingIn), ...createInvitationStore(signingIn), ...createPersonEditor(database), isSecure },
   stock: {
-    ...createUserStore(database),
+    readUsers: createUserReader(database),
     reader: createStockReader(database),
     recordDocument: createDocumentRecorder(recording),
     kitchen: {

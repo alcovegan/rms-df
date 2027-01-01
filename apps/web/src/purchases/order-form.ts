@@ -71,7 +71,7 @@ export function createOrderForm({ send, ...options }: OrderFormOptions): OrderFo
     },
     enteredSchema: enteredOrderSchema,
     sentSchema: sentOrderSchema,
-    createEmpty: (last) => ({ userId: last?.userId ?? '', warehouseId: last?.warehouseId ?? '', supplierId: '', lines: [emptyLine()] }),
+    createEmpty: (last) => ({ userId: options.owner, warehouseId: last?.warehouseId ?? '', supplierId: '', lines: [emptyLine()] }),
     // Without the clock: an order has no moment of its own, the database tells when it was recorded.
     prepare: async (id, entered, { prices }) => ({ sent: { userId: entered.userId, body: toOrderBody(id, entered, prices) } }),
   });
