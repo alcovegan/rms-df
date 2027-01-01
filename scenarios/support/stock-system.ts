@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 
+import type { Checkout } from './checkout.js';
 import { addCopyOfRow } from './database.js';
 import { connectTill } from './exchange.js';
 import { attachOutputOnFailure, test as base } from './fixtures.js';
@@ -119,29 +120,29 @@ export interface WorkerFixtures {
   readonly stock: StockSystem;
 }
 
+/** One system with the group M for as long as the worker lives. */
+export const runStockSystem = async ({ checkout }: { readonly checkout: Checkout }, use: (stock: StockSystem) => Promise<void>): Promise<void> => {
+  const ports = await findFreePorts();
+  const system = await startSystem({
+    directory: checkout.directory,
+    ports,
+    nodeClockOffsetMs: SERVER_CLOCK_OFFSET_MS,
+    environment: { TILL_POLL_SECONDS: '1', TILL_RETRY_SECONDS: '2', TRAINING_TILL_SHIFTS: 'none', TZ: MACHINE_TIME_ZONE },
+  });
+  try {
+    const api = new StockApi(ports.server);
+    const answers = await withGuest(ports.server, () => Promise.all(LISTS.map(async (path) => [path, await api.ask(path)] as const)));
+    const { exitCode, output } = await system.runCommand('group:create', 'M');
+    if (exitCode !== 0) throw new Error(`The training group was not created:\n${output}`);
+    await prepareSessions(ports.server);
+    await use(new StockSystem(system, connectTill(ports, checkout.directory), Object.fromEntries(answers)));
+  } finally {
+    system.destroy();
+  }
+};
+
 export const test = base.extend<TestFixtures, WorkerFixtures>({
-  stock: [
-    async ({ checkout }, use) => {
-      const ports = await findFreePorts();
-      const system = await startSystem({
-        directory: checkout.directory,
-        ports,
-        nodeClockOffsetMs: SERVER_CLOCK_OFFSET_MS,
-        environment: { TILL_POLL_SECONDS: '1', TILL_RETRY_SECONDS: '2', TRAINING_TILL_SHIFTS: 'none', TZ: MACHINE_TIME_ZONE },
-      });
-      try {
-        const api = new StockApi(ports.server);
-        const answers = await withGuest(ports.server, () => Promise.all(LISTS.map(async (path) => [path, await api.ask(path)] as const)));
-        const { exitCode, output } = await system.runCommand('group:create', 'M');
-        if (exitCode !== 0) throw new Error(`The training group was not created:\n${output}`);
-        await prepareSessions(ports.server);
-        await use(new StockSystem(system, connectTill(ports, checkout.directory), Object.fromEntries(answers)));
-      } finally {
-        system.destroy();
-      }
-    },
-    { scope: 'worker', timeout: START_TIMEOUT_MS },
-  ],
+  stock: [runStockSystem, { scope: 'worker', timeout: START_TIMEOUT_MS }],
   outputOnFailure: [
     async ({ stock }, use, testInfo) => {
       await use();
