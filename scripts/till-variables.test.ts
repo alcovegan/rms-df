@@ -60,6 +60,10 @@ test('.env.example, copied as it is, changes nothing', () => {
   expect(Object.keys(example)).toEqual(expect.arrayContaining(Object.keys(tillVariables({}, PORT))));
 });
 
+test('the training till hears with which shifts it has to start', () => {
+  expect(trainingTillEnvironment({ TRAINING_TILL_SHIFTS: 'network' }, PORT)).toMatchObject({ TRAINING_TILL_SHIFTS: 'network' });
+});
+
 test('the training till is not told the login of a real one', () => {
   const environment = trainingTillEnvironment({ PATH: '/bin', TILL_LOGIN: 'exchange', TILL_PASSWORD: 'real-secret' }, PORT);
 

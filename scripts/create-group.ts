@@ -2,11 +2,11 @@
  * Script: fill the running database with a training group, "pnpm group:create M" or "pnpm group:create C".
  *
  * Created: 2026-12-24
- * Last updated: 2026-12-31
+ * Last updated: 2027-01-01
  * Status: active
  *
  * Purpose: gives scenarios and people the same data to work with: cities, venues, brands, legal entities, warehouses, people,
- *   goods, preparations, dishes with their prices and recipes, the till that sells them, and suppliers with agreed prices.
+ *   goods, preparations, dishes with their prices and recipes, the tills that sell them, and suppliers with agreed prices.
  * Why this exists: decisions are checked on three training groups, section 2 of the product description. M is a small group in one
  *   city, C a network in three. K is not ready.
  * When to use: on a clean system started by "pnpm dev", and once more when a newer version of RMS has added something to
@@ -18,8 +18,8 @@
  * Outputs: one line; exit code 0 if the group is there, otherwise 1.
  * Side effects: writes rows to the schema `rms`, all of them or none.
  * Safety: changes nothing if the database has a venue, a brand or any other part of a group. Shifts of the till do not count.
- *   The only exception is this very group from an earlier version: people, stock items, dishes, recipes, suppliers and
- *   agreed prices that it lacks are added, also if documents have been recorded already.
+ *   The only exception is this very group from an earlier version: people, stock items, dishes, recipes, points of sale,
+ *   suppliers and agreed prices that it lacks are added, also if documents have been recorded already.
  * Idempotency: the content is always the same, ids and dates too. A second run of a whole group is refused, see Safety.
  *
  * Usage:
