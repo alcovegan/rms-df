@@ -1,6 +1,7 @@
 import { test as base, type TestInfo } from '@playwright/test';
 
 import { type Checkout, createCheckout } from './checkout.js';
+import { prepareSessions } from './sessions.js';
 import { DevSystem, findFreePorts, type LaunchOptions, START_TIMEOUT_MS, startSystem } from './system.js';
 
 export { expect } from '@playwright/test';
@@ -71,7 +72,9 @@ export function shareSystem(options: Pick<OwnLaunchOptions, 'nodeClockOffsetMs' 
   let shared: DevSystem | undefined;
   test.beforeAll(async ({ checkout }) => {
     allowStarts(1);
-    shared = await startSystem({ ...options, directory: checkout.directory, ports: await findFreePorts() });
+    const ports = await findFreePorts();
+    shared = await startSystem({ ...options, directory: checkout.directory, ports });
+    await prepareSessions(ports.server);
   });
   test.afterEach(async ({}, testInfo) => {
     if (shared) await attachOutputOnFailure(testInfo, shared);

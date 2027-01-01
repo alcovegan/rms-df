@@ -7,6 +7,7 @@ import { answerText, Kitchen, LEMON_JUICE, MUSTARD, OLIVE_OIL, PARMESAN } from '
 import { addRows, copyRows, prepareOldDatabase } from '../../support/old-database.js';
 import { orderLine, orderOf, receiptFor, type Supplier } from '../../support/purchases-api.js';
 import { expect, FARM, Purchases, SCENARIO_SUPPLIER, test, WHOLESALE } from '../../support/purchases-system.js';
+import { forgetSessions } from '../../support/sessions.js';
 import { documentLine, documentOf, minutesAgo } from '../../support/stock-api.js';
 import { CHICKEN, EGG, OLGA, StockSystem } from '../../support/stock-system.js';
 import { createProjectName, findFreePorts } from '../../support/system.js';
@@ -202,6 +203,8 @@ test('the command completes a group M of ticket 05 and one of ticket 07 with the
   };
   for (const [what, { tables, isWanted }] of Object.entries(groups)) {
     query(container, `truncate ${GROUP_OF_TICKET_08.join(', ')}, rms.suppliers cascade`);
+    // The people are gone and their sessions with them.
+    forgetSessions(system.project);
     for (const table of tables) copyRows(stock.container, container, table, isWanted);
     expect(await own.api.suppliers(), what).toEqual([]);
 

@@ -4,6 +4,7 @@ import { addCopyOfRow } from './database.js';
 import { connectTill } from './exchange.js';
 import { attachOutputOnFailure, test as base } from './fixtures.js';
 import { PageLine } from './page-line.js';
+import { prepareSessions, withGuest } from './sessions.js';
 import { ShiftsApi } from './shifts-api.js';
 import type { StatusAnswer } from './status-api.js';
 import {
@@ -60,7 +61,7 @@ export class StockSystem {
   readonly api: StockApi;
   readonly shifts: ShiftsApi;
   readonly till: TrainingTill;
-  /** What the server said before there was any group. */
+  /** What the server said before there was any group, to the guest of `sessions.ts`. */
   readonly answersWithoutGroup: Readonly<Record<string, StatusAnswer>>;
 
   constructor(system: DevSystem, till: TrainingTill, answersWithoutGroup: Readonly<Record<string, StatusAnswer>>) {
@@ -130,9 +131,10 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
       });
       try {
         const api = new StockApi(ports.server);
-        const answers = await Promise.all(LISTS.map(async (path) => [path, await api.ask(path)] as const));
+        const answers = await withGuest(ports.server, () => Promise.all(LISTS.map(async (path) => [path, await api.ask(path)] as const)));
         const { exitCode, output } = await system.runCommand('group:create', 'M');
         if (exitCode !== 0) throw new Error(`The training group was not created:\n${output}`);
+        await prepareSessions(ports.server);
         await use(new StockSystem(system, connectTill(ports, checkout.directory), Object.fromEntries(answers)));
       } finally {
         system.destroy();

@@ -13,6 +13,7 @@ import { type Mapping, mappingOf, textOf } from './json.js';
 import { isPortFree } from './ports.js';
 import { descendantsOf, sendSignal } from './processes.js';
 import { Registry } from './registry.js';
+import { readerHeaders, registerSystem } from './sessions.js';
 import { ImageWorkshop, STAGING_TAG, type StagingVersion, VERSION_LABEL, type VersionChanges } from './staging-images.js';
 import { CHICKEN } from './stock-system.js';
 import { documentLine, documentOf, type Named, StockApi } from './stock-api.js';
@@ -142,6 +143,7 @@ export class Stand {
     this.current = options.first;
     this.#hash = options.hash;
     this.api = new StockApi(options.port, { authorization: basicAuthorization() });
+    registerSystem([options.port], { project: this.project, headers: { authorization: basicAuthorization() }, isRecreated: true });
     this.#settings = {
       STAGING_IMAGE: `${options.repository}:${STAGING_TAG}`,
       STAGING_PORT: String(options.port),
@@ -228,10 +230,18 @@ export class Stand {
     const response = await fetch(`${this.url}${path}`, {
       method,
       redirect: 'manual',
-      headers: isAnonymous ? {} : { authorization: basicAuthorization(login, password) },
+      headers: isAnonymous
+        ? {}
+        : { authorization: basicAuthorization(login, password), ...(await this.#session(path, method, login, password)) },
       signal: AbortSignal.timeout(ANSWER_TIMEOUT_MS),
     });
     return { status: response.status, headers: response.headers, text: await response.text() };
+  }
+
+  /** Behind the common password the data of RMS wants a person too (ticket 18). */
+  async #session(path: string, method: string, login = LOGIN, password = PASSWORD): Promise<Record<string, string>> {
+    const isData = method === 'GET' && path.startsWith('/api/') && !path.startsWith('/api/system/');
+    return isData && login === LOGIN && password === PASSWORD ? readerHeaders(this.url) : {};
   }
 
   /** The current version works as a whole, and it says itself which one it is. No waiting: the script has done that. */
