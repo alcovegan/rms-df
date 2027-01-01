@@ -1,4 +1,4 @@
-import { commonRefusals, type FateTexts, type NoticeText, type RefusalTexts, sendingTexts, userMistake } from '../forms/texts.ts';
+import { commonRefusals, type FateTexts, type NoticeText, type RefusalTexts, sendingTexts } from '../forms/texts.ts';
 import { GROUP_COMMAND } from '../system/texts.ts';
 import type { DocumentKind } from './entered-document.ts';
 
@@ -192,7 +192,6 @@ export const refusalTexts = {
 export const whichIsOpenedTexts = { below: 'Какой это товар, сказано ниже.', journal: 'Какой это товар, видно в журнале.' } as const;
 
 export const choiceMistakes = {
-  user: userMistake,
   warehouse: 'Выберите склад',
   missing: 'Выберите товар',
   repeated: 'Этот товар уже есть выше',

@@ -7,6 +7,7 @@ import { ConnectionNotice } from '@/components/ConnectionNotice.tsx';
 import { EmptyCard } from '@/components/EmptyCard.tsx';
 import { LoadingCard } from '@/components/LoadingCard.tsx';
 import { PageHeading } from '@/components/PageHeading.tsx';
+import { usePersonalForm } from '@/forms/personal-forms.ts';
 import { mainButton } from '@/lib/button-look.ts';
 import { decodeId } from '@/lib/decode-id.ts';
 import { useQuestion } from '@/lib/use-question.ts';
@@ -31,7 +32,7 @@ export function PlanPage() {
 }
 
 function PlanOf({ venueId }: { readonly venueId: string }) {
-  const form = planFormOf(venueId);
+  const form = usePersonalForm(planFormOf, venueId);
   const formState = useSyncExternalStore(form.subscribe, form.getState);
   useEffect(() => form.open(), [form]);
   const isRecorded = formState.phase.name === 'recorded';

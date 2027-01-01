@@ -11,11 +11,11 @@ import { describeChoice } from '@/reviews/worth.ts';
 
 import { askToDealWith, pauseOfToDealWith, type PriceRise, type ToDealWith, toDealWithMemory, toDealWithOfVenues } from './ask-to-deal-with.ts';
 import { describeExtraCost, describeGrowth, describeReceipts, groupByWarehouse, keyOfRise } from './describe-rise.ts';
-import { type RiseReviewBody, riseReviewForm, type SeenRise } from './rise-review-form.ts';
+import { type RiseReviewBody, riseReviewFormOf, type SeenRise } from './rise-review-form.ts';
 import { listTexts as texts, nothingDearerText, riseTexts } from './texts.ts';
 
 const PRICE_RISES: ReviewedThings<ToDealWith, PriceRise, SeenRise, RiseReviewBody> = {
-  form: riseReviewForm,
+  formOf: riseReviewFormOf,
   memory: toDealWithMemory,
   ask: askToDealWith,
   pause: pauseOfToDealWith,

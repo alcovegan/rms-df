@@ -1,24 +1,20 @@
-import { openStorage } from '../lib/storage.ts';
+import { personalForms } from '../forms/personal-forms.ts';
 import { askClock } from '../stock/ask-stock.ts';
 import { rememberWarehouse } from '../stock/remembered-warehouse.ts';
 import type { ShownCount } from './ask-count.ts';
-import { createCountForm, sendCount } from './count-form.ts';
+import { type CountForm, createCountForm, sendCount } from './count-form.ts';
 
 /** Another person records something rarely, and a warehouse with hundreds of items is a lot for the mobile internet. */
 export const USUAL_PAUSE_MS = 15_000;
 
-/** Lives as long as the tab, like the other forms. */
-export const countForm = createCountForm({
-  storage: openStorage('sessionStorage'),
-  send: (sent) => sendCount(fetch, sent),
-  askClock: () => askClock(fetch),
-  createId: () => crypto.randomUUID(),
-});
+export const countFormOf = personalForms((common) => createCountForm({ ...common, send: (sent) => sendCount(fetch, sent), askClock: () => askClock(fetch) }));
+/** TEMPORARY, ticket 18, step C: the form of nobody, only an earlier test still asks for it. */
+export const countForm = countFormOf(undefined);
 
 /** The form and «Склад» open with this warehouse. What was typed for any of them stays where it is. */
-export function beginWith(warehouseId: string): void {
+export function beginWith(warehouseId: string, form: CountForm = countForm): void {
   rememberWarehouse(warehouseId);
-  countForm.chooseWarehouse(warehouseId);
+  form.chooseWarehouse(warehouseId);
 }
 
 let recorded: { readonly id: string; readonly count: ShownCount } | undefined;

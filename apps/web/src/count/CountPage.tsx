@@ -2,6 +2,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 
 import { countAddress } from '@/addresses.ts';
 import { PageHeading } from '@/components/PageHeading.tsx';
+import { usePersonalForm } from '@/forms/personal-forms.ts';
 import { isComplete } from '@/stock/ask-stock.ts';
 import { ChoicesTrouble } from '@/stock/ChoicesTrouble.tsx';
 import { useChoices } from '@/stock/use-choices.ts';
@@ -9,7 +10,7 @@ import { useSuggestedWarehouse } from '@/stock/use-suggested-warehouse.ts';
 import { openAddress } from '@/use-address.ts';
 
 import { type CountFormState, toShownCount } from './count-form.ts';
-import { countForm, rememberRecorded } from './count-memory.ts';
+import { countFormOf, rememberRecorded } from './count-memory.ts';
 import { CountFields } from './CountFields.tsx';
 import { countFate, countTexts } from './texts.ts';
 
@@ -18,8 +19,9 @@ import { countFate, countTexts } from './texts.ts';
  * shows afterwards has an address of its own.
  */
 export function CountPage() {
+  const countForm = usePersonalForm(countFormOf);
   const formState = useSyncExternalStore(countForm.subscribe, countForm.getState);
-  useEffect(() => countForm.open(), []);
+  useEffect(() => countForm.open(), [countForm]);
   const { phase } = formState;
   useEffect(() => {
     if (phase.name !== 'recorded') return;
@@ -38,6 +40,7 @@ export function CountPage() {
 
 /** The form itself, as soon as there is something to choose from. */
 function OpenCount({ formState }: { readonly formState: CountFormState }) {
+  const countForm = usePersonalForm(countFormOf);
   const { phase } = formState;
   const refusal = phase.name === 'editing' ? phase.refusal : undefined;
   const { state, choices } = useChoices(refusal === 'user_unknown' || refusal === 'not_found');

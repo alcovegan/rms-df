@@ -1,9 +1,10 @@
 import { z } from 'zod';
 
 import { type SendingOutcome, sendToServer } from '../forms/send.ts';
-import { createSendingForm, type FormState, type SendingForm } from '../forms/sending-form.ts';
+import { personalForms } from '../forms/personal-forms.ts';
+import { createSendingForm, type FormOwner, type FormState, type SendingForm } from '../forms/sending-form.ts';
 import { exactNumberSchema } from '../lib/exact-number.ts';
-import { openStorage, type TextStorage } from '../lib/storage.ts';
+import type { TextStorage } from '../lib/storage.ts';
 import { stockRowSchema } from '../stock/ask-stock.ts';
 import type { PricedDocument } from './ask-document.ts';
 import { correctionBodySchema, type EnteredCorrection, enteredCorrectionSchema, toCorrectionBody } from './entered-correction.ts';
@@ -30,7 +31,7 @@ export interface CorrectionForm extends Omit<Form, 'change' | 'suggest'> {
   readonly changePrice: (lineNumber: number, price: string, document: PricedDocument) => void;
 }
 
-export interface CorrectionFormOptions {
+export interface CorrectionFormOptions extends FormOwner {
   readonly storage: TextStorage | undefined;
   readonly storageKey: string;
   /** Never rejects. */
@@ -65,19 +66,12 @@ const ADDRESSES: Readonly<Record<SentCorrection['kind'], string>> = {
   stocktake: '/api/stocktakes',
 };
 
-const forms = new Map<string, CorrectionForm>();
-
-/** Every document has a draft of its own. The form lives as long as the tab, like the others. */
-export function correctionFormOf(documentId: string): CorrectionForm {
-  const known = forms.get(documentId);
-  if (known) return known;
-  const form = createCorrectionForm({
-    storage: openStorage('sessionStorage'),
+/** Every document has a draft of its own. */
+export const correctionFormOf = personalForms((common, documentId: string) =>
+  createCorrectionForm({
+    ...common,
     storageKey: `rms:draft:correction:${documentId}`,
     send: ({ userId, kind, body }) =>
       sendToServer(fetch, { url: `${ADDRESSES[kind]}/${encodeURIComponent(documentId)}/corrections`, userId, body, answer: recordedSchema }),
-    createId: () => crypto.randomUUID(),
-  });
-  forms.set(documentId, form);
-  return form;
-}
+  }),
+);

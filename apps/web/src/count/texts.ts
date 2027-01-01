@@ -1,4 +1,4 @@
-import { commonRefusals, type FateTexts, type NoticeText, type RefusalTexts, sendingTexts, userMistake } from '../forms/texts.ts';
+import { commonRefusals, type FateTexts, type NoticeText, type RefusalTexts, sendingTexts } from '../forms/texts.ts';
 
 export const countTexts = {
   ...sendingTexts,
@@ -21,7 +21,7 @@ export const countTexts = {
   enterOpening: 'Ввести начальный остаток',
 } as const;
 
-export const countMistakes = { user: userMistake, warehouse: 'Выберите склад' } as const;
+export const countMistakes = { warehouse: 'Выберите склад' } as const;
 
 export const emptySheetText: NoticeText = {
   heading: 'Считать пока нечего',

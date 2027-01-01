@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
+import { personalForms } from '../forms/personal-forms.ts';
 import { sendToServer } from '../forms/send.ts';
-import { openStorage } from '../lib/storage.ts';
 import { createReviewFormOf, recordedReviewSchema, type ReviewForm, type ReviewFormOptions } from '../reviews/review-form.ts';
 import type { PriceRise } from './ask-to-deal-with.ts';
 import { keyOfRise } from './describe-rise.ts';
@@ -35,9 +35,9 @@ export function createRiseReviewForm(options: ReviewFormOptions<RiseReviewBody>)
   );
 }
 
-/** Lives as long as the tab: an answer that comes after the person has left the page is not lost. */
-export const riseReviewForm = createRiseReviewForm({
-  storage: openStorage('sessionStorage'),
-  send: ({ userId, body }) => sendToServer(fetch, { url: '/api/price-rise-reviews', userId, body, answer: recordedReviewSchema }),
-  createId: () => crypto.randomUUID(),
-});
+export const riseReviewFormOf = personalForms((common) =>
+  createRiseReviewForm({
+    ...common,
+    send: ({ userId, body }) => sendToServer(fetch, { url: '/api/price-rise-reviews', userId, body, answer: recordedReviewSchema }),
+  }),
+);

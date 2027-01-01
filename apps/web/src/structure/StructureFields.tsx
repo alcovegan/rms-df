@@ -7,11 +7,10 @@ import { type Choice, ChoiceField, TextField } from '@/components/fields.tsx';
 import { InfoCard } from '@/components/InfoCard.tsx';
 import { Card } from '@/components/ui/card.tsx';
 import { ActionBar, MainButton, PhaseNotice } from '@/forms/FormParts.tsx';
-import { userMistake } from '@/forms/texts.ts';
+import { WhoField } from '@/forms/WhoField.tsx';
 import { useChecking } from '@/forms/use-checking.ts';
 import { useLeftFields } from '@/forms/use-left-fields.ts';
 import type { Choices } from '@/stock/ask-stock.ts';
-import { describePeople } from '@/stock/people.ts';
 
 import { nameOf, type Structure } from './ask-structure.ts';
 import { BrandsField } from './BrandsField.tsx';
@@ -147,15 +146,7 @@ export function StructureFields({ kind, id, form, formState: { entered, phase },
       </PhaseNotice>
       <fieldset ref={fieldset} disabled={phase.name !== 'editing'} className="flex min-w-0 flex-col gap-3">
         <Card className="grid items-start gap-4 p-4 shadow-card ring-0 sm:p-5 md:grid-cols-2">
-          <ChoiceField
-            label={texts.user}
-            value={entered.userId}
-            choices={describePeople(users)}
-            placeholder={texts.chooseUser}
-            goneText={texts.goneFromList}
-            mistake={isChecked && isUserMissing ? userMistake : undefined}
-            onValue={form.chooseUser}
-          />
+          <WhoField label={texts.user} value={entered.userId} users={users} isMissing={isChecked && isUserMissing} onValue={form.chooseUser} />
           {fields.map(renderField)}
         </Card>
       </fieldset>

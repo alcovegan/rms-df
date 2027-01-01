@@ -1,16 +1,16 @@
 import { FilePen } from 'lucide-react';
 
-import { ChoiceField, NumberField } from '@/components/fields.tsx';
+import { NumberField } from '@/components/fields.tsx';
 import { InfoCard } from '@/components/InfoCard.tsx';
 import { Card } from '@/components/ui/card.tsx';
 import { ActionBar, MainButton, PhaseNotice } from '@/forms/FormParts.tsx';
-import { priceMistakes, userMistake } from '@/forms/texts.ts';
+import { WhoField } from '@/forms/WhoField.tsx';
+import { priceMistakes } from '@/forms/texts.ts';
 import { useChecking } from '@/forms/use-checking.ts';
 import { useLeftFields } from '@/forms/use-left-fields.ts';
 import { formatMoment } from '@/lib/format.ts';
 import type { Choices } from '@/stock/ask-stock.ts';
 import { formatPrice, formatQuantity } from '@/stock/format.ts';
-import { describePeople } from '@/stock/people.ts';
 import { unitNames } from '@/stock/units.ts';
 
 import type { PricedDocument, PricedLine } from './ask-document.ts';
@@ -53,15 +53,7 @@ export function CorrectionFields({ form, formState: { entered, phase }, document
       <fieldset ref={fields} disabled={phase.name !== 'editing'} className="flex min-w-0 flex-col gap-3">
         <Card className="grid gap-4 p-4 shadow-card ring-0 sm:p-5 md:grid-cols-2">
           <DocumentFacts document={document} now={now} />
-          <ChoiceField
-            label={texts.user}
-            value={entered.userId}
-            choices={describePeople(choices.users)}
-            placeholder={texts.chooseUser}
-            goneText={texts.goneFromList}
-            mistake={isChecked && mistakes.isUserMissing ? userMistake : undefined}
-            onValue={form.chooseUser}
-          />
+          <WhoField label={texts.user} value={entered.userId} users={choices.users} isMissing={isChecked && mistakes.isUserMissing} onValue={form.chooseUser} />
         </Card>
         <Card className="gap-0 px-4 py-1 shadow-card ring-0 sm:px-5">
           <ul>

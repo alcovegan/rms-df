@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
 
 import { PageHeading } from '@/components/PageHeading.tsx';
+import { usePersonalForm } from '@/forms/personal-forms.ts';
 import { type Memory, PAUSE_MS, type QuestionView, useQuestion } from '@/lib/use-question.ts';
 import { askPreparations, preparationsMemory, type PreparationsReport } from '@/recipes/ask-preparations.ts';
 import { NoPreparations } from '@/recipes/NoPreparations.tsx';
@@ -10,7 +11,7 @@ import { useChoices } from '@/stock/use-choices.ts';
 import { useSuggestedWarehouse } from '@/stock/use-suggested-warehouse.ts';
 
 import { askWarehouse, type WarehouseReport } from './ask-warehouse.ts';
-import { cookingForm, type CookingFormState } from './cooking-form.ts';
+import { cookingFormOf, type CookingFormState } from './cooking-form.ts';
 import { CookingFields } from './CookingFields.tsx';
 import { isOutdated } from './outdated-recipe.ts';
 import { RecordedCooking } from './RecordedCooking.tsx';
@@ -22,8 +23,9 @@ const askRecipes = () => askPreparations(fetch);
 const RECIPES_PAUSE_MS = 30_000;
 
 export function CookingPage() {
+  const cookingForm = usePersonalForm(cookingFormOf);
   const formState = useSyncExternalStore(cookingForm.subscribe, cookingForm.getState);
-  useEffect(() => cookingForm.open(), []);
+  useEffect(() => cookingForm.open(), [cookingForm]);
   const { warehouseId } = formState.entered;
   const askStock = useCallback(() => askWarehouse(fetch, warehouseId), [warehouseId]);
   const stock = useQuestion(stockMemory, askStock);
@@ -56,6 +58,7 @@ interface OpenCookingProps {
 
 /** The form itself, as soon as there is something to choose from and something to cook. */
 function OpenCooking({ formState, recipes, stock }: OpenCookingProps) {
+  const cookingForm = usePersonalForm(cookingFormOf);
   const { phase } = formState;
   const refusal = phase.name === 'editing' ? phase.refusal : undefined;
   const lists = useChoices(refusal === 'user_unknown' || refusal === 'not_found');

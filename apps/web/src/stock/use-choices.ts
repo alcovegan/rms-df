@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import type { ServerAnswer } from '@/lib/ask-server.ts';
 import { keepAsking } from '@/lib/keep-asking.ts';
 import { type Memory, PAUSE_MS } from '@/lib/use-question.ts';
+import { usePerson } from '@/session/use-session.ts';
 
 import { askChoices, type Choices, isComplete } from './ask-stock.ts';
 
@@ -37,5 +38,7 @@ export function useChoices(isOutdated: boolean): ChoicesView {
       page: document,
     });
   }, [isOutdated]);
-  return view;
+  // TEMPORARY, ticket 18, step C: whoever is signed in cannot record anything for somebody else.
+  const person = usePerson();
+  return useMemo(() => (person && view.choices ? { ...view, choices: { ...view.choices, users: [person] } } : view), [person, view]);
 }

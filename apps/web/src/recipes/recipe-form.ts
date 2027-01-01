@@ -1,8 +1,9 @@
 import { z } from 'zod';
 
 import { type SendingOutcome, sendToServer } from '../forms/send.ts';
-import { createSendingForm, type FormState, type SendingForm } from '../forms/sending-form.ts';
-import { openStorage, type TextStorage } from '../lib/storage.ts';
+import { personalForms } from '../forms/personal-forms.ts';
+import { createSendingForm, type FormOwner, type FormState, type SendingForm } from '../forms/sending-form.ts';
+import type { TextStorage } from '../lib/storage.ts';
 import type { Recipe } from './ask-preparations.ts';
 import { beginWith, type EnteredIngredient, type EnteredRecipe, enteredRecipeSchema, recipeBodySchema, toRecipeBody } from './entered-recipe.ts';
 
@@ -34,7 +35,7 @@ export interface RecipeForm extends Omit<Form, 'change' | 'suggest'> {
   readonly removeIngredient: (key: string) => void;
 }
 
-export interface RecipeFormOptions {
+export interface RecipeFormOptions extends FormOwner {
   readonly storage: TextStorage | undefined;
   readonly storageKey: string;
   /** Never rejects. */
@@ -76,9 +77,10 @@ export function createRecipeForm(options: RecipeFormOptions): RecipeForm {
   };
 }
 
-export const recipeForm = createRecipeForm({
-  storage: openStorage('sessionStorage'),
-  storageKey: 'rms:draft:recipe',
-  send: ({ userId, body }) => sendToServer(fetch, { url: '/api/recipes', userId, body, answer: recordedSchema }),
-  createId: () => crypto.randomUUID(),
-});
+export const recipeFormOf = personalForms((common) =>
+  createRecipeForm({
+    ...common,
+    storageKey: 'rms:draft:recipe',
+    send: ({ userId, body }) => sendToServer(fetch, { url: '/api/recipes', userId, body, answer: recordedSchema }),
+  }),
+);

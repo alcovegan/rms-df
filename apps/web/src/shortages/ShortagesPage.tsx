@@ -14,12 +14,12 @@ import { describeWorth } from '@/reviews/worth.ts';
 
 import { askShortages, pauseOfShortages, type Shortage, type Shortages, shortagesMemory } from './ask-shortages.ts';
 import { describeChoice, keyOf, shortagesOfVenues, withoutReviewed } from './chosen-shortages.ts';
-import { type ReviewBody, reviewForm, type SeenShortage } from './review-form.ts';
+import { type ReviewBody, reviewFormOf, type SeenShortage } from './review-form.ts';
 import { ShortageRow } from './ShortageRow.tsx';
 import { listTexts as texts, neverCountedHereText, neverCountedText, nothingMissingText } from './texts.ts';
 
 const SHORTAGES: ReviewedThings<Shortages, Shortage, SeenShortage, ReviewBody> = {
-  form: reviewForm,
+  formOf: reviewFormOf,
   memory: shortagesMemory,
   ask: askShortages,
   pause: pauseOfShortages,

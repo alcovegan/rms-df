@@ -8,8 +8,8 @@ import { InfoCard } from '@/components/InfoCard.tsx';
 import { LoadingCard } from '@/components/LoadingCard.tsx';
 import { Card } from '@/components/ui/card.tsx';
 import { ActionBar, MainButton, PhaseNotice } from '@/forms/FormParts.tsx';
+import { WhoField } from '@/forms/WhoField.tsx';
 import type { Shortage } from '@/forms/send.ts';
-import { userMistake } from '@/forms/texts.ts';
 import { useChecking } from '@/forms/use-checking.ts';
 import { useLeftFields } from '@/forms/use-left-fields.ts';
 import { secondButton } from '@/lib/button-look.ts';
@@ -20,7 +20,6 @@ import type { Choices } from '@/stock/ask-stock.ts';
 import { findOtherWarehouse } from '@/stock/entered-document.ts';
 import { ForeignDraft } from '@/stock/ForeignDraft.tsx';
 import { formatQuantity } from '@/stock/format.ts';
-import { describePeople } from '@/stock/people.ts';
 import { unitNames } from '@/stock/units.ts';
 import { useChosenWarehouse } from '@/stock/use-chosen-warehouse.ts';
 
@@ -97,15 +96,7 @@ export function CookingFields({ form, formState: { entered, phase }, choices, re
       {foreignWarehouse && phase.name !== 'unknown' && <ForeignDraft warehouse={foreignWarehouse} />}
       <fieldset ref={fields} disabled={phase.name !== 'editing'} className="flex min-w-0 flex-col gap-3">
         <Card className="grid gap-4 p-4 shadow-card ring-0 sm:p-5 md:grid-cols-2">
-          <ChoiceField
-            label={texts.user}
-            value={entered.userId}
-            choices={describePeople(choices.users)}
-            placeholder={texts.chooseUser}
-            goneText={texts.goneFromList}
-            mistake={isChecked && mistakes.isUserMissing ? userMistake : undefined}
-            onValue={(userId) => form.choose({ userId })}
-          />
+          <WhoField label={texts.user} value={entered.userId} users={choices.users} isMissing={isChecked && mistakes.isUserMissing} onValue={(userId) => form.choose({ userId })} />
           <ChoiceField
             label={texts.warehouse}
             value={entered.warehouseId}

@@ -8,6 +8,7 @@ import { EmptyCard } from '@/components/EmptyCard.tsx';
 import { InfoCard } from '@/components/InfoCard.tsx';
 import { LoadingCard } from '@/components/LoadingCard.tsx';
 import { Card } from '@/components/ui/card.tsx';
+import { usePersonalForm } from '@/forms/personal-forms.ts';
 import { mainButton, secondButton } from '@/lib/button-look.ts';
 import { decodeId } from '@/lib/decode-id.ts';
 import { formatMoment } from '@/lib/format.ts';
@@ -18,7 +19,7 @@ import { formatQuantity } from '@/stock/format.ts';
 import { useAddress } from '@/use-address.ts';
 
 import { askCount, type CountLine, type ShownCount } from './ask-count.ts';
-import { beginWith, countForm, findRecorded, USUAL_PAUSE_MS } from './count-memory.ts';
+import { beginWith, countFormOf, findRecorded, USUAL_PAUSE_MS } from './count-memory.ts';
 import { describeSum, explainBelowZero, findFirstDifference, inOrderOfResult } from './describe-difference.ts';
 import { DifferenceText } from './DifferenceText.tsx';
 import { type CountRest, findRest } from './entered-count.ts';
@@ -32,6 +33,7 @@ export function CountResultPage() {
 
 function CountResult({ id }: { readonly id: string }) {
   const recorded = findRecorded(id);
+  const countForm = usePersonalForm(countFormOf);
   const memory = useMemo((): Memory<ShownCount | null> => ({ data: findRecorded(id) }), [id]);
   const ask = useCallback((signal: AbortSignal) => askCount(requestUntil(signal), id), [id]);
   const { state, data: count, now } = useQuestion(memory, ask, USUAL_PAUSE_MS);
@@ -131,9 +133,10 @@ function Sum({ Icon, name, value }: { readonly Icon: LucideIcon; readonly name: 
 }
 
 function Rest({ rest: { warehouseId, size } }: { readonly rest: CountRest }) {
+  const form = usePersonalForm(countFormOf);
   return (
     <WayOn Icon={Hourglass} text={describeRest(size)}>
-      <AppLink href={COUNT_ADDRESS} onClickCapture={() => beginWith(warehouseId)} className={cn(mainButton, 'shrink-0')}>
+      <AppLink href={COUNT_ADDRESS} onClickCapture={() => beginWith(warehouseId, form)} className={cn(mainButton, 'shrink-0')}>
         {texts.countRest}
       </AppLink>
     </WayOn>
@@ -142,9 +145,10 @@ function Rest({ rest: { warehouseId, size } }: { readonly rest: CountRest }) {
 
 /** The same for every count: the page does not guess which number is wrong. */
 function Mistyped({ warehouseId }: Pick<ShownCount, 'warehouseId'>) {
+  const form = usePersonalForm(countFormOf);
   /** Of this count, whatever was looked at last: the same item may lie in another warehouse too. */
   const goThere = (): void => {
-    beginWith(warehouseId);
+    beginWith(warehouseId, form);
   };
   return (
     <>

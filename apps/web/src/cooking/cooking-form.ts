@@ -1,9 +1,10 @@
 import { z } from 'zod';
 
 import { type SendingOutcome, sendToServer } from '../forms/send.ts';
-import { createSendingForm, type FormState, type SendingForm } from '../forms/sending-form.ts';
+import { personalForms } from '../forms/personal-forms.ts';
+import { createSendingForm, type FormOwner, type FormState, type SendingForm } from '../forms/sending-form.ts';
 import { exactNumberSchema } from '../lib/exact-number.ts';
-import { openStorage, type TextStorage } from '../lib/storage.ts';
+import type { TextStorage } from '../lib/storage.ts';
 import { askClock, type ClockAnswer, stockRowSchema } from '../stock/ask-stock.ts';
 import type { RefusedRecipe } from './outdated-recipe.ts';
 import { cookingBodySchema, type EnteredCooking, enteredCookingSchema, hasCookingContent, toCookingBody } from './entered-cooking.ts';
@@ -35,7 +36,7 @@ export interface CookingForm extends Omit<Form, 'change' | 'suggest'> {
   readonly getRefusedRecipe: () => RefusedRecipe | undefined;
 }
 
-export interface CookingFormOptions {
+export interface CookingFormOptions extends FormOwner {
   readonly storage: TextStorage | undefined;
   readonly storageKey: string;
   /** Never rejects. */
@@ -76,10 +77,11 @@ export function createCookingForm({ askClock: ask, send, ...options }: CookingFo
   };
 }
 
-export const cookingForm = createCookingForm({
-  storage: openStorage('sessionStorage'),
-  storageKey: 'rms:draft:cooking',
-  send: ({ userId, body }) => sendToServer(fetch, { url: '/api/cookings', userId, body, answer: recordedSchema }),
-  askClock: () => askClock(fetch),
-  createId: () => crypto.randomUUID(),
-});
+export const cookingFormOf = personalForms((common) =>
+  createCookingForm({
+    ...common,
+    storageKey: 'rms:draft:cooking',
+    send: ({ userId, body }) => sendToServer(fetch, { url: '/api/cookings', userId, body, answer: recordedSchema }),
+    askClock: () => askClock(fetch),
+  }),
+);
