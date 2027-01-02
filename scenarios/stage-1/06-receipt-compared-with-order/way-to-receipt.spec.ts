@@ -197,7 +197,14 @@ test('one line too many: the page says how many there may be and how many there 
   const [person] = LISTS['/api/users'].users;
   const user = person?.id;
   // The draft names a person of the prepared list, so that one has to be signed in.
-  pageLine.answerWith({ '/api/session': { user: { ...person, phone: null, isOwner: false } } });
+  // An owner with all of it, in the form of ticket 19: its page decides by `access` what is open.
+  const sections = ['menu', 'sale_prices', 'recipes', 'suppliers', 'purchase_orders', 'goods_receipts', 'stock', 'sales_and_shifts', 'employees_and_roles', 'period_closing', 'group_structure'];
+  const access = {
+    role: 'owner',
+    scope: { wholeGroup: true, cities: [], venues: [] },
+    sections: { ...Object.fromEntries(sections.map((section) => [section, 'decides'])), cost: 'sees' },
+  };
+  pageLine.answerWith({ '/api/session': { user: { ...person, phone: null, isOwner: true, access } } });
   const draft = { id: randomUUID(), entered: { userId: user, warehouseId: WAITING_ORDER.warehouse.id, lines: typed } };
   await page.addInitScript((value) => sessionStorage.setItem('rms:draft:goods_receipt', value), JSON.stringify(draft));
   const pages = new PurchasePages(page, stock.system.webUrl);

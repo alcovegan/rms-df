@@ -3,7 +3,7 @@ import { afterEach, expect, test } from 'vitest';
 import type { App, StockOptions } from '../app.ts';
 import type { StockReader } from './stock-store.ts';
 import { buildStockApp } from './test-support/stock-app.ts';
-import { ANNA, AS_ANNA } from '../users/test-support/signed-in.ts';
+import { ANNA, AS_ANNA, withoutEmptyRoles } from '../users/test-support/signed-in.ts';
 
 const WAREHOUSE = { id: '019b7000-0000-7000-8000-000000000401', name: 'Склад пиццы на Речной', venueName: null };
 const CHICKEN = { id: '019b7000-0000-7000-8000-000000000601', name: 'Куриное филе', unit: 'kg' } as const;
@@ -49,7 +49,7 @@ test.each([
 
   expect(response.statusCode).toBe(200);
   expect(response.headers['cache-control']).toBe('no-store');
-  expect(response.json()).toEqual(body);
+  expect(withoutEmptyRoles(response.body)).toEqual(body);
 });
 
 test('/api/audit-log', async () => {

@@ -10,6 +10,10 @@ import { mappingOf } from './json.js';
  * Who a request of a helper and a page of a scenario are (ticket 18). The one place for it. A session is a row in the
  * database, in the form that the contract fixes, made once for a system and a person and kept. Requests carry it as the
  * cookie, without the header `x-rms-user`. The table of sessions is left out of the snapshots of `database.ts`.
+ *
+ * Whoever gets a session here is made an owner too (ticket 19): the scenarios of earlier tickets act as the people of the
+ * training group and do everything, and they are not about access. A scenario about roles signs its people in by the
+ * invitation, never through these helpers.
  */
 export const SESSION_COOKIE = 'rms_session';
 export const SESSION_TABLE = 'rms.user_sessions';
@@ -92,6 +96,7 @@ function insertSessions(system: KnownSystem, container: string, userIds: readonl
        from (values ${values}) as v (hash, id) join rms.users u on u.id::text = v.id returning user_id`,
     ).split('\n'),
   );
+  makeOwners(container, [...made]);
   const result = new Map<string, string>();
   for (const { id, token } of wanted) {
     if (!made.has(id)) continue;
@@ -100,6 +105,17 @@ function insertSessions(system: KnownSystem, container: string, userIds: readonl
     tokens.set(`${system.project} ${id}`, token);
   }
   return result;
+}
+
+/** Changes nothing for somebody who is one already, so a second session writes no second time. */
+function makeOwners(container: string, userIds: readonly string[]): void {
+  const ids = userIds.filter((id) => UUID.test(id));
+  if (ids.length === 0) return;
+  query(
+    container,
+    `insert into rms.user_access (user_id, is_owner) select id, true from rms.users where id in (${ids.map((id) => `'${id}'`).join(', ')})
+     on conflict (user_id) do update set is_owner = true`,
+  );
 }
 
 /** A row in another form than the server reads would make every later failure a riddle. */
@@ -132,14 +148,18 @@ export async function tokenFor(system: KnownSystem, userId: string): Promise<str
   return token;
 }
 
-/** The person who only asks. A database without people gets a guest. */
+/**
+ * The person who only asks. Somebody who is an owner already comes first, so that asking changes nothing where there is
+ * one. A database without people gets a guest.
+ */
 function readerOf(system: KnownSystem): string | undefined {
   const kept = readers.get(system.project);
   if (kept !== undefined) return kept;
   return unlessUnreachable(system, (container) => {
     let id = query(
       container,
-      `select id from rms.users order by (name = '${USUAL_PERSON}') desc, (position = 'владелец') desc, name, id limit 1`,
+      `select u.id from rms.users u left join rms.user_access a on a.user_id = u.id
+       order by coalesce(a.is_owner, false) desc, (u.name = '${USUAL_PERSON}') desc, (u.position = 'владелец') desc, u.name, u.id limit 1`,
     );
     if (id === '') {
       // Sorts after the ids of the training groups: some helpers copy the first row of a table.

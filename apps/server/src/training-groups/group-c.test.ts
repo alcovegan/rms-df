@@ -51,7 +51,9 @@ test('group M still has one point of sale', () => {
 });
 
 test('an owner, two managers and an assistant', () => {
-  expect(users.map(({ position }) => position.split(',')[0])).toEqual(['владелец', 'управляющий', 'управляющий', 'помощник управляющего']);
+  // Ticket 19 adds two who buy for the first city.
+  const others = users.filter(({ name }) => name !== 'Зоя Орлова' && name !== 'Игорь Лапин');
+  expect(others.map(({ position }) => position.split(',')[0])).toEqual(['владелец', 'управляющий', 'управляющий', 'помощник управляющего']);
 });
 
 test('the structure and the people have ids of their own, the goods are those of group M', () => {

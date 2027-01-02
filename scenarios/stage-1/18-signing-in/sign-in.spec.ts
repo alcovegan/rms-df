@@ -86,7 +86,10 @@ test('the cookie is for the server alone and for 30 days, and over http it is no
   expect(Math.abs(seconds - 30 * DAY_SECONDS)).toBeLessThan(DAY_SECONDS / 24);
   expect(tokenOfReply(reply), '32 random bytes in base64url').toMatch(/^[A-Za-z0-9_-]{43}$/);
   expect(reply.headers.get('cache-control')).toContain('no-store');
-  expect(userOf(await access.session(tokenOfReply(reply)))).toEqual({ id: person.id, name: person.name, position: person.position, phone: person.phone, isOwner: false });
+  // Ticket 19 adds `access`, which is null for a person without a role.
+  const { access: grant, ...user } = userOf(await access.session(tokenOfReply(reply)));
+  expect(grant ?? null).toBeNull();
+  expect(user).toEqual({ id: person.id, name: person.name, position: person.position, phone: person.phone, isOwner: false });
 });
 
 test('a new sign-in in a browser replaces its session, and the other devices stay signed in', async ({ stock }) => {
@@ -116,7 +119,7 @@ test('signing out ends this session in the database at once, and may be repeated
 
 test('a session works for 30 days from signing in by the clock of the database, however much it is used', async ({ stock }) => {
   const access = new Access(stock.system);
-  const person = await access.hire();
+  const person = await access.hireOwner();
   expect(access.count('rms.user_sessions', `user_id = '${person.id}' and expires_at - created_at between interval '30 days' - interval '1 minute' and interval '30 days' + interval '1 minute' and abs(extract(epoch from (now() - created_at))) < 120`)).toBe(1);
   access.age('rms.user_sessions', person.id, '29 days 23 hours');
   expect((await access.session(person.token)).status).toBe(200);

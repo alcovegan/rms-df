@@ -13,6 +13,8 @@ test('after a whole life of a sign-in neither a password nor a token nor a numbe
   const access = new Access(stock.system);
   const printedBefore = stock.system.output.length;
   const person = await access.addUser();
+  // So that the lists that are searched below are given to this person (ticket 19).
+  await access.makeOwner(person.id);
   const invitation = await access.invite(person.id);
   const answers = [await access.look(invitation.token)];
   const accepted = await access.accept(invitation.token, SECRET);
