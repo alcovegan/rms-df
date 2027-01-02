@@ -168,8 +168,9 @@ test.describe('a new package', () => {
 });
 
 test.describe('section "system" is not for the product', () => {
-  async function withAddress(section: string, action: (variables: NodeJS.ProcessEnv) => Promise<void>): Promise<void> {
-    const added = prepareExtraRoutes([{ method: 'GET', config: { access: { section, level: 'sees' } } }]);
+  /** `place`: whose data it gives, as ticket 19 wants to know of every address. */
+  async function withAddress(section: string, place: string, action: (variables: NodeJS.ProcessEnv) => Promise<void>): Promise<void> {
+    const added = prepareExtraRoutes([{ method: 'GET', config: { access: { section, level: 'sees', place } } }]);
     try {
       await action({ NODE_OPTIONS: `--import=${pathToFileURL(added.module).href}` });
       expect(added.registeredPaths(), 'the tests of the server have built it with the new address').not.toEqual([]);
@@ -179,10 +180,10 @@ test.describe('section "system" is not for the product', () => {
   }
 
   test('a new address of the product that declares "system" is caught', async ({ sandbox }) => {
-    await withAddress('system', (variables) => expectSomeCommandFails(sandbox, '/api/scenario-probe-0', variables));
+    await withAddress('system', 'none', (variables) => expectSomeCommandFails(sandbox, '/api/scenario-probe-0', variables));
   });
 
   test('the same address with a section of the product passes', async ({ sandbox }) => {
-    await withAddress('stock', (variables) => expectAllCommandsPass(sandbox, variables));
+    await withAddress('stock', 'group', (variables) => expectAllCommandsPass(sandbox, variables));
   });
 });
