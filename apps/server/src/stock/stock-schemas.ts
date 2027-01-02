@@ -35,8 +35,11 @@ export const stockItemsSchema = z
 
 export const stockSchema = z.object({ items: z.array(stockRowSchema) }).meta({ id: 'Stock' });
 
+/** How much there is and what it is worth. */
+const LEFT_OUT = 'Left out for whoever does not see the stock.';
+
 export const recordedSchema = z
-  .object({ id: z.uuid(), items: z.array(stockRowSchema).describe('The items of the document as they were right after it') })
+  .object({ id: z.uuid(), items: z.array(stockRowSchema).optional().describe(`${LEFT_OUT} The items of the document as they were right after it`) })
   .meta({ id: 'RecordedDocument' });
 
 export const receivedSchema = recordedSchema
@@ -51,7 +54,8 @@ export const receivedSchema = recordedSchema
             .describe('When the item was counted last since the goods came: the stock is that of the count then. Null if it was not. Not there if a receipt from an earlier version is repeated'),
         }),
       )
-      .describe('The items of the receipt as they are right after its recording'),
+      .optional()
+      .describe(`${LEFT_OUT} The items of the receipt as they are right after its recording`),
   })
   .meta({ id: 'RecordedReceipt' });
 
@@ -138,7 +142,8 @@ export const correctedSchema = z
     id: z.uuid(),
     items: z
       .array(stockRowSchema.extend({ averagePriceBefore: exactNumberSchema.nullable() }))
-      .describe('Everything whose cost has changed, also what was made of the goods'),
+      .optional()
+      .describe(`${LEFT_OUT} Everything whose cost has changed, also what was made of the goods`),
   })
   .meta({ id: 'RecordedCorrection' });
 

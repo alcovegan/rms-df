@@ -1,8 +1,8 @@
-import { DOCUMENT_KINDS, type DocumentKind, type GroupSection } from '@rms/domain';
+import { DOCUMENT_KINDS, type DocumentKind, type GroupSection, type Scope } from '@rms/domain';
 import { and, eq, inArray, or, type SQL, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
-import { pointOfSaleInScope, venueInScope, warehouseInScope } from '../access/scope.ts';
+import { orEverything, pointOfSaleInScope, venueInScope, warehouseInScope } from '../access/scope.ts';
 import {
   AUDIT_ACTIONS,
   auditLog,
@@ -66,6 +66,20 @@ const COUNTS_OF_REVIEW = sql`${shortageReviewLines} join ${documentVersions} on 
 /** An entry about people is seen by whoever sees that person in «Сотрудники». */
 const PERSON = sql`coalesce(${idIn('addedUserId')}, ${idIn('changedUserId')}, ${idIn('invitedUserId')}, ${idIn('passwordOfUserId')}, ${idIn('userId')})`;
 
+/** Of a role in the entry, `earlier` or `now`: what is left of it without the foreign places. The same two times if only those have changed. */
+function ownPartOf(which: 'earlier' | 'now', scope: Scope): SQL {
+  const isOurs = venueInScope(venues.id, scope);
+  const own = (ids: 'cityIds' | 'venueIds', column: typeof venues.id | typeof venues.cityId): SQL =>
+    sql`(select array_agg(place.id order by place.id) from jsonb_array_elements_text(${content} #> ${sql.param([which, ids])}::text[]) as place(id)
+      where place.id::uuid in (select ${column} from ${venues} where ${orEverything(isOurs)}))`;
+  return sql`(${content} #>> ${sql.param([which, 'role'])}::text[], ${content} #>> ${sql.param([which, 'wholeGroup'])}::text[], ${own('cityIds', venues.cityId)}, ${own('venueIds', venues.id)})`;
+}
+
+/** An entry with nothing new in it for the reader would only tell that something has changed elsewhere. */
+function hasChangedFor(scope: Scope): SQL | undefined {
+  return scope === 'group' ? undefined : sql`(${auditLog.action} <> 'role_changed' or ${ownPartOf('earlier', scope)} is distinct from ${ownPartOf('now', scope)})`;
+}
+
 interface Kind {
   readonly section: GroupSection;
   readonly actions: readonly Action[];
@@ -84,7 +98,7 @@ function kindsOfOthers(view: View): Kind[] {
     { section: 'recipes', actions: ['recipe_recorded'] },
     { section: 'suppliers', actions: ['agreed_price_recorded'] },
     { section: 'group_structure', actions: ['structure_added', 'structure_changed'] },
-    { section: 'employees_and_roles', actions: ['user_added', 'user_changed', 'invitation_given', 'password_set', 'role_changed'], place: personSeenBy(PERSON, view) },
+    { section: 'employees_and_roles', actions: ['user_added', 'user_changed', 'invitation_given', 'password_set', 'role_changed'], place: and(personSeenBy(PERSON, view), hasChangedFor(scope)) },
   ];
 }
 
