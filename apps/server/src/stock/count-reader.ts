@@ -1,6 +1,7 @@
-import { type Decimal, decimal, sumOf } from '@rms/domain';
+import { type Decimal, decimal, type Scope, sumOf } from '@rms/domain';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 
+import { mayUseWarehouse, venueInScope } from '../access/scope.ts';
 import { type Database, readClock } from '../database/database.ts';
 import { documentLines, documents, documentVersions, type FoundDifference, stockBalances, stockCountDifferences, stockItems, users, warehouses } from '../database/schema.ts';
 import type { NamedItem } from './balances.ts';
@@ -47,12 +48,12 @@ export interface CountedItems {
 }
 
 export interface CountReader {
-  /** Every item that a document has touched in the warehouse, by name. Undefined if there is no such warehouse. */
-  readonly readCountSheet: (warehouseId: string) => Promise<SheetItem[] | undefined>;
-  /** When every item with an opening balance or a count was opened and counted last. Undefined if there is no such warehouse. */
-  readonly readCountedItems: (warehouseId: string) => Promise<CountedItems | undefined>;
-  /** Undefined if there is no such count. */
-  readonly readCount: (id: string) => Promise<ShownCount | undefined>;
+  /** Every item that a document has touched in the warehouse, by name. Undefined if there is no such warehouse in the scope. */
+  readonly readCountSheet: (warehouseId: string, scope: Scope) => Promise<SheetItem[] | undefined>;
+  /** When every item with an opening balance or a count was opened and counted last. Undefined if there is no such warehouse in the scope. */
+  readonly readCountedItems: (warehouseId: string, scope: Scope) => Promise<CountedItems | undefined>;
+  /** Undefined if there is no such count in the scope. */
+  readonly readCount: (id: string, scope: Scope) => Promise<ShownCount | undefined>;
 }
 
 function describeItem({ id, name, unit, kind }: NamedItem): SheetItem {
@@ -66,9 +67,9 @@ function sumAbove(amounts: readonly Decimal[]): string {
 
 export function createCountReader({ api, inSnapshot }: Pick<Database, 'api' | 'inSnapshot'>): CountReader {
   return {
-    async readCountSheet(warehouseId) {
+    async readCountSheet(warehouseId, scope) {
       const [[warehouse], items] = await Promise.all([
-        api.select({ id: warehouses.id }).from(warehouses).where(eq(warehouses.id, warehouseId)),
+        api.select({ id: warehouses.id }).from(warehouses).where(and(eq(warehouses.id, warehouseId), venueInScope(warehouses.venueId, scope))),
         // There is a balance for exactly what a document has touched. It is not even read what it is.
         api
           .select({ id: stockItems.id, name: stockItems.name, unit: stockItems.unit, kind: stockItems.kind })
@@ -80,9 +81,9 @@ export function createCountReader({ api, inSnapshot }: Pick<Database, 'api' | 'i
       return warehouse && items.map(describeItem);
     },
 
-    readCountedItems: (warehouseId) =>
+    readCountedItems: (warehouseId, scope) =>
       inSnapshot(async (transaction) => {
-        const [warehouse] = await transaction.select({ id: warehouses.id }).from(warehouses).where(eq(warehouses.id, warehouseId));
+        const [warehouse] = await transaction.select({ id: warehouses.id }).from(warehouses).where(and(eq(warehouses.id, warehouseId), venueInScope(warehouses.venueId, scope)));
         if (!warehouse) return undefined;
         const lastOf = (kind: 'stocktake' | 'stock_count') =>
           sql<Date | null>`max(${documentVersions.happenedAt}) filter (where ${documents.kind} = ${kind})`.mapWith(documentVersions.happenedAt);
@@ -97,10 +98,10 @@ export function createCountReader({ api, inSnapshot }: Pick<Database, 'api' | 'i
         return { now: await readClock(transaction), items };
       }),
 
-    readCount: (id) =>
+    readCount: (id, scope) =>
       inSnapshot(async (transaction) => {
         const count = await readLastVersion(transaction, id);
-        if (count?.kind !== 'stock_count') return undefined;
+        if (count?.kind !== 'stock_count' || !(await mayUseWarehouse(transaction, count.warehouseId, scope))) return undefined;
         const [author] = await transaction.select({ name: users.name }).from(users).where(eq(users.id, count.authorId));
         const [warehouse] = await transaction.select({ name: warehouses.name }).from(warehouses).where(eq(warehouses.id, count.warehouseId));
         if (!author || !warehouse) throw new Error(`The count ${id} has lost its author or its warehouse`);

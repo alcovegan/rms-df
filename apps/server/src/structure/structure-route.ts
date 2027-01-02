@@ -29,15 +29,15 @@ export const structureRoute: FastifyPluginAsyncZod<StructureRouteOptions> = asyn
   addQuestion(app, {
     url: '/api/structure',
     summary: 'Cities, brands, legal entities, venues and warehouses of the group',
-    access: { section: 'group_structure', level: 'sees' },
+    access: { section: 'group_structure', level: 'sees', place: 'group' },
     answer: structureSchema,
-    read: readStructure,
+    read: () => readStructure(),
   });
 };
 
 export type StructureRecordingOptions = StructureEditor;
 
-const DECIDES = { access: { section: 'group_structure', level: 'decides' } } as const;
+const DECIDES = { access: { section: 'group_structure', level: 'decides', place: 'group' } } as const;
 const ERRORS = { ...RECORDING_ERRORS, 409: structureConflictSchema } as const;
 
 const PARTS = [

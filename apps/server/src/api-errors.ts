@@ -17,6 +17,10 @@ const ERROR_CODES = [
   /** The answer says when it is worth trying again. */
   'too_many_attempts',
   'owner_only',
+  /** The section is closed for the person or only open for a look, or what is common needs a role for the whole group. */
+  'not_allowed',
+  /** What an owner may do is not given on a page. */
+  'owner_keeps_role',
   'phone_taken',
   /** Without one nobody could sign in with the password. */
   'phone_missing',
@@ -53,10 +57,17 @@ export const apiErrorSchema = z
   .object({ error: z.enum(ERROR_CODES) })
   .meta({ id: 'ApiError' });
 
+/** Answers of an address that shows something. */
+export const QUESTION_ERRORS = { 401: apiErrorSchema, 403: apiErrorSchema, 503: apiErrorSchema } as const;
+
+/** The same for one that is asked about something in particular. */
+export const READING_ERRORS = { ...QUESTION_ERRORS, 400: apiErrorSchema, 404: apiErrorSchema } as const;
+
 /** Answers of an address that records something. */
 export const RECORDING_ERRORS = {
   400: apiErrorSchema,
   401: apiErrorSchema,
+  403: apiErrorSchema,
   404: apiErrorSchema,
   409: apiErrorSchema,
   503: apiErrorSchema,

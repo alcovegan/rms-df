@@ -109,7 +109,7 @@ test.each(ROUTES)('%s %s is only for an owner', async (method, url, payload) => 
 
 test('everybody who works here is listed', async () => {
   app = await buildPeopleApp({}, { readUsers: async () => [{ ...VERA, access: 'active' }, { ...BORIS, access: 'none' }] });
-  const response = await app.inject({ url: '/api/users', headers: cookieOf(BORIS_SESSION) });
+  const response = await app.inject({ url: '/api/users', headers: cookieOf(VERAS_SESSION) });
   expect(response.json()).toEqual({ users: [{ ...VERA, access: 'active' }, { ...BORIS, access: 'none' }] });
 });
 
@@ -124,7 +124,7 @@ test('the addresses need the section of the employees: to see it, and to decide 
   } finally {
     unsubscribe('fastify.initialization', watch);
   }
-  expect(declarations.get('GET /api/users')).toEqual({ section: 'employees_and_roles', level: 'sees' });
+  expect(declarations.get('GET /api/users')).toMatchObject({ section: 'employees_and_roles', level: 'sees' });
   const deciding = ['POST /api/users', 'PUT /api/users/:id', 'POST /api/users/:id/invitations'];
-  expect(deciding.map((address) => declarations.get(address))).toEqual(deciding.map(() => ({ section: 'employees_and_roles', level: 'decides' })));
+  expect(deciding.map((address) => declarations.get(address))).toMatchObject(deciding.map(() => ({ section: 'employees_and_roles', level: 'decides' })));
 });

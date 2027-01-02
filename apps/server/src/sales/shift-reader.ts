@@ -1,7 +1,8 @@
-import { decimal } from '@rms/domain';
-import { asc, desc, eq, inArray } from 'drizzle-orm';
+import { decimal, type Scope } from '@rms/domain';
+import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
+import { pointOfSaleInScope } from '../access/scope.ts';
 import type { Database } from '../database/database.ts';
 import {
   costedSales,
@@ -36,11 +37,12 @@ export interface ShiftDetails extends CostedShift {
   readonly versions: { readonly version: number; readonly loadedAt: string; readonly receiptCount: number; readonly total: string }[];
 }
 
+/** A shift belongs to the venue of its point of sale. One whose venue nobody knows is only in the scope of the whole group. */
 export interface ShiftReader {
-  /** The newest shifts, and when the till has answered last. */
-  readShifts(): Promise<LoadedShifts>;
-  /** Undefined if there is no such shift. */
-  readShift(id: string): Promise<ShiftDetails | undefined>;
+  /** The newest shifts of the scope, and when the till has answered last. */
+  readonly readShifts: (scope: Scope) => Promise<LoadedShifts>;
+  /** Undefined if there is no such shift in the scope. */
+  readonly readShift: (id: string, scope: Scope) => Promise<ShiftDetails | undefined>;
 }
 
 type VersionRow = typeof shiftVersions.$inferSelect;
@@ -58,10 +60,18 @@ export function describeShift(version: VersionRow, costs: typeof shiftCosts.$inf
   };
 }
 
-async function readDetails(database: NodePgDatabase, id: string): Promise<ShiftDetails | undefined> {
+/** Of the version in force: an earlier one may not have known its till yet. */
+async function isVersionInScope(database: NodePgDatabase, versionId: string, scope: Scope): Promise<boolean> {
+  const isOurs = pointOfSaleInScope(shiftVersions.pointOfSaleId, scope);
+  if (!isOurs) return true;
+  const found = await database.select({ id: shiftVersions.id }).from(shiftVersions).where(and(eq(shiftVersions.id, versionId), isOurs));
+  return found.length > 0;
+}
+
+async function readDetails(database: NodePgDatabase, id: string, scope: Scope): Promise<ShiftDetails | undefined> {
   const versions = await database.select().from(shiftVersions).where(eq(shiftVersions.shiftId, id)).orderBy(desc(shiftVersions.version));
   const [version] = versions;
-  if (!version) return undefined;
+  if (!version || !(await isVersionInScope(database, version.id, scope))) return undefined;
   const [costs = null] = await database.select().from(shiftCosts).where(eq(shiftCosts.shiftId, id));
   const shift = describeShift(version, costs);
   const lines = await database.select().from(saleLines).where(eq(saleLines.shiftVersionId, version.id));
@@ -103,13 +113,14 @@ async function readDetails(database: NodePgDatabase, id: string): Promise<ShiftD
 
 export function createShiftReader({ api, inSnapshot }: Pick<Database, 'api' | 'inSnapshot'>): ShiftReader {
   return {
-    async readShifts() {
+    async readShifts(scope) {
       const last = lastVersions(api);
       const [rows, [exchange]] = await Promise.all([
         api
           .select()
           .from(last)
           .leftJoin(shiftCosts, eq(shiftCosts.shiftId, last.shiftId))
+          .where(pointOfSaleInScope(last.pointOfSaleId, scope))
           .orderBy(desc(last.openedAt), desc(last.shiftId))
           .limit(SHOWN_SHIFTS),
         api.select({ lastSuccessAt: tillExchange.lastSuccessAt }).from(tillExchange),
@@ -119,6 +130,6 @@ export function createShiftReader({ api, inSnapshot }: Pick<Database, 'api' | 'i
         shifts: rows.map((row) => describeShift(row.last_versions, row.shift_costs)),
       };
     },
-    readShift: (id) => inSnapshot((transaction) => readDetails(transaction, id)),
+    readShift: (id, scope) => inSnapshot((transaction) => readDetails(transaction, id, scope)),
   };
 }

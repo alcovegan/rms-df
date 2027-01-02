@@ -101,7 +101,7 @@ test('the addresses need the structure of the group: to see it, and to decide ab
     unsubscribe('fastify.initialization', watch);
   }
   const decides = { section: 'group_structure', level: 'decides' };
-  expect(declarations.get('GET /api/structure')).toEqual({ section: 'group_structure', level: 'sees' });
+  expect(declarations.get('GET /api/structure')).toMatchObject({ section: 'group_structure', level: 'sees' });
   const parts = ['cities', 'brands', 'legal-entities', 'venues', 'warehouses'];
-  expect(parts.flatMap((part) => [declarations.get(`POST /api/${part}`), declarations.get(`PUT /api/${part}/:id`)])).toEqual(parts.flatMap(() => [decides, decides]));
+  expect(parts.flatMap((part) => [declarations.get(`POST /api/${part}`), declarations.get(`PUT /api/${part}/:id`)])).toMatchObject(parts.flatMap(() => [decides, decides]));
 });

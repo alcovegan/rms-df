@@ -1,11 +1,12 @@
-import { sumOf } from '@rms/domain';
-import { asc, desc, eq, inArray, max } from 'drizzle-orm';
+import { type Scope, sumOf } from '@rms/domain';
+import { and, asc, desc, eq, inArray, max } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
+import { venueInScope } from '../access/scope.ts';
 import type { Database } from '../database/database.ts';
 import { cities, documents, documentVersions, type stockItems, users, venues, warehouses } from '../database/schema.ts';
 import { readItems } from '../stock/document-versions.ts';
-import { type Place, PLACE } from '../structure/places.ts';
+import { type Place, placeFor } from '../structure/places.ts';
 import { type OpenShortage, readOpenShortages } from './open-shortages.ts';
 
 type StockItem = typeof stockItems.$inferSelect;
@@ -27,7 +28,7 @@ export interface WarehouseShortages extends Place {
 }
 
 export interface LastCount {
-  /** Null: of the warehouses of the whole group. */
+  /** Null: of the warehouses of the whole group, only told to somebody with a role for all of it. */
   readonly venueId: string | null;
   readonly at: string;
 }
@@ -41,8 +42,8 @@ export interface Shortages {
   readonly warehouses: WarehouseShortages[];
 }
 
-/** Everything that is missing now, read at one moment. */
-export type ReadShortages = () => Promise<Shortages>;
+/** Everything that is missing now in the scope, read at one moment. */
+export type ReadShortages = (scope: Scope) => Promise<Shortages>;
 
 /** The largest money first. */
 function compareCosts({ cost: one }: Pick<OpenShortage, 'cost'>, { cost: other }: Pick<OpenShortage, 'cost'>): number {
@@ -54,23 +55,23 @@ function describe({ countId, stockItemId, quantity, cost, countedAt, since, prev
   return { countId, stockItemId, name, unit, kind, quantity: quantity.toString(), cost: cost.toString(), countedAt, userName, since, previousSurplus, nextSurplus, reviewedBefore, countsTogether: counts.length };
 }
 
-async function readLastCounts(transaction: NodePgDatabase): Promise<LastCount[]> {
+async function readLastCounts(transaction: NodePgDatabase, scope: Scope): Promise<LastCount[]> {
   const lastAt = max(documentVersions.happenedAt);
   const rows = await transaction
     .select({ venueId: warehouses.venueId, at: lastAt })
     .from(documentVersions)
     .innerJoin(documents, eq(documents.id, documentVersions.documentId))
     .innerJoin(warehouses, eq(warehouses.id, documentVersions.warehouseId))
-    .where(eq(documents.kind, 'stock_count'))
+    .where(and(eq(documents.kind, 'stock_count'), venueInScope(warehouses.venueId, scope)))
     .groupBy(warehouses.venueId)
     .orderBy(desc(lastAt), asc(warehouses.venueId));
   return rows.flatMap(({ venueId, at }) => (at === null ? [] : [{ venueId, at: at.toISOString() }]));
 }
 
-async function readAll(transaction: NodePgDatabase): Promise<Shortages> {
-  const lastCounts = await readLastCounts(transaction);
+async function readAll(transaction: NodePgDatabase, scope: Scope): Promise<Shortages> {
+  const lastCounts = await readLastCounts(transaction, scope);
   const lastCountAt = lastCounts[0]?.at ?? null;
-  const open = await readOpenShortages(transaction);
+  const open = await readOpenShortages(transaction, scope);
   if (open.length === 0) return { cost: '0', lastCountAt, lastCounts, warehouses: [] };
 
   // By name: of the same money the name decides.
@@ -80,7 +81,7 @@ async function readAll(transaction: NodePgDatabase): Promise<Shortages> {
   const nameOfAuthor = new Map(authors.map(({ id, name }) => [id, name]));
   const byWarehouse = Map.groupBy(open, ({ warehouseId }) => warehouseId);
   const places = await transaction
-    .select(PLACE)
+    .select(placeFor(scope))
     .from(warehouses)
     .leftJoin(venues, eq(venues.id, warehouses.venueId))
     .leftJoin(cities, eq(cities.id, venues.cityId))
@@ -111,5 +112,5 @@ async function readAll(transaction: NodePgDatabase): Promise<Shortages> {
 }
 
 export function createShortageReader({ inSnapshot }: Pick<Database, 'inSnapshot'>): ReadShortages {
-  return () => inSnapshot(readAll);
+  return (scope) => inSnapshot((transaction) => readAll(transaction, scope));
 }

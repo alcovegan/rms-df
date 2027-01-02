@@ -2,7 +2,7 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 
 import { answerDatabaseFailure, RECORDING_ERRORS } from '../api-errors.ts';
 import { CREATED, REFUSALS, REPEATED } from '../refusals.ts';
-import { userOf } from '../users/identify-user.ts';
+import { scopeOf, userOf } from '../users/identify-user.ts';
 import type { RecordCooking } from './cooking-store.ts';
 import { cookingSchema, toCooking } from './document-body.ts';
 import { cookedSchema, cookingRefusalSchema } from './stock-schemas.ts';
@@ -17,7 +17,7 @@ export const cookingRoute: FastifyPluginAsyncZod<CookingRouteOptions> = async (a
   app.post(
     '/api/cookings',
     {
-      config: { access: { section: 'stock', level: 'decides' } },
+      config: { access: { section: 'stock', level: 'decides', place: 'venues' } },
       schema: {
         summary: 'Records what the kitchen has made: takes the ingredients of the recipe. Safe to repeat with the same id',
         body: cookingSchema,
@@ -27,7 +27,7 @@ export const cookingRoute: FastifyPluginAsyncZod<CookingRouteOptions> = async (a
     async (request, reply) => {
       const { id } = request.body;
       try {
-        const outcome = await recordCooking({ id, ...toCooking(request.body, userOf(request).id) });
+        const outcome = await recordCooking({ id, ...toCooking(request.body, userOf(request).id) }, scopeOf(request));
         if (outcome.state === 'refused') {
           const { status, error } = REFUSALS[outcome.reason];
           if (status !== CONFLICT) return await reply.code(status).send({ error });

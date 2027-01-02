@@ -129,7 +129,7 @@ test('only these routes work without signing in, every other one is closed, whoe
 });
 
 test('a route that somebody adds later is closed as well, and so is a server that knows nobody', async () => {
-  const config = { access: { section: 'system', level: 'sees' } } as const;
+  const config = { access: { section: 'system', level: 'sees', place: 'none' } } as const;
   for (const build of [() => buildPeopleApp(), () => buildApp({ readDatabaseTime: async () => '2027-01-01T10:00:00.000Z' })]) {
     app = await build();
     app.get('/api/later', { config }, () => 'later');

@@ -59,7 +59,7 @@ describe('a day of a venue', () => {
     const readDishSales = vi.fn<MorningOptions['readDishSales']>().mockResolvedValue({ count: 0, sales: [] });
     const server = await start({ readDishSales });
     await server.inject({ url: `/api/venues/${VENUE}/days/${DAY}/sales?${new URLSearchParams({ dishName: '100% & соль + вода' }).toString()}`, headers: AS_ANNA });
-    expect(readDishSales).toHaveBeenCalledWith(VENUE, DAY, { dishCode: null, dishName: '100% & соль + вода' });
+    expect(readDishSales.mock.lastCall?.slice(0, 3)).toEqual([VENUE, DAY, { dishCode: null, dishName: '100% & соль + вода' }]);
   });
 });
 

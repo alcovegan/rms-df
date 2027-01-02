@@ -1,6 +1,8 @@
+import type { Scope } from '@rms/domain';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
+import { venueInScope } from '../access/scope.ts';
 import { pointsOfSale, shiftCosts, shiftVersions, warehouses } from '../database/schema.ts';
 import { type CostedShift, describeShift } from '../sales/shift-reader.ts';
 
@@ -23,16 +25,16 @@ const IS_IN_FORCE = sql`not exists (
 
 /**
  * All shifts of these accounting days in the order of opening, with their sums and their costs. A shift knows both, so
- * nobody reads its sales for that.
+ * nobody reads its sales for that. Those without a venue only belong to the whole group.
  */
-export async function readDayShifts(transaction: NodePgDatabase, days: readonly string[], venueId?: string): Promise<DayShift[]> {
+export async function readDayShifts(transaction: NodePgDatabase, days: readonly string[], scope: Scope): Promise<DayShift[]> {
   const rows = await transaction
     .select({ version: shiftVersions, costs: shiftCosts, venueId: warehouses.venueId })
     .from(shiftVersions)
     .leftJoin(shiftCosts, eq(shiftCosts.shiftId, shiftVersions.shiftId))
     .leftJoin(pointsOfSale, eq(pointsOfSale.id, shiftVersions.pointOfSaleId))
     .leftJoin(warehouses, eq(warehouses.id, pointsOfSale.warehouseId))
-    .where(and(inArray(shiftVersions.accountingDay, [...days]), venueId === undefined ? undefined : eq(warehouses.venueId, venueId), IS_IN_FORCE))
+    .where(and(inArray(shiftVersions.accountingDay, [...days]), venueInScope(warehouses.venueId, scope), IS_IN_FORCE))
     .orderBy(asc(shiftVersions.openedAt), asc(shiftVersions.shiftId));
   return rows.flatMap(({ version, costs, venueId: owner }) => {
     const { accountingDay, id: versionId, closedAt, loadedAt } = version;

@@ -1,4 +1,4 @@
-import { DOCUMENT_KINDS } from '@rms/domain';
+import { DOCUMENT_KINDS, GIVEN_ROLES } from '@rms/domain';
 import { z } from 'zod';
 
 import { apiErrorSchema } from '../api-errors.ts';
@@ -306,6 +306,21 @@ const invitationEntrySchema = entrySchema.extend({
   lines: z.array(z.never()),
 });
 
+const auditedRoleSchema = z
+  .object({ role: z.enum(GIVEN_ROLES), wholeGroup: z.boolean(), cityNames: z.array(z.string()).readonly(), venueNames: z.array(z.string()).readonly() })
+  .nullable()
+  .describe('Names as they were at that moment, and only those of places that the reader sees: both lists may be empty also without the whole group. Null: no role');
+
+const roleEntrySchema = entrySchema.extend({
+  action: z.literal('role_changed'),
+  userId: z.uuid().describe('Whose role it is'),
+  name: z.string(),
+  earlier: auditedRoleSchema,
+  now: auditedRoleSchema,
+  byCommand: byCommandSchema,
+  lines: z.array(z.never()),
+});
+
 const passwordEntrySchema = entrySchema.extend({
   action: z.literal('password_set').describe('The person has chosen it with a link'),
   lines: z.array(z.never()),
@@ -314,7 +329,7 @@ const passwordEntrySchema = entrySchema.extend({
 export const auditLogSchema = z
   .object({
     entries: z
-      .array(z.discriminatedUnion('action', [documentEntrySchema, recipeEntrySchema, shiftEntrySchema, agreedPriceEntrySchema, orderEntrySchema, targetEntrySchema, shortageReviewEntrySchema, priceRiseReviewEntrySchema, additionEntrySchema, changeEntrySchema, personEntrySchema, personChangeEntrySchema, invitationEntrySchema, passwordEntrySchema]))
+      .array(z.discriminatedUnion('action', [documentEntrySchema, recipeEntrySchema, shiftEntrySchema, agreedPriceEntrySchema, orderEntrySchema, targetEntrySchema, shortageReviewEntrySchema, priceRiseReviewEntrySchema, additionEntrySchema, changeEntrySchema, personEntrySchema, personChangeEntrySchema, invitationEntrySchema, passwordEntrySchema, roleEntrySchema]))
       .describe('The last recorded first'),
     hasOlder: z.boolean().describe('Whether there are entries before the last one here'),
   })

@@ -2,7 +2,8 @@ import type { PeopleOptions } from '../../app.ts';
 import type { SignedInUser } from '../identify-user.ts';
 import { createToken } from '../token.ts';
 
-export const ANNA: SignedInUser = { id: '019b7000-0000-7000-8000-000000000501', name: 'Анна Волкова', position: 'управляющий', phone: '+79007654321', isOwner: false };
+/** An owner: tests that are about something else than access act as somebody who may do everything. */
+export const ANNA: SignedInUser = { id: '019b7000-0000-7000-8000-000000000501', name: 'Анна Волкова', position: 'управляющий', phone: '+79007654321', isOwner: true };
 export const ANNAS_SESSION = createToken();
 /** As if it had ended long ago. */
 export const NOBODYS_SESSION = createToken();

@@ -1,7 +1,8 @@
-import { agreedPriceInForce, decimal } from '@rms/domain';
+import { agreedPriceInForce, decimal, type Scope } from '@rms/domain';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
+import { mayUseWarehouse } from '../access/scope.ts';
 import type { VenueDay } from '../calendar-day.ts';
 import type { Database } from '../database/database.ts';
 import { agreedPrices, auditLog, purchaseOrderLines, purchaseOrders, warehouses } from '../database/schema.ts';
@@ -19,8 +20,8 @@ export type OrderRefusal =
 
 export type OrderOutcome = { readonly state: 'recorded' | 'repeated' } | Refused<OrderRefusal>;
 
-/** Records an order together with its entry of the audit log or nothing at all. The same one may be sent again. */
-export type RecordOrder = (order: OrderToRecord) => Promise<OrderOutcome>;
+/** Records an order together with its entry of the audit log or nothing at all. The same one may be sent again. A warehouse that is not in the scope is not found. */
+export type RecordOrder = (order: OrderToRecord, scope: Scope) => Promise<OrderOutcome>;
 
 export interface OrderRecorderOptions extends Pick<Database, 'inShortTransaction'> {
   readonly dayOf: VenueDay;
@@ -43,11 +44,12 @@ async function readPricesInForce(database: NodePgDatabase, supplierId: string, i
 }
 
 export function createOrderRecorder({ inShortTransaction, dayOf }: OrderRecorderOptions): RecordOrder {
-  return (order) =>
+  return (order, scope) =>
     inShortTransaction(async (transaction): Promise<OrderOutcome> => {
       const { id, supplierId, warehouseId, authorId, lines } = order;
       const itemIds = lines.map(({ stockItemId }) => stockItemId);
 
+      if (!(await mayUseWarehouse(transaction, warehouseId, scope))) return refuse('not_found');
       await waitForDocument(transaction, id);
       const earlier = await findOrder(transaction, id);
       if (earlier) return isSameOrder(earlier, order) ? { state: 'repeated' } : refuse('recorded_differently');

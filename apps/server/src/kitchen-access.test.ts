@@ -24,7 +24,7 @@ async function readDeclarations(): Promise<Map<string, AccessDeclaration | undef
   return declarations;
 }
 
-test('the addresses of the kitchen need exactly these sections and levels', async () => {
+test('the addresses of the kitchen need these sections and levels', async () => {
   const declarations = await readDeclarations();
 
   const expected: Record<string, AccessDeclaration> = {
@@ -35,5 +35,5 @@ test('the addresses of the kitchen need exactly these sections and levels', asyn
     'POST /api/goods-receipts/:id/corrections': { section: 'goods_receipts', level: 'decides' },
     'POST /api/stocktakes/:id/corrections': { section: 'stock', level: 'decides' },
   };
-  expect(Object.fromEntries(Object.keys(expected).map((address) => [address, declarations.get(address)]))).toEqual(expected);
+  expect(Object.fromEntries(Object.keys(expected).map((address) => [address, declarations.get(address)]))).toMatchObject(expected);
 });

@@ -5,8 +5,8 @@
  * Last updated: 2027-01-02
  * Status: active
  *
- * Purpose: gives scenarios and people the same data to work with: cities, venues, brands, legal entities, warehouses, people,
- *   goods, preparations, dishes with their prices and recipes, the tills that sell them, and suppliers with agreed prices.
+ * Purpose: gives scenarios and people the same data to work with: cities, venues, brands, legal entities, warehouses, people
+ *   with their roles, goods, preparations, dishes with their prices and recipes, the tills that sell them, and suppliers with agreed prices.
  * Why this exists: decisions are checked on three training groups, section 2 of the product description. M is a small group in one
  *   city, C a network in three. K is not ready.
  * When to use: on a clean system started by "pnpm dev", also if its first owner is there already, and once more when a newer version of RMS has added something to
@@ -23,7 +23,8 @@
  *   created.
  *   The only exception is this very group from an earlier version: people, stock items, dishes, recipes, points of sale,
  *   suppliers and agreed prices that it lacks are added, also if documents have been recorded already. So are phone numbers,
- *   the training password and the owner. Whoever has a number or a password already keeps it.
+ *   the training password, the owner and the roles. Whoever has a number, a password or a role already keeps it, and a role that an
+ *   owner has changed or taken away on the page is not given again.
  * Idempotency: the content is always the same, ids and dates too. A second run of a whole group is refused, see Safety.
  *
  * Usage:
@@ -67,7 +68,7 @@ const PROBLEMS: Readonly<Record<Exclude<FillResult['state'], 'filled' | 'complet
 /** Not a secret: nobody but the people of a training group has it. */
 const HOW_TO_SIGN_IN = `Пароль у всех людей группы один: ${TRAINING_PASSWORD}. Номера телефонов — в README.md, раздел «Вход».`;
 
-function describe({ users, stockItems, recipes = [], dishes = [], dishRecipes = [], pointsOfSale = [], suppliers = [], agreedPrices = [] }: MissingPart, accessCount: number): string {
+function describe({ users, stockItems, recipes = [], dishes = [], dishRecipes = [], pointsOfSale = [], suppliers = [], agreedPrices = [] }: MissingPart, accessCount: number, roleCount: number): string {
   const preparations = stockItems.filter(({ kind }) => kind === 'preparation');
   return [
     `людей — ${users.length}`,
@@ -79,6 +80,7 @@ function describe({ users, stockItems, recipes = [], dishes = [], dishRecipes = 
     `поставщиков — ${suppliers.length}`,
     `договорных цен — ${agreedPrices.length}`,
     `входов — ${accessCount}`,
+    `ролей — ${roleCount}`,
   ].join(', ');
 }
 
@@ -91,14 +93,14 @@ async function createGroup(letter: string | undefined, isExistingFine: boolean):
   switch (result.state) {
     case 'filled':
       console.log(
-        `Учебная группа ${name} создана: ${structure}, ${describe(group, group.access?.length ?? 0)}.`,
+        `Учебная группа ${name} создана: ${structure}, ${describe(group, group.access?.length ?? 0, group.roles?.length ?? 0)}.`,
       );
       if (result.hadPeople) console.log('Люди, которые уже были, остались как есть.');
       console.log(HOW_TO_SIGN_IN);
       return;
     case 'completed':
       console.log(
-        `Учебная группа ${name} уже была. Добавлено то, чего в ней не хватало: ${describe(result.added, result.accessCount)}.`,
+        `Учебная группа ${name} уже была. Добавлено то, чего в ней не хватало: ${describe(result.added, result.accessCount, result.roleCount)}.`,
       );
       if (result.accessCount > 0) console.log(HOW_TO_SIGN_IN);
       return;

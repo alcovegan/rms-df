@@ -4,15 +4,15 @@ import { z } from 'zod';
 
 import { answerDatabaseFailure, RECORDING_ERRORS } from '../api-errors.ts';
 import { CREATED, REFUSALS, REPEATED } from '../refusals.ts';
-import { userOf } from '../users/identify-user.ts';
+import { scopeOf, userOf } from '../users/identify-user.ts';
 import type { CorrectPrices } from './correction-store.ts';
 import { idSchema, priceCorrectionSchema, toCorrection } from './document-body.ts';
 import { correctedSchema } from './stock-schemas.ts';
 
 /** Whoever may record a document may also correct it. */
 const ADDRESSES = [
-  { kind: 'goods_receipt', url: '/api/goods-receipts/:id/corrections', access: { section: 'goods_receipts', level: 'decides' } },
-  { kind: 'stocktake', url: '/api/stocktakes/:id/corrections', access: { section: 'stock', level: 'decides' } },
+  { kind: 'goods_receipt', url: '/api/goods-receipts/:id/corrections', access: { section: 'goods_receipts', level: 'decides', place: 'venues' } },
+  { kind: 'stocktake', url: '/api/stocktakes/:id/corrections', access: { section: 'stock', level: 'decides', place: 'venues' } },
 ] as const satisfies readonly { readonly kind: MovementKind; readonly url: string; readonly access: object }[];
 
 export interface CorrectionsRouteOptions {
@@ -35,7 +35,7 @@ export const correctionsRoute: FastifyPluginAsyncZod<CorrectionsRouteOptions> = 
       async (request, reply) => {
         const about = { documentId: request.params.id, kind, authorId: userOf(request).id };
         try {
-          const outcome = await correctPrices(toCorrection(request.body, about));
+          const outcome = await correctPrices(toCorrection(request.body, about), scopeOf(request));
           if (outcome.state === 'refused') {
             const { status, error } = REFUSALS[outcome.reason];
             return await reply.code(status).send({ error });

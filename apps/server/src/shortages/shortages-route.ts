@@ -3,7 +3,7 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { answerDatabaseFailure, RECORDING_ERRORS } from '../api-errors.ts';
 import { addQuestion } from '../question-route.ts';
 import { CREATED, REFUSALS, REPEATED } from '../refusals.ts';
-import { userOf } from '../users/identify-user.ts';
+import { scopeOf, userOf } from '../users/identify-user.ts';
 import { shortageReviewSchema, toReview } from './review-body.ts';
 import type { RecordReview } from './review-store.ts';
 import type { ReadShortages } from './shortage-reader.ts';
@@ -17,9 +17,9 @@ export const shortagesRoute: FastifyPluginAsyncZod<ShortagesRouteOptions> = asyn
   addQuestion(app, {
     url: '/api/shortages',
     summary: 'What the counts have found missing and nobody has reviewed yet, by warehouse',
-    access: { section: 'stock', level: 'sees' },
+    access: { section: 'stock', level: 'sees', place: 'venues' },
     answer: shortagesSchema,
-    read: readShortages,
+    read: (request) => readShortages(scopeOf(request)),
   });
 };
 
@@ -31,7 +31,7 @@ export const reviewRoute: FastifyPluginAsyncZod<ReviewRouteOptions> = async (app
   app.post(
     '/api/shortage-reviews',
     {
-      config: { access: { section: 'stock', level: 'decides' } },
+      config: { access: { section: 'stock', level: 'decides', place: 'venues' } },
       schema: {
         summary: 'Records that nothing more is to be done about these shortages. Changes neither the stock nor its money. Safe to repeat with the same id',
         body: shortageReviewSchema,
@@ -41,7 +41,7 @@ export const reviewRoute: FastifyPluginAsyncZod<ReviewRouteOptions> = async (app
     async (request, reply) => {
       const { id } = request.body;
       try {
-        const outcome = await recordReview(toReview(request.body, userOf(request).id));
+        const outcome = await recordReview(toReview(request.body, userOf(request).id), scopeOf(request));
         if (outcome.state === 'refused') {
           const { status, error } = REFUSALS[outcome.reason];
           return await reply.code(status).send({ error });

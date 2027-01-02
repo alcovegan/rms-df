@@ -46,7 +46,7 @@ test.each([
   const { response, readAuditLog } = await ask('/api/audit-log', all);
 
   expect(response.json()).toEqual({ entries: all.slice(0, SHOWN), hasOlder });
-  expect(readAuditLog).toHaveBeenCalledWith(undefined);
+  expect(readAuditLog.mock.lastCall?.[0]).toBeUndefined();
 });
 
 test('the entries before a known one', async () => {
@@ -55,7 +55,7 @@ test('the entries before a known one', async () => {
   expect(response.statusCode).toBe(200);
   expect(response.headers['cache-control']).toBe('no-store');
   expect(response.json()).toMatchObject({ hasOlder: true });
-  expect(readAuditLog).toHaveBeenCalledWith(ID);
+  expect(readAuditLog.mock.lastCall?.[0]).toBe(ID);
 });
 
 test('before an entry that nobody knows there is nothing', async () => {

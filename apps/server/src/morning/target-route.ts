@@ -25,7 +25,7 @@ export const targetRoute: FastifyPluginAsyncZod<TargetRouteOptions> = async (app
   app.post(
     '/api/food-cost-targets',
     {
-      config: { access: { section: 'group_structure', level: 'decides' } },
+      config: { access: { section: 'group_structure', level: 'decides', place: 'group' } },
       schema: {
         summary: 'Sets the food cost target of a venue from yesterday on. Safe to repeat with the same id',
         body: foodCostTargetSchema,

@@ -12,9 +12,9 @@ function createServer() {
   return app;
 }
 
-test('a route with a section and a level is accepted', async () => {
+test('a route with a section, a level and a place is accepted', async () => {
   const app = createServer();
-  app.get('/api/menu', { config: { access: { section: 'menu', level: 'sees' } } }, () => 'menu');
+  app.get('/api/menu', { config: { access: { section: 'menu', level: 'sees', place: 'group' } } }, () => 'menu');
 
   expect((await app.inject('/api/menu')).statusCode).toBe(200);
 });
