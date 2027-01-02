@@ -193,6 +193,11 @@ export function measureCardRows(page: Page): Promise<Edges[]> {
     };
     const cards: Element[] = [];
     const visit = (element: Element): void => {
+      // It has no box of its own, so nobody could see it, but what is in it can be seen.
+      if (getComputedStyle(element).display === 'contents') {
+        for (const child of element.children) visit(child);
+        return;
+      }
       if (element.matches('a, button, input, select') || !element.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return;
       const isCard = isPainted(element) && element.getBoundingClientRect().height >= leastHeight;
       if (isCard) cards.push(element);
