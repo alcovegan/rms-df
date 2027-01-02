@@ -1,4 +1,4 @@
-import { PURCHASERS_OF_GROUP_C } from '../../support/access.js';
+import { ADDED_TO_GROUP_C, ADDITIONS_TO_GROUP_C } from '../../support/access.js';
 import { query, readRows, readTables } from '../../support/database.js';
 import { connectTill } from '../../support/exchange.js';
 import { allowStarts } from '../../support/fixtures.js';
@@ -53,11 +53,11 @@ test('`group:create C` brings 6 venues, 3 cities, 3 brands, 2 legal entities, 7 
   expect(double?.cityId, 'kitchen and bar are in the first city').toBe(first?.id);
   expect(new Set(ofVenue.find((own) => own.length === 2)?.map(({ legalEntityId }) => legalEntityId)).size).toBe(2);
   const people = await new StockApi(system.ports.server).users();
-  // Ticket 19 adds two more people to this group, and nobody else may appear.
-  const added = people.map(({ name }) => name).filter((name) => PURCHASERS_OF_GROUP_C.includes(name));
-  expect([[], PURCHASERS_OF_GROUP_C]).toContainEqual(added.toSorted((one, other) => one.localeCompare(other, 'ru')));
+  // Tickets 19 and 20 add people to this group, and nobody else may appear.
+  const added = people.map(({ name }) => name).filter((name) => ADDED_TO_GROUP_C.includes(name));
+  expect(ADDITIONS_TO_GROUP_C).toContainEqual(added.toSorted((one, other) => one.localeCompare(other, 'ru')));
   const positions = people
-    .filter(({ name }) => !PURCHASERS_OF_GROUP_C.includes(name))
+    .filter(({ name }) => !ADDED_TO_GROUP_C.includes(name))
     .map(({ position }) => position.split(',')[0] ?? '')
     .toSorted((one, other) => one.localeCompare(other, 'ru'));
   expect(positions).toEqual(['владелец', 'помощник управляющего', 'управляющий', 'управляющий']);

@@ -3,7 +3,7 @@ import { query, type Row } from '../../support/database.js';
 import { allowStarts } from '../../support/fixtures.js';
 import { mappingOf } from '../../support/json.js';
 import { addRows, copyRows, prepareOldDatabase } from '../../support/old-database.js';
-import { answerOf, changeRole, forVenues, grantOf, NOT_ALLOWED, signedInAs } from '../../support/roles.js';
+import { answerOf, changeRole, forVenues, grantOf, NOT_ALLOWED, roleShownIn, signedInAs } from '../../support/roles.js';
 import { expect, test } from '../../support/roles-system.js';
 import { DEFAULT_POINT_OF_SALE } from '../../support/sales-system.js';
 import { createProjectName, findFreePorts } from '../../support/system.js';
@@ -64,8 +64,14 @@ async function rolesOfGroup(access: Access): Promise<Record<string, unknown>> {
   const names = (places: unknown) => (Array.isArray(places) ? places.map((place) => String(mappingOf(place)['name'])) : []);
   return Object.fromEntries(
     users.map((user) => {
-      const role = user['role'] === null ? null : mappingOf(user['role']);
-      return [String(user['name']).split(' ')[0] ?? '', role && [role['role'], role['wholeGroup'], names(role['cities']), names(role['venues'])]];
+      const inShort = (one: unknown) => {
+        const role = mappingOf(one);
+        return [role['role'], role['wholeGroup'], names(role['cities']), names(role['venues'])];
+      };
+      // Since ticket 20 somebody of the group С has two roles: then there is a list of them.
+      const shown = roleShownIn(user);
+      const told = shown === null ? null : Array.isArray(shown) ? shown.map(inShort) : inShort(shown);
+      return [String(user['name']).split(' ')[0] ?? '', told];
     }),
   );
 }
