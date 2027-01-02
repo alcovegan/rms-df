@@ -77,6 +77,8 @@ export async function openPage(page: Page, url: string): Promise<void> {
     if (attempt === MAX_LOADS) throw new Error(`The network of this machine keeps changing, ${description}`);
     test.info().annotations.push({ type: 'network changed', description });
     await sleep(PAUSE_BETWEEN_LOADS_MS);
+    // The same address with a `#` in it is no new load for a browser: the blank page would stay as it is.
+    if (new URL(url).hash !== '') await page.goto('about:blank');
   }
 }
 
