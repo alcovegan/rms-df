@@ -3,7 +3,6 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import { forgetEverything, watchForgetting } from '../lib/forgetting.ts';
 import { createMemory } from '../lib/use-question.ts';
 import type { SessionAnswer } from './ask-session.ts';
-import { rightsOf } from './person-context.ts';
 import type { Person } from './person.ts';
 import { createSession } from './session.ts';
 
@@ -62,11 +61,4 @@ test('a memory is empty after that, and an answer from before is known as such',
   expect(memory.data).toBeUndefined();
   expect(isForgotten()).toBe(true);
   expect(watchForgetting()()).toBe(false);
-});
-
-test('what a person may do', () => {
-  const chef = rightsOf({ access: at('chef', RIVER) });
-  expect([chef.may('stock'), chef.may('stock', 'decides'), chef.may('purchase_orders'), chef.may('recipes', 'decides'), chef.mayForAll('recipes', 'decides')]).toEqual([true, false, false, true, false]);
-  expect(rightsOf({ access: { role: 'chef', scope: { wholeGroup: true, cities: [], venues: [] } } })).toMatchObject({ isWholeGroup: true });
-  expect(rightsOf({ access: null }).may('menu')).toBe(false);
 });

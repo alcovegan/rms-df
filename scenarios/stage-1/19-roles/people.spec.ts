@@ -1,5 +1,5 @@
 import { Access } from '../../support/access.js';
-import { addWithRole, answerOf, changeRole, forCities, forGroup, forVenues, hireWithRole, objectsIn, OWNER_ONLY, personInList, roleEntries, shownRole } from '../../support/roles.js';
+import { addWithRole, answerOf, changeRole, forCities, forGroup, forVenues, hireWithRole, objectsIn, OWNER_ONLY, personInList, roleEntries, roleInList, shownRole } from '../../support/roles.js';
 import { expect, test } from '../../support/roles-system.js';
 
 /** Whom somebody who is no owner sees in «Сотрудники». */
@@ -23,8 +23,8 @@ test('a manager sees those whose role works in the own venue, and no number of a
     expect.soft(reply.text.includes(person.phone) || reply.text.includes(person.name), person.name).toBe(false);
   }
   // Of the places of another one only those in the own scope.
-  expect((await personInList(access, manager.token, both))?.['role']).toEqual(shownRole('manager', { venues: [a1.venue] }));
-  expect((await personInList(access, owner, both))?.['role']).toMatchObject({ role: 'manager', venues: expect.arrayContaining([a1.venue, b1.venue]) });
+  expect(await roleInList(access, manager.token, both)).toEqual(shownRole('manager', { venues: [a1.venue] }));
+  expect(await roleInList(access, owner, both)).toMatchObject({ role: 'manager', venues: expect.arrayContaining([a1.venue, b1.venue]) });
   expect(reply.text).not.toContain(b1.venue.name);
 
   const assistant = await hireWithRole(access, forVenues('assistant_manager', a1.venue));
