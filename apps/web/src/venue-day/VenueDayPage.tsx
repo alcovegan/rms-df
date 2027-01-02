@@ -11,6 +11,7 @@ import { decodeId } from '@/lib/decode-id.ts';
 import { formatPlainPercent } from '@/lib/format.ts';
 import { type Memory, useQuestion } from '@/lib/use-question.ts';
 import { cn } from '@/lib/utils.ts';
+import { useRights } from '@/session/person-context.ts';
 import { countReceipts, formatDay, formatMoney, formatTime } from '@/shifts/format.ts';
 import { useAddress } from '@/use-address.ts';
 
@@ -31,6 +32,7 @@ function OneDay({ venueId, day }: { readonly venueId: string; readonly day: stri
   const memory = useMemo((): Memory<VenueDay | null> => ({ data: undefined }), []);
   const ask = useCallback(() => askVenueDay(fetch, venueId, day), [venueId, day]);
   const { state, data, now } = useQuestion(memory, ask);
+  const { mayForAll } = useRights();
   const isDown = state === 'server-down' || state === 'database-down';
 
   return (
@@ -57,7 +59,7 @@ function OneDay({ venueId, day }: { readonly venueId: string; readonly day: stri
               </p>
             )}
           </div>
-          {data && (
+          {data && mayForAll('group_structure', 'decides') && (
             <AppLink href={planAddress(data.venue.id)} className={cn(secondButton, 'min-h-11 text-[15px]')}>
               {data.target === null ? texts.chooseTarget : texts.changeTarget}
             </AppLink>

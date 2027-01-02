@@ -1,7 +1,7 @@
 import { ClipboardList } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 
-import { AGREED_PRICE_ADDRESS, NEW_ORDER_ADDRESS } from '@/addresses.ts';
+import { AGREED_PRICE_ADDRESS, NEW_ORDER_ADDRESS, RECEIPT_ADDRESS } from '@/addresses.ts';
 import { AppLink } from '@/components/AppLink.tsx';
 import { ConnectionNotice } from '@/components/ConnectionNotice.tsx';
 import { EmptyCard } from '@/components/EmptyCard.tsx';
@@ -10,8 +10,9 @@ import { PageHeading } from '@/components/PageHeading.tsx';
 import { Card } from '@/components/ui/card.tsx';
 import { mainButton, secondButton } from '@/lib/button-look.ts';
 import { formatMoment } from '@/lib/format.ts';
-import { type Memory, PAUSE_MS, useQuestion } from '@/lib/use-question.ts';
+import { createMemory, PAUSE_MS, useQuestion } from '@/lib/use-question.ts';
 import { cn } from '@/lib/utils.ts';
+import { useRights } from '@/session/person-context.ts';
 import { formatPrice, formatQuantity } from '@/stock/format.ts';
 
 import { askOffAgreement, askOrders, type OffAgreementReceipt, type OffAgreementReport, type Order, type OrdersReport, pauseOfOrders } from './ask-orders.ts';
@@ -20,8 +21,8 @@ import { NoSuppliers } from './NoSuppliers.tsx';
 import { OrderCard } from './OrderCard.tsx';
 import { nothingOrderedText, purchasesTexts as texts } from './texts.ts';
 
-const ordersMemory: Memory<OrdersReport> = { data: undefined };
-const offAgreementMemory: Memory<OffAgreementReport> = { data: undefined };
+const ordersMemory = createMemory<OrdersReport>();
+const offAgreementMemory = createMemory<OffAgreementReport>();
 const askForOrders = () => askOrders(fetch);
 const askForOffAgreement = () => askOffAgreement(fetch);
 const askForSuppliers = () => askSuppliers(fetch);
@@ -37,21 +38,26 @@ const SHOWN_AT_ONCE = 20;
  * The cards stand right in `main`, without a box around those of one part: a part is what stands between two headings.
  */
 export function PurchasesPage() {
-  const orders = useQuestion(ordersMemory, askForOrders, pauseOfOrders);
-  const offAgreement = useQuestion(offAgreementMemory, askForOffAgreement);
-  const suppliers = useQuestion(suppliersMemory, askForSuppliers, pauseOfSuppliers);
+  const { may } = useRights();
+  const [seesOrders, seesReceipts, seesPrices] = [may('purchase_orders'), may('goods_receipts'), may('suppliers')];
+  const orders = useQuestion(ordersMemory, seesOrders ? askForOrders : undefined, pauseOfOrders);
+  const offAgreement = useQuestion(offAgreementMemory, seesReceipts ? askForOffAgreement : undefined);
+  const suppliers = useQuestion(suppliersMemory, seesPrices ? askForSuppliers : undefined, pauseOfSuppliers);
+  // Whoever receives goods without seeing the stock has no other way there.
+  const isReceiver = may('goods_receipts', 'decides') && !may('stock');
   // All answers come from the same server, so one trouble is told once.
   const down = [orders.state, offAgreement.state, suppliers.state].find((state) => state === 'server-down' || state === 'database-down');
-  const isLoaded = orders.data !== undefined && offAgreement.data !== undefined && suppliers.data !== undefined;
+  // A part that is closed to the person is neither waited for nor missed.
+  const isLoaded = (!seesOrders || orders.data !== undefined) && (!seesReceipts || offAgreement.data !== undefined) && (!seesPrices || suppliers.data !== undefined);
   const all = orders.data?.orders ?? [];
   const receipts = offAgreement.data?.receipts ?? [];
   const waiting = all.filter(({ state }) => state === 'waiting');
   const received = all.filter(({ state }) => state === 'received');
-  const hasSuppliers = suppliers.data !== undefined && suppliers.data.suppliers.length > 0;
+  const hasSuppliers = !seesPrices || (suppliers.data !== undefined && suppliers.data.suppliers.length > 0);
 
   return (
     <>
-      <PageHeading explanation={isLoaded && hasSuppliers && texts.explanation}>{texts.heading}</PageHeading>
+      <PageHeading explanation={isLoaded && hasSuppliers && (seesOrders ? texts.explanation : isReceiver && texts.receiverExplanation)}>{texts.heading}</PageHeading>
       <div aria-live="polite" className="empty:hidden">
         {(down === 'server-down' || down === 'database-down') && <ConnectionNotice state={down}>{isLoaded && texts.olderData}</ConnectionNotice>}
       </div>
@@ -59,15 +65,24 @@ export function PurchasesPage() {
       {isLoaded && !hasSuppliers && !down && <NoSuppliers />}
       {isLoaded && hasSuppliers && (
         <div className="flex flex-col gap-2 sm:flex-row">
-          <AppLink href={NEW_ORDER_ADDRESS} className={mainButton}>
-            {texts.order}
-          </AppLink>
-          <AppLink href={AGREED_PRICE_ADDRESS} className={secondButton}>
-            {texts.agree}
-          </AppLink>
+          {isReceiver && (
+            <AppLink href={RECEIPT_ADDRESS} className={mainButton}>
+              {texts.toReceipt}
+            </AppLink>
+          )}
+          {seesOrders && (
+            <AppLink href={NEW_ORDER_ADDRESS} className={mainButton}>
+              {texts.order}
+            </AppLink>
+          )}
+          {seesPrices && (
+            <AppLink href={AGREED_PRICE_ADDRESS} className={secondButton}>
+              {texts.agree}
+            </AppLink>
+          )}
         </div>
       )}
-      {isLoaded && hasSuppliers && all.length === 0 && !down && (
+      {isLoaded && seesOrders && hasSuppliers && all.length === 0 && !down && (
         <EmptyCard Icon={ClipboardList} heading={nothingOrderedText.heading}>
           {nothingOrderedText.explanation}
         </EmptyCard>

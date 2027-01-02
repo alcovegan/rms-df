@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const cityNameSchema = z.string().nullable().describe('Null if it belongs to no venue, and if the group has only one city');
+export const cityNameSchema = z.string().nullable().describe('Null if it belongs to no venue, and if everything that the person sees is in one city');
 
 export const placeSchema = z.object({
   warehouseId: z.uuid(),

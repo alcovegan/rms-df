@@ -130,7 +130,7 @@ export async function buildApp({ logger = false, readDatabaseTime, version, shif
     '/api/openapi.json',
     {
       schema: { hide: true, response: { 200: openapiDescriptionSchema } },
-      config: { access: { section: 'system', level: 'sees' }, isOpen: true },
+      config: { access: { section: 'system', level: 'sees', place: 'none' }, isOpen: true },
     },
     () => ({ openapi: OPENAPI_VERSION, ...app.swagger() }),
   );

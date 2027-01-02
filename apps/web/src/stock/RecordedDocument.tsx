@@ -7,6 +7,7 @@ import { mainButton, secondButton } from '@/lib/button-look.ts';
 import { formatDayAndTime } from '@/lib/format.ts';
 import { ComparedReceipt } from '@/purchases/ComparedReceipt.tsx';
 import { orderChoiceTexts } from '@/purchases/texts.ts';
+import { useRights } from '@/session/person-context.ts';
 
 import type { RecordedRow } from './ask-stock.ts';
 import { describeCountedAfter } from './describe-arrival.ts';
@@ -18,7 +19,8 @@ import { arrivalTexts, documentTexts, formTexts } from './texts.ts';
 interface RecordedDocumentProps {
   readonly kind: DocumentKind;
   readonly sent: SentDocument;
-  readonly items: readonly RecordedRow[];
+  /** Undefined for somebody who does not see the stock: then there is nothing to tell but that it is recorded. */
+  readonly items?: readonly RecordedRow[] | undefined;
   /** The goods came before the moment of the recording. */
   readonly isEarlier: boolean;
   readonly onNext: () => void;
@@ -29,19 +31,23 @@ export function RecordedDocument({ kind, sent, items, isEarlier, onNext }: Recor
   const { recorded, next } = documentTexts[kind];
   const { id, purchaseOrderId, happenedAt } = sent.body;
   const [now] = useState(() => new Date());
+  const { may } = useRights();
+  const mayOrder = may('purchase_orders');
   return (
     <RecordedCard
       heading={recorded}
-      more={purchaseOrderId && <ComparedReceipt orderId={purchaseOrderId} documentId={id} />}
+      more={purchaseOrderId && mayOrder && <ComparedReceipt orderId={purchaseOrderId} documentId={id} />}
       actions={
         <>
           <button type="button" onClick={onNext} className={mainButton}>
             {next}
           </button>
-          <AppLink href={STOCK_ADDRESS} className={secondButton}>
-            {formTexts.openStock}
-          </AppLink>
-          {purchaseOrderId && (
+          {may('stock') && (
+            <AppLink href={STOCK_ADDRESS} className={secondButton}>
+              {formTexts.openStock}
+            </AppLink>
+          )}
+          {(purchaseOrderId || !may('stock')) && (
             <AppLink href={PURCHASES_ADDRESS} className={secondButton}>
               {orderChoiceTexts.openPurchases}
             </AppLink>
@@ -54,14 +60,16 @@ export function RecordedDocument({ kind, sent, items, isEarlier, onNext }: Recor
           {arrivalTexts.came} {formatDayAndTime(happenedAt, now)}
         </p>
       )}
-      <RecordedItems>
-        {items.map((item) => (
-          <RecordedItem key={item.stockItemId} name={item.name} note={item.countedAfter ? describeCountedAfter(item.countedAfter, now) : undefined}>
-            <ItemChange kind={kind} sent={sent} item={item} />
-          </RecordedItem>
-        ))}
-      </RecordedItems>
-      {kind === 'goods_receipt' && !purchaseOrderId && <p className="text-[15px] text-pretty">{orderChoiceTexts.recordedOffAgreement}</p>}
+      {items && (
+        <RecordedItems>
+          {items.map((item) => (
+            <RecordedItem key={item.stockItemId} name={item.name} note={item.countedAfter ? describeCountedAfter(item.countedAfter, now) : undefined}>
+              <ItemChange kind={kind} sent={sent} item={item} />
+            </RecordedItem>
+          ))}
+        </RecordedItems>
+      )}
+      {kind === 'goods_receipt' && !purchaseOrderId && mayOrder && <p className="text-[15px] text-pretty">{orderChoiceTexts.recordedOffAgreement}</p>}
     </RecordedCard>
   );
 }

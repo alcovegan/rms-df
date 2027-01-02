@@ -10,6 +10,7 @@ import { PageHeading } from '@/components/PageHeading.tsx';
 import { mainButton } from '@/lib/button-look.ts';
 import type { QuestionView } from '@/lib/use-question.ts';
 import { cn } from '@/lib/utils.ts';
+import { useRights } from '@/session/person-context.ts';
 
 import type { Morning } from './ask-morning.ts';
 import { partsOf } from './parts.ts';
@@ -29,10 +30,12 @@ export function InsteadOfPart({ grouping, view: { state, data }, heading, loadin
   // An older answer may not have it yet, and an earlier server tells nothing about parts at all.
   const isUnknown = state === 'answered' && data !== undefined && partsOf(data, grouping) !== undefined;
   const unknown = unknownPartTexts[grouping];
+  const { isWholeGroup } = useRights();
+  const all = isWholeGroup ? partTexts.wholeGroup : partTexts.ownVenues;
   return (
     <>
       <div>
-        {!isUnknown && <BackLink href={MORNING_ADDRESS}>{partTexts.wholeGroup}</BackLink>}
+        {!isUnknown && <BackLink href={MORNING_ADDRESS}>{all}</BackLink>}
         <PageHeading>{heading}</PageHeading>
       </div>
       <div aria-live="polite" className="empty:hidden">
@@ -41,10 +44,10 @@ export function InsteadOfPart({ grouping, view: { state, data }, heading, loadin
       {isUnknown && (
         <>
           <EmptyCard Icon={FileQuestionMark} heading={unknown.heading}>
-            {unknown.explanation}
+            {isWholeGroup ? unknown.explanation : unknown.inOwnVenues}
           </EmptyCard>
           <AppLink href={MORNING_ADDRESS} className={cn(mainButton, 'sm:self-start')}>
-            {partTexts.wholeGroup}
+            {all}
           </AppLink>
         </>
       )}

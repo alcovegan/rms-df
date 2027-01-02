@@ -14,14 +14,22 @@ import { dayTexts as texts, documentNames } from './texts.ts';
 /** What the dishes have taken, and what had brought that into the stock. */
 export function DayItems({ day: { items, causes, revenueWithoutCost }, now }: { readonly day: VenueDay; readonly now: Date }) {
   const causeOf = new Map(causes.map((cause) => [cause.stockItemId, cause]));
+  const isOpenable = items.some(({ documents }) => documents !== undefined);
+  const explanation = [isOpenable && texts.itemsAdvice, findMissingPart(revenueWithoutCost) !== undefined && texts.onlyKnownItems].filter(Boolean).join(' ');
   return (
-    <Section heading={texts.items} explanation={`${texts.itemsAdvice}${findMissingPart(revenueWithoutCost) === undefined ? '' : ` ${texts.onlyKnownItems}`}`}>
+    <Section heading={texts.items} explanation={explanation}>
       <ul>
-        {items.map((item) => (
-          <Openable key={item.stockItemId} row={<ItemFigures item={item} cause={causeOf.get(item.stockItemId)} />}>
-            {() => <Documents item={item} now={now} />}
-          </Openable>
-        ))}
+        {items.map((item) => {
+          const { stockItemId, documents } = item;
+          const figures = <ItemFigures item={item} cause={causeOf.get(stockItemId)} />;
+          // Without the documents there is nothing to open.
+          if (!documents) return <li key={stockItemId} className="px-3 py-3 not-first:border-t">{figures}</li>;
+          return (
+            <Openable key={stockItemId} row={figures}>
+              {() => <Documents item={item} documents={documents} now={now} />}
+            </Openable>
+          );
+        })}
       </ul>
     </Section>
   );
@@ -48,7 +56,7 @@ function ItemFigures({ item: { name, unit, quantity, cost, averagePrice }, cause
   );
 }
 
-function Documents({ item: { documents, hasEarlierDocuments, unit }, now }: { readonly item: DayItem; readonly now: Date }) {
+function Documents({ item: { hasEarlierDocuments, unit }, documents, now }: { readonly item: DayItem; readonly documents: readonly BroughtDocument[]; readonly now: Date }) {
   if (documents.length === 0) return <p className="py-2 text-muted-foreground">{texts.noDocuments}</p>;
   return (
     <>

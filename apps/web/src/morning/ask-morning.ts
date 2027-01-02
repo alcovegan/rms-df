@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { askServer, type ServerAnswer } from '../lib/ask-server.ts';
 import { exactNumberSchema } from '../lib/exact-number.ts';
-import { type Memory, PAUSE_MS } from '../lib/use-question.ts';
+import { createMemory, PAUSE_MS } from '../lib/use-question.ts';
 import { DISH_PROBLEMS } from '../shifts/ask-shift.ts';
 import { exchangeSchema } from '../shifts/ask-shifts.ts';
 import { unitSchema } from '../stock/units.ts';
@@ -93,7 +93,7 @@ export function askMorning(request: typeof fetch): Promise<ServerAnswer<Morning>
 }
 
 /** The page of the target knows from it what the venue is called. */
-export const morningMemory: Memory<Morning> = { data: undefined };
+export const morningMemory = createMemory<Morning>();
 
 const MANY_VENUES = 5;
 const PAUSE_OF_MANY_MS = 15_000;

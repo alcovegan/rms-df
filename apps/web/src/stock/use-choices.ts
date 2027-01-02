@@ -1,15 +1,17 @@
 import { useEffect, useState } from 'react';
 
 import type { ServerAnswer } from '@/lib/ask-server.ts';
+import { watchForgetting } from '@/lib/forgetting.ts';
+import { useIsHeld } from '@/lib/held.ts';
 import { keepAsking } from '@/lib/keep-asking.ts';
-import { type Memory, PAUSE_MS } from '@/lib/use-question.ts';
+import { createMemory, PAUSE_MS } from '@/lib/use-question.ts';
 
 import { askChoices, type Choices, isComplete } from './ask-stock.ts';
 
 /** Warehouses and items change rarely. */
 const USUAL_PAUSE_MS = 15_000;
 /** All forms use the same lists. */
-const memory: Memory<Choices> = { data: undefined };
+const memory = createMemory<Choices>();
 
 export interface ChoicesView {
   readonly state: ServerAnswer<Choices>['state'] | 'loading';
@@ -23,11 +25,15 @@ export interface ChoicesView {
  */
 export function useChoices(isOutdated: boolean): ChoicesView {
   const [view, setView] = useState<ChoicesView>(() => ({ state: 'loading', choices: memory.data }));
+  const isHeld = useIsHeld();
   useEffect(() => {
+    if (isHeld) return undefined;
+    const isForgotten = watchForgetting();
     let isSettled = false;
     return keepAsking({
       ask: () => askChoices(fetch),
       onAnswer: (answer) => {
+        if (isForgotten()) return;
         const isNew = answer.state === 'answered' && JSON.stringify(answer.data) !== JSON.stringify(memory.data);
         if (isNew) memory.data = answer.data;
         if (isNew || !isSettled) setView({ state: answer.state, choices: memory.data });
@@ -36,6 +42,6 @@ export function useChoices(isOutdated: boolean): ChoicesView {
       pauseAfter: () => (isSettled ? USUAL_PAUSE_MS : PAUSE_MS),
       page: document,
     });
-  }, [isOutdated]);
+  }, [isOutdated, isHeld]);
   return view;
 }

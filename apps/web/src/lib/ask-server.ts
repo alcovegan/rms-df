@@ -43,7 +43,8 @@ export async function askServer<T>(
     if (whenNotFound !== undefined && notFoundSchema.safeParse(body).success) return { state: 'answered', data: whenNotFound };
     if (whenSignedOut !== undefined && signedOutSchema.safeParse(body).success) return { state: 'answered', data: whenSignedOut };
     if (whenOver !== undefined && overSchema.safeParse(body).success) return { state: 'answered', data: whenOver };
-    reportIdentityRefusal(body);
+    // Whoever may not see this any more gets another page at once. Until then nobody has to read that the server is away.
+    await reportIdentityRefusal(body);
     databaseDownSchema.parse(body);
     return { state: 'database-down' };
   } catch {

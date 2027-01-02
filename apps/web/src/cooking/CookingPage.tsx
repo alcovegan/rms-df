@@ -2,7 +2,8 @@ import { useCallback, useEffect, useSyncExternalStore } from 'react';
 
 import { PageHeading } from '@/components/PageHeading.tsx';
 import { usePersonalForm } from '@/forms/personal-forms.ts';
-import { type Memory, PAUSE_MS, type QuestionView, useQuestion } from '@/lib/use-question.ts';
+import { useIsHeld } from '@/lib/held.ts';
+import { createMemory, PAUSE_MS, type QuestionView, useQuestion } from '@/lib/use-question.ts';
 import { askPreparations, preparationsMemory, type PreparationsReport } from '@/recipes/ask-preparations.ts';
 import { NoPreparations } from '@/recipes/NoPreparations.tsx';
 import { isComplete } from '@/stock/ask-stock.ts';
@@ -17,7 +18,7 @@ import { isOutdated } from './outdated-recipe.ts';
 import { RecordedCooking } from './RecordedCooking.tsx';
 import { cookingFate, cookingTexts } from './texts.ts';
 
-const stockMemory: Memory<WarehouseReport> = { data: undefined };
+const stockMemory = createMemory<WarehouseReport>();
 const askRecipes = () => askPreparations(fetch);
 /** All recipes come every time, and that is a lot for the mobile internet. The server refuses an outdated one anyway. */
 const RECIPES_PAUSE_MS = 30_000;
@@ -63,11 +64,13 @@ function OpenCooking({ formState, recipes, stock }: OpenCookingProps) {
   const refusal = phase.name === 'editing' ? phase.refusal : undefined;
   const lists = useChoices(refusal === 'not_found');
   const { choices } = lists;
+  // How much there is was told to somebody with another role. What was typed stays.
+  const isHeld = useIsHeld();
   useSuggestedWarehouse(cookingForm.suggestWarehouse, choices);
 
   if (recipes.data?.preparations.length === 0) return <NoPreparations />;
   if (recipes.data && choices && isComplete(choices)) {
-    return <CookingFields form={cookingForm} formState={formState} choices={choices} report={recipes.data} recipesState={recipes.state} stock={stock} />;
+    return <CookingFields form={cookingForm} formState={formState} choices={choices} report={recipes.data} recipesState={recipes.state} stock={isHeld ? { ...stock, data: undefined } : stock} />;
   }
   return (
     <ChoicesTrouble state={lists.state === 'answered' ? recipes.state : lists.state} isGroupMissing={choices !== undefined && !isComplete(choices)}>

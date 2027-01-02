@@ -8,7 +8,7 @@ export type { ExactNumber } from '../lib/exact-number.ts';
 
 export const SHIFTS_URL = '/api/shifts';
 
-export const costingSchema = z.object({
+const costingSchema = z.object({
   /** «calculating»: what the shift is now has no costs yet. */
   state: z.enum(['calculated', 'calculating']),
   /** Of the sales whose cost is known. Null if none is. */
@@ -29,7 +29,7 @@ export const shiftSchema = z.object({
   closedAt: z.iso.datetime().nullable(),
   receiptCount: z.int(),
   total: exactNumberSchema,
-  /** The server always tells it. */
+  /** Not there for somebody who does not see what the dishes cost. */
   costing: costingSchema.optional(),
 });
 

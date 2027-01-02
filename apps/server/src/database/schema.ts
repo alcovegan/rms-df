@@ -1,4 +1,4 @@
-import { DOCUMENT_KINDS } from '@rms/domain';
+import { DOCUMENT_KINDS, GIVEN_ROLES, type GivenRole } from '@rms/domain';
 import { sql } from 'drizzle-orm';
 import {
   type AnyPgColumn,
@@ -252,6 +252,53 @@ export const userAccess = rms.table('user_access', {
   /** Only commands on the server make somebody an owner: the role of the server may not write here. */
   isOwner: boolean().notNull().default(false),
 });
+
+/**
+ * What somebody may do. Where stands in the two tables below, unless it is the whole group. Whoever has no row here and is no
+ * owner sees only themself. An owner needs none, and if there is one all the same, being an owner wins.
+ */
+export const userRoles = rms.table(
+  'user_roles',
+  {
+    id: id(),
+    /** One role for a person, until ticket 20 allows several: the places belong to the role and not to the person for that reason. */
+    userId: uuid()
+      .notNull()
+      .unique('user_roles_user_id')
+      .references(() => users.id),
+    role: text({ enum: GIVEN_ROLES }).notNull(),
+    /** Then it has no places. */
+    wholeGroup: boolean().notNull(),
+  },
+  (table) => [check('user_roles_role', sql`${table.role} in ('brand_manager', 'chef', 'purchasing_manager', 'buyer', 'manager', 'assistant_manager', 'accountant')`)],
+);
+
+/** The role works in every venue that stands in the city, also in one that opens later. */
+export const userRoleCities = rms.table(
+  'user_role_cities',
+  {
+    roleId: uuid()
+      .notNull()
+      .references(() => userRoles.id),
+    cityId: uuid()
+      .notNull()
+      .references(() => cities.id),
+  },
+  (table) => [primaryKey({ columns: [table.roleId, table.cityId] })],
+);
+
+export const userRoleVenues = rms.table(
+  'user_role_venues',
+  {
+    roleId: uuid()
+      .notNull()
+      .references(() => userRoles.id),
+    venueId: uuid()
+      .notNull()
+      .references(() => venues.id),
+  },
+  (table) => [primaryKey({ columns: [table.roleId, table.venueId] })],
+);
 
 /** Only of people who have chosen one. */
 export const userPasswords = rms.table('user_passwords', {
@@ -886,7 +933,7 @@ export const shiftCosts = rms.table('shift_costs', {
 
 export const DOCUMENT_ACTIONS = ['goods_receipt_recorded', 'stocktake_recorded', 'cooking_recorded', 'stock_count_recorded', 'price_corrected'] as const;
 export type DocumentAction = (typeof DOCUMENT_ACTIONS)[number];
-export const AUDIT_ACTIONS = [...DOCUMENT_ACTIONS, 'recipe_recorded', 'shift_corrected', 'agreed_price_recorded', 'purchase_order_recorded', 'food_cost_target_recorded', 'shortage_reviewed', 'price_rise_reviewed', 'structure_added', 'structure_changed', 'user_added', 'user_changed', 'invitation_given', 'password_set'] as const;
+export const AUDIT_ACTIONS = [...DOCUMENT_ACTIONS, 'recipe_recorded', 'shift_corrected', 'agreed_price_recorded', 'purchase_order_recorded', 'food_cost_target_recorded', 'shortage_reviewed', 'price_rise_reviewed', 'structure_added', 'structure_changed', 'user_added', 'user_changed', 'invitation_given', 'password_set', 'role_changed'] as const;
 
 interface AuditedItem {
   readonly name: string;
@@ -974,6 +1021,8 @@ export interface AuditedShortageReview {
     readonly stockItemId: string;
     readonly cost: string;
     readonly warehouseName: string;
+    /** Whoever reads the entry may see only some of the warehouses. Entries from before the roles do not have it. */
+    readonly warehouseId?: string;
     /** The last count of the shortage, ISO 8601 in UTC. */
     readonly countedAt: string;
   })[];
@@ -985,6 +1034,8 @@ export interface AuditedPriceRiseReview {
   readonly lines: (Pick<AuditedItem, 'name' | 'unit'> & {
     readonly stockItemId: string;
     readonly warehouseName: string;
+    /** As in `AuditedShortageReview`. */
+    readonly warehouseId?: string;
     readonly earlierPrice: string;
     readonly price: string;
     readonly extraCost: string;
@@ -1048,12 +1099,23 @@ interface MaybeByCommand {
   readonly byCommand?: true;
 }
 
+/** A role and where it works, by ids, as an owner sends it. */
+export interface RoleByIds {
+  readonly role: GivenRole;
+  readonly wholeGroup: boolean;
+  /** Both empty for the whole group, otherwise at least one of them is not. */
+  readonly cityIds: readonly string[];
+  readonly venueIds: readonly string[];
+}
+
 export interface AuditedPerson extends MaybeByCommand {
   /** Under this id somebody was added. The same person sent again is recognised by it, also after a correction. */
   readonly addedUserId: string;
   readonly name: string;
   readonly position: string;
   readonly phone: string;
+  /** The role that came along with them. Only there to recognise the same person sent again, `role_changed` tells people about it. */
+  readonly sentRole?: RoleByIds;
   readonly lines: readonly never[];
 }
 
@@ -1081,6 +1143,22 @@ export interface AuditedPassword {
   readonly lines: readonly never[];
 }
 
+/** With the names of the places as they were at that moment, in the order of the ids. */
+export interface AuditedRole extends RoleByIds {
+  readonly cityNames: readonly string[];
+  readonly venueNames: readonly string[];
+}
+
+export interface AuditedRoleChange extends MaybeByCommand {
+  /** Whose role it is. */
+  readonly userId: string;
+  readonly name: string;
+  /** Null: none. */
+  readonly earlier: AuditedRole | null;
+  readonly now: AuditedRole | null;
+  readonly lines: readonly never[];
+}
+
 /** Who did what and when. The database lets the server only add and read. */
 export const auditLog = rms.table(
   'audit_log',
@@ -1094,13 +1172,13 @@ export const auditLog = rms.table(
     action: text({ enum: AUDIT_ACTIONS }).notNull(),
     /** Empty for everything that is no document of the stock: a recipe, a shift, an agreed price, an order, a food cost target, a review, a part of the structure and everything about the people. */
     documentId: uuid().references(() => documents.id),
-    content: jsonb().$type<AuditedDocument | AuditedRecipe | AuditedShift | AuditedAgreedPrice | AuditedOrder | AuditedFoodCostTarget | AuditedShortageReview | AuditedPriceRiseReview | AuditedAddition | AuditedChange | AuditedPerson | AuditedPersonChange | AuditedInvitation | AuditedPassword>().notNull(),
+    content: jsonb().$type<AuditedDocument | AuditedRecipe | AuditedShift | AuditedAgreedPrice | AuditedOrder | AuditedFoodCostTarget | AuditedShortageReview | AuditedPriceRiseReview | AuditedAddition | AuditedChange | AuditedPerson | AuditedPersonChange | AuditedInvitation | AuditedPassword | AuditedRoleChange>().notNull(),
   },
   (table) => [
     unique('audit_log_entry_order').on(table.entryOrder),
     check(
       'audit_log_document',
-      sql`(${table.action} in ('recipe_recorded', 'shift_corrected', 'agreed_price_recorded', 'purchase_order_recorded', 'food_cost_target_recorded', 'shortage_reviewed', 'price_rise_reviewed', 'structure_added', 'structure_changed', 'user_added', 'user_changed', 'invitation_given', 'password_set')) = (${table.documentId} is null)`,
+      sql`(${table.action} in ('recipe_recorded', 'shift_corrected', 'agreed_price_recorded', 'purchase_order_recorded', 'food_cost_target_recorded', 'shortage_reviewed', 'price_rise_reviewed', 'structure_added', 'structure_changed', 'user_added', 'user_changed', 'invitation_given', 'password_set', 'role_changed')) = (${table.documentId} is null)`,
     ),
     check('audit_log_user', sql`${table.userId} is not null or ${table.action} = 'shift_corrected'`),
   ],

@@ -17,7 +17,8 @@ interface WarehouseCardProps<One> {
   /** Keys of those that were chosen until they have changed. */
   readonly changed: readonly string[];
   readonly now: Date;
-  readonly onChoose: (some: readonly One[], isChosen: boolean) => void;
+  /** Undefined for somebody who may only look. */
+  readonly onChoose: ((some: readonly One[], isChosen: boolean) => void) | undefined;
 }
 
 export function WarehouseCard<One>({ warehouse: { warehouseName, venueName, cityName, worth, items }, keyOf, Row, chosen, changed, now, onChoose }: WarehouseCardProps<One>) {
@@ -31,11 +32,11 @@ export function WarehouseCard<One>({ warehouse: { warehouseName, venueName, city
         {around !== '' && <p className="min-w-0 text-muted-foreground wrap-anywhere">{around}</p>}
         {worth !== undefined && <p className="num ml-auto text-lg leading-snug font-medium tracking-tight">{worth}</p>}
       </div>
-      {items.length > 1 && <ChooseAll state={count === 0 ? 'none' : count < items.length ? 'some' : 'all'} onChoose={(isChosen) => onChoose(items, isChosen)} />}
-      <ul className={cn('divide-y', items.length > 1 ? 'border-t' : 'mt-2')}>
+      {items.length > 1 && onChoose && <ChooseAll state={count === 0 ? 'none' : count < items.length ? 'some' : 'all'} onChoose={(isChosen) => onChoose(items, isChosen)} />}
+      <ul className={cn('divide-y', items.length > 1 && onChoose ? 'border-t' : 'mt-2')}>
         {items.map((one) => {
           const key = keyOf(one);
-          return <Row key={key} one={one} inWarehouse={items} isChosen={chosen.has(key)} hasChanged={changed.includes(key)} now={now} onChoose={(isChosen) => onChoose([one], isChosen)} />;
+          return <Row key={key} one={one} inWarehouse={items} isChosen={chosen.has(key)} hasChanged={changed.includes(key)} now={now} onChoose={onChoose && ((isChosen) => onChoose([one], isChosen))} />;
         })}
       </ul>
     </Card>

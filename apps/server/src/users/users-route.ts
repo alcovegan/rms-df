@@ -1,11 +1,11 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
-import { answerDatabaseFailure, RECORDING_ERRORS, apiErrorSchema } from '../api-errors.ts';
+import { answerDatabaseFailure, RECORDING_ERRORS } from '../api-errors.ts';
 import { addQuestion } from '../question-route.ts';
 import { CREATED, REFUSALS, REPEATED } from '../refusals.ts';
 import { idSchema } from '../stock/document-body.ts';
-import { requireOwner, userOf } from './identify-user.ts';
+import { userOf, viewOf } from './identify-user.ts';
 import type { InvitationStore } from './invitation-store.ts';
 import { correctedPersonSchema, invitationSchema, newPersonSchema, recordedPersonSchema, usersSchema } from './people-schemas.ts';
 import type { PersonEditor } from './person-store.ts';
@@ -18,30 +18,29 @@ export interface UsersRouteOptions {
 export const usersRoute: FastifyPluginAsyncZod<UsersRouteOptions> = async (app, { readUsers }) => {
   addQuestion(app, {
     url: '/api/users',
-    summary: 'Everybody who works here, and whether they can sign in',
-    access: { section: 'employees_and_roles', level: 'sees' },
+    summary: 'Everybody who works in a venue of the person, and for an owner everybody, with their role and whether they can sign in',
+    access: { section: 'employees_and_roles', level: 'sees', place: 'venues' },
     answer: usersSchema,
-    read: async () => ({ users: await readUsers() }),
+    read: async (request) => ({ users: await readUsers(viewOf(request)) }),
   });
 };
 
 export type PeopleRouteOptions = PersonEditor & Pick<InvitationStore, 'giveInvitation'>;
 
-const DECIDES = { access: { section: 'employees_and_roles', level: 'decides' } } as const;
-const ERRORS = { ...RECORDING_ERRORS, 403: apiErrorSchema } as const;
+/** Until ticket 21 managers give no roles and links: with one for the owner they could sign in as them. */
+const ONLY_OWNER = { access: { section: 'employees_and_roles', level: 'decides', place: 'group' }, isOwnerOnly: true } as const;
 
-/** Until there are roles only an owner gets here: otherwise an assistant could make a link for the owner and sign in as them. */
+/** Adding and correcting people, with their roles, and giving them links. */
 export const peopleRoute: FastifyPluginAsyncZod<PeopleRouteOptions> = async (app, { addPerson, correctPerson, giveInvitation }) => {
-  requireOwner(app);
   app.addHook('onRequest', async (_request, reply) => void reply.header('cache-control', 'no-store'));
   app.post(
     '/api/users',
     {
-      config: DECIDES,
+      config: ONLY_OWNER,
       schema: {
         summary: 'Adds a person. Safe to repeat with the same id',
         body: newPersonSchema,
-        response: { [CREATED]: recordedPersonSchema, [REPEATED]: recordedPersonSchema, ...ERRORS },
+        response: { [CREATED]: recordedPersonSchema, [REPEATED]: recordedPersonSchema, ...RECORDING_ERRORS },
       },
     },
     async (request, reply) => {
@@ -59,12 +58,12 @@ export const peopleRoute: FastifyPluginAsyncZod<PeopleRouteOptions> = async (app
   app.put(
     '/api/users/:id',
     {
-      config: DECIDES,
+      config: ONLY_OWNER,
       schema: {
         summary: 'Corrects a person. Changes nothing if it already is what is asked for',
         params: z.object({ id: idSchema }),
         body: correctedPersonSchema,
-        response: { [REPEATED]: recordedPersonSchema, ...ERRORS },
+        response: { [REPEATED]: recordedPersonSchema, ...RECORDING_ERRORS },
       },
     },
     async (request, reply) => {
@@ -82,12 +81,12 @@ export const peopleRoute: FastifyPluginAsyncZod<PeopleRouteOptions> = async (app
   app.post(
     '/api/users/:id/invitations',
     {
-      config: DECIDES,
+      config: ONLY_OWNER,
       schema: {
         summary: 'Gives a link with which the person chooses a password. Earlier links of this person stop working',
         params: z.object({ id: idSchema }),
         body: z.object({}),
-        response: { [CREATED]: invitationSchema, ...ERRORS },
+        response: { [CREATED]: invitationSchema, ...RECORDING_ERRORS },
       },
     },
     async (request, reply) => {

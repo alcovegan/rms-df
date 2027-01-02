@@ -1,3 +1,5 @@
+import type { GivenRole } from '@rms/domain';
+
 import type * as tables from '../database/schema.ts';
 
 interface RecipeContent extends Omit<typeof tables.recipes.$inferInsert, 'id' | 'preparationId' | 'dishId'> {
@@ -28,6 +30,15 @@ export interface TrainingAccess {
   readonly isOwner?: boolean;
 }
 
+/** What somebody of the group may do, and where: at least one city or one venue. */
+export interface TrainingRole {
+  readonly userId: string;
+  readonly role: GivenRole;
+  /** By name, as the venues name their city. */
+  readonly cities?: readonly string[];
+  readonly venueIds?: readonly string[];
+}
+
 /** Known to everybody, and so are the numbers. Only the people of a training group have it. */
 export const TRAINING_PASSWORD = 'rms-training';
 
@@ -43,6 +54,8 @@ export interface TrainingGroup {
   readonly warehouses: readonly (typeof tables.warehouses.$inferInsert)[];
   readonly users: readonly (typeof tables.users.$inferInsert)[];
   readonly access?: readonly TrainingAccess[];
+  /** An owner needs none. */
+  readonly roles?: readonly TrainingRole[];
   /** Goods and preparations. */
   readonly stockItems: readonly (typeof tables.stockItems.$inferInsert)[];
   readonly recipes?: readonly TrainingRecipe[];
@@ -57,7 +70,7 @@ export interface TrainingGroup {
 
 type StoredRecipe = Pick<RecipeContent, 'id'>;
 /** A group as the database has it. Whatever a recipe there says, it is not written again. */
-export type StoredGroup = Omit<TrainingGroup, 'access' | 'recipes' | 'dishRecipes' | 'agreedPrices'> & {
+export type StoredGroup = Omit<TrainingGroup, 'access' | 'roles' | 'recipes' | 'dishRecipes' | 'agreedPrices'> & {
   readonly recipes?: readonly StoredRecipe[];
   readonly dishRecipes?: readonly StoredRecipe[];
   readonly agreedPrices?: readonly Pick<typeof tables.agreedPrices.$inferSelect, 'id'>[];
@@ -112,8 +125,8 @@ export function isStructureOf(stored: StoredGroup, group: TrainingGroup): boolea
 
 /**
  * Everything that a group from an earlier version of RMS does not have yet. Undefined if there is nothing to add or if the
- * structure is not exactly this group: then it is somebody's work. Of the access of its people only the database knows
- * what is missing, `training-access.ts` looks after it.
+ * structure is not exactly this group: then it is somebody's work. Of the access and the roles of its people only the
+ * database knows what is missing, `training-access.ts` and `training-roles.ts` look after them.
  */
 export function findMissingPart(stored: StoredGroup, group: TrainingGroup): MissingPart | undefined {
   if (!isStructureOf(stored, group)) return undefined;

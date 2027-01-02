@@ -40,7 +40,7 @@ export interface CountFormOptions extends FormOwner {
 
 export type CountFormState = FormState<EnteredCount, SentCount, RecordedCount>;
 
-export interface CountForm extends Pick<SendingForm<EnteredCount, SentCount, RecordedCount, CountContext>, 'getState' | 'subscribe' | 'open' | 'send' | 'startAnother' | 'clear'> {
+export interface CountForm extends Pick<SendingForm<EnteredCount, SentCount, RecordedCount, CountContext>, 'getState' | 'subscribe' | 'open' | 'send' | 'startAnother' | 'clear' | 'forget'> {
   readonly chooseWarehouse: (warehouseId: string) => void;
   /** The warehouse that was looked at last, once for every visit: what was typed for another one waits there. */
   readonly suggestWarehouse: (warehouseId: string) => void;
@@ -66,13 +66,14 @@ export function createCountForm({ askClock, ...options }: CountFormOptions): Cou
     },
   });
   const entered = () => form.getState().entered;
-  const { getState, subscribe, send, startAnother, clear } = form;
+  const { getState, subscribe, send, startAnother, clear, forget } = form;
   return {
     getState,
     subscribe,
     send,
     startAnother,
     clear,
+    forget,
     open() {
       isSuggestionTaken = false;
       return form.open();

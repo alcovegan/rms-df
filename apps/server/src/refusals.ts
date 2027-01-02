@@ -49,4 +49,5 @@ export const REFUSALS: Readonly<Record<Refusal, RefusalAnswer>> = {
   umbrella_has_umbrella: conflict('umbrella_has_umbrella'),
   phone_taken: conflict('phone_taken'),
   phone_missing: conflict('phone_missing'),
+  owner_keeps_role: conflict('owner_keeps_role'),
 };

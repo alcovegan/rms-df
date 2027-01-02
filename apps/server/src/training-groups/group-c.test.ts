@@ -50,10 +50,8 @@ test('group M still has one point of sale', () => {
   expect(groupM.pointsOfSale).toHaveLength(1);
 });
 
-test('an owner, two managers and an assistant', () => {
-  // Ticket 19 adds two who buy for the first city.
-  const others = users.filter(({ name }) => name !== 'Зоя Орлова' && name !== 'Игорь Лапин');
-  expect(others.map(({ position }) => position.split(',')[0])).toEqual(['владелец', 'управляющий', 'управляющий', 'помощник управляющего']);
+test('an owner, two managers, an assistant and two who buy', () => {
+  expect(users.map(({ position }) => position.split(',')[0])).toEqual(['владелец', 'управляющий', 'управляющий', 'помощник управляющего', 'менеджер по закупкам', 'закупщик']);
 });
 
 test('the structure and the people have ids of their own, the goods are those of group M', () => {

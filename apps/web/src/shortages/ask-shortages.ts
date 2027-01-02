@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { askServer, type ServerAnswer } from '../lib/ask-server.ts';
 import { exactNumberSchema } from '../lib/exact-number.ts';
-import { type Memory, pauseOfList, type QuestionView } from '../lib/use-question.ts';
+import { createMemory, pauseOfList, type QuestionView } from '../lib/use-question.ts';
 import { placeSchema } from '../reviews/place.ts';
 import { unitSchema } from '../stock/units.ts';
 
@@ -59,7 +59,7 @@ export function isNothingMissing({ state, data }: Pick<QuestionView<Pick<Shortag
 }
 
 /** The card of the morning screen and the list show the same. */
-export const shortagesMemory: Memory<Shortages> = { data: undefined };
+export const shortagesMemory = createMemory<Shortages>();
 
 export function pauseOfShortages({ warehouses }: Pick<Shortages, 'warehouses'>): number {
   return pauseOfList(warehouses.reduce((count, { items }) => count + items.length, 0));

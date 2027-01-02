@@ -1,7 +1,8 @@
-import { type Decimal, decimal, foodCostTargetOn } from '@rms/domain';
+import { type Decimal, decimal, foodCostTargetOn, type Scope } from '@rms/domain';
 import { and, asc, eq, gt, isNotNull, isNull, lte, or } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
+import { venueInScope } from '../access/scope.ts';
 import { brands, cities, foodCostTargets, pointsOfSale, venueBrands, venues, warehouses } from '../database/schema.ts';
 
 export interface Brand {
@@ -38,20 +39,20 @@ export interface VenueWithBrands extends Venue {
   readonly brands: readonly Brand[];
 }
 
-/** All of them by name, with the brands of the day, see `brandsOfVenue`. */
-export async function readVenues(transaction: NodePgDatabase, day: string, today: string): Promise<VenueWithBrands[]> {
-  const rows = await transaction.select({ id: venues.id, name: venues.name, cityId: venues.cityId, city: cities.name }).from(venues).innerJoin(cities, eq(cities.id, venues.cityId)).orderBy(asc(venues.name), asc(venues.id));
+/** All of the scope by name, with the brands of the day, see `brandsOfVenue`. */
+export async function readVenues(transaction: NodePgDatabase, day: string, today: string, scope: Scope): Promise<VenueWithBrands[]> {
+  const rows = await transaction.select({ id: venues.id, name: venues.name, cityId: venues.cityId, city: cities.name }).from(venues).innerJoin(cities, eq(cities.id, venues.cityId)).where(venueInScope(venues.id, scope)).orderBy(asc(venues.name), asc(venues.id));
   const links = await transaction
     .select({ venueId: venueBrands.venueId, id: brands.id, name: brands.name, startsOn: venueBrands.startsOn, endsOn: venueBrands.endsOn })
     .from(venueBrands)
     .innerJoin(brands, eq(brands.id, venueBrands.brandId))
-    .where(or(worksOn(day), worksOn(today)))
+    .where(and(or(worksOn(day), worksOn(today)), venueInScope(venueBrands.venueId, scope)))
     .orderBy(asc(brands.name), asc(brands.id));
   const tills = await transaction
     .selectDistinct({ venueId: warehouses.venueId })
     .from(pointsOfSale)
     .innerJoin(warehouses, eq(warehouses.id, pointsOfSale.warehouseId))
-    .where(isNotNull(warehouses.venueId));
+    .where(and(isNotNull(warehouses.venueId), venueInScope(warehouses.venueId, scope)));
   const linksOf = Map.groupBy(links, ({ venueId }) => venueId);
   const withTill = new Set(tills.map(({ venueId }) => venueId));
   return rows.map((venue) => {
@@ -80,10 +81,10 @@ export function targetsOf(rows: readonly TargetFacts[]): Targets {
   };
 }
 
-export async function readTargets(transaction: NodePgDatabase, venueId?: string): Promise<Targets> {
+export async function readTargets(transaction: NodePgDatabase, scope: Scope): Promise<Targets> {
   const rows = await transaction
     .select()
     .from(foodCostTargets)
-    .where(venueId === undefined ? undefined : eq(foodCostTargets.venueId, venueId));
+    .where(venueInScope(foodCostTargets.venueId, scope));
   return targetsOf(rows);
 }

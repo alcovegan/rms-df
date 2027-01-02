@@ -1,7 +1,8 @@
-import { decimal } from '@rms/domain';
+import { decimal, type Scope } from '@rms/domain';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
+import { warehouseInScope } from '../access/scope.ts';
 import type { Database } from '../database/database.ts';
 import { auditLog, documentLines, documents, documentVersions, shortageReviewLines, shortageReviews, warehouses } from '../database/schema.ts';
 import { waitForDocument, waitForWarehouses } from '../database/turns.ts';
@@ -18,8 +19,11 @@ export type ReviewRefusal =
 
 export type ReviewOutcome = { readonly state: 'recorded' | 'repeated' } | Refused<ReviewRefusal>;
 
-/** Records a review of all these shortages together with its entry of the audit log or nothing at all. The same one may be sent again. */
-export type RecordReview = (review: ReviewToRecord) => Promise<ReviewOutcome>;
+/**
+ * Records a review of all these shortages together with its entry of the audit log or nothing at all. The same one may be sent again. A
+ * count that is not in the scope is not found, and then nothing is recorded, also if all the others are.
+ */
+export type RecordReview = (review: ReviewToRecord, scope: Scope) => Promise<ReviewOutcome>;
 
 /** What was reviewed under this id. */
 async function readReview(transaction: NodePgDatabase, id: string): Promise<ReviewContent | undefined> {
@@ -40,21 +44,21 @@ async function readReview(transaction: NodePgDatabase, id: string): Promise<Revi
   return { authorId: review.authorId, shortages };
 }
 
-/** Where the counts have happened, or nothing if one of them is no count or has not counted the item. */
-async function findWarehouses(transaction: NodePgDatabase, shortages: readonly SeenShortage[]): Promise<string[] | undefined> {
+/** Where the counts have happened, or nothing if one of them is no count of the scope or has not counted the item. */
+async function findWarehouses(transaction: NodePgDatabase, shortages: readonly SeenShortage[], scope: Scope): Promise<string[] | undefined> {
   const rows = await transaction
     .select({ countId: documents.id, warehouseId: documentVersions.warehouseId, stockItemId: documentLines.stockItemId })
     .from(documents)
     .innerJoin(documentVersions, eq(documentVersions.documentId, documents.id))
     .innerJoin(documentLines, eq(documentLines.documentVersionId, documentVersions.id))
-    .where(and(eq(documents.kind, 'stock_count'), inArray(documents.id, [...new Set(shortages.map(({ countId }) => countId))])));
+    .where(and(eq(documents.kind, 'stock_count'), inArray(documents.id, [...new Set(shortages.map(({ countId }) => countId))]), warehouseInScope(documentVersions.warehouseId, scope)));
   const counted = new Set(rows.map(keyOf));
   return shortages.every((one) => counted.has(keyOf(one))) ? [...new Set(rows.map(({ warehouseId }) => warehouseId))] : undefined;
 }
 
 /** All of them as they are now, or nothing if one of them is not what the person has seen. */
-async function findOpen(transaction: NodePgDatabase, warehouseIds: readonly string[], seen: readonly SeenShortage[]): Promise<OpenShortage[] | undefined> {
-  const open = await readOpenShortages(transaction, { warehouseIds, stockItemIds: [...new Set(seen.map(({ stockItemId }) => stockItemId))] });
+async function findOpen(transaction: NodePgDatabase, scope: Scope, warehouseIds: readonly string[], seen: readonly SeenShortage[]): Promise<OpenShortage[] | undefined> {
+  const open = await readOpenShortages(transaction, scope, { warehouseIds, stockItemIds: [...new Set(seen.map(({ stockItemId }) => stockItemId))] });
   const byKey = new Map(open.map((one) => [keyOf(one), one]));
   const found = seen.flatMap((one) => {
     const now = byKey.get(keyOf(one));
@@ -75,18 +79,19 @@ function numberShortages(open: readonly OpenShortage[]): { readonly shortage: Op
 }
 
 export function createReviewRecorder({ inShortTransaction }: Pick<Database, 'inShortTransaction'>): RecordReview {
-  return (review) =>
+  return (review, scope) =>
     inShortTransaction(async (transaction): Promise<ReviewOutcome> => {
       const { id, authorId, shortages: seen } = review;
+      // Before anything is said about an earlier review: it may be one of a venue that is not theirs any more.
+      const warehouseIds = await findWarehouses(transaction, seen, scope);
+      if (!warehouseIds) return refuse('not_found');
       await waitForDocument(transaction, id);
       const earlier = await readReview(transaction, id);
       if (earlier) return isSameReview(earlier, review) ? { state: 'repeated' } : refuse('recorded_differently');
 
-      const warehouseIds = await findWarehouses(transaction, seen);
-      if (!warehouseIds) return refuse('not_found');
       // From here on nobody changes what these counts have found, and nobody else reviews it.
       await waitForWarehouses(transaction, warehouseIds);
-      const open = await findOpen(transaction, warehouseIds, seen);
+      const open = await findOpen(transaction, scope, warehouseIds, seen);
       if (!open) return refuse('changed_meanwhile');
 
       await transaction.insert(shortageReviews).values({ id, authorId });
@@ -105,7 +110,7 @@ export function createReviewRecorder({ inShortTransaction }: Pick<Database, 'inS
           shortageReviewId: id,
           lines: open.map(({ stockItemId, warehouseId, quantity, cost, countedAt }) => {
             const { name, unit } = itemOf(stockItemId);
-            return { stockItemId, name, unit, quantity: quantity.toString(), cost: cost.toString(), warehouseName: nameOfWarehouse.get(warehouseId) ?? '', countedAt };
+            return { stockItemId, name, unit, quantity: quantity.toString(), cost: cost.toString(), warehouseId, warehouseName: nameOfWarehouse.get(warehouseId) ?? '', countedAt };
           }),
         },
       });

@@ -27,7 +27,7 @@ export interface PlaceOfGoods {
   readonly pointOfSaleName: string;
 }
 
-type Goods = Omit<TrainingGroup, 'cities' | 'legalEntities' | 'brands' | 'venues' | 'venueBrands' | 'warehouses' | 'users'>;
+type Goods = Omit<TrainingGroup, 'cities' | 'legalEntities' | 'brands' | 'venues' | 'venueBrands' | 'warehouses' | 'users' | 'access' | 'roles'>;
 
 /** Goods, preparations, dishes, recipes, suppliers and prices: every training group has the same ones. */
 export function goodsOf({ ownerId, brandId, warehouseId, pointOfSaleName }: PlaceOfGoods): Goods {

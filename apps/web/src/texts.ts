@@ -29,3 +29,11 @@ export const appTexts = {
   employees: 'Сотрудники',
   loading: 'Загружаем…',
 } as const;
+
+export const closedTexts = {
+  closed: { heading: 'Раздел вам не открыт', explanation: 'Если он нужен для работы, попросите владельца.' },
+  /** The role is enough, but it works only in some of the venues. */
+  common: { heading: 'Это общее для всей группы', explanation: 'Менять может тот, чья роль действует на всю группу.' },
+  /** The name of a page follows. */
+  open: 'Открыть',
+} as const;

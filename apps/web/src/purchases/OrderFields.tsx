@@ -19,7 +19,7 @@ import { formatMoney } from '@/lib/format.ts';
 import type { QuestionView } from '@/lib/use-question.ts';
 import { cn } from '@/lib/utils.ts';
 import type { Choices } from '@/stock/ask-stock.ts';
-import { findOtherWarehouse, MOST_LINES, toExactNumber } from '@/stock/entered-document.ts';
+import { findOtherWarehouse, isWarehouseGone, MOST_LINES, toExactNumber } from '@/stock/entered-document.ts';
 import { ForeignDraft } from '@/stock/ForeignDraft.tsx';
 import { formatPrice } from '@/stock/format.ts';
 import { unitNames } from '@/stock/units.ts';
@@ -80,7 +80,7 @@ export function OrderFields({ form, formState: { entered, phase }, choices, repo
 
   return (
     <>
-      <PhaseNotice phase={phase} fate={orderFate} refusals={orderRefusals} onClear={clear} />
+      <PhaseNotice phase={phase} fate={orderFate} refusals={orderRefusals} onClear={clear} isPlaceClosed={hasOrderContent(entered) && isWarehouseGone(warehouseId, choices.warehouses)} />
       {foreignWarehouse && !isUnknown && <ForeignDraft warehouse={foreignWarehouse} />}
       {isWaiting && !isUnknown && (
         <div aria-live="polite">

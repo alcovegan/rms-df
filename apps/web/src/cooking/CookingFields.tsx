@@ -17,7 +17,7 @@ import type { QuestionView } from '@/lib/use-question.ts';
 import { cn } from '@/lib/utils.ts';
 import { findCurrentRecipe, type PreparationsReport } from '@/recipes/ask-preparations.ts';
 import type { Choices } from '@/stock/ask-stock.ts';
-import { findOtherWarehouse } from '@/stock/entered-document.ts';
+import { findOtherWarehouse, isWarehouseGone } from '@/stock/entered-document.ts';
 import { ForeignDraft } from '@/stock/ForeignDraft.tsx';
 import { formatQuantity } from '@/stock/format.ts';
 import { unitNames } from '@/stock/units.ts';
@@ -90,7 +90,7 @@ export function CookingFields({ form, formState: { entered, phase }, choices, re
 
   return (
     <>
-      <PhaseNotice phase={phase} fate={cookingFate} refusals={cookingRefusals} onClear={clear}>
+      <PhaseNotice phase={phase} fate={cookingFate} refusals={cookingRefusals} onClear={clear} isPlaceClosed={hasCookingContent(entered) && isWarehouseGone(entered.warehouseId, choices.warehouses)}>
         {phase.name === 'editing' && phase.shortages && <Shortages shortages={phase.shortages} />}
       </PhaseNotice>
       {foreignWarehouse && phase.name !== 'unknown' && <ForeignDraft warehouse={foreignWarehouse} />}

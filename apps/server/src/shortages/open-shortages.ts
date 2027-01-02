@@ -1,7 +1,8 @@
-import { type Decimal, decimal, findShortages, type FoundCount, LONGEST_RUN_MS } from '@rms/domain';
+import { type Decimal, decimal, findShortages, type FoundCount, LONGEST_RUN_MS, type Scope } from '@rms/domain';
 import { and, eq, inArray, type SQL, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
+import { orEverything, warehouseInScope } from '../access/scope.ts';
 import { cookings, documentLines, documents, documentVersions, shortageReviewLines, shortageReviews, stockCountDifferences, users } from '../database/schema.ts';
 import { FIRST_VERSION } from '../stock/document-versions.ts';
 
@@ -78,9 +79,13 @@ function isoOf(moment: SQL | typeof documentVersions.happenedAt | typeof shortag
  * A count is reviewed as long as all counts of the shortage that its last review has covered have still found the same: what was
  * reviewed as one shortage opens as one. Another shortage of the same review stays reviewed.
  */
-async function readFound(transaction: NodePgDatabase, wanted: Wanted | undefined): Promise<FoundRow[]> {
+async function readFound(transaction: NodePgDatabase, scope: Scope, wanted: Wanted | undefined): Promise<FoundRow[]> {
   const [differences, reviewLines] = [stockCountDifferences, shortageReviewLines];
-  const isWanted = wanted ? and(inArray(documentVersions.warehouseId, [...wanted.warehouseIds]), inArray(documentLines.stockItemId, [...wanted.stockItemIds])) : sql`true`;
+  const isWanted = and(
+    warehouseInScope(documentVersions.warehouseId, scope),
+    wanted && inArray(documentVersions.warehouseId, [...wanted.warehouseIds]),
+    wanted && inArray(documentLines.stockItemId, [...wanted.stockItemIds]),
+  );
   const { rows } = await transaction.execute<FoundRow>(sql`
     with last_reviews as (
       select distinct on (${reviewLines.documentId}, ${reviewLines.lineNumber}) ${reviewLines.documentId} as document_id, ${reviewLines.lineNumber} as line_number,
@@ -106,7 +111,7 @@ async function readFound(transaction: NodePgDatabase, wanted: Wanted | undefined
           and not exists (select from ${documentVersions} as newer where newer.document_id = ${documents.id} and newer.version > ${documentVersions.version})
         join ${documentLines} on ${documentLines.documentVersionId} = ${documentVersions.id} and ${documentLines.lineNumber} = ${differences.lineNumber}
         left join last_reviews on last_reviews.document_id = ${differences.documentId} and last_reviews.line_number = ${differences.lineNumber}
-      where ${isWanted}
+      where ${orEverything(isWanted)}
     ),
     judged as (
       select found.*, found.review_id is not null and changed.review_id is null as is_reviewed
@@ -238,9 +243,9 @@ async function readReviewed(transaction: NodePgDatabase, shortages: readonly Fou
   return new Map(rows.map(({ reviewId, shortageNumber, difference, userName, at, ...place }) => [reviewedKeyOf(place, reviewId, shortageNumber), { quantity: decimal('0').minus(difference).toString(), userName, at }]));
 }
 
-/** Everything that is missing and that nobody has reviewed as it is now. The caller sees to it that all of it is of one moment. */
-export async function readOpenShortages(transaction: NodePgDatabase, wanted?: Wanted): Promise<OpenShortage[]> {
-  const found = toHistories(await readFound(transaction, wanted)).flatMap(toShortages);
+/** Everything that is missing in the scope and that nobody has reviewed as it is now. The caller sees to it that all of it is of one moment. */
+export async function readOpenShortages(transaction: NodePgDatabase, scope: Scope, wanted?: Wanted): Promise<OpenShortage[]> {
+  const found = toHistories(await readFound(transaction, scope, wanted)).flatMap(toShortages);
   const firstMoments = await readFirstMoments(transaction, found.filter(({ before }) => before === undefined));
   const reviewed = await readReviewed(transaction, found);
   return found.map(({ before, ...shortage }) => {

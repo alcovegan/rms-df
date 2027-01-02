@@ -1,5 +1,7 @@
-import { asc, desc, eq, lt } from 'drizzle-orm';
+import type { Scope } from '@rms/domain';
+import { and, asc, desc, eq, lt } from 'drizzle-orm';
 
+import { venueInScope } from '../access/scope.ts';
 import type { Database } from '../database/database.ts';
 import {
   type AuditedAddition,
@@ -14,6 +16,7 @@ import {
   type AuditedPersonChange,
   type AuditedPriceRiseReview,
   type AuditedRecipe,
+  type AuditedRoleChange,
   type AuditedShift,
   type AuditedShortageReview,
   auditLog,
@@ -25,7 +28,9 @@ import {
   venues,
   warehouses,
 } from '../database/schema.ts';
+import type { View } from '../users/identify-user.ts';
 import { describeBalance, type NamedItem, type StockRow } from './balances.ts';
+import { entriesSeenBy, showOwnOnly } from './journal-scope.ts';
 
 /** What the API shows at once. */
 export const SHOWN_ENTRIES = 100;
@@ -121,7 +126,12 @@ export interface PasswordEntry extends AuthoredFacts, Omit<AuditedPassword, 'lin
   readonly lines: never[];
 }
 
-export type AuditEntry = PersonEntry | PersonChangeEntry | InvitationEntry | PasswordEntry | AdditionEntry | ChangeEntry | DocumentEntry | RecipeEntry | ShiftEntry | AgreedPriceEntry | OrderEntry | FoodCostTargetEntry | ShortageReviewEntry | PriceRiseReviewEntry;
+export interface RoleEntry extends AuthoredFacts, Omit<AuditedRoleChange, 'lines'> {
+  readonly action: 'role_changed';
+  readonly lines: never[];
+}
+
+export type AuditEntry = RoleEntry | PersonEntry | PersonChangeEntry | InvitationEntry | PasswordEntry | AdditionEntry | ChangeEntry | DocumentEntry | RecipeEntry | ShiftEntry | AgreedPriceEntry | OrderEntry | FoodCostTargetEntry | ShortageReviewEntry | PriceRiseReviewEntry;
 
 function isDocumentAction(action: string): action is DocumentAction {
   return DOCUMENT_ACTIONS.some((known) => known === action);
@@ -136,6 +146,7 @@ function describeEntry({ id, at, action, documentId, content }: typeof auditLog.
     if (action === 'user_added' && 'addedUserId' in content) return { ...content, ...facts, action, userName, lines: [] };
     if (action === 'user_changed' && 'changedUserId' in content) return { ...content, ...facts, action, userName, lines: [] };
     if (action === 'invitation_given' && 'invitedUserId' in content) return { ...content, ...facts, action, userName, lines: [] };
+    if (action === 'role_changed' && 'earlier' in content) return { ...content, ...facts, action, userName, lines: [] };
     if (action === 'password_set' && 'passwordOfUserId' in content) return { ...content, ...facts, action, userName, lines: [] };
     if (action === 'food_cost_target_recorded' && 'foodCostTargetId' in content) return { ...content, ...facts, action, userName, lines: [] };
     if (action === 'recipe_recorded' && 'validFrom' in content && !('agreedPriceId' in content) && !('foodCostTargetId' in content)) return { ...content, ...facts, action, userName };
@@ -150,31 +161,32 @@ function describeEntry({ id, at, action, documentId, content }: typeof auditLog.
 
 /** Everything about the stock that is only read. */
 export interface StockReader {
-  readonly readWarehouses: () => Promise<Warehouse[]>;
+  readonly readWarehouses: (scope: Scope) => Promise<Warehouse[]>;
   readonly readStockItems: () => Promise<NamedItem[]>;
-  /** Undefined if there is no such warehouse. */
-  readonly readStock: (warehouseId: string) => Promise<StockRow[] | undefined>;
+  /** Undefined if there is no such warehouse in the scope. */
+  readonly readStock: (warehouseId: string, scope: Scope) => Promise<StockRow[] | undefined>;
   /**
-   * The newest first, of all entries or of those before the given one. One more than is shown, if there is one: so it is
-   * known whether there are older ones. Undefined if nobody knows the given entry.
+   * The newest first, of all entries that the person sees or of those before the given one. One more than is shown, if there is
+   * one: so it is known whether there are older ones. Undefined if they do not see the given entry or if there is none.
    */
-  readonly readAuditLog: (before?: string) => Promise<AuditEntry[] | undefined>;
+  readonly readAuditLog: (before: string | undefined, view: View) => Promise<AuditEntry[] | undefined>;
 }
 
 export function createStockReader({ api }: Pick<Database, 'api'>): StockReader {
   return {
-    readWarehouses: () =>
+    readWarehouses: (scope) =>
       api
         .select({ id: warehouses.id, name: warehouses.name, venueName: venues.name })
         .from(warehouses)
         .leftJoin(venues, eq(venues.id, warehouses.venueId))
+        .where(venueInScope(warehouses.venueId, scope))
         .orderBy(asc(warehouses.name), asc(warehouses.id)),
 
     readStockItems: () => api.select().from(stockItems).orderBy(asc(stockItems.name), asc(stockItems.id)),
 
-    async readStock(warehouseId) {
+    async readStock(warehouseId, scope) {
       const [[warehouse], rows] = await Promise.all([
-        api.select({ id: warehouses.id }).from(warehouses).where(eq(warehouses.id, warehouseId)),
+        api.select({ id: warehouses.id }).from(warehouses).where(and(eq(warehouses.id, warehouseId), venueInScope(warehouses.venueId, scope))),
         api
           .select({ item: stockItems, balance: stockBalances })
           .from(stockBalances)
@@ -185,17 +197,20 @@ export function createStockReader({ api }: Pick<Database, 'api'>): StockReader {
       return warehouse && rows.map(({ item, balance }) => describeBalance(item, balance));
     },
 
-    async readAuditLog(before) {
-      const [cursor] = before === undefined ? [] : await api.select({ entryOrder: auditLog.entryOrder }).from(auditLog).where(eq(auditLog.id, before));
+    async readAuditLog(before, view) {
+      const isSeen = entriesSeenBy(view);
+      const [cursor] = before === undefined ? [] : await api.select({ entryOrder: auditLog.entryOrder }).from(auditLog).where(and(eq(auditLog.id, before), isSeen));
       if (before !== undefined && !cursor) return undefined;
       const rows = await api
         .select({ entry: auditLog, userName: users.name })
         .from(auditLog)
         .leftJoin(users, eq(users.id, auditLog.userId))
-        .where(cursor && lt(auditLog.entryOrder, cursor.entryOrder))
+        .where(and(cursor && lt(auditLog.entryOrder, cursor.entryOrder), isSeen))
         .orderBy(desc(auditLog.entryOrder))
         .limit(SHOWN_ENTRIES + 1);
-      return rows.map(({ entry, userName }) => describeEntry(entry, userName));
+      const userNames = new Map(rows.map(({ entry, userName }) => [entry.id, userName]));
+      const entries = await showOwnOnly(api, rows.map(({ entry }) => entry), view);
+      return entries.map((entry) => describeEntry(entry, userNames.get(entry.id) ?? null));
     },
   };
 }

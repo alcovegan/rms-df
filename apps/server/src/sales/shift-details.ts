@@ -53,6 +53,20 @@ export interface TakenItem {
   readonly cost: string;
 }
 
+/** Of a shift in a list for somebody who does not see costs: the field is gone and not empty. */
+export function withoutCosting<Shift extends { readonly costing?: unknown }>({ costing: _costing, ...shift }: Shift): Omit<Shift, 'costing'> {
+  return shift;
+}
+
+/** The same of a whole shift. Why a cost is not known would say something about it too. */
+export function withoutCosts<Details extends { readonly costing?: unknown; readonly dishes: readonly SoldDish[]; readonly taken: readonly TakenItem[] }>({ dishes, taken, ...shift }: Details) {
+  return {
+    ...withoutCosting(shift),
+    dishes: dishes.map(({ cost: _cost, foodCost: _foodCost, problem: _problem, missing: _missing, ...dish }) => dish),
+    taken: taken.map(({ cost: _cost, ...item }) => item),
+  };
+}
+
 export function foodCostOf(cost: string | null, revenue: Decimal): string | null {
   return calculateFoodCost(cost === null ? undefined : decimal(cost), revenue)?.toString() ?? null;
 }

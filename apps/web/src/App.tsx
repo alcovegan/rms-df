@@ -1,44 +1,18 @@
 import { Activity } from 'lucide-react';
-import { type ComponentType, type ReactNode, useEffect } from 'react';
+import { type ComponentType, type ReactNode, useEffect, useState } from 'react';
 
-import {
-  AGREED_PRICE_ADDRESS,
-  BRANDS_ADDRESS,
-  CITIES_ADDRESS,
-  COOKING_ADDRESS,
-  CORRECTION_ADDRESS,
-  COUNT_ADDRESS,
-  employeeInAddress,
-  EMPLOYEES_ADDRESS,
-  INVITE_ADDRESS,
-  JOURNAL_ADDRESS,
-  ME_ADDRESS,
-  MORNING_ADDRESS,
-  NEW_ORDER_ADDRESS,
-  NEW_RECIPE_ADDRESS,
-  OPENING_ADDRESS,
-  type PageOfPart,
-  partInAddress,
-  partPageInAddress,
-  PRICE_RISES_ADDRESS,
-  PURCHASES_ADDRESS,
-  RECEIPT_ADDRESS,
-  RECIPES_ADDRESS,
-  SHIFTS_ADDRESS,
-  SHORTAGES_ADDRESS,
-  STOCK_ADDRESS,
-  STRUCTURE_ADDRESS,
-  SYSTEM_ADDRESS,
-  venueInAddress,
-  VENUES_ADDRESS,
-} from '@/addresses.ts';
+import { INVITE_ADDRESS, MORNING_ADDRESS, partInAddress } from '@/addresses.ts';
 import { AppLink } from '@/components/AppLink.tsx';
+import { ConnectionNotice } from '@/components/ConnectionNotice.tsx';
 import { LoadingCard } from '@/components/LoadingCard.tsx';
 import { CookingPage } from '@/cooking/CookingPage.tsx';
 import { CorrectionPage } from '@/correction/CorrectionPage.tsx';
 import { CountPage } from '@/count/CountPage.tsx';
 import { CountResultPage } from '@/count/CountResultPage.tsx';
+import { findUnsent } from '@/forms/written.ts';
 import { JournalPage } from '@/journal/JournalPage.tsx';
+import { HeldContext } from '@/lib/held.ts';
+import { openStorage } from '@/lib/storage.ts';
 import { cn } from '@/lib/utils.ts';
 import { MorningPage } from '@/morning/MorningPage.tsx';
 import { PartMorningPage } from '@/morning/PartMorningPage.tsx';
@@ -56,6 +30,8 @@ import { PurchasesPage } from '@/purchases/PurchasesPage.tsx';
 import { NewRecipePage } from '@/recipes/NewRecipePage.tsx';
 import { RecipesPage } from '@/recipes/RecipesPage.tsx';
 import { PersonContext } from '@/session/person-context.ts';
+import { accessKey, type Person } from '@/session/person.ts';
+import type { SessionState } from '@/session/session.ts';
 import { session, useSession } from '@/session/use-session.ts';
 import { ShiftPage } from '@/shifts/ShiftPage.tsx';
 import { ShiftsPage } from '@/shifts/ShiftsPage.tsx';
@@ -69,76 +45,80 @@ import { SystemPage } from '@/system/SystemPage.tsx';
 import { PartPriceRisesPage, PriceRisesPage } from '@/to-deal-with/PriceRisesPage.tsx';
 import { VenueDayPage } from '@/venue-day/VenueDayPage.tsx';
 
+import { ClosedPage } from './ClosedPage.tsx';
+import { firstPageOf, MAIN_PAGES, openingOf, pageAt, type PageName, PAGES } from './pages.ts';
 import { appTexts } from './texts.ts';
-import { useAddress } from './use-address.ts';
+import { replaceAddress, useAddress } from './use-address.ts';
 
-interface AppPage {
-  readonly address: string;
+interface ShownPage {
   readonly name: string;
   readonly Page: ComponentType;
 }
 
-const MORNING: AppPage = { address: MORNING_ADDRESS, name: appTexts.morning, Page: MorningPage };
-const SYSTEM: AppPage = { address: SYSTEM_ADDRESS, name: appTexts.system, Page: SystemPage };
-/** Pages of the navigation. */
-const MAIN_PAGES: readonly AppPage[] = [
-  MORNING,
-  { address: STOCK_ADDRESS, name: appTexts.stock, Page: StockPage },
-  { address: RECIPES_ADDRESS, name: appTexts.recipes, Page: RecipesPage },
-  { address: JOURNAL_ADDRESS, name: appTexts.journal, Page: JournalPage },
-  { address: SHIFTS_ADDRESS, name: appTexts.shifts, Page: ShiftsPage },
-  SYSTEM,
-];
-const PAGES: readonly AppPage[] = [
-  ...MAIN_PAGES,
-  { address: STRUCTURE_ADDRESS, name: appTexts.structure, Page: StructurePage },
-  { address: SHORTAGES_ADDRESS, name: appTexts.shortages, Page: ShortagesPage },
-  { address: PRICE_RISES_ADDRESS, name: appTexts.priceRises, Page: PriceRisesPage },
-  { address: RECEIPT_ADDRESS, name: appTexts.receipt, Page: ReceiptPage },
-  { address: OPENING_ADDRESS, name: appTexts.opening, Page: OpeningPage },
-  { address: COOKING_ADDRESS, name: appTexts.cooking, Page: CookingPage },
-  { address: COUNT_ADDRESS, name: appTexts.count, Page: CountPage },
-  { address: PURCHASES_ADDRESS, name: appTexts.purchases, Page: PurchasesPage },
-  { address: NEW_ORDER_ADDRESS, name: appTexts.newOrder, Page: OrderPage },
-  { address: AGREED_PRICE_ADDRESS, name: appTexts.agreedPrice, Page: PricePage },
-  { address: NEW_RECIPE_ADDRESS, name: appTexts.newRecipe, Page: NewRecipePage },
-  { address: ME_ADDRESS, name: appTexts.me, Page: MePage },
-  { address: EMPLOYEES_ADDRESS, name: appTexts.employees, Page: EmployeesPage },
-];
-/** Every document, every count and every shift has an address of its own there: the id follows. */
-const PAGES_OF_ONE: readonly AppPage[] = [
-  { address: CORRECTION_ADDRESS, name: appTexts.correction, Page: CorrectionPage },
-  { address: COUNT_ADDRESS, name: appTexts.countResult, Page: CountResultPage },
-  { address: SHIFTS_ADDRESS, name: appTexts.shift, Page: ShiftPage },
-];
-
-/** Both have the id of a venue in the middle of their address. */
-const PLAN: AppPage = { address: VENUES_ADDRESS, name: appTexts.plan, Page: PlanPage };
-const VENUE_DAY: AppPage = { address: VENUES_ADDRESS, name: appTexts.venueDay, Page: VenueDayPage };
-
-/** The address of each of them begins with the city or with the brands that it is about. */
-const PAGES_OF_PART: Readonly<Record<PageOfPart, Pick<AppPage, 'name' | 'Page'>>> = {
-  morning: { name: appTexts.morning, Page: PartMorningPage },
-  shortages: { name: appTexts.shortages, Page: PartShortagesPage },
-  'price-rises': { name: appTexts.priceRises, Page: PartPriceRisesPage },
+/** What each page is called and what it shows. Whom it is open to says `pages.ts`. */
+const SHOWN: Readonly<Record<PageName, ShownPage>> = {
+  morning: { name: appTexts.morning, Page: MorningPage },
+  part_morning: { name: appTexts.morning, Page: PartMorningPage },
+  venue_day: { name: appTexts.venueDay, Page: VenueDayPage },
+  plan: { name: appTexts.plan, Page: PlanPage },
+  shortages: { name: appTexts.shortages, Page: ShortagesPage },
+  part_shortages: { name: appTexts.shortages, Page: PartShortagesPage },
+  price_rises: { name: appTexts.priceRises, Page: PriceRisesPage },
+  part_price_rises: { name: appTexts.priceRises, Page: PartPriceRisesPage },
+  structure: { name: appTexts.structure, Page: StructurePage },
+  structure_form: { name: appTexts.structure, Page: StructureFormPage },
+  stock: { name: appTexts.stock, Page: StockPage },
+  receipt: { name: appTexts.receipt, Page: ReceiptPage },
+  opening: { name: appTexts.opening, Page: OpeningPage },
+  cooking: { name: appTexts.cooking, Page: CookingPage },
+  count: { name: appTexts.count, Page: CountPage },
+  count_result: { name: appTexts.countResult, Page: CountResultPage },
+  correction: { name: appTexts.correction, Page: CorrectionPage },
+  purchases: { name: appTexts.purchases, Page: PurchasesPage },
+  order: { name: appTexts.newOrder, Page: OrderPage },
+  agreed_price: { name: appTexts.agreedPrice, Page: PricePage },
+  recipes: { name: appTexts.recipes, Page: RecipesPage },
+  new_recipe: { name: appTexts.newRecipe, Page: NewRecipePage },
+  journal: { name: appTexts.journal, Page: JournalPage },
+  shifts: { name: appTexts.shifts, Page: ShiftsPage },
+  shift: { name: appTexts.shift, Page: ShiftPage },
+  me: { name: appTexts.me, Page: MePage },
+  employees: { name: appTexts.employees, Page: EmployeesPage },
+  employee: { name: appTexts.employees, Page: EmployeePage },
+  system: { name: appTexts.system, Page: SystemPage },
 };
 
-function findPage(address: string): AppPage {
-  const partOfGroup = partPageInAddress(address);
-  if (partOfGroup) return { address: partOfGroup.grouping === 'city' ? CITIES_ADDRESS : BRANDS_ADDRESS, ...PAGES_OF_PART[partOfGroup.page] };
-  const venue = venueInAddress(address);
-  if (venue) return venue.isPlan ? PLAN : VENUE_DAY;
+function titleOf(page: PageName, address: string): string {
   const part = partInAddress(address);
-  if (part) return { address: STRUCTURE_ADDRESS, name: (part.id === undefined ? newHeadings : correctionHeadings)[part.kind], Page: StructureFormPage };
-  if (employeeInAddress(address)) return { address: EMPLOYEES_ADDRESS, name: appTexts.employees, Page: EmployeePage };
-  const isInside = (page: AppPage) => address.startsWith(`${page.address}/`);
-  return PAGES.find((page) => page.address === address) ?? PAGES_OF_ONE.find(isInside) ?? SYSTEM;
+  return part ? (part.id === undefined ? newHeadings : correctionHeadings)[part.kind] : SHOWN[page].name;
 }
 
-/** Shows a page only to somebody who is signed in, and «Вход» in its place to everybody else. The address stays as it is. */
+/** Whoever opens RMS begins with the first page that is open to them. Returns whether they are still on the way there. */
+function useFirstPage({ person, isSettled }: SessionState, address: string): boolean {
+  const [arrivedId, setArrivedId] = useState<string>();
+  // Without a role nobody has got anywhere yet.
+  const hasRole = isSettled && person?.access != null;
+  const isArriving = hasRole && arrivedId !== person.id && address !== INVITE_ADDRESS;
+  // A press on «Утро» is another thing: it shows that this page is closed.
+  const isLedOn = isArriving && address === MORNING_ADDRESS && openingOf(person, 'morning') !== 'open';
+  const arrivedNow = !hasRole ? undefined : isArriving && !isLedOn ? person.id : arrivedId;
+  if (arrivedNow !== arrivedId) setArrivedId(arrivedNow);
+  const firstAddress = isLedOn ? firstPageOf(person).address : undefined;
+  useEffect(() => {
+    if (firstAddress !== undefined) replaceAddress(firstAddress);
+  }, [firstAddress]);
+  return isLedOn;
+}
+
+/**
+ * Shows a page only to somebody who is signed in and whose role opens it. To everybody else it shows in its place why not, and
+ * the page itself is not there and asks for nothing. The address stays as it is.
+ */
 export function App() {
-  const { person, isSettled, hasReplaced, ended, trouble } = useSession();
+  const state = useSession();
+  const { person, isSettled, hasReplaced, ended, trouble } = state;
   const address = useAddress();
+  const isLedOn = useFirstPage(state, address);
   // Whoever goes on to another page has read it.
   useEffect(() => session.forgetReplaced, [address]);
 
@@ -149,11 +129,13 @@ export function App() {
       </Frame>
     );
   }
-  const { address: current, name, Page } = findPage(address);
-  if (!isSettled) {
+  const page = pageAt(address);
+  const title = titleOf(page, address);
+  const navigation = person?.access && <Navigation page={page} />;
+  if (!isSettled || isLedOn || (person && person.access === undefined && !trouble)) {
     // Until the server has confirmed whom the page remembers, nothing of them is shown.
     return (
-      <Frame title={name} navigation={person && <Navigation current={current} />}>
+      <Frame title={title} navigation={navigation}>
         <LoadingCard text={appTexts.loading} />
       </Frame>
     );
@@ -165,15 +147,72 @@ export function App() {
       </Frame>
     );
   }
-  const isOwnPage = current === ME_ADDRESS || current === EMPLOYEES_ADDRESS;
+  if (person.access === undefined) {
+    return (
+      <Frame title={title}>
+        <div aria-live="polite">{trouble && <ConnectionNotice state={trouble} />}</div>
+      </Frame>
+    );
+  }
+  const isOwnPage = person.access === null || page === 'me' || page === 'employees' || page === 'employee';
   return (
-    <Frame title={name} navigation={<Navigation current={current} />} mark={<PersonMark person={person} isCurrent={isOwnPage} className="max-md:absolute max-md:top-1 max-md:right-0" />}>
+    <Frame
+      title={person.access === null ? appTexts.me : title}
+      navigation={navigation}
+      mark={<PersonMark person={person} isCurrent={isOwnPage} className="max-md:absolute max-md:top-1 max-md:right-0" />}
+    >
       <PersonContext value={person}>
         {hasReplaced && <ReplacedNotice key={`replaced by ${person.id}`} name={person.name} />}
-        {/* Another person is another page: nothing that somebody has typed or opened may stay for the next one. */}
-        <Page key={person.id} />
+        <PageOf person={person} page={page} address={address} />
       </PersonContext>
     </Frame>
+  );
+}
+
+interface PageOfProps {
+  readonly person: Person;
+  readonly page: PageName;
+  readonly address: string;
+}
+
+/** The last page that was open. */
+interface OpenedPage {
+  readonly address: string;
+  readonly ownerId: string;
+  /** Another person or another role is another page: nothing that was shown or opened may stay for it. */
+  readonly key: string;
+}
+
+/**
+ * The page, or why it is not open. If a role is taken from somebody while something that they have typed stands in a form, the
+ * form stays in sight until they leave it: they have to be able to show it to somebody.
+ */
+function PageOf({ person, page, address }: PageOfProps) {
+  const [opened, setOpened] = useState<OpenedPage>();
+  const opening = openingOf(person, page);
+  const key = accessKey(person);
+  const isOpen = opening === 'open';
+  const { draft } = PAGES[page];
+  const isHeld =
+    !isOpen && draft !== undefined && opened?.address === address && opened.ownerId === person.id && findUnsent(openStorage('sessionStorage'), person.id).includes(draft);
+  const next = isOpen ? (opened?.address === address && opened.key === key ? opened : { address, key, ownerId: person.id }) : isHeld ? opened : undefined;
+  if (next !== opened) setOpened(next);
+
+  if (!isOpen && !isHeld) {
+    if (!person.access) return <MePage key={key} />;
+    const first = firstPageOf(person);
+    return <ClosedPage reason={opening} first={{ name: SHOWN[first.name].name, address: first.address }} />;
+  }
+  const { Page } = SHOWN[page];
+  const shown = <Page key={isHeld ? opened.key : key} />;
+  if (draft === undefined) return shown;
+  return (
+    <HeldContext value={isHeld}>
+      {/* Only to close everything in it at once: it is no group of fields, and it takes no place of its own. Its buttons would do nothing, and its links lead to what is closed as well. */}
+      <fieldset role="presentation" disabled={isHeld} className={cn('contents', isHeld && '[&_a]:hidden [&_button]:hidden')}>
+        {shown}
+      </fieldset>
+    </HeldContext>
   );
 }
 
@@ -204,12 +243,13 @@ function Frame({ title, navigation, mark, children }: FrameProps) {
   );
 }
 
-function Navigation({ current }: { readonly current: string }) {
+/** `page`: the one that is open. */
+function Navigation({ page }: { readonly page: PageName }) {
   return (
     <nav aria-label={appTexts.navigation} className="flex justify-between gap-0.5 md:gap-1">
-      {MAIN_PAGES.map((page) => (
-        <PageLink key={page.address} page={page} current={current}>
-          {page === SYSTEM ? <SystemName /> : page.name}
+      {MAIN_PAGES.map((name) => (
+        <PageLink key={name} name={name} isCurrent={page === name} isInside={PAGES[page].belongsTo === name}>
+          {name === 'system' ? <SystemName /> : SHOWN[name].name}
         </PageLink>
       ))}
     </nav>
@@ -227,28 +267,25 @@ function SystemName() {
 }
 
 interface PageLinkProps {
-  readonly page: AppPage;
-  /** The address of the open page. */
-  readonly current: string;
+  readonly name: (typeof MAIN_PAGES)[number];
+  readonly isCurrent: boolean;
+  /**
+   * The open page belongs to it. The purchases have no place of their own here: at 360 px there is no room for one more name,
+   * and the way to them begins on the page of the stock.
+   */
+  readonly isInside: boolean;
   readonly children: ReactNode;
 }
 
-function PageLink({ page, current, children }: PageLinkProps) {
-  const { address } = page;
-  // The forms of documents belong to the stock, a new recipe to the recipes, a shift to the shifts, a city, a brand,
-  // a venue, the shortages, the dearer goods and the structure of the group to the morning.
-  // The purchases have no place of their own here: at 360 px there is no room for one more name, and the way to them begins
-  // on the page of the stock.
-  const isInside = current.startsWith(`${address}/`) || (address === STOCK_ADDRESS && current.startsWith(PURCHASES_ADDRESS)) || (page === MORNING && [CITIES_ADDRESS, BRANDS_ADDRESS, VENUES_ADDRESS, SHORTAGES_ADDRESS, PRICE_RISES_ADDRESS, STRUCTURE_ADDRESS].includes(current));
-  const isCurrent = current === address;
+function PageLink({ name, isCurrent, isInside, children }: PageLinkProps) {
   return (
     <AppLink
-      href={address}
+      href={PAGES[name].address ?? MORNING_ADDRESS}
       aria-current={isCurrent ? 'page' : isInside || undefined}
       className={cn(
         'flex min-h-11 min-w-11 items-center justify-center rounded-full px-2.5 text-[15px] font-medium whitespace-nowrap transition-colors md:px-3 lg:px-4',
-        page === MORNING && 'max-md:absolute max-md:top-1 max-md:left-16',
-        page === SYSTEM && 'max-md:absolute max-md:top-1 max-md:right-12',
+        name === 'morning' && 'max-md:absolute max-md:top-1 max-md:left-16',
+        name === 'system' && 'max-md:absolute max-md:top-1 max-md:right-12',
         isCurrent || isInside ? 'bg-foreground text-background' : 'text-muted-foreground hover:bg-card hover:text-foreground',
       )}
     >

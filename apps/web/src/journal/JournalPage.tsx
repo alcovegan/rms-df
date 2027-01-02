@@ -11,8 +11,9 @@ import { Card } from '@/components/ui/card.tsx';
 import { inOrderOfResult } from '@/count/describe-difference.ts';
 import { DifferenceText } from '@/count/DifferenceText.tsx';
 import { secondButton } from '@/lib/button-look.ts';
+import { onForgetting, watchForgetting } from '@/lib/forgetting.ts';
 import { formatCalendarDay, formatMoment, formatMoney, formatPlainPercent, formatPortions, localDayOf } from '@/lib/format.ts';
-import { type Memory, useQuestion } from '@/lib/use-question.ts';
+import { createMemory, useQuestion } from '@/lib/use-question.ts';
 import { cn } from '@/lib/utils.ts';
 import { describeTerm } from '@/purchases/term.ts';
 import { describeWorth } from '@/reviews/worth.ts';
@@ -29,12 +30,14 @@ import { askJournal, type JournalEntry, type JournalLine, type JournalPart } fro
 import { createJournalList, type JournalList } from './journal-list.ts';
 import { actionNames, emptyJournalText, journalTexts, olderTroubles } from './texts.ts';
 
-const memory: Memory<JournalPart> = { data: undefined };
+const memory = createMemory<JournalPart>();
 /** Lives as long as the tab: whoever comes back from a correction finds the place in it again. */
 const journal = createJournalList((before) => askJournal(fetch, before));
+onForgetting(journal.forget);
 const ask = async () => {
+  const isForgotten = watchForgetting();
   const answer = await askJournal(fetch);
-  if (answer.state === 'answered') journal.takeLatest(answer.data);
+  if (answer.state === 'answered' && !isForgotten()) journal.takeLatest(answer.data);
   return answer;
 };
 /** A hundred entries come every time, and that is a lot for the mobile internet. */
@@ -149,7 +152,7 @@ function About({ entry, now }: { readonly entry: JournalEntry; readonly now: Dat
       </p>
     );
   }
-  if (entry.action === 'user_added' || entry.action === 'user_changed' || entry.action === 'invitation_given' || entry.action === 'password_set') return <AboutPerson entry={entry} />;
+  if (entry.action === 'user_added' || entry.action === 'user_changed' || entry.action === 'role_changed' || entry.action === 'invitation_given' || entry.action === 'password_set') return <AboutPerson entry={entry} />;
   const today = localDayOf(now.toISOString());
   if (entry.action === 'recipe_recorded') {
     return (

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { type Refusal, sendToServer, type Trouble } from '../forms/send.ts';
+import { onForgetting } from '../lib/forgetting.ts';
 
 const invitationSchema = z.object({ token: z.string(), expiresAt: z.iso.datetime() });
 
@@ -23,6 +24,10 @@ interface Invited {
 let shown: GivenLink | undefined;
 /** Whoever has got a link from this page before. A person with a password may have one that the list does not tell about. */
 const given = new Set<string>();
+onForgetting(() => {
+  shown = undefined;
+  given.clear();
+});
 
 /**
  * Gives a link. Without a form of its own: if the answer gets lost, the next link simply takes the place of that one. Returns

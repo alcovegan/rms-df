@@ -55,6 +55,7 @@ export const actionNames: Readonly<Record<JournalEntry['action'], string>> = {
   structure_changed: 'Структура группы',
   user_added: 'Новый сотрудник',
   user_changed: 'Исправление сотрудника',
+  role_changed: 'Роль сотрудника',
   invitation_given: 'Ссылка для входа',
   password_set: 'Новый пароль',
 };

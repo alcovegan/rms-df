@@ -7,6 +7,7 @@ import * as tables from '../database/schema.ts';
 import { waitForPeople } from '../database/turns.ts';
 import { findMissingPart, isEmpty, isStructureOf, isWithoutGroup, type MissingPart, type StoredGroup, type TrainingGroup } from './group-content.ts';
 import { completeAccess, findTakenPhone, readAccess } from './training-access.ts';
+import { completeRoles } from './training-roles.ts';
 
 const CONNECT_TIMEOUT_MS = 5_000;
 const QUERY_TIMEOUT_MS = 10_000;
@@ -17,7 +18,7 @@ export type FillResult =
   /** `hadPeople`: somebody was there already, and they have stayed as they were. */
   | { readonly state: 'filled'; readonly hadPeople: boolean }
   /** The group was there, but from an earlier version of RMS. */
-  | { readonly state: 'completed'; readonly added: MissingPart; readonly accessCount: number }
+  | { readonly state: 'completed'; readonly added: MissingPart; readonly accessCount: number; readonly roleCount: number }
   | { readonly state: 'not-migrated' }
   | { readonly state: 'not-empty' }
   /** Somebody who was there has a number of the group. */
@@ -33,6 +34,7 @@ const TABLES = [
   tables.users,
   tables.userAccess,
   tables.userPasswords,
+  tables.userRoles,
   tables.stockItems,
   tables.recipes,
   tables.recipeIngredients,
@@ -141,7 +143,8 @@ export async function fillWithTrainingGroup(databaseUrl: string, group: Training
         const missing = findMissingPart(stored, group);
         if (missing) await writeContent(transaction, missing);
         const accessCount = await completeAccess(transaction, group);
-        return missing || accessCount > 0 ? { state: 'completed', added: missing ?? NOTHING, accessCount } : { state: 'not-empty' };
+        const roleCount = await completeRoles(transaction, group);
+        return missing || accessCount + roleCount > 0 ? { state: 'completed', added: missing ?? NOTHING, accessCount, roleCount } : { state: 'not-empty' };
       }
       await waitForPeople(transaction);
       const taken = findTakenPhone(await readAccess(transaction), group.access ?? []);
@@ -149,6 +152,7 @@ export async function fillWithTrainingGroup(databaseUrl: string, group: Training
       await writeStructure(transaction, group);
       await writeContent(transaction, { ...group, users: group.users.filter(({ id }) => !stored.users.some((user) => user.id === id)) });
       await completeAccess(transaction, group);
+      await completeRoles(transaction, group);
       return { state: 'filled', hadPeople: !isEmpty(stored) };
     });
   } finally {

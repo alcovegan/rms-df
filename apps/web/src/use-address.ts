@@ -23,3 +23,9 @@ export function openAddress(address: string): void {
   window.scrollTo(0, 0);
   window.dispatchEvent(new Event(ADDRESS_CHANGED));
 }
+
+/** Another address for what the person wanted to open: «back» does not lead to the one before. */
+export function replaceAddress(address: string): void {
+  window.history.replaceState(null, '', address);
+  window.dispatchEvent(new Event(ADDRESS_CHANGED));
+}

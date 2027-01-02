@@ -8,8 +8,9 @@ import { Client } from 'pg';
 import { auditLog, rms, userAccess } from '../database/schema.ts';
 import { waitForPeople } from '../database/turns.ts';
 import { type Invitation, writeInvitation } from './invitation-store.ts';
-import { insertPerson, readPeople } from './person-store.ts';
 import { planPersonCorrection } from './person-rules.ts';
+import { insertPerson, readPeople, readPlaces, writeRole } from './person-store.ts';
+import { planRole } from './role-rules.ts';
 
 const CONNECT_TIMEOUT_MS = 5_000;
 const QUERY_TIMEOUT_MS = 10_000;
@@ -22,7 +23,7 @@ export type OwnerInvitationResult =
 
 /**
  * Makes somebody an owner and gives them a link, or changes nothing at all. The only way in while nobody has a password yet,
- * and the only way to become an owner. It needs the owner of the database: the role of the server may do neither.
+ * and the only way to become an owner. An owner needs no role, so the one from before is taken away. It needs the owner of the database: the role of the server may do neither.
  */
 export async function inviteOwner(databaseUrl: string, entered: { readonly name: string; readonly phone: string }): Promise<OwnerInvitationResult> {
   const name = tidyText(entered.name);
@@ -49,8 +50,13 @@ export async function inviteOwner(databaseUrl: string, entered: { readonly name:
         await insertPerson(transaction, { id: userId, ...values });
         await transaction.insert(auditLog).values({ userId, action: 'user_added', content: { addedUserId: userId, ...values, byCommand, lines: [] } });
       } else {
-        const plan = planPersonCorrection(people, { id: userId, wanted: values, seen: known });
+        const plan = planPersonCorrection(people, { id: userId, wanted: values, seen: { name: known.name, position: known.position, phone: known.phone } });
         if (plan.state === 'planned') await transaction.insert(auditLog).values({ userId, action: 'user_changed', content: { ...plan.content, byCommand } });
+        const role = planRole({ isOwner: false, role: known.role ?? null }, { wanted: null }, await readPlaces(transaction));
+        if (role.state === 'planned') {
+          await writeRole(transaction, userId, null);
+          await transaction.insert(auditLog).values({ userId, action: 'role_changed', content: { userId, name: values.name, ...role.change, byCommand, lines: [] } });
+        }
       }
       await transaction.insert(userAccess).values({ userId, phone, isOwner: true }).onConflictDoUpdate({ target: userAccess.userId, set: { phone, isOwner: true } });
       return { state: 'invited', isNew: !known, name: values.name, ...(await writeInvitation(transaction, { userId, name: values.name, authorId: undefined })) };

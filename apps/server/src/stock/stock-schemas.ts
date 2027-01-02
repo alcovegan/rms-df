@@ -1,4 +1,4 @@
-import { DOCUMENT_KINDS } from '@rms/domain';
+import { DOCUMENT_KINDS, GIVEN_ROLES } from '@rms/domain';
 import { z } from 'zod';
 
 import { apiErrorSchema } from '../api-errors.ts';
@@ -35,8 +35,11 @@ export const stockItemsSchema = z
 
 export const stockSchema = z.object({ items: z.array(stockRowSchema) }).meta({ id: 'Stock' });
 
+/** How much there is and what it is worth. */
+const LEFT_OUT = 'Left out for whoever does not see the stock.';
+
 export const recordedSchema = z
-  .object({ id: z.uuid(), items: z.array(stockRowSchema).describe('The items of the document as they were right after it') })
+  .object({ id: z.uuid(), items: z.array(stockRowSchema).optional().describe(`${LEFT_OUT} The items of the document as they were right after it`) })
   .meta({ id: 'RecordedDocument' });
 
 export const receivedSchema = recordedSchema
@@ -51,7 +54,8 @@ export const receivedSchema = recordedSchema
             .describe('When the item was counted last since the goods came: the stock is that of the count then. Null if it was not. Not there if a receipt from an earlier version is repeated'),
         }),
       )
-      .describe('The items of the receipt as they are right after its recording'),
+      .optional()
+      .describe(`${LEFT_OUT} The items of the receipt as they are right after its recording`),
   })
   .meta({ id: 'RecordedReceipt' });
 
@@ -138,7 +142,8 @@ export const correctedSchema = z
     id: z.uuid(),
     items: z
       .array(stockRowSchema.extend({ averagePriceBefore: exactNumberSchema.nullable() }))
-      .describe('Everything whose cost has changed, also what was made of the goods'),
+      .optional()
+      .describe(`${LEFT_OUT} Everything whose cost has changed, also what was made of the goods`),
   })
   .meta({ id: 'RecordedCorrection' });
 
@@ -306,6 +311,21 @@ const invitationEntrySchema = entrySchema.extend({
   lines: z.array(z.never()),
 });
 
+const auditedRoleSchema = z
+  .object({ role: z.enum(GIVEN_ROLES), wholeGroup: z.boolean(), cityNames: z.array(z.string()).readonly(), venueNames: z.array(z.string()).readonly() })
+  .nullable()
+  .describe('Names as they were at that moment, and only those of places that the reader sees: both lists may be empty also without the whole group. Null: no role');
+
+const roleEntrySchema = entrySchema.extend({
+  action: z.literal('role_changed'),
+  userId: z.uuid().describe('Whose role it is'),
+  name: z.string(),
+  earlier: auditedRoleSchema,
+  now: auditedRoleSchema,
+  byCommand: byCommandSchema,
+  lines: z.array(z.never()),
+});
+
 const passwordEntrySchema = entrySchema.extend({
   action: z.literal('password_set').describe('The person has chosen it with a link'),
   lines: z.array(z.never()),
@@ -314,7 +334,7 @@ const passwordEntrySchema = entrySchema.extend({
 export const auditLogSchema = z
   .object({
     entries: z
-      .array(z.discriminatedUnion('action', [documentEntrySchema, recipeEntrySchema, shiftEntrySchema, agreedPriceEntrySchema, orderEntrySchema, targetEntrySchema, shortageReviewEntrySchema, priceRiseReviewEntrySchema, additionEntrySchema, changeEntrySchema, personEntrySchema, personChangeEntrySchema, invitationEntrySchema, passwordEntrySchema]))
+      .array(z.discriminatedUnion('action', [documentEntrySchema, recipeEntrySchema, shiftEntrySchema, agreedPriceEntrySchema, orderEntrySchema, targetEntrySchema, shortageReviewEntrySchema, priceRiseReviewEntrySchema, additionEntrySchema, changeEntrySchema, personEntrySchema, personChangeEntrySchema, invitationEntrySchema, passwordEntrySchema, roleEntrySchema]))
       .describe('The last recorded first'),
     hasOlder: z.boolean().describe('Whether there are entries before the last one here'),
   })

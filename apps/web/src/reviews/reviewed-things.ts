@@ -1,3 +1,4 @@
+import type { GroupSection } from '@rms/domain';
 import type { ComponentType, ReactNode } from 'react';
 
 import type { PersonalForm } from '../forms/personal-forms.ts';
@@ -21,7 +22,8 @@ export interface RowProps<One> {
   /** It was chosen, and then it has changed. */
   readonly hasChanged: boolean;
   readonly now: Date;
-  readonly onChoose: (isChosen: boolean) => void;
+  /** Undefined for somebody who may only look. */
+  readonly onChoose: ((isChosen: boolean) => void) | undefined;
 }
 
 /** An answer of the server with the review that was recorded before it was asked: nothing of that can be in it any more. */
@@ -31,6 +33,8 @@ export interface AskedList {
 
 /** A page on which people choose what they have looked at. Lives outside of the components, so it is always the same. */
 export interface ReviewedThings<List extends AskedList, One, Seen extends SeenFacts, Body extends { readonly id: string }> {
+  /** Whoever decides in this section may mark them as reviewed. */
+  readonly reviewedIn: GroupSection;
   readonly formOf: PersonalForm<ReviewForm<One, Seen, Body>>;
   readonly memory: Memory<List>;
   readonly ask: (request: typeof fetch, askedAfter?: string) => Promise<ServerAnswer<List>>;

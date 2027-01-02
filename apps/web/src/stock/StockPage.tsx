@@ -13,7 +13,7 @@ import { Card } from '@/components/ui/card.tsx';
 import { mainButton, secondButton } from '@/lib/button-look.ts';
 import { formatMoney } from '@/lib/format.ts';
 import { requestUntil } from '@/lib/request-until.ts';
-import { type Memory, useQuestion } from '@/lib/use-question.ts';
+import { createMemory, useQuestion } from '@/lib/use-question.ts';
 import { cn } from '@/lib/utils.ts';
 
 import { askStock, chooseWarehouse, type StockReport, type StockRow } from './ask-stock.ts';
@@ -31,7 +31,7 @@ const ACTIONS = [
   { address: OPENING_ADDRESS, name: stockTexts.open, look: secondButton },
 ] as const;
 
-const memory: Memory<StockReport> = { data: undefined };
+const memory = createMemory<StockReport>();
 
 export function StockPage() {
   const { inAddress, chosenId, choose } = useShownWarehouse();
