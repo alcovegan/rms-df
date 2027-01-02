@@ -107,7 +107,9 @@ export class BookWatch {
     const answers = (await Promise.all(this.#bodies)).filter(({ url }) => new URL(url).pathname.startsWith('/api/') || !/\.(tsx?|css|js)(\?|$)/.test(url));
     const inAnswers = answers.flatMap(({ url, text }) => {
       const figures = findFigures(text, this.#figures).map((figure) => `${figure} in the answer of ${url}`);
-      return BOOK_FIELD.test(text) ? [...figures, `${BOOK_FIELD.exec(text)?.[0]} in the answer of ${url}`] : figures;
+      // Who is signed in (ticket 19): `cost` is the name of a section there, with a level and no figure.
+      const isAboutPerson = new URL(url).pathname === '/api/session';
+      return !isAboutPerson && BOOK_FIELD.test(text) ? [...figures, `${BOOK_FIELD.exec(text)?.[0]} in the answer of ${url}`] : figures;
     });
     const seen = await this.#page.evaluate((name) => {
       const texts: unknown = Reflect.get(globalThis, name);
