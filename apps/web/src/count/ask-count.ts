@@ -42,6 +42,8 @@ const lineSchema = sheetItemSchema.extend({
 });
 const countSchema = z.object({
   warehouseId: z.string(),
+  /** Null for a warehouse of the whole group. An older server does not tell it. */
+  venueId: z.string().nullable().optional(),
   warehouseName: z.string(),
   happenedAt: z.iso.datetime(),
   userName: z.string(),

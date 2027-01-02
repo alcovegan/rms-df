@@ -30,7 +30,7 @@ export function OrderCard({ order, now }: { readonly order: Order; readonly now:
             ))}
           </div>
           {isLacking(order) && (
-            <AppLink href={receiptAddress(order.id)} className={cn(isWaiting ? mainButton : secondButton, 'shrink-0')}>
+            <AppLink href={receiptAddress(order.id)} where={warehouse.venueId} className={cn(isWaiting ? mainButton : secondButton, 'shrink-0')}>
               {isWaiting ? texts.receive : texts.receiveRest}
             </AppLink>
           )}

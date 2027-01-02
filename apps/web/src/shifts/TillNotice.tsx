@@ -2,6 +2,7 @@ import { CloudAlert, FileQuestionMark, HardDrive, KeyRound, type LucideIcon, Unp
 import type { ReactNode } from 'react';
 
 import { Notice } from '@/components/Notice.tsx';
+import { usePerson } from '@/session/person-context.ts';
 
 import type { ExchangeReport } from './ask-shifts.ts';
 import { describeNextAttempt } from './notices.ts';
@@ -25,11 +26,12 @@ interface TillNoticeProps {
 
 /** What is wrong with the exchange with the till, and when RMS tries again. Nothing if all is well. */
 export function TillNotice({ exchange, now, children }: TillNoticeProps) {
+  const { isOwner } = usePerson();
   if (!isProblem(exchange.state)) return undefined;
-  const { heading, explanation } = problemTexts[exchange.state];
+  const { heading, explanation, forOthers = explanation } = problemTexts[exchange.state];
   return (
     <Notice Icon={problemIcons[exchange.state]} heading={heading}>
-      {children} {explanation} <span className="font-medium">{describeNextAttempt(exchange, now)}</span>
+      {children} {isOwner ? explanation : forOthers} <span className="font-medium">{describeNextAttempt(exchange, now)}</span>
     </Notice>
   );
 }

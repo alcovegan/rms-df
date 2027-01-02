@@ -21,9 +21,11 @@ interface CorrectionFieldsProps {
   readonly formState: CorrectionFormState;
   readonly document: PricedDocument;
   readonly now: Date;
+  /** The person may not correct it any more. */
+  readonly isClosed: boolean;
 }
 
-export function CorrectionFields({ form, formState: { entered, phase }, document, now }: CorrectionFieldsProps) {
+export function CorrectionFields({ form, formState: { entered, phase }, document, now, isClosed }: CorrectionFieldsProps) {
   const { fields, isChecked, showMistakes, forget } = useChecking();
   const { isLeft, leave } = useLeftFields<string>();
   const mistakes = findCorrectionMistakes(entered, document);
@@ -45,7 +47,7 @@ export function CorrectionFields({ form, formState: { entered, phase }, document
 
   return (
     <>
-      <PhaseNotice phase={phase} fate={correctionFate} refusals={correctionRefusals} onClear={clear} />
+      <PhaseNotice phase={phase} fate={correctionFate} refusals={correctionRefusals} onClear={clear} isPlaceClosed={isClosed} />
       {isChangedSince && <InfoCard Icon={FilePen}>{texts.changedSince}</InfoCard>}
       <fieldset ref={fields} disabled={phase.name !== 'editing'} className="flex min-w-0 flex-col gap-3">
         <Card className="p-4 shadow-card ring-0 sm:p-5">

@@ -74,7 +74,7 @@ export function describeSide(side: 'before' | 'after', names: readonly string[],
   return `${describeNames(names)}: ${place}${names.length > 1 ? `, ${texts.last}` : ''} ${describeWhen(at, now)}, ${result}.`;
 }
 
-/** After the recording. Without «сегодня»: the clock of the phone may be wrong. */
-export function describeCountedAfter(iso: string, now: Date): string {
-  return `${texts.countedSince}, ${describeDay(iso, now)} ${texts.at}${NO_BREAK_SPACE}${formatTime(iso)}. ${texts.notIncreased}`;
+/** After the recording. Without «сегодня»: the clock of the phone may be wrong. `mayCount`: the person themself can count once more. */
+export function describeCountedAfter(iso: string, now: Date, mayCount = true): string {
+  return `${texts.countedSince}, ${describeDay(iso, now)} ${texts.at}${NO_BREAK_SPACE}${formatTime(iso)}. ${texts.notIncreased} ${mayCount ? texts.countAgain : texts.askToCount}`;
 }

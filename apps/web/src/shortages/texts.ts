@@ -12,9 +12,11 @@ export const cardTexts = {
   loading: 'Загружаем недостачи…',
   /** The day of the last count follows. */
   nothing: 'Неразобранных недостач нет, последний раз считали',
-  neverCounted: 'Товар ещё не считали. Посчитайте, и RMS покажет, чего не хватает.',
+  neverCounted: 'Товар ещё не считали.',
   /** In a part of the group: elsewhere somebody may have counted. */
-  neverCountedHere: 'Инвентаризаций не было: товар здесь ещё не считали. Посчитайте, и RMS покажет, чего не хватает.',
+  neverCountedHere: 'Инвентаризаций не было: товар здесь ещё не считали.',
+  /** After either of the two, for somebody who can. */
+  countIt: 'Посчитайте, и RMS покажет, чего не хватает.',
   count: 'Посчитать товар',
   tryAgain: 'Страница спросит ещё раз сама.',
   olderData: 'Недостачи не обновились, здесь то, что загружено раньше.',
@@ -88,13 +90,11 @@ export const nothingMissingText = {
   lastCount: 'Последний раз считали',
 } as const;
 
-/** In a part of the group. */
-export const neverCountedHereText: NoticeText = {
-  heading: 'Инвентаризаций не было',
-  explanation: 'Товар здесь ещё не считали. Посчитайте, сколько его лежит на складе. RMS сравнит это с учётом и покажет здесь, чего не хватает.',
-};
+/** What happens to a count stands at the end, and before it who makes one: the reader, or somebody else. */
+const AFTER_COUNT = 'RMS сравнит это с учётом и покажет здесь, чего не хватает.';
 
-export const neverCountedText: NoticeText = {
-  heading: 'Товар ещё не считали',
-  explanation: 'Посчитайте, сколько товара лежит на складе. RMS сравнит это с учётом и покажет здесь, чего не хватает.',
-};
+/** `isOfPart`: in a part of the group. Elsewhere somebody may have counted. `who`: counts, if the reader cannot. */
+export function describeNeverCounted(isOfPart: boolean, who: string | undefined): NoticeText {
+  if (isOfPart) return { heading: 'Инвентаризаций не было', explanation: `Товар здесь ещё не считали. ${who ?? 'Посчитайте, сколько его лежит на складе.'} ${AFTER_COUNT}` };
+  return { heading: 'Товар ещё не считали', explanation: `${who ?? 'Посчитайте, сколько товара лежит на складе.'} ${AFTER_COUNT}` };
+}

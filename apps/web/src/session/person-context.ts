@@ -1,7 +1,7 @@
-import { type AccessLevel, type GroupSection, levelOf, mayDo, reaches } from '@rms/domain';
+import { type AccessLevel, type GroupSection, levelOf, reaches } from '@rms/domain';
 import { createContext, useContext } from 'react';
 
-import { grantOf, type Person } from './person.ts';
+import { type Person, readAccess } from './person.ts';
 
 /** `App` opens a page only for somebody who is signed in, and says here who it is. */
 export const PersonContext = createContext<Person | undefined>(undefined);
@@ -13,24 +13,42 @@ export function usePerson(): Person {
   return person;
 }
 
-type NeededLevel = Exclude<AccessLevel, 'none'>;
-
-export interface Rights {
-  /** Somewhere. The server gives only what belongs to the venues of the person, so a page need not look at the place. */
-  readonly may: (section: GroupSection, level?: NeededLevel) => boolean;
-  /** Something that the whole group has in common: a recipe, an agreed price, the structure. */
-  readonly mayForAll: (section: GroupSection, level?: NeededLevel) => boolean;
-  /** Otherwise the numbers of the page are about some of the venues. */
-  readonly isWholeGroup: boolean;
+/** What one may do in a section of the product. */
+export interface Need {
+  readonly section: GroupSection;
+  readonly level: Exclude<AccessLevel, 'none'>;
 }
 
-export function rightsOf(person: Pick<Person, 'access'>): Rights {
-  const grant = grantOf(person);
-  const may: Rights['may'] = (section, level = 'sees') => grant !== undefined && reaches(levelOf(grant.role, section), level);
+/**
+ * Where: a venue, or null for what belongs to none. Of several places one is enough. Undefined: somewhere, and only for what is about
+ * no certain venue. An older server may not tell the venue of a thing, that is undefined too.
+ */
+export type Where = string | null | readonly string[] | undefined;
+
+export interface Rights {
+  readonly may: (section: GroupSection, level?: Need['level'], where?: Where) => boolean;
+  /** Something that the whole group has in common: a recipe, an agreed price, the structure. And whether numbers are about all venues. */
+  readonly mayForAll: (section: GroupSection, level?: Need['level']) => boolean;
+  /** All of it at one and the same place: what one role gives here and another one there is not enough. */
+  readonly mayAll: (needs: readonly Need[], where?: Where) => boolean;
+  /** Somewhere where the other section is not even seen. */
+  readonly mayBeside: (need: Need, closed: GroupSection) => boolean;
+}
+
+export function rightsOf({ access }: Pick<Person, 'access'>): Rights {
+  const known = access ? readAccess(access) : undefined;
+  const mayAll: Rights['mayAll'] = (needs, where) => {
+    if (!known) return false;
+    const isEnough = (levelAt: (section: GroupSection) => AccessLevel) => needs.every(({ section, level }) => reaches(levelAt(section), level));
+    if (where !== undefined) return [where].flat().some((place) => isEnough(known.at(place)));
+    // A role may work in a city in which no venue stands yet, so the places alone do not tell everything.
+    return known.places.some(isEnough) || known.roles.some(({ role }) => isEnough((section) => levelOf(role, section)));
+  };
   return {
-    may,
-    mayForAll: (section, level = 'sees') => grant !== undefined && mayDo(grant, { section, level, place: null }),
-    isWholeGroup: grant?.scope === 'group',
+    mayAll,
+    may: (section, level = 'sees', where) => mayAll([{ section, level }], where),
+    mayForAll: (section, level = 'sees') => mayAll([{ section, level }], null),
+    mayBeside: ({ section, level }, closed) => known?.places.some((levelAt) => reaches(levelAt(section), level) && levelAt(closed) === 'none') ?? false,
   };
 }
 

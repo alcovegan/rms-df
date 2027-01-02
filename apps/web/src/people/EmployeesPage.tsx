@@ -16,14 +16,14 @@ import { openAddress } from '@/use-address.ts';
 import type { Employee } from './ask-employees.ts';
 import { describeGivingTrouble } from './describe-giving-trouble.ts';
 import { giveLink } from './given-link.ts';
-import { describeRoleAlone, toPlacedRole } from './role-words.ts';
+import { describeRoles } from './role-words.ts';
 import { accessNames, employeesTexts as texts, meTexts } from './texts.ts';
 import { useEmployees } from './use-employees.ts';
 
 /** Everybody who works here. Only an owner can change something. */
 export function EmployeesPage() {
   const person = usePerson();
-  const { isWholeGroup } = useRights();
+  const isWholeGroup = useRights().mayForAll('employees_and_roles');
   const ownerId = person.isOwner ? person.id : undefined;
   const { state, data } = useEmployees();
   const isDown = state === 'server-down' || state === 'database-down';
@@ -56,7 +56,7 @@ export function EmployeesPage() {
 }
 
 function Row({ employee, ownerId }: { readonly employee: Employee; readonly ownerId: string | undefined }) {
-  const { name, position, phone, isOwner, role, access } = employee;
+  const { name, position, phone, isOwner, roles, access } = employee;
   return (
     <li className="flex flex-col gap-x-6 gap-y-1 py-3 md:flex-row md:items-center md:justify-between">
       <div className="flex min-w-0 flex-col gap-0.5 md:flex-1">
@@ -65,7 +65,11 @@ function Row({ employee, ownerId }: { readonly employee: Employee; readonly owne
           {position}
           {isOwner && position.toLowerCase() !== 'владелец' && `, ${texts.owner}`}
         </p>
-        <p className={cn('text-[15px] wrap-anywhere', !role && 'text-muted-foreground')}>{describeRoleAlone(role && toPlacedRole(role))}</p>
+        {describeRoles(roles).map((text) => (
+          <p key={text} className={cn('text-[15px] wrap-anywhere', roles.length === 0 && 'text-muted-foreground')}>
+            {text}
+          </p>
+        ))}
       </div>
       <div className="flex flex-wrap items-baseline gap-x-4 text-[15px] md:w-52 md:flex-col lg:w-64 md:gap-0.5">
         <p className="num">{phone === null ? texts.noPhone : formatPhone(phone)}</p>

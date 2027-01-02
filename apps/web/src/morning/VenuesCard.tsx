@@ -8,7 +8,7 @@ import type { ExactNumber } from '@/lib/exact-number.ts';
 import { formatMoney, formatPercent } from '@/lib/format.ts';
 import { formatSignedMoney } from '@/lib/signed-format.ts';
 import { cn } from '@/lib/utils.ts';
-import { useRights } from '@/session/person-context.ts';
+import { whoDoesIt } from '@/who-does-it.ts';
 
 import type { ChartDay, Figures, MorningVenue, UnknownCost } from './ask-morning.ts';
 import { DeviationPill } from './DeviationPill.tsx';
@@ -17,7 +17,7 @@ import { chooseDivision, countVenues, type Division, type PartOfGroup, venuesOf 
 import { Pill } from './Pill.tsx';
 import { explainUnknownCosts } from './explain-costs.ts';
 import { Spark } from './Spark.tsx';
-import { targetTexts, venuesTexts as texts } from './texts.ts';
+import { venuesTexts as texts } from './texts.ts';
 import { useWantedGrouping } from './wanted-grouping.ts';
 
 /** The same for the names of the columns and for every row. The last days need the most room and tell the least. */
@@ -134,7 +134,6 @@ function VenueRow({ venue, day, hasLostSales, largest }: VenueRowProps) {
   const { id, name, city, brandNames, hasTill, openShiftCount, target } = venue;
   // Also before there is anything to compare: nobody has to wait for the first costs to decide.
   const isTargetMissing = hasTill && target === null;
-  const { mayForAll } = useRights();
   return (
     <li className="max-md:not-first:border-t">
       <AppLink href={venueDayAddress(id, day)} className={cn(ROW, 'hover:bg-muted')}>
@@ -152,13 +151,13 @@ function VenueRow({ venue, day, hasLostSales, largest }: VenueRowProps) {
       </AppLink>
       {isTargetMissing && (
         <p className="px-3 pb-1 md:text-right">
-          {mayForAll('group_structure', 'decides') ? (
-            <AppLink href={planAddress(id)} className="inline-flex min-h-11 items-center font-medium underline underline-offset-4">
-              {texts.setTarget}
-            </AppLink>
-          ) : (
-            <span className="text-sm text-muted-foreground">{targetTexts.byOwner}</span>
-          )}
+          <AppLink
+            href={planAddress(id)}
+            instead={<span className="text-sm text-muted-foreground">{whoDoesIt.plan}</span>}
+            className="inline-flex min-h-11 items-center font-medium underline underline-offset-4"
+          >
+            {texts.setTarget}
+          </AppLink>
         </p>
       )}
     </li>

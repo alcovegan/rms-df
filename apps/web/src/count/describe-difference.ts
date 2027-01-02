@@ -3,7 +3,9 @@ import { decimal, KOPECK_DECIMAL_PLACES } from '@rms/domain';
 import type { ExactNumber } from '../lib/exact-number.ts';
 import { formatCalculatedMoney, formatMoney } from '../lib/format.ts';
 import { formatQuantity, isBelowZero } from '../stock/format.ts';
+import type { StockRights } from '../stock/texts.ts';
 import type { Unit } from '../stock/units.ts';
+import { whoDoesIt } from '../who-does-it.ts';
 import type { CountLine, Difference } from './ask-count.ts';
 import { resultTexts as texts } from './texts.ts';
 
@@ -54,10 +56,12 @@ export function findFirstDifference(line: CountLine): string | undefined {
 }
 
 /** What to do if more has gone than there was by the books. Undefined if that is not so. */
-export function explainBelowZero({ bookQuantity, kind }: Pick<CountLine, 'bookQuantity' | 'kind'>): string | undefined {
+export function explainBelowZero({ bookQuantity, kind }: Pick<CountLine, 'bookQuantity' | 'kind'>, { mayReceive, mayKeep }: StockRights = { mayReceive: true, mayKeep: true }): string | undefined {
   if (!isBelowZero(bookQuantity)) return undefined;
   // Nobody can receive what the kitchen makes.
-  return kind === 'preparation' ? texts.preparationBelowZero : texts.goodsBelowZero;
+  if (kind === 'preparation') return `${texts.preparationBelowZero} ${mayKeep ? texts.countAfterCooking : whoDoesIt.cooking}`;
+  if (!mayReceive) return `${texts.goodsBelowZero} ${whoDoesIt.receipt}`;
+  return `${texts.goodsBelowZero} ${texts.recordReceipt}${mayKeep ? ` ${texts.countAfterReceipt}` : ''}`;
 }
 
 /** The money of everything that is missing or too much. */

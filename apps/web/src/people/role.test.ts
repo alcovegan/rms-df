@@ -1,67 +1,98 @@
-import { expect, test, vi } from 'vitest';
+import { GIVEN_ROLES } from '@rms/domain';
+import { describe, expect, test, vi } from 'vitest';
 
 import type { SendingOutcome } from '../forms/send.ts';
 import { toSeenPerson } from './ask-employees.ts';
-import { findPersonMistakes, isPersonUnchanged, type PersonRole, type SeenPerson } from './entered-person.ts';
+import { findFreeRoles, findPersonMistakes, isPersonUnchanged, type PersonRole, type RoleBlock, type SeenPerson, shownPerson, withNewRole } from './entered-person.ts';
 import { createPersonForm, type SentPerson } from './person-form.ts';
-import { describeRoleAlone, describeRoleChange } from './role-words.ts';
+import { describeRoleChange, describeRoles } from './role-words.ts';
 
 const MANAGER: PersonRole = { role: 'manager', wholeGroup: false, cityIds: ['forest'], venueIds: [] };
-const GLEB: SeenPerson = { name: 'Глеб Воронцов', position: 'управляющий', phone: '+79001234567', role: MANAGER };
+const BUYER: PersonRole = { role: 'buyer', wholeGroup: false, cityIds: [], venueIds: ['a', 'b'] };
+const NINA: SeenPerson = { name: 'Нина Ершова', position: 'управляющий', phone: '+79001234567', roles: [BUYER, MANAGER] };
+const blocks = (...roles: readonly (PersonRole | (Omit<PersonRole, 'role'> & { role: null }))[]): RoleBlock[] => roles.map((role, key) => ({ ...role, key }));
 
 function open(id: string | undefined) {
   const send = vi.fn<(sent: SentPerson) => Promise<SendingOutcome<{ id: string }>>>().mockResolvedValue({ state: 'recorded', id: 'new' });
   return { send, form: createPersonForm({ id, owner: 'vera', storage: undefined, send, createId: () => 'new' }) };
 }
 
-test('a role that nobody has touched is not sent, also not as seen', async () => {
-  const { form, send } = open('gleb');
-  form.type({ position: 'директор' }, GLEB);
-  await form.send(GLEB);
-  const { role: _role, ...seen } = GLEB;
-  expect(send.mock.lastCall?.[0].body).toEqual({ ...seen, position: 'директор', seen });
-});
+describe('what is sent', () => {
+  test('roles that nobody has touched are not, also not as seen', async () => {
+    const { form, send } = open('nina');
+    form.type({ position: 'директор' }, NINA);
+    await form.send(NINA);
+    const { roles: _roles, ...seen } = NINA;
+    expect(send.mock.lastCall?.[0].body).toEqual({ ...seen, position: 'директор', seen });
+  });
 
-test('a new role goes together with the one that was seen', async () => {
-  const { form, send } = open('gleb');
-  form.type({ role: { ...MANAGER, role: 'chef', wholeGroup: true } }, GLEB);
-  await form.send(GLEB);
-  expect(send.mock.lastCall?.[0].body).toMatchObject({ role: { role: 'chef', wholeGroup: true, cityIds: [], venueIds: [] }, seen: { role: MANAGER } });
-});
+  test('all of them go together with all that were seen, without what only the form knows', async () => {
+    const { form, send } = open('nina');
+    form.type({ roles: blocks(BUYER, { ...MANAGER, role: 'chef', wholeGroup: true }) }, NINA);
+    await form.send(NINA);
+    expect(send.mock.lastCall?.[0].body.roles).toEqual([BUYER, { role: 'chef', wholeGroup: true, cityIds: [], venueIds: [] }]);
+    expect(send.mock.lastCall?.[0].body.seen).toEqual(NINA);
+  });
 
-test('a role is taken away', async () => {
-  const { form, send } = open('gleb');
-  form.type({ role: null }, GLEB);
-  expect(isPersonUnchanged(form.getState().entered)).toBe(false);
-  await form.send(GLEB);
-  expect(send.mock.lastCall?.[0].body).toMatchObject({ role: null, seen: { role: MANAGER } });
+  test('nothing but an empty list takes all of them', async () => {
+    const { form, send } = open('nina');
+    form.type({ roles: [] }, NINA);
+    expect(isPersonUnchanged(form.getState().entered)).toBe(false);
+    await form.send(NINA);
+    expect(send.mock.lastCall?.[0].body).toMatchObject({ roles: [], seen: { roles: [BUYER, MANAGER] } });
+  });
 });
 
 test('chosen and taken back, or in another order: nothing has changed', () => {
-  const { form } = open('gleb');
-  const seen = { ...GLEB, role: { ...MANAGER, venueIds: ['a', 'b'] } };
-  form.type({ role: { ...MANAGER, venueIds: ['b', 'a'] } }, seen);
+  const { form } = open('nina');
+  form.type({ roles: blocks(MANAGER, { ...BUYER, venueIds: ['b', 'a'] }) }, NINA);
   expect(isPersonUnchanged(form.getState().entered)).toBe(true);
+  form.type({ roles: withNewRole(blocks(MANAGER, BUYER)) }, NINA);
+  expect(isPersonUnchanged(form.getState().entered), 'a block in which nothing is chosen has to be told').toBe(false);
 });
 
-test('a role has to work somewhere', () => {
-  const values = { name: 'Глеб', position: 'повар', phone: '+79001234567' };
-  expect(findPersonMistakes({ ...values, role: { ...MANAGER, cityIds: [] } })).toEqual({ place: 'missing' });
-  expect(findPersonMistakes({ ...values, role: { ...MANAGER, cityIds: [], wholeGroup: true } })).toEqual({});
-  expect(findPersonMistakes({ ...values, role: MANAGER })).toEqual({});
-  expect(findPersonMistakes({ ...values, role: null })).toEqual({});
+describe('the blocks of the form', () => {
+  test('a new one comes last, has nothing chosen and a key of its own, also after another one was taken away', () => {
+    const [first, second] = blocks(BUYER, MANAGER) as [RoleBlock, RoleBlock];
+    expect(withNewRole([first, second])).toEqual([first, second, { key: 2, role: null, wholeGroup: false, cityIds: [], venueIds: [] }]);
+    expect(withNewRole([second]).map(({ key }) => key)).toEqual([1, 2]);
+    expect(withNewRole([]).map(({ key }) => key)).toEqual([0]);
+  });
+
+  test('a role is offered once', () => {
+    expect(findFreeRoles([])).toEqual(GIVEN_ROLES);
+    const free = findFreeRoles(blocks(BUYER, MANAGER), 'manager');
+    expect(free).toContain('manager');
+    expect(free).not.toContain('buyer');
+    expect(free).toHaveLength(GIVEN_ROLES.length - 1);
+  });
+
+  test('a mistake belongs to its block', () => {
+    const values = { ...shownPerson({}, NINA), roles: [...blocks(MANAGER, { ...BUYER, venueIds: [] }), { key: 7, role: null, wholeGroup: false, cityIds: [], venueIds: [] }] };
+    expect(findPersonMistakes(values).roles).toEqual(
+      new Map([
+        [1, { isRoleMissing: false, isPlaceMissing: true }],
+        [7, { isRoleMissing: true, isPlaceMissing: true }],
+      ]),
+    );
+    for (const roles of [[], blocks(MANAGER), blocks({ ...MANAGER, cityIds: [], wholeGroup: true })]) expect(findPersonMistakes({ ...values, roles })).toEqual({});
+  });
 });
 
 test('the role of an owner is not a matter of the form', () => {
-  const owner = { id: 'vera', name: 'Вера', position: 'владелец', phone: null, isOwner: true, access: 'active', role: { role: 'owner', wholeGroup: true, cities: [], venues: [] } } as const;
-  expect(toSeenPerson({ ...owner, role: { ...owner.role, cities: [], venues: [] } })).not.toHaveProperty('role');
+  const owner = { id: 'vera', name: 'Вера', position: 'владелец', phone: null, isOwner: true, access: 'active' as const, roles: [{ role: 'owner' as const, wholeGroup: true, cities: [], venues: [] }] };
+  expect(toSeenPerson(owner)).not.toHaveProperty('roles');
 });
 
 test('in words', () => {
   const placed = { role: 'manager', wholeGroup: false, placeNames: ['Лесногорье'] } as const;
-  expect(describeRoleAlone(placed)).toBe('Роль «Управляющий», Лесногорье');
-  expect(describeRoleAlone({ ...placed, wholeGroup: true, placeNames: [] })).toBe('Роль «Управляющий», вся группа');
-  expect(describeRoleAlone(null)).toBe('Роли нет');
-  expect(describeRoleChange('Глеб Воронцов', null, placed)).toEqual({ change: 'Глеб Воронцов: роль «Управляющий», Лесногорье', before: 'Раньше роли не было' });
-  expect(describeRoleChange('Глеб Воронцов', placed, null)).toEqual({ change: 'Глеб Воронцов: роль снята', before: 'Раньше: роль «Управляющий», Лесногорье' });
+  const [forest, station] = [{ id: 'forest', name: 'Лесногорье' }, { id: 'station', name: 'Самовар на Вокзальной' }];
+  expect(describeRoles([{ role: 'buyer', wholeGroup: false, cities: [forest], venues: [] }, { role: 'manager', wholeGroup: false, cities: [], venues: [station] }, { role: 'chef', wholeGroup: true, cities: [], venues: [] }])).toEqual([
+    'Роль «Закупщик», Лесногорье',
+    'Роль «Управляющий», Самовар на Вокзальной',
+    'Роль «Шеф-повар», вся группа',
+  ]);
+  expect(describeRoles([])).toEqual(['Роли нет']);
+  expect(describeRoleChange('Нина Ершова', null, placed)).toEqual({ change: 'Нина Ершова: роль «Управляющий», Лесногорье', before: undefined });
+  expect(describeRoleChange('Нина Ершова', placed, null)).toEqual({ change: 'Нина Ершова: роль «Управляющий» снята', before: 'Раньше: роль «Управляющий», Лесногорье' });
 });

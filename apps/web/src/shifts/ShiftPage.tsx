@@ -11,6 +11,7 @@ import { mainButton } from '@/lib/button-look.ts';
 import { decodeId } from '@/lib/decode-id.ts';
 import { type Memory, useQuestion } from '@/lib/use-question.ts';
 import { cn } from '@/lib/utils.ts';
+import type { Where } from '@/session/person-context.ts';
 import { formatQuantity } from '@/stock/format.ts';
 import { useAddress } from '@/use-address.ts';
 
@@ -21,6 +22,7 @@ import { IncompleteNote } from './CostSummary.tsx';
 import { countReceipts, formatCalculatedMoney, formatMoment, formatMoney, formatPercent, formatPortions, formatTime } from './format.ts';
 import { shownDayOf } from './shown-day.ts';
 import { costWords, pageTexts, shiftTexts as texts, unknownShift } from './texts.ts';
+import { useWhoSolves } from './use-who-solves.ts';
 
 export function ShiftPage() {
   const shiftId = decodeId(useAddress().slice(SHIFTS_ADDRESS.length + 1));
@@ -156,7 +158,7 @@ function Section({ heading, children }: { readonly heading: string; readonly chi
   );
 }
 
-function Dishes({ shift: { dishes } }: { readonly shift: ShiftDetails }) {
+function Dishes({ shift: { dishes, pointOfSale } }: { readonly shift: ShiftDetails }) {
   return (
     <Section heading={texts.dishes}>
       {dishes.length === 0 ? (
@@ -164,7 +166,7 @@ function Dishes({ shift: { dishes } }: { readonly shift: ShiftDetails }) {
       ) : (
         <ul>
           {dishes.map((dish) => (
-            <DishRow key={JSON.stringify([dish.dishCode, dish.dishName])} dish={dish} />
+            <DishRow key={JSON.stringify([dish.dishCode, dish.dishName])} dish={dish} where={pointOfSale?.venueId ?? undefined} />
           ))}
         </ul>
       )}
@@ -176,7 +178,7 @@ function Dishes({ shift: { dishes } }: { readonly shift: ShiftDetails }) {
  * The numbers stand in two pairs below the name, on a wide screen in columns beside it. On a tablet the columns would
  * leave the name so little room that even a short one breaks, beside the empty place of a cost that is not known.
  */
-function DishRow({ dish: { dishCode, dishName, quantity, sum, cost, foodCost, problem, missing } }: { readonly dish: SoldDish }) {
+function DishRow({ dish: { dishCode, dishName, quantity, sum, cost, foodCost, problem, missing }, where }: { readonly dish: SoldDish; readonly where: Where }) {
   // Whoever does not see the costs gets no empty columns for them either.
   const columns = cost === undefined ? 'lg:grid-cols-[minmax(0,1fr)_7.5rem_9rem]' : 'lg:grid-cols-[minmax(0,1fr)_7.5rem_9rem_9rem_5rem]';
   return (
@@ -198,7 +200,7 @@ function DishRow({ dish: { dishCode, dishName, quantity, sum, cost, foodCost, pr
           </p>
         </div>
       )}
-      {problem != null && <Problem problem={problem} dishCode={dishCode} missing={missing} />}
+      {problem != null && <Problem problem={problem} dishCode={dishCode} missing={missing} where={where} />}
     </li>
   );
 }
@@ -207,10 +209,12 @@ interface ProblemProps {
   readonly problem: DishProblem;
   readonly dishCode: string | null;
   readonly missing: readonly MissingItem[] | undefined;
+  /** The venue that has sold it. */
+  readonly where: Where;
 }
 
-function Problem({ problem, dishCode, missing }: ProblemProps) {
-  const { name, advice } = describeProblem(problem, missing);
+function Problem({ problem, dishCode, missing, where }: ProblemProps) {
+  const { name, advice } = describeProblem(problem, missing, useWhoSolves(where)(problem));
   return (
     <div className="col-span-2 mt-1 flex flex-col gap-1.5 rounded-2xl bg-muted p-3 text-[15px] leading-snug lg:col-span-full">
       <p className="flex items-start gap-1.5 font-medium">

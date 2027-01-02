@@ -22,6 +22,8 @@ import { ForeignDraft } from '@/stock/ForeignDraft.tsx';
 import { formatQuantity } from '@/stock/format.ts';
 import { unitNames } from '@/stock/units.ts';
 import { useChosenWarehouse } from '@/stock/use-chosen-warehouse.ts';
+import { useOpening } from '@/use-opens.ts';
+import { whoDoesForGroup } from '@/who-does-it.ts';
 
 import type { WarehouseReport } from './ask-warehouse.ts';
 import type { CookingForm, CookingFormState } from './cooking-form.ts';
@@ -29,7 +31,7 @@ import { findCookingMistakes, findNeeds, hasCookingContent } from './entered-coo
 import { describeLack } from './lack.ts';
 import { NeedsCard } from './NeedsCard.tsx';
 import { isOutdated } from './outdated-recipe.ts';
-import { cookingFate, cookingMistakes, cookingRefusals, cookingTexts as texts, madeMistakes } from './texts.ts';
+import { cookingFate, cookingMistakes, cookingRefusalsFor, cookingTexts as texts, madeMistakes } from './texts.ts';
 
 interface CookingFieldsProps {
   readonly form: CookingForm;
@@ -48,6 +50,8 @@ export function CookingFields({ form, formState: { entered, phase }, choices, re
   const { fields, isChecked, showMistakes, forget } = useChecking();
   const { isLeft, leave } = useLeftFields<'quantity'>();
   const [chosenWarehouseId, rememberChoice] = useChosenWarehouse();
+
+  const whoWrites = whoDoesForGroup('recipe', useOpening()(NEW_RECIPE_ADDRESS));
 
   const { preparations, today } = report;
   const preparation = preparations.find(({ id }) => id === entered.preparationId);
@@ -90,7 +94,7 @@ export function CookingFields({ form, formState: { entered, phase }, choices, re
 
   return (
     <>
-      <PhaseNotice phase={phase} fate={cookingFate} refusals={cookingRefusals} onClear={clear} isPlaceClosed={hasCookingContent(entered) && isWarehouseGone(entered.warehouseId, choices.warehouses)}>
+      <PhaseNotice phase={phase} fate={cookingFate} refusals={cookingRefusalsFor(whoWrites)} onClear={clear} isPlaceClosed={hasCookingContent(entered) && isWarehouseGone(entered.warehouseId, choices.warehouses)}>
         {phase.name === 'editing' && phase.shortages && <Shortages shortages={phase.shortages} />}
       </PhaseNotice>
       {foreignWarehouse && phase.name !== 'unknown' && <ForeignDraft warehouse={foreignWarehouse} />}
@@ -130,7 +134,9 @@ export function CookingFields({ form, formState: { entered, phase }, choices, re
       )}
       {preparation && !recipe && !isWaiting && phase.name !== 'unknown' && (
         <InfoCard Icon={BookOpen}>
-          <p>{texts.noRecipe}</p>
+          <p>
+            {texts.noRecipe} {whoWrites ?? texts.writeRecipe}
+          </p>
           <AppLink href={NEW_RECIPE_ADDRESS} className={cn(secondButton, 'mt-3 max-sm:px-4')}>
             {texts.openRecipes}
           </AppLink>

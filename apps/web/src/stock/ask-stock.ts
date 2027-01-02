@@ -1,14 +1,20 @@
+import { ACCESS_LEVELS, reaches } from '@rms/domain';
 import { z } from 'zod';
 
 import { askServer, type ServerAnswer } from '../lib/ask-server.ts';
 import { exactNumberSchema } from '../lib/exact-number.ts';
 import { unitSchema } from './units.ts';
+import { SEEING_STOCK, type WarehouseUse } from './warehouse-uses.ts';
 
+const levelSchema = z.enum(ACCESS_LEVELS);
 const warehouseSchema = z.object({
   id: z.string(),
   name: z.string(),
   /** Empty for a warehouse of the whole group. */
   venueName: z.string().nullable(),
+  venueId: z.string().nullish(),
+  /** What the person may do with it. A server from before there could be several roles does not tell it. */
+  levels: z.object({ stock: levelSchema, goods_receipts: levelSchema, purchase_orders: levelSchema }).optional(),
 });
 const warehousesSchema = z.object({ warehouses: z.array(warehouseSchema) });
 /** The server always tells it. An item without it is ordinary goods. */
@@ -40,13 +46,18 @@ export const recordedRowSchema = stockRowSchema.extend({
 export type RecordedRow = z.infer<typeof recordedRowSchema>;
 
 export interface StockReport {
-  /** All of them, to choose from. */
+  /** All whose stock the person sees, to choose from. */
   readonly warehouses: readonly Warehouse[];
   /** The one that the items belong to. Undefined if there are no warehouses at all. */
   readonly warehouseId: string | undefined;
   readonly items: readonly StockRow[];
   /** Whether there is everything that a document needs. A group from an earlier version has no items. */
   readonly isGroupComplete: boolean;
+}
+
+/** Whether the person may do just this with the warehouse. If nobody has told it, the server alone decides, as before. */
+export function mayUse({ levels }: Pick<Warehouse, 'levels'>, { section, level }: WarehouseUse): boolean {
+  return !levels || reaches(levels[section], level);
 }
 
 /** The wanted warehouse. If that is gone, the one that is wanted otherwise, and then the first one. */
@@ -62,7 +73,7 @@ export function askItems(request: typeof fetch, warehouseId: string): Promise<Se
 export async function askStock(request: typeof fetch, wantedId: string | undefined, otherwiseId?: string): Promise<ServerAnswer<StockReport>> {
   const answer = await askServer(request, '/api/warehouses', warehousesSchema);
   if (answer.state !== 'answered') return answer;
-  const { warehouses } = answer.data;
+  const warehouses = answer.data.warehouses.filter((one) => mayUse(one, SEEING_STOCK));
   const warehouse = chooseWarehouse(warehouses, wantedId, otherwiseId);
   if (!warehouse) return { state: 'answered', data: { warehouses, warehouseId: undefined, items: [], isGroupComplete: false } };
   const stock = await askItems(request, warehouse.id);

@@ -8,6 +8,7 @@ import { ChoicesTrouble } from '@/stock/ChoicesTrouble.tsx';
 import { useChoices } from '@/stock/use-choices.ts';
 import { isWarehouseGone } from '@/stock/entered-document.ts';
 import { useSuggestedWarehouse } from '@/stock/use-suggested-warehouse.ts';
+import { KEEPING } from '@/stock/warehouse-uses.ts';
 import { openAddress } from '@/use-address.ts';
 
 import { type CountFormState, toShownCount } from './count-form.ts';
@@ -45,7 +46,7 @@ function OpenCount({ formState }: { readonly formState: CountFormState }) {
   const countForm = usePersonalForm(countFormOf);
   const { phase } = formState;
   const refusal = phase.name === 'editing' ? phase.refusal : undefined;
-  const { state, choices } = useChoices(refusal === 'not_found');
+  const { state, choices } = useChoices(refusal === 'not_found', KEEPING);
   const { entered } = formState;
   // What was counted in a warehouse that is closed to the person now would be out of sight.
   const isClosed = choices !== undefined && Object.keys(quantitiesOf(entered)).length > 0 && isWarehouseGone(entered.warehouseId, choices.warehouses);

@@ -35,11 +35,14 @@ export function explainMissingCost(dishes: readonly SoldDish[]): string | undefi
   return others.length === 0 ? explainProblem(problem, withProblem) : `${countNotCosted(withProblem.length)}, ${reasonTexts.several}`;
 }
 
-/** In the row of the dish: what is wrong and what to do, with the names of all missing ingredients if they are known. */
-export function describeProblem(problem: DishProblem, missing: readonly MissingItem[] = []): { readonly name: string; readonly advice: string } {
-  if (problem !== 'no_price_yet' || missing.length === 0) return dishProblems[problem];
+/** In the row of the dish: what is wrong and what to do, with the names of all missing ingredients if they are known. `who`: who does it, if the person cannot. */
+export function describeProblem(problem: DishProblem, missing: readonly MissingItem[] = [], who?: string): { readonly name: string; readonly advice: string } {
+  const isNamed = problem === 'no_price_yet' && missing.length > 0;
+  const name = isNamed ? `${missingTexts.name} ${missing.map((one) => one.name).join(', ')}` : dishProblems[problem].name;
+  if (who !== undefined) return { name, advice: problem === 'no_price_yet' ? `${missingTexts.why} ${who}` : who };
+  if (!isNamed) return dishProblems[problem];
   return {
-    name: `${missingTexts.name} ${missing.map(({ name }) => name).join(', ')}`,
+    name,
     advice: missing.length === 1 ? missingTexts.adviceForOne : missingTexts.adviceForMany,
   };
 }

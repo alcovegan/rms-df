@@ -103,11 +103,10 @@ export const roleTexts = {
   role: 'роль',
   everywhere: 'вся группа',
   noRole: 'Роли нет',
-  taken: 'роль снята',
+  /** After its name. */
+  taken: 'снята',
   /** The role follows. */
   before: 'Раньше:',
-  hadNone: 'Раньше роли не было',
-  purposeOfNone: 'Увидит только свою страницу.',
   purposes: {
     brand_manager: 'Отвечает за меню и цены блюд, видит выручку и себестоимость.',
     chef: 'Отвечает за рецептуры, видит склад и себестоимость блюд.',
@@ -132,9 +131,9 @@ export const accessNames = { active: 'Может войти', invited: 'Приг
 
 export const employeesTexts = {
   heading: 'Сотрудники',
-  explanation: 'Все люди группы: должность, роль, номер и есть ли вход.',
+  explanation: 'Все люди группы: должность, роли, номер и есть ли вход.',
   /** For somebody whose role works only in some of the venues. */
-  ownExplanation: 'Люди ваших заведений: должность, роль, номер и есть ли вход.',
+  ownExplanation: 'Люди ваших заведений: должность, роли, номер и есть ли вход.',
   loading: 'Загружаем список…',
   olderData: 'Ниже — то, что загружено раньше.',
   add: 'Добавить сотрудника',
@@ -187,7 +186,12 @@ export const personFormTexts = {
   asAnother: 'Добавить как нового',
   unchanged: 'Вы ничего не изменили',
   role: 'Роль',
-  withoutRole: 'Без роли',
+  chooseRole: 'Выберите роль',
+  /** What a block is about before one is chosen, for a screen reader. */
+  notChosen: 'Ещё не выбрана',
+  addRole: 'Добавить роль',
+  removeRole: 'Убрать роль',
+  withoutRole: 'Без роли. Увидит только свою страницу.',
   /** In the place of the field: no page changes it. */
   isOwner: 'Владелец. Меняется только командой на сервере.',
   where: 'Где',

@@ -9,6 +9,8 @@ const aboutSchema = z.object({
   /** The one in force. */
   version: z.int(),
   warehouseName: z.string(),
+  /** Null for a warehouse of the whole group. An older server does not tell it. */
+  venueId: z.string().nullable().optional(),
   happenedAt: z.iso.datetime(),
   /** Who recorded it. */
   userName: z.string(),

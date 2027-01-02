@@ -1,6 +1,7 @@
-import { commonRefusals, type FateTexts, type NoticeText, type RefusalTexts, sendingTexts } from '../forms/texts.ts';
+import { commonRefusals, type FateTexts, type RefusalTexts, sendingTexts } from '../forms/texts.ts';
 import type { Unit } from '../stock/units.ts';
 import { GROUP_COMMAND } from '../system/texts.ts';
+import { whoDoesIt } from '../who-does-it.ts';
 
 const perUnit: Readonly<Record<Unit, string>> = { kg: 'кг', l: 'л', piece: 'штуку' };
 
@@ -54,16 +55,22 @@ export const purchasesTexts = {
   showMore: 'Показать ещё',
 } as const;
 
-export const nothingOrderedText: NoticeText = {
-  heading: 'Заказов пока нет',
-  explanation:
-    'Заказ нужен, чтобы сравнить его с тем, что привезут: столько ли и по той ли цене. Начните с договорной цены: запишите, почём поставщик обещал товар. Потом нажмите «Заказать».',
-};
+export const nothingOrderedHeading = 'Заказов пока нет';
 
-export const noSuppliersText: NoticeText = {
+/** `whoAgrees`: with the suppliers, if the person cannot. */
+export function describeNothingOrdered(mayOrder: boolean, whoAgrees: string | undefined): string {
+  const why = 'Заказ нужен, чтобы сравнить его с тем, что привезут: столько ли и по той ли цене.';
+  if (!mayOrder) return `${why} ${whoDoesIt.order}`;
+  if (whoAgrees !== undefined) return `${why} ${whoAgrees} Когда она записана, нажмите «Заказать».`;
+  return `${why} Начните с договорной цены: запишите, почём поставщик обещал товар. Потом нажмите «Заказать».`;
+}
+
+export const noSuppliersText = {
   heading: 'Сначала нужны поставщики',
   explanation: `В базе нет ни одного поставщика. Выполните в терминале команду ${GROUP_COMMAND}: она создаст учебную группу или добавит в неё недостающее. Страница обновится сама.`,
-};
+  /** For everybody else than an owner. */
+  forOthers: 'В RMS пока нет ни одного поставщика. Сообщите владельцу. Когда поставщики появятся, страница обновится сама.',
+} as const;
 
 export const orderFormTexts = {
   ...sendingTexts,
@@ -81,13 +88,16 @@ export const orderFormTexts = {
   quantity: 'Количество',
   price: 'Договорились по',
   earlierPrice: 'было',
-  priceGone: 'сейчас об этом товаре с этим поставщиком не договорились, поэтому заказать его нельзя. Запишите новую цену или выберите другой товар.',
+  priceGone: 'сейчас об этом товаре с этим поставщиком не договорились, поэтому заказать его нельзя.',
+  agreeOrChoose: 'Запишите новую цену или выберите другой товар.',
+  chooseAnother: 'Выберите другой товар.',
   addLine: 'Добавить товар',
   removeLine: 'Удалить строку',
   mostLines: 'В одном заказе не больше 200 строк. Остальное закажите следующим.',
   onlyAgreed: 'Заказать можно товары, о цене которых с этим поставщиком уже договорились.',
   agree: 'Записать договорную цену',
-  noPrices: 'С этим поставщиком пока нет цен, поэтому заказать у него нечего. Сначала запишите, о какой цене договорились.',
+  noPrices: 'С этим поставщиком пока нет цен, поэтому заказать у него нечего.',
+  agreeFirst: 'Сначала запишите, о какой цене договорились.',
   sum: 'Сумма',
   send: 'Заказать',
   asAnother: 'Оформить как новый заказ',

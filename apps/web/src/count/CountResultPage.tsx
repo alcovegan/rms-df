@@ -1,7 +1,7 @@
 import { ArrowDown, ArrowUp, CircleCheck, FileQuestionMark, History, Hourglass, type LucideIcon, PencilLine } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 
-import { COUNT_ADDRESS, JOURNAL_ADDRESS, STOCK_ADDRESS } from '@/addresses.ts';
+import { COUNT_ADDRESS, JOURNAL_ADDRESS, RECEIPT_ADDRESS, STOCK_ADDRESS } from '@/addresses.ts';
 import { AppLink } from '@/components/AppLink.tsx';
 import { ConnectionNotice } from '@/components/ConnectionNotice.tsx';
 import { EmptyCard } from '@/components/EmptyCard.tsx';
@@ -16,7 +16,9 @@ import { requestUntil } from '@/lib/request-until.ts';
 import { type Memory, useQuestion } from '@/lib/use-question.ts';
 import { cn } from '@/lib/utils.ts';
 import { formatQuantity } from '@/stock/format.ts';
+import type { StockRights } from '@/stock/texts.ts';
 import { useAddress } from '@/use-address.ts';
+import { useOpens } from '@/use-opens.ts';
 
 import { askCount, type CountLine, type ShownCount } from './ask-count.ts';
 import { beginWith, countFormOf, findRecorded, USUAL_PAUSE_MS } from './count-memory.ts';
@@ -39,6 +41,9 @@ function CountResult({ id }: { readonly id: string }) {
   const { state, data: count, now } = useQuestion(memory, ask, USUAL_PAUSE_MS);
   const rest = findRest(useSyncExternalStore(countForm.subscribe, countForm.getState).entered, id);
   const isDown = state === 'server-down' || state === 'database-down';
+  const where = count?.venueId;
+  const opens = useOpens();
+  const rights = { mayReceive: opens(RECEIPT_ADDRESS, where), mayKeep: opens(COUNT_ADDRESS, where) };
 
   return (
     <>
@@ -54,16 +59,16 @@ function CountResult({ id }: { readonly id: string }) {
       {count && (
         <>
           <Sums count={count} isJustRecorded={recorded !== undefined} />
-          {rest && <Rest rest={rest} />}
+          {rest && rights.mayKeep && <Rest rest={rest} />}
           {count.lines.some((line) => findFirstDifference(line) !== undefined) && <InfoCard Icon={History}>{texts.changed}</InfoCard>}
           <Card className="gap-0 px-4 py-1 shadow-card ring-0 sm:px-5">
             <ul className="divide-y">
               {inOrderOfResult(count.lines).map((line) => (
-                <ResultLine key={line.stockItemId} line={line} />
+                <ResultLine key={line.stockItemId} line={line} rights={rights} />
               ))}
             </ul>
           </Card>
-          <Mistyped warehouseId={count.warehouseId} />
+          <WaysOn warehouseId={count.warehouseId} mayKeep={rights.mayKeep} />
         </>
       )}
     </>
@@ -143,8 +148,8 @@ function Rest({ rest: { warehouseId, size } }: { readonly rest: CountRest }) {
   );
 }
 
-/** The same for every count: the page does not guess which number is wrong. */
-function Mistyped({ warehouseId }: Pick<ShownCount, 'warehouseId'>) {
+/** To count once more is offered for every count: the page does not guess which number is wrong. */
+function WaysOn({ warehouseId, mayKeep }: Pick<ShownCount, 'warehouseId'> & { readonly mayKeep: boolean }) {
   const form = usePersonalForm(countFormOf);
   /** Of this count, whatever was looked at last: the same item may lie in another warehouse too. */
   const goThere = (): void => {
@@ -152,11 +157,13 @@ function Mistyped({ warehouseId }: Pick<ShownCount, 'warehouseId'>) {
   };
   return (
     <>
-      <WayOn Icon={PencilLine} text={texts.mistyped}>
-        <AppLink href={COUNT_ADDRESS} onClickCapture={goThere} className={cn(secondButton, 'shrink-0')}>
-          {texts.countAgain}
-        </AppLink>
-      </WayOn>
+      {mayKeep && (
+        <WayOn Icon={PencilLine} text={texts.mistyped}>
+          <AppLink href={COUNT_ADDRESS} onClickCapture={goThere} className={cn(secondButton, 'shrink-0')}>
+            {texts.countAgain}
+          </AppLink>
+        </WayOn>
+      )}
       <AppLink href={STOCK_ADDRESS} onClickCapture={goThere} className={cn(secondButton, 'sm:self-start')}>
         {texts.openStock}
       </AppLink>
@@ -178,9 +185,9 @@ function WayOn({ Icon, text, children }: { readonly Icon: LucideIcon; readonly t
 }
 
 /** What was counted and what the books say, and on a wide screen the difference beside them. */
-function ResultLine({ line }: { readonly line: CountLine }) {
+function ResultLine({ line, rights }: { readonly line: CountLine; readonly rights: StockRights }) {
   const { name, unit, counted, bookQuantity } = line;
-  const [first, belowZero] = [findFirstDifference(line), explainBelowZero(line)];
+  const [first, belowZero] = [findFirstDifference(line), explainBelowZero(line, rights)];
   return (
     <li className="grid gap-x-6 gap-y-2 py-4 text-[15px] leading-snug md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
       <div className="flex min-w-0 flex-col gap-1">

@@ -46,7 +46,7 @@ import { PartPriceRisesPage, PriceRisesPage } from '@/to-deal-with/PriceRisesPag
 import { VenueDayPage } from '@/venue-day/VenueDayPage.tsx';
 
 import { ClosedPage } from './ClosedPage.tsx';
-import { firstPageOf, MAIN_PAGES, openingOf, pageAt, type PageName, PAGES } from './pages.ts';
+import { firstPageOf, type MainPage, mainPagesOf, openingOf, pageAt, type PageName, PAGES } from './pages.ts';
 import { appTexts } from './texts.ts';
 import { replaceAddress, useAddress } from './use-address.ts';
 
@@ -131,13 +131,15 @@ export function App() {
   }
   const page = pageAt(address);
   const title = titleOf(page, address);
-  const navigation = person?.access && <Navigation page={page} />;
+  const navigation = person?.access && <Navigation pages={mainPagesOf(person)} page={page} />;
   if (!isSettled || isLedOn || (person && person.access === undefined && !trouble)) {
     // Until the server has confirmed whom the page remembers, nothing of them is shown.
     return (
-      <Frame title={title} navigation={navigation}>
-        <LoadingCard text={appTexts.loading} />
-      </Frame>
+      <PersonContext value={person}>
+        <Frame title={title} navigation={navigation}>
+          <LoadingCard text={appTexts.loading} />
+        </Frame>
+      </PersonContext>
     );
   }
   if (!person) {
@@ -156,16 +158,16 @@ export function App() {
   }
   const isOwnPage = person.access === null || page === 'me' || page === 'employees' || page === 'employee';
   return (
-    <Frame
-      title={person.access === null ? appTexts.me : title}
-      navigation={navigation}
-      mark={<PersonMark person={person} isCurrent={isOwnPage} className="max-md:absolute max-md:top-1 max-md:right-0" />}
-    >
-      <PersonContext value={person}>
+    <PersonContext value={person}>
+      <Frame
+        title={person.access === null ? appTexts.me : title}
+        navigation={navigation}
+        mark={<PersonMark person={person} isCurrent={isOwnPage} className="max-md:absolute max-md:top-1 max-md:right-0" />}
+      >
         {hasReplaced && <ReplacedNotice key={`replaced by ${person.id}`} name={person.name} />}
         <PageOf person={person} page={page} address={address} />
-      </PersonContext>
-    </Frame>
+      </Frame>
+    </PersonContext>
   );
 }
 
@@ -231,7 +233,7 @@ function Frame({ title, navigation, mark, children }: FrameProps) {
   return (
     <div className="mx-auto flex min-h-dvh max-w-5xl flex-col px-4 sm:px-6">
       <title>{`${title} — ${appTexts.product}`}</title>
-      {/* On a phone the morning, the sign of the system and the mark of the person stand beside the name of the product, so the other names fit in. */}
+      {/* On a phone the morning, the sign of the system and the mark of the person stand beside the name of the product, so the other names fit in. See `Navigation`. */}
       <header className="relative flex flex-col gap-1 pt-1 pb-2 md:flex-row md:items-center md:gap-3 md:py-5">
         <p className="flex min-h-11 items-center px-2 text-lg font-semibold tracking-tight md:mr-auto">{appTexts.product}</p>
         {navigation}
@@ -243,18 +245,41 @@ function Frame({ title, navigation, mark, children }: FrameProps) {
   );
 }
 
-/** `page`: the one that is open. */
-function Navigation({ page }: { readonly page: PageName }) {
+/** So many names fit beside the name of the product on a phone. With more of them a second row begins. */
+const MOST_IN_FIRST_ROW = 2;
+/** So many fill that row, and then they stand from edge to edge. Fewer of them would only stand far apart. */
+const FULL_ROW = 4;
+
+interface NavigationProps {
+  /** What is open to the person. */
+  readonly pages: readonly MainPage[];
+  /** The one that is open right now. */
+  readonly page: PageName;
+}
+
+function Navigation({ pages, page }: NavigationProps) {
+  const isOneRow = pages.length <= MOST_IN_FIRST_ROW;
+  const inSecondRow = pages.filter(({ place }) => !STANDS_ABOVE[place]);
+  if (pages.length === 0) return undefined;
   return (
-    <nav aria-label={appTexts.navigation} className="flex justify-between gap-0.5 md:gap-1">
-      {MAIN_PAGES.map((name) => (
-        <PageLink key={name} name={name} isCurrent={page === name} isInside={PAGES[page].belongsTo === name}>
+    <nav
+      aria-label={appTexts.navigation}
+      className={cn('flex gap-0.5 md:gap-1', isOneRow ? 'max-md:absolute max-md:top-1 max-md:left-16' : inSecondRow.length >= FULL_ROW && 'max-md:justify-between')}
+    >
+      {pages.map(({ name, place }) => (
+        <PageLink key={place} name={name} isCurrent={page === name} isInside={PAGES[page].belongsTo === place} className={isOneRow ? undefined : STANDS_ABOVE[place]}>
           {name === 'system' ? <SystemName /> : SHOWN[name].name}
         </PageLink>
       ))}
     </nav>
   );
 }
+
+/** On a phone with two rows these stand in the first one. */
+const STANDS_ABOVE: Readonly<Partial<Record<MainPage['place'], string>>> = {
+  morning: 'max-md:absolute max-md:top-1 max-md:left-16',
+  system: 'max-md:absolute max-md:top-1 max-md:right-12',
+};
 
 /** The longest name and the least needed one: on a phone only a sign of it fits in. */
 function SystemName() {
@@ -267,26 +292,23 @@ function SystemName() {
 }
 
 interface PageLinkProps {
-  readonly name: (typeof MAIN_PAGES)[number];
+  readonly name: PageName;
   readonly isCurrent: boolean;
-  /**
-   * The open page belongs to it. The purchases have no place of their own here: at 360 px there is no room for one more name,
-   * and the way to them begins on the page of the stock.
-   */
+  /** The open page belongs to it, for example a form to the page that leads there. */
   readonly isInside: boolean;
+  readonly className: string | undefined;
   readonly children: ReactNode;
 }
 
-function PageLink({ name, isCurrent, isInside, children }: PageLinkProps) {
+function PageLink({ name, isCurrent, isInside, className, children }: PageLinkProps) {
   return (
     <AppLink
       href={PAGES[name].address ?? MORNING_ADDRESS}
       aria-current={isCurrent ? 'page' : isInside || undefined}
       className={cn(
         'flex min-h-11 min-w-11 items-center justify-center rounded-full px-2.5 text-[15px] font-medium whitespace-nowrap transition-colors md:px-3 lg:px-4',
-        name === 'morning' && 'max-md:absolute max-md:top-1 max-md:left-16',
-        name === 'system' && 'max-md:absolute max-md:top-1 max-md:right-12',
         isCurrent || isInside ? 'bg-foreground text-background' : 'text-muted-foreground hover:bg-card hover:text-foreground',
+        className,
       )}
     >
       {children}

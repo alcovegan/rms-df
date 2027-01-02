@@ -1,4 +1,4 @@
-import { commonRefusals, dayMistakes, type FateTexts, type NoticeText, type RefusalTexts, sendingTexts } from '../forms/texts.ts';
+import { commonRefusals, dayMistakes, type FateTexts, type RefusalTexts, sendingTexts } from '../forms/texts.ts';
 import { GROUP_COMMAND } from '../system/texts.ts';
 
 export const recipesTexts = {
@@ -12,7 +12,7 @@ export const recipesTexts = {
   loading: 'Загружаем рецептуры…',
   add: 'Новая рецептура',
   olderData: 'Ниже — то, что загружено раньше.',
-  none: 'Нет действующей рецептуры',
+  none: 'Нет действующей рецептуры.',
   output: 'Получается',
   taken: 'Берём',
   current: 'Действует с',
@@ -21,15 +21,18 @@ export const recipesTexts = {
   others: 'Другие рецептуры:',
 } as const;
 
-export const noPreparationsText: NoticeText = {
+export const noPreparationsText = {
   heading: 'Сначала нужны заготовки',
+  /** For everybody else than an owner. */
+  forOthers: 'В RMS пока нет ни одной заготовки. Сообщите владельцу. Когда они появятся, страница обновится сама.',
   explanation: `В базе нет ни одной заготовки. Выполните в терминале команду ${GROUP_COMMAND}: она создаст учебную группу или добавит в неё недостающее. Страница обновится сама.`,
-};
+} as const;
 
-export const noDishesText: NoticeText = {
+export const noDishesText = {
   heading: 'Блюд пока нет',
+  forOthers: 'Сообщите владельцу. Когда блюда появятся, страница обновится сама.',
   explanation: `Выполните в терминале команду ${GROUP_COMMAND}: она добавит блюда, их цены и рецептуры в учебную группу. Страница обновится сама.`,
-};
+} as const;
 
 export const recipeFormTexts = {
   ...sendingTexts,

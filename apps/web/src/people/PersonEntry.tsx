@@ -48,7 +48,7 @@ export function PersonEntry({ entry }: { readonly entry: JournalEntry }) {
       return (
         <>
           <p className={`${LINE} font-medium`}>{change}</p>
-          <p className="text-[15px] wrap-anywhere">{before}</p>
+          {before !== undefined && <p className="text-[15px] wrap-anywhere">{before}</p>}
         </>
       );
     }

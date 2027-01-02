@@ -21,8 +21,8 @@ interface OpenMattersProps {
  */
 export function OpenMatters({ part }: OpenMattersProps) {
   const { may } = useRights();
-  // Whoever does not see the stock hears nothing of it, also not that something is hidden.
-  return may('stock') ? <WithShortages part={part} /> : <ToDealWithCard isNothingMissing venueIds={part?.venueIds} risesAddress={part ? pageOfPartAddress(part, 'price-rises') : PRICE_RISES_ADDRESS} />;
+  // Whoever does not see the stock of these venues hears nothing of it, also not that something is hidden.
+  return may('stock', 'sees', part?.venueIds) ? <WithShortages part={part} /> : <ToDealWithCard isNothingMissing venueIds={part?.venueIds} risesAddress={part ? pageOfPartAddress(part, 'price-rises') : PRICE_RISES_ADDRESS} />;
 }
 
 function WithShortages({ part }: OpenMattersProps) {
@@ -30,7 +30,7 @@ function WithShortages({ part }: OpenMattersProps) {
   const shortages = part && whole.data ? { ...whole, data: shortagesOfVenues(whole.data, part.venueIds) } : whole;
   return (
     <>
-      <ShortagesCard {...shortages} isOfPart={part !== undefined} listAddress={part ? pageOfPartAddress(part, 'shortages') : SHORTAGES_ADDRESS} />
+      <ShortagesCard {...shortages} venueIds={part?.venueIds} listAddress={part ? pageOfPartAddress(part, 'shortages') : SHORTAGES_ADDRESS} />
       <ToDealWithCard isNothingMissing={isNothingMissing(shortages)} venueIds={part?.venueIds} risesAddress={part ? pageOfPartAddress(part, 'price-rises') : PRICE_RISES_ADDRESS} />
     </>
   );

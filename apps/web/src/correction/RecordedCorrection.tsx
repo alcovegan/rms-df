@@ -1,16 +1,17 @@
-import { JOURNAL_ADDRESS, STOCK_ADDRESS } from '@/addresses.ts';
+import { JOURNAL_ADDRESS, PURCHASES_ADDRESS, STOCK_ADDRESS } from '@/addresses.ts';
 import { AppLink } from '@/components/AppLink.tsx';
 import { RecordedCard, RecordedItem, RecordedItems, RecordedValue } from '@/forms/RecordedCard.tsx';
 import { mainButton, secondButton } from '@/lib/button-look.ts';
-import { useRights } from '@/session/person-context.ts';
+import { orderChoiceTexts } from '@/purchases/texts.ts';
 import { formatAveragePrice } from '@/stock/format.ts';
+import { useOpens } from '@/use-opens.ts';
 
 import type { CorrectedRow } from './correction-form.ts';
 import { correctionTexts as texts } from './texts.ts';
 
 /** How far the new price has gone: the goods themselves and everything that was made of them. */
 export function RecordedCorrection({ items }: { readonly items: readonly CorrectedRow[] | undefined }) {
-  const { may } = useRights();
+  const opens = useOpens();
   return (
     <RecordedCard
       heading={texts.recorded}
@@ -19,9 +20,15 @@ export function RecordedCorrection({ items }: { readonly items: readonly Correct
           <AppLink href={JOURNAL_ADDRESS} className={mainButton}>
             {texts.openJournal}
           </AppLink>
-          {may('stock') && (
+          {/* Without the stock of this warehouse there would be another one to look at. */}
+          {items && (
             <AppLink href={STOCK_ADDRESS} className={secondButton}>
               {texts.openStock}
+            </AppLink>
+          )}
+          {!opens(JOURNAL_ADDRESS) && (
+            <AppLink href={PURCHASES_ADDRESS} className={mainButton}>
+              {orderChoiceTexts.openPurchases}
             </AppLink>
           )}
         </>

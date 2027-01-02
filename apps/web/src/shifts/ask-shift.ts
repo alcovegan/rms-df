@@ -37,7 +37,7 @@ const versionSchema = z.object({ version: z.int(), loadedAt: z.iso.datetime(), r
 
 const shiftDetailsSchema = shiftSchema.extend({
   /** Null if nobody has written down where this till works. */
-  pointOfSale: z.object({ name: z.string(), warehouseName: z.string() }).nullable(),
+  pointOfSale: z.object({ name: z.string(), warehouseName: z.string(), venueId: z.string().nullish() }).nullable(),
   /** The largest sum first. */
   dishes: z.array(soldDishSchema),
   /** By name. */

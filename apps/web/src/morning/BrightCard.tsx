@@ -8,10 +8,11 @@ import { mainButton } from '@/lib/button-look.ts';
 import { formatCalculatedMoney } from '@/lib/format.ts';
 import { formatSignedMoney } from '@/lib/signed-format.ts';
 import { cn } from '@/lib/utils.ts';
-import { useRights } from '@/session/person-context.ts';
 import type { Shift } from '@/shifts/ask-shifts.ts';
 import { countReceipts, formatMoney } from '@/shifts/format.ts';
 import { useShifts } from '@/shifts/use-shifts.ts';
+import { useOpening, useOpens } from '@/use-opens.ts';
+import { whoDoesIt } from '@/who-does-it.ts';
 
 import type { MorningVenue } from './ask-morning.ts';
 import { BigNumber } from './BigNumber.tsx';
@@ -21,7 +22,7 @@ import { withoutSign } from './numbers.ts';
 import { explainUnknownCosts } from './explain-costs.ts';
 import type { ShownMorning } from './parts.ts';
 import { ReasonList } from './ReasonList.tsx';
-import { brightTexts as texts, targetTexts } from './texts.ts';
+import { brightTexts as texts } from './texts.ts';
 
 const CHART_HEIGHT = 208;
 
@@ -30,7 +31,7 @@ export function BrightCard({ morning, now }: { readonly morning: ShownMorning; r
   const view = describeOverspend(morning);
   return (
     <Card className="gap-0 bg-hero p-5 text-base leading-snug text-hero-foreground ring-0 sm:p-8">
-      <Answer view={view} day={morning.day} isPart={morning.part !== undefined} />
+      <Answer view={view} day={morning.day} isPart={morning.part !== undefined} venues={morning.venues} />
       {hasValues('overspend', morning.days) && (
         <div className="mt-7">
           <DailyChart kind="overspend" days={morning.days} height={CHART_HEIGHT} now={now} />
@@ -40,13 +41,24 @@ export function BrightCard({ morning, now }: { readonly morning: ShownMorning; r
   );
 }
 
-function Answer({ view, day, isPart }: { readonly view: OverspendView; readonly day: string; readonly isPart: boolean }) {
-  const { may } = useRights();
+function idsOf(venues: readonly MorningVenue[]): string[] {
+  return venues.map(({ id }) => id);
+}
+
+interface AnswerProps {
+  readonly view: OverspendView;
+  readonly day: string;
+  readonly isPart: boolean;
+  readonly venues: readonly MorningVenue[];
+}
+
+function Answer({ view, day, isPart, venues }: AnswerProps) {
+  const openingOf = useOpening();
   switch (view.kind) {
     case 'compared':
       return <Compared view={view} day={day} />;
     case 'no_shift':
-      return isPart || !may('sales_and_shifts') ? <NoShift /> : <NoShiftInGroup day={day} />;
+      return isPart || openingOf(SHIFTS_ADDRESS, idsOf(venues)) !== 'open' ? <NoShift venueIds={idsOf(venues)} /> : <NoShiftInGroup day={day} />;
     case 'no_till':
       return <Missing heading={texts.noTill}>{texts.noTillAdvice}</Missing>;
     case 'unassigned':
@@ -86,7 +98,7 @@ function Answer({ view, day, isPart }: { readonly view: OverspendView; readonly 
     case 'unknown_cost':
       return (
         <Missing heading={texts.unknownCost}>
-          <ReasonList reasons={explainUnknownCosts(view.unknownCosts)} />
+          <ReasonList reasons={explainUnknownCosts(view.unknownCosts, openingOf, venues)} />
         </Missing>
       );
     case 'no_target':
@@ -173,15 +185,23 @@ function NoShiftInGroup({ day }: { readonly day: string }) {
   return <NoShift today={report?.shifts.find(({ accountingDay }) => accountingDay !== null && accountingDay > day)} />;
 }
 
-function NoShift({ today }: { readonly today?: Shift | undefined }) {
-  const { may } = useRights();
+interface NoShiftProps {
+  /** It is about these. Undefined: the page of the shifts is known to be open. */
+  readonly venueIds?: readonly string[];
+  readonly today?: Shift | undefined;
+}
+
+function NoShift({ venueIds, today }: NoShiftProps) {
+  const isOpen = useOpens()(SHIFTS_ADDRESS, venueIds);
   return (
     <Missing
       heading={texts.noShift}
       action={
-        may('sales_and_shifts') && <AppLink href={SHIFTS_ADDRESS} className={mainButton}>
-          {texts.openShifts}
-        </AppLink>
+        isOpen && (
+          <AppLink href={SHIFTS_ADDRESS} className={mainButton}>
+            {texts.openShifts}
+          </AppLink>
+        )
       }
     >
       {today ? (
@@ -189,7 +209,7 @@ function NoShift({ today }: { readonly today?: Shift | undefined }) {
           {texts.shiftOfToday} <span className="num">{countReceipts(today.receiptCount)}</span>, <span className="num">{formatMoney(today.total)}</span>. {texts.tomorrow}
         </p>
       ) : (
-        may('sales_and_shifts') && <p>{texts.noShiftAdvice}</p>
+        isOpen && <p>{texts.noShiftAdvice}</p>
       )}
     </Missing>
   );
@@ -199,12 +219,12 @@ function NoShift({ today }: { readonly today?: Shift | undefined }) {
 const MOST_BUTTONS = 3;
 
 function NoTarget({ venues }: { readonly venues: readonly MorningVenue[] }) {
-  const { mayForAll } = useRights();
-  if (!mayForAll('group_structure', 'decides')) {
+  const opens = useOpens();
+  if (!venues.some(({ id }) => opens(planAddress(id)))) {
     return (
       <Missing heading={texts.noTarget}>
         <p>{texts.noTargetAdvice}</p>
-        <p className="mt-1.5">{targetTexts.byOwner}</p>
+        <p className="mt-1.5">{whoDoesIt.plan}</p>
       </Missing>
     );
   }

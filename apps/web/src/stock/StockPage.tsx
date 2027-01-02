@@ -15,20 +15,22 @@ import { formatMoney } from '@/lib/format.ts';
 import { requestUntil } from '@/lib/request-until.ts';
 import { createMemory, useQuestion } from '@/lib/use-question.ts';
 import { cn } from '@/lib/utils.ts';
+import { useOpens } from '@/use-opens.ts';
 
 import { askStock, chooseWarehouse, type StockReport, type StockRow } from './ask-stock.ts';
 import { formatAveragePrice, formatQuantity, isBelowZero } from './format.ts';
 import { NoGroup } from './NoGroup.tsx';
 import { rememberWarehouse } from './remembered-warehouse.ts';
-import { belowZeroText, emptyStockText, stockTexts } from './texts.ts';
+import { belowZeroHeading, describeBelowZero, describeEmptyStock, emptyStockHeading, stockTexts } from './texts.ts';
 import { useShownWarehouse } from './use-shown-warehouse.ts';
 
+/** What is done with the warehouse that is shown. Only «Закупки» are about no certain one. */
 const ACTIONS = [
-  { address: RECEIPT_ADDRESS, name: stockTexts.receive, look: mainButton },
-  { address: COOKING_ADDRESS, name: stockTexts.cook, look: secondButton },
-  { address: COUNT_ADDRESS, name: stockTexts.count, look: secondButton },
-  { address: PURCHASES_ADDRESS, name: stockTexts.purchases, look: secondButton },
-  { address: OPENING_ADDRESS, name: stockTexts.open, look: secondButton },
+  { address: RECEIPT_ADDRESS, name: stockTexts.receive, look: mainButton, isHere: true },
+  { address: COOKING_ADDRESS, name: stockTexts.cook, look: secondButton, isHere: true },
+  { address: COUNT_ADDRESS, name: stockTexts.count, look: secondButton, isHere: true },
+  { address: PURCHASES_ADDRESS, name: stockTexts.purchases, look: secondButton, isHere: false },
+  { address: OPENING_ADDRESS, name: stockTexts.open, look: secondButton, isHere: true },
 ] as const;
 
 const memory = createMemory<StockReport>();
@@ -48,6 +50,9 @@ export function StockPage() {
   const items = warehouse && report.warehouseId === warehouse.id ? report.items : undefined;
   const isGroupMissing = report && (!warehouse || (items && !report.isGroupComplete));
   const isDown = state === 'server-down' || state === 'database-down';
+  const where = warehouse?.venueId;
+  const opens = useOpens();
+  const rights = { mayReceive: opens(RECEIPT_ADDRESS, where), mayKeep: opens(COUNT_ADDRESS, where) };
 
   return (
     <>
@@ -64,9 +69,9 @@ export function StockPage() {
           <div className="lg:max-w-xl">
             <ChoiceField label={stockTexts.warehouse} value={warehouse.id} choices={report.warehouses} onValue={choose} />
           </div>
-          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-            {ACTIONS.map(({ address, name, look }) => (
-              <AppLink key={address} href={address} className={look} onClickCapture={() => rememberWarehouse(warehouse.id)}>
+          <div className="flex flex-col gap-2 empty:hidden sm:flex-row sm:flex-wrap">
+            {ACTIONS.map(({ address, name, look, isHere }) => (
+              <AppLink key={address} href={address} where={isHere ? where : undefined} className={look} onClickCapture={() => rememberWarehouse(warehouse.id)}>
                 {name}
               </AppLink>
             ))}
@@ -74,14 +79,14 @@ export function StockPage() {
         </Card>
       )}
       {items?.some(({ quantity }) => isBelowZero(quantity)) && (
-        <Notice Icon={PackageMinus} heading={belowZeroText.heading}>
-          {belowZeroText.explanation}
+        <Notice Icon={PackageMinus} heading={belowZeroHeading}>
+          {describeBelowZero(rights)}
         </Notice>
       )}
       {items && items.length > 0 && <StockList items={items} />}
       {items?.length === 0 && !isGroupMissing && !isDown && (
-        <EmptyCard Icon={PackageOpen} heading={emptyStockText.heading}>
-          {emptyStockText.explanation}
+        <EmptyCard Icon={PackageOpen} heading={emptyStockHeading}>
+          {describeEmptyStock(rights)}
         </EmptyCard>
       )}
       {!isDown && (!report || (warehouse && !items)) && <LoadingCard text={stockTexts.loading} />}

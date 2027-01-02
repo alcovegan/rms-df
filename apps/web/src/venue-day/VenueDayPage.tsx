@@ -11,9 +11,9 @@ import { decodeId } from '@/lib/decode-id.ts';
 import { formatPlainPercent } from '@/lib/format.ts';
 import { type Memory, useQuestion } from '@/lib/use-question.ts';
 import { cn } from '@/lib/utils.ts';
-import { useRights } from '@/session/person-context.ts';
 import { countReceipts, formatDay, formatMoney, formatTime } from '@/shifts/format.ts';
 import { useAddress } from '@/use-address.ts';
+import { useOpens } from '@/use-opens.ts';
 
 import { askVenueDay, type VenueDay } from './ask-venue-day.ts';
 import { DayDishes } from './DayDishes.tsx';
@@ -32,7 +32,6 @@ function OneDay({ venueId, day }: { readonly venueId: string; readonly day: stri
   const memory = useMemo((): Memory<VenueDay | null> => ({ data: undefined }), []);
   const ask = useCallback(() => askVenueDay(fetch, venueId, day), [venueId, day]);
   const { state, data, now } = useQuestion(memory, ask);
-  const { mayForAll } = useRights();
   const isDown = state === 'server-down' || state === 'database-down';
 
   return (
@@ -59,7 +58,7 @@ function OneDay({ venueId, day }: { readonly venueId: string; readonly day: stri
               </p>
             )}
           </div>
-          {data && mayForAll('group_structure', 'decides') && (
+          {data && (
             <AppLink href={planAddress(data.venue.id)} className={cn(secondButton, 'min-h-11 text-[15px]')}>
               {data.target === null ? texts.chooseTarget : texts.changeTarget}
             </AppLink>
@@ -71,7 +70,7 @@ function OneDay({ venueId, day }: { readonly venueId: string; readonly day: stri
       </div>
       {data === undefined && !isDown && <LoadingCard text={texts.loading} />}
       {data === null && <UnknownDay />}
-      {data && (data.shiftCount === 0 ? <NoShift /> : <Opened day={data} now={now} />)}
+      {data && (data.shiftCount === 0 ? <NoShift venueId={data.venue.id} /> : <Opened day={data} now={now} />)}
     </>
   );
 }
@@ -89,13 +88,13 @@ function UnknownDay() {
   );
 }
 
-function NoShift() {
+function NoShift({ venueId }: { readonly venueId: string }) {
   return (
     <>
       <EmptyCard Icon={CalendarX2} heading={noShiftTexts.heading}>
-        {noShiftTexts.explanation}
+        {useOpens()(SHIFTS_ADDRESS, venueId) ? noShiftTexts.explanation : noShiftTexts.nothingCame}
       </EmptyCard>
-      <AppLink href={SHIFTS_ADDRESS} className={cn(mainButton, 'sm:self-start')}>
+      <AppLink href={SHIFTS_ADDRESS} where={venueId} className={cn(mainButton, 'sm:self-start')}>
         {noShiftTexts.openShifts}
       </AppLink>
     </>
@@ -108,32 +107,51 @@ function Opened({ day, now }: { readonly day: VenueDay; readonly now: Date }) {
       <DaySummary day={day} />
       <DayDishes day={day} />
       {day.items.length > 0 && <DayItems day={day} now={now} />}
-      <Shifts shifts={day.shifts} />
+      <Shifts shifts={day.shifts} venueId={day.venue.id} />
     </>
   );
 }
 
-function Shifts({ shifts }: Pick<VenueDay, 'shifts'>) {
+const SHIFT_ROW = 'grid min-h-14 items-center gap-x-3 rounded-2xl px-3 py-3';
+
+function Shifts({ shifts, venueId }: Pick<VenueDay, 'shifts'> & { readonly venueId: string }) {
   return (
     <Section heading={texts.shifts}>
       <ul>
-        {shifts.map(({ id, number, openedAt, closedAt, receiptCount, total }) => (
-          <li key={id} className="not-first:border-t">
-            <AppLink href={shiftAddress(id)} className="grid min-h-14 grid-cols-[minmax(0,1fr)_auto_1.25rem] items-center gap-x-3 rounded-2xl px-3 py-3 hover:bg-muted">
-              <div className="min-w-0">
-                <p className="text-base font-medium">
-                  {texts.shiftName} <span className="num">{number}</span>
-                </p>
-                <p className="text-sm text-muted-foreground">
-                  {closedAt === null ? texts.open : `${formatTime(openedAt)}–${formatTime(closedAt)}`}, <span className="num">{countReceipts(receiptCount)}</span>
-                </p>
-              </div>
-              <p className="num text-right text-base font-medium">{formatMoney(total)}</p>
+        {shifts.map((shift) => (
+          <li key={shift.id} className="not-first:border-t">
+            <AppLink
+              href={shiftAddress(shift.id)}
+              where={venueId}
+              instead={
+                <div className={cn(SHIFT_ROW, 'grid-cols-[minmax(0,1fr)_auto]')}>
+                  <ShiftFigures shift={shift} />
+                </div>
+              }
+              className={cn(SHIFT_ROW, 'grid-cols-[minmax(0,1fr)_auto_1.25rem] hover:bg-muted')}
+            >
+              <ShiftFigures shift={shift} />
               <ChevronRight aria-hidden className="size-5 text-muted-foreground" />
             </AppLink>
           </li>
         ))}
       </ul>
     </Section>
+  );
+}
+
+function ShiftFigures({ shift: { number, openedAt, closedAt, receiptCount, total } }: { readonly shift: VenueDay['shifts'][number] }) {
+  return (
+    <>
+      <div className="min-w-0">
+        <p className="text-base font-medium">
+          {texts.shiftName} <span className="num">{number}</span>
+        </p>
+        <p className="text-sm text-muted-foreground">
+          {closedAt === null ? texts.open : `${formatTime(openedAt)}–${formatTime(closedAt)}`}, <span className="num">{countReceipts(receiptCount)}</span>
+        </p>
+      </div>
+      <p className="num text-right text-base font-medium">{formatMoney(total)}</p>
+    </>
   );
 }

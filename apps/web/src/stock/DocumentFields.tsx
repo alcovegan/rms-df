@@ -1,6 +1,7 @@
 import { Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
+import { JOURNAL_ADDRESS } from '@/addresses.ts';
 import { ChoiceField } from '@/components/fields.tsx';
 import { Card } from '@/components/ui/card.tsx';
 import { fieldGrids } from '@/forms/field-grid.ts';
@@ -11,11 +12,12 @@ import { formatMoney } from '@/lib/format.ts';
 import { cn } from '@/lib/utils.ts';
 import { describeOrder, findOfferedOrders } from '@/purchases/order-choices.ts';
 import { orderChoiceTexts } from '@/purchases/texts.ts';
+import { useOpens } from '@/use-opens.ts';
 
 import { findArrivalMistakes, findRecent, findSides, itemsInLines } from './arrival.ts';
 import { ArrivalFields } from './ArrivalFields.tsx';
 import { type CountedItems, serverTime } from './ask-counted-items.ts';
-import type { Choices } from './ask-stock.ts';
+import { type Choices, mayUse } from './ask-stock.ts';
 import type { DocumentForm, FormState } from './document-form.ts';
 import { DocumentLine } from './DocumentLine.tsx';
 import {
@@ -34,6 +36,7 @@ import { AlreadyReceived, NotCome, OrderHint, PostponedOrder, type ReceivableOrd
 import { ForeignDraft } from './ForeignDraft.tsx';
 import { arrivalTexts, choiceMistakes, describeTooLong, documentTexts, formTexts, refusalTexts, whichIsOpenedTexts } from './texts.ts';
 import { useChosenWarehouse } from './use-chosen-warehouse.ts';
+import { SEEING_ORDERS } from './warehouse-uses.ts';
 
 interface DocumentFieldsProps {
   readonly kind: DocumentKind;
@@ -50,7 +53,7 @@ interface DocumentFieldsProps {
 /** An order has an id of another kind, so this one is nobody's. */
 const WITHOUT_ORDER = 'none';
 
-export function DocumentFields({ kind, form, formState: { entered, phase }, choices, receivable, isOrderUnknown = false, counted }: DocumentFieldsProps) {
+export function DocumentFields({ kind, form, formState: { entered, phase }, choices, receivable: allOrders, isOrderUnknown = false, counted }: DocumentFieldsProps) {
   const { fields, isChecked, showMistakes, forget } = useChecking();
   const [chosenWarehouseId, rememberChoice] = useChosenWarehouse();
 
@@ -72,6 +75,9 @@ export function DocumentFields({ kind, form, formState: { entered, phase }, choi
   const arrivalMistakes = findArrivalMistakes(entered, countedItems, arrivalNow);
   const isOpenedToldBelow = entered.isEarlier ? arrivalMistakes.openedLater.length > 0 : recent.opened !== undefined;
   const orderId = entered.purchaseOrderId ?? '';
+  const warehouse = choices.warehouses.find(({ id }) => id === entered.warehouseId);
+  // Where the person sees no orders, they are not asked for one.
+  const receivable = orderId !== '' || !warehouse || mayUse(warehouse, SEEING_ORDERS) ? allOrders : undefined;
   const order = receivable?.orders.find(({ id }) => id === orderId);
   const offered = receivable ? findOfferedOrders(receivable.orders, entered.warehouseId, orderId) : [];
   const notCome = order ? findNotCome(order, entered.lines) : [];
@@ -134,7 +140,7 @@ export function DocumentFields({ kind, form, formState: { entered, phase }, choi
   return (
     <>
       <PhaseNotice phase={phase} fate={texts} refusals={refusalTexts} onClear={clear} isPlaceClosed={entered.lines.some(hasContent) && isWarehouseGone(entered.warehouseId, choices.warehouses)}>
-        {isEditing && phase.refusal === 'before_first_stocktake' && <p>{isOpenedToldBelow ? whichIsOpenedTexts.below : whichIsOpenedTexts.journal}</p>}
+        {isEditing && phase.refusal === 'before_first_stocktake' && <WhichIsOpened isToldBelow={isOpenedToldBelow} />}
       </PhaseNotice>
       {foreignWarehouse && phase.name !== 'unknown' && <ForeignDraft warehouse={foreignWarehouse} />}
       {isOrderUnknown && isEditing && orderId === '' && <UnknownOrder />}
@@ -221,6 +227,13 @@ export function DocumentFields({ kind, form, formState: { entered, phase }, choi
       </ActionBar>
     </>
   );
+}
+
+/** After the refusal: which item it is about. Whoever has no journal is told at least what the page knows. */
+function WhichIsOpened({ isToldBelow }: { readonly isToldBelow: boolean }) {
+  const isInJournal = useOpens()(JOURNAL_ADDRESS);
+  if (isToldBelow) return <p>{whichIsOpenedTexts.below}</p>;
+  return isInJournal && <p>{whichIsOpenedTexts.journal}</p>;
 }
 
 function Sum({ amount }: { readonly amount: string }) {

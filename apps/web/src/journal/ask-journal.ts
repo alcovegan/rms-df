@@ -14,7 +14,8 @@ const factsSchema = z.object({
   at: z.iso.datetime(),
   userName: z.string(),
 });
-const documentSchema = factsSchema.extend({ documentId: z.string(), happenedAt: z.iso.datetime(), warehouseName: z.string() });
+/** `venueId`: null for a warehouse of the whole group. An older server does not tell it. */
+const documentSchema = factsSchema.extend({ documentId: z.string(), happenedAt: z.iso.datetime(), warehouseName: z.string(), venueId: z.string().nullable().optional() });
 
 const namesSchema = z.array(z.string());
 /** A role at that time. Places that are closed to whoever asks are not in it. */

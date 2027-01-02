@@ -1,4 +1,5 @@
 import { commonRefusals, type FateTexts, type NoticeText, type RefusalTexts, sendingTexts } from '../forms/texts.ts';
+import { closedTexts } from '../texts.ts';
 import type { SentCorrection } from './correction-form.ts';
 
 export const correctionTexts = {
@@ -28,7 +29,7 @@ export const kindNames: Readonly<Record<SentCorrection['kind'], string>> = {
   stocktake: 'Начальный остаток',
 };
 
-export const nothingToCorrect: Readonly<Record<'cooking' | 'stock_count' | 'unknown', NoticeText>> = {
+export const nothingToCorrect: Readonly<Record<'cooking' | 'stock_count' | 'unknown' | 'closed', NoticeText>> = {
   cooking: {
     heading: 'Здесь нет цены, которую можно исправить',
     explanation: 'Это приготовление: его цена складывается из цен ингредиентов. Исправьте цену в приёмке, и заготовка пересчитается сама.',
@@ -39,9 +40,13 @@ export const nothingToCorrect: Readonly<Record<'cooking' | 'stock_count' | 'unkn
   },
   unknown: {
     heading: 'Документ не найден',
-    explanation: 'Возможно, адрес скопирован не целиком. Откройте журнал и нажмите «Исправить цену» у нужной приёмки.',
+    explanation: 'Возможно, адрес скопирован не целиком.',
   },
+  closed: closedTexts.closed,
 };
+
+/** After «Документ не найден», for whoever has a journal. */
+export const findInJournal = 'Откройте журнал и нажмите «Исправить цену» у нужной приёмки.';
 
 export const correctionFate: FateTexts = {
   notSent: 'Ничего не отправлено. Всё введённое осталось, его можно менять. Когда связь вернётся, нажмите «Исправить цену» ещё раз.',
@@ -56,6 +61,7 @@ export const correctionRefusals = {
     heading: 'Под этим номером уже записано другое',
     explanation:
       'Так бывает, если страницу открыли в двух вкладках. Посмотрите в журнале, нет ли там этого исправления. Если есть, нажмите «Очистить форму». Если нет, отправьте его как новое: введённое останется.',
+    withoutJournal: 'Так бывает, если страницу открыли в двух вкладках. Загрузите страницу заново: рядом с полями будут цены, которые действуют сейчас.',
   },
   changed_meanwhile: {
     heading: 'Документ уже исправил кто-то другой',
@@ -65,5 +71,6 @@ export const correctionRefusals = {
   not_found: {
     heading: 'Документа больше нет',
     explanation: 'Ничего не записано. Откройте журнал и найдите нужный документ.',
+    withoutJournal: 'Ничего не записано. Проверьте адрес страницы.',
   },
 } as const satisfies RefusalTexts;

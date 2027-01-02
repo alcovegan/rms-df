@@ -1,68 +1,112 @@
-import { GIVEN_ROLES, ROLES } from '@rms/domain';
+import { ROLES } from '@rms/domain';
+import { Plus } from 'lucide-react';
 import { useId } from 'react';
 
 import { ChoiceField, describeMistake, MistakeText, SwitchField } from '@/components/fields.tsx';
 import { Card } from '@/components/ui/card.tsx';
 import { fieldGrids } from '@/forms/field-grid.ts';
+import { secondButton } from '@/lib/button-look.ts';
 import { cn } from '@/lib/utils.ts';
 import { CHECKBOX } from '@/reviews/checkbox-look.ts';
 import type { Structure } from '@/structure/ask-structure.ts';
 import { useStructure } from '@/structure/use-structure.ts';
 
-import type { PersonRole } from './entered-person.ts';
+import { findFreeRoles, type PersonMistakes, type RoleBlock, type RoleMistakes, withNewRole } from './entered-person.ts';
 import { describePurpose } from './role-words.ts';
 import { personFormTexts as texts } from './texts.ts';
 
-const WITHOUT = 'none';
-const ROLE_CHOICES = [{ id: WITHOUT, name: texts.withoutRole }, ...GIVEN_ROLES.map((id) => ({ id, name: ROLES[id] }))];
 const EVERYWHERE = 'group';
 const PLACE_CHOICES = [
   { id: EVERYWHERE, name: texts.wholeGroup },
   { id: 'places', name: texts.choosePlaces },
 ];
 
-interface RoleFieldsProps {
-  /** Null: without a role. */
-  readonly role: PersonRole | null;
-  /** The role works nowhere, and it is time to say so. */
-  readonly isNowhere: boolean;
-  readonly onRole: (role: PersonRole | null) => void;
+interface RolesFieldsProps {
+  readonly roles: readonly RoleBlock[];
+  /** Undefined until it is time to tell them. */
+  readonly mistakes: PersonMistakes['roles'];
+  readonly onRoles: (roles: RoleBlock[]) => void;
 }
 
-/** What a person may do, and where. */
-export function RoleFields({ role, isNowhere, onRole }: RoleFieldsProps) {
-  const chooseRole = (id: string): void => {
-    const chosen = GIVEN_ROLES.find((one) => one === id);
-    // Nowhere at first: everywhere would be too much to be given by not looking.
-    onRole(chosen ? { wholeGroup: false, cityIds: [], venueIds: [], ...role, role: chosen } : null);
-  };
+/** What a person may do, and where: a block for each role, because each has its own places. */
+export function RolesFields({ roles, mistakes, onRoles }: RolesFieldsProps) {
   return (
-    <Card className="gap-4 p-4 shadow-card ring-0 sm:p-5">
-      <div className={cn('grid items-start gap-4', fieldGrids.three)}>
-        <div className="flex min-w-0 flex-col gap-1.5">
-          <ChoiceField label={texts.role} value={role?.role ?? WITHOUT} choices={ROLE_CHOICES} onValue={chooseRole} />
-          <p aria-live="polite" className="px-1 text-sm text-pretty text-muted-foreground">
-            {describePurpose(role?.role)}
-          </p>
-        </div>
-        {role && (
-          <SwitchField
-            label={texts.where}
-            value={role.wholeGroup ? EVERYWHERE : 'places'}
-            choices={PLACE_CHOICES}
-            onValue={(id) => onRole({ ...role, wholeGroup: id === EVERYWHERE })}
-            className="max-md:flex-col max-md:items-stretch max-md:gap-1.5"
-          />
-        )}
-      </div>
-      {role && !role.wholeGroup && <Places role={role} isNowhere={isNowhere} onRole={onRole} />}
-    </Card>
+    <>
+      {roles.length === 0 && (
+        <Card className="p-4 shadow-card ring-0 sm:p-5">
+          <p className="px-1 text-base">{texts.withoutRole}</p>
+        </Card>
+      )}
+      {roles.map((block) => (
+        <RoleFields
+          key={block.key}
+          block={block}
+          choices={findFreeRoles(roles, block.role).map((id) => ({ id, name: ROLES[id] }))}
+          mistakes={mistakes?.get(block.key)}
+          onChange={(changed) => onRoles(roles.map((one) => (one.key === block.key ? changed : one)))}
+          onRemove={() => onRoles(roles.filter((one) => one.key !== block.key))}
+        />
+      ))}
+      {roles.length < MOST_ROLES && (
+        <button type="button" onClick={() => onRoles(withNewRole(roles))} className={cn(secondButton, 'sm:self-start')}>
+          <Plus aria-hidden className="size-5" />
+          {texts.addRole}
+        </button>
+      )}
+    </>
   );
 }
 
-interface PlacesProps extends Pick<RoleFieldsProps, 'isNowhere'> {
-  readonly role: PersonRole;
-  readonly onRole: (role: PersonRole) => void;
+/** Each of them once. */
+const MOST_ROLES = findFreeRoles([]).length;
+
+interface RoleFieldsProps {
+  readonly block: RoleBlock;
+  /** What no other block has. */
+  readonly choices: readonly { readonly id: NonNullable<RoleBlock['role']>; readonly name: string }[];
+  readonly mistakes: RoleMistakes | undefined;
+  readonly onChange: (block: RoleBlock) => void;
+  readonly onRemove: () => void;
+}
+
+function RoleFields({ block, choices, mistakes, onChange, onRemove }: RoleFieldsProps) {
+  const { role, wholeGroup } = block;
+  const chooseRole = (id: string): void => {
+    const chosen = choices.find((one) => one.id === id);
+    if (chosen) onChange({ ...block, role: chosen.id });
+  };
+  return (
+    <fieldset aria-label={role === null ? texts.notChosen : ROLES[role]} className="min-w-0">
+      <Card className="gap-4 p-4 shadow-card ring-0 sm:p-5">
+        <div className={cn('grid items-start gap-4', fieldGrids.two)}>
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <ChoiceField label={texts.role} value={role ?? ''} choices={choices} placeholder={texts.chooseRole} mistake={mistakes?.isRoleMissing ? texts.chooseRole : undefined} onValue={chooseRole} />
+            <p aria-live="polite" className="px-1 text-sm text-pretty text-muted-foreground empty:hidden">
+              {role !== null && describePurpose(role)}
+            </p>
+          </div>
+          <SwitchField
+            label={texts.where}
+            value={wholeGroup ? EVERYWHERE : 'places'}
+            choices={PLACE_CHOICES}
+            onValue={(id) => onChange({ ...block, wholeGroup: id === EVERYWHERE })}
+            className="max-md:flex-col max-md:items-stretch max-md:gap-1.5"
+          />
+        </div>
+        {!wholeGroup && <Places role={block} isNowhere={mistakes?.isPlaceMissing ?? false} onRole={onChange} />}
+        <button type="button" onClick={onRemove} className="-mb-2 flex min-h-11 items-center self-start px-1 text-[15px] font-medium underline underline-offset-4">
+          {texts.removeRole}
+        </button>
+      </Card>
+    </fieldset>
+  );
+}
+
+interface PlacesProps {
+  readonly role: RoleBlock;
+  /** The role works nowhere, and it is time to say so. */
+  readonly isNowhere: boolean;
+  readonly onRole: (role: RoleBlock) => void;
 }
 
 function Places({ role, isNowhere, onRole }: PlacesProps) {

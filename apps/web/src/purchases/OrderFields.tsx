@@ -24,6 +24,8 @@ import { ForeignDraft } from '@/stock/ForeignDraft.tsx';
 import { formatPrice } from '@/stock/format.ts';
 import { unitNames } from '@/stock/units.ts';
 import { useChosenWarehouse } from '@/stock/use-chosen-warehouse.ts';
+import { useOpening } from '@/use-opens.ts';
+import { whoDoesForGroup } from '@/who-does-it.ts';
 
 import { type AgreedPrice, findPricesInForce, type SuppliersReport } from './ask-suppliers.ts';
 import { costOfOrderLine, type EnteredOrderLine, findOrderMistakes, findPriceOf, hasOrderContent, type OrderLineMistakes, sumOfOrder } from './entered-order.ts';
@@ -45,6 +47,7 @@ export function OrderFields({ form, formState: { entered, phase }, choices, repo
 
   const { supplierId, warehouseId, lines } = entered;
   const isUnknown = phase.name === 'unknown';
+  const whoAgrees = whoDoesForGroup('agreedPrice', useOpening()(AGREED_PRICE_ADDRESS));
   const refusedPrices = form.getRefusedPrices();
   /** The server knows a newer price than the page. What is here must not be taken for the new one, nor sent again. */
   const isWaiting = refusedPrices?.supplierId === supplierId && arePricesOutdated(report, refusedPrices);
@@ -110,7 +113,9 @@ export function OrderFields({ form, formState: { entered, phase }, choices, repo
           />
           {isSupplierKnown && !hasNoPrices && phase.name === 'editing' && (
             <div className="px-1 text-[15px] leading-snug text-muted-foreground md:col-span-2">
-              <p className="text-pretty">{texts.onlyAgreed}</p>
+              <p className="text-pretty">
+                {texts.onlyAgreed} {whoAgrees}
+              </p>
               <AppLink href={AGREED_PRICE_ADDRESS} className="flex min-h-11 items-center self-start font-medium text-foreground underline underline-offset-4">
                 {texts.agree}
               </AppLink>
@@ -127,6 +132,7 @@ export function OrderFields({ form, formState: { entered, phase }, choices, repo
               itemName={choices.stockItems.find(({ id }) => id === line.stockItemId)?.name}
               isSupplierChosen={isSupplierKnown}
               isWaiting={isWaiting}
+              whoAgrees={whoAgrees}
               earlierPrice={findEarlierPrice(line, findPriceOf(prices, line.stockItemId))}
               mistakes={mistakes.lines[index] ?? {}}
               isChecked={isChecked}
@@ -148,8 +154,10 @@ export function OrderFields({ form, formState: { entered, phase }, choices, repo
       </fieldset>
       {hasNoPrices && phase.name === 'editing' && (
         <InfoCard Icon={HandCoins}>
-          <p>{texts.noPrices}</p>
-          <div className="mt-3">
+          <p>
+            {texts.noPrices} {whoAgrees ?? texts.agreeFirst}
+          </p>
+          <div className="mt-3 empty:hidden">
             <AppLink href={AGREED_PRICE_ADDRESS} className={cn(secondButton, 'max-sm:px-4')}>
               {texts.agree}
             </AppLink>
@@ -184,6 +192,8 @@ interface OrderLineFieldsProps {
   readonly isSupplierChosen: boolean;
   /** The prices that are here are not the right ones any more. */
   readonly isWaiting: boolean;
+  /** Who records an agreed price, if the person cannot. */
+  readonly whoAgrees: string | undefined;
   /** What stood here before the price has changed. */
   readonly earlierPrice: ExactNumber | undefined;
   readonly mistakes: OrderLineMistakes;
@@ -194,7 +204,7 @@ interface OrderLineFieldsProps {
   readonly onRemove: (() => void) | undefined;
 }
 
-function OrderLineFields({ number, line, prices, itemName, isSupplierChosen, isWaiting, earlierPrice, mistakes, isChecked, onItem, onQuantity, onRemove }: OrderLineFieldsProps) {
+function OrderLineFields({ number, line, prices, itemName, isSupplierChosen, isWaiting, whoAgrees, earlierPrice, mistakes, isChecked, onItem, onQuantity, onRemove }: OrderLineFieldsProps) {
   const { isLeft, leave } = useLeftFields<'quantity'>();
   const agreed = findPriceOf(prices, line.stockItemId);
   const cost = isWaiting ? undefined : costOfOrderLine(line, prices);
@@ -220,7 +230,7 @@ function OrderLineFields({ number, line, prices, itemName, isSupplierChosen, isW
         />
         {isPriceGone && (
           <p className="px-1 text-[15px] text-pretty text-bad wrap-anywhere max-md:-mt-1.5 md:order-last md:col-span-3">
-            {itemName ?? texts.item}: {texts.priceGone}
+            {itemName ?? texts.item}: {texts.priceGone} {whoAgrees === undefined ? texts.agreeOrChoose : `${texts.chooseAnother} ${whoAgrees}`}
           </p>
         )}
         {/* On a phone right below the item, on a wide screen below the whole line. */}
