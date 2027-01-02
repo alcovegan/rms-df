@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import type { ServerAnswer } from '@/lib/ask-server.ts';
+import { useIsHeld } from '@/lib/held.ts';
 import { keepAsking } from '@/lib/keep-asking.ts';
 import { PAUSE_MS } from '@/lib/use-question.ts';
 
@@ -21,8 +22,9 @@ export interface DocumentView {
 export function useDocument(id: string, isOutdated: boolean): DocumentView {
   const [view, setView] = useState<DocumentView>(() => ({ state: 'loading', document: undefined, now: new Date() }));
   const isMissing = view.document === undefined;
+  const isHeld = useIsHeld();
   useEffect(() => {
-    if (!isMissing && !isOutdated) return undefined;
+    if (isHeld || (!isMissing && !isOutdated)) return undefined;
     const stop = keepAsking({
       ask: () => askDocument(fetch, id),
       onAnswer: (answer) => {
@@ -34,6 +36,6 @@ export function useDocument(id: string, isOutdated: boolean): DocumentView {
       page: document,
     });
     return stop;
-  }, [id, isMissing, isOutdated]);
+  }, [id, isMissing, isOutdated, isHeld]);
   return view;
 }

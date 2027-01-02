@@ -3,8 +3,10 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { orderInAddress, RECEIPT_ADDRESS } from '@/addresses.ts';
 import { PageHeading } from '@/components/PageHeading.tsx';
 import { usePersonalForm } from '@/forms/personal-forms.ts';
-import { type Memory, type QuestionView, useQuestion } from '@/lib/use-question.ts';
+import { useIsHeld } from '@/lib/held.ts';
+import { createMemory, type QuestionView, useQuestion } from '@/lib/use-question.ts';
 import { askOrdersWith, type OrdersReport, pauseOfOrders } from '@/purchases/ask-orders.ts';
+import { useRights } from '@/session/person-context.ts';
 
 import { isComplete } from './ask-stock.ts';
 import { ChoicesTrouble } from './ChoicesTrouble.tsx';
@@ -20,7 +22,7 @@ import { useChoices } from './use-choices.ts';
 import { useCountedItems } from './use-counted-items.ts';
 import { useSuggestedWarehouse } from './use-suggested-warehouse.ts';
 
-const ordersMemory: Memory<OrdersReport> = { data: undefined };
+const ordersMemory = createMemory<OrdersReport>();
 
 export function ReceiptPage() {
   return <DocumentPage kind="goods_receipt" />;
@@ -34,6 +36,9 @@ function DocumentPage({ kind }: { readonly kind: DocumentKind }) {
   const form = usePersonalForm(documentFormOf[kind]);
   const formState = useSyncExternalStore(form.subscribe, form.getState);
   useEffect(() => form.open(), [form]);
+  const { may } = useRights();
+  // Another role is another page. Only a form that is held after its role was taken stays, and then as it was.
+  const [seesOrders] = useState(() => may('purchase_orders'));
   const { heading, explanation } = documentTexts[kind];
   const startNext = (): void => {
     form.startNext();
@@ -46,6 +51,8 @@ function DocumentPage({ kind }: { readonly kind: DocumentKind }) {
       <PageHeading explanation={formState.phase.name === 'editing' && explanation}>{heading}</PageHeading>
       {formState.phase.name === 'recorded' ? (
         <RecordedDocument kind={kind} {...formState.phase} isEarlier={formState.entered.isEarlier ?? false} onNext={startNext} />
+      ) : kind === 'goods_receipt' && !seesOrders ? (
+        <ReceiptWithoutOrders kind={kind} form={form} formState={formState} />
       ) : kind === 'goods_receipt' ? (
         <OpenReceipt kind={kind} form={form} formState={formState} />
       ) : (
@@ -65,6 +72,18 @@ interface OpenDocumentProps {
   readonly isOrderUnknown?: boolean;
   /** Only for a receipt, and not there as long as nobody has told it. */
   readonly counted?: CountedItems | undefined;
+}
+
+/** For somebody who does not see the orders. A draft from before, when they did, goes on without its order: the server would not take it. */
+function ReceiptWithoutOrders(props: Omit<OpenDocumentProps, 'orders' | 'isOrderUnknown' | 'counted'>) {
+  const { form, formState } = props;
+  const { phase, entered } = formState;
+  const hasOrder = phase.name === 'editing' && !!entered.purchaseOrderId;
+  useEffect(() => {
+    if (hasOrder) form.chooseOrder(undefined);
+  }, [hasOrder, form]);
+  const counted = useCountedItems(entered.warehouseId, phase.name === 'editing' && phase.refusal !== undefined);
+  return <OpenDocument {...props} counted={counted} />;
 }
 
 /**
@@ -102,10 +121,12 @@ function OpenDocument({ kind, form, formState, orders, isOrderUnknown = false, c
   const refusal = phase.name === 'editing' ? phase.refusal : undefined;
   const { state, choices } = useChoices(refusal === 'not_found');
   useSuggestedWarehouse(form.suggestWarehouse, choices);
+  // What stands beside the typed values was told to somebody with another role.
+  const isHeld = useIsHeld();
 
   if (choices && isComplete(choices) && (!orders || orders.data)) {
-    const receivable = orders?.data && { orders: orders.data.orders, now: orders.now };
-    return <DocumentFields kind={kind} form={form} formState={formState} choices={choices} receivable={receivable} isOrderUnknown={isOrderUnknown} counted={counted} />;
+    const receivable = !isHeld && orders?.data && { orders: orders.data.orders, now: orders.now };
+    return <DocumentFields kind={kind} form={form} formState={formState} choices={choices} receivable={receivable || undefined} isOrderUnknown={isOrderUnknown} counted={isHeld ? undefined : counted} />;
   }
   return (
     <ChoicesTrouble state={state === 'answered' && orders ? orders.state : state} isGroupMissing={choices !== undefined && !isComplete(choices)}>

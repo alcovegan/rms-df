@@ -59,7 +59,7 @@ export const shiftTexts = {
 } as const;
 
 export const unknownShift: NoticeText = {
-  heading: 'Такой смены нет',
+  heading: 'Смена не найдена',
   explanation: 'Проверьте адрес или выберите смену в списке.',
 };
 

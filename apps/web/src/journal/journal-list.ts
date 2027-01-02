@@ -15,6 +15,8 @@ export interface JournalListStore {
   readonly takeLatest: (latest: JournalPart) => void;
   /** Asks for the entries before the last one of the list. */
   readonly showOlder: () => Promise<void>;
+  /** As if nothing had ever come, and nothing that is on its way comes in any more. */
+  readonly forget: () => void;
 }
 
 /**
@@ -31,6 +33,8 @@ function putOnTop(latest: JournalPart, known: JournalPart): JournalPart {
 /** Everything of the journal that this tab has loaded, without holes. `askOlder` never rejects. */
 export function createJournalList(askOlder: (before: string) => Promise<ServerAnswer<JournalPart>>): JournalListStore {
   let state: JournalList = { part: undefined, older: 'answered' };
+  /** Grows whenever everything is forgotten. */
+  let round = 0;
   const listeners = new Set<() => void>();
   const change = (next: Partial<JournalList>): void => {
     state = { ...state, ...next };
@@ -48,7 +52,9 @@ export function createJournalList(askOlder: (before: string) => Promise<ServerAn
       const last = state.part?.entries.at(-1);
       if (!last || !state.part?.hasOlder || state.older === 'loading') return;
       change({ older: 'loading' });
+      const askedIn = round;
       const answer = await askOlder(last.id);
+      if (askedIn !== round) return;
       if (answer.state !== 'answered') {
         change({ older: answer.state });
         return;
@@ -58,6 +64,10 @@ export function createJournalList(askOlder: (before: string) => Promise<ServerAn
       const isStillLast = part?.entries.at(-1)?.id === last.id;
       const { entries, hasOlder } = answer.data;
       change({ older: 'answered', ...(part && isStillLast && { part: { entries: [...part.entries, ...entries], hasOlder } }) });
+    },
+    forget() {
+      round += 1;
+      change({ part: undefined, older: 'answered' });
     },
   };
 }

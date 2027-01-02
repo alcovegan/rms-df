@@ -1,12 +1,12 @@
 import { useCallback } from 'react';
 
 import { requestUntil } from '@/lib/request-until.ts';
-import { type Memory, type QuestionView, useQuestion } from '@/lib/use-question.ts';
+import { createMemory, type QuestionView, useQuestion } from '@/lib/use-question.ts';
 
 import { askSheet, type Sheet } from './ask-count.ts';
 import { USUAL_PAUSE_MS } from './count-memory.ts';
 
-const memory: Memory<Sheet> = { data: undefined };
+const memory = createMemory<Sheet>();
 
 export interface SheetView {
   readonly state: QuestionView<Sheet>['state'];

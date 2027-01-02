@@ -11,6 +11,7 @@ import { mainButton } from '@/lib/button-look.ts';
 import { formatCalendarDay, formatMoney, formatPortions } from '@/lib/format.ts';
 import { useQuestion } from '@/lib/use-question.ts';
 import { cn } from '@/lib/utils.ts';
+import { useRights } from '@/session/person-context.ts';
 import { formatQuantity } from '@/stock/format.ts';
 import { TextWithCommand } from '@/system/TextWithCommand.tsx';
 
@@ -25,12 +26,15 @@ const askForDishes = () => askDishes(fetch);
 const USUAL_PAUSE_MS = 30_000;
 
 export function RecipesPage() {
-  const preparations = useQuestion(preparationsMemory, ask, USUAL_PAUSE_MS);
-  const menu = useQuestion(dishesMemory, askForDishes, USUAL_PAUSE_MS);
+  const { may } = useRights();
+  const [seesRecipes, seesMenu] = [may('recipes'), may('menu')];
+  const preparations = useQuestion(preparationsMemory, seesRecipes ? ask : undefined, USUAL_PAUSE_MS);
+  const menu = useQuestion(dishesMemory, seesMenu ? askForDishes : undefined, USUAL_PAUSE_MS);
   // Both answers come from the same server, so one trouble is told once.
   const state = [preparations.state, menu.state].find((one) => one === 'server-down' || one === 'database-down');
-  const isLoaded = preparations.data !== undefined && menu.data !== undefined;
-  const isEmpty = preparations.data?.preparations.length === 0 && menu.data?.dishes.length === 0;
+  // A part that is closed to the person is neither waited for nor missed.
+  const isLoaded = (!seesRecipes || preparations.data !== undefined) && (!seesMenu || menu.data !== undefined);
+  const isEmpty = isLoaded && !preparations.data?.preparations.length && !menu.data?.dishes.length;
   const isFilled = isLoaded && !isEmpty;
 
   return (
@@ -43,32 +47,38 @@ export function RecipesPage() {
       {isEmpty && !state && <NoPreparations />}
       {isFilled && (
         <>
-          <AppLink href={NEW_RECIPE_ADDRESS} className={cn(mainButton, 'sm:self-start')}>
-            <Plus aria-hidden className="size-5" />
-            {recipesTexts.add}
-          </AppLink>
-          <Section heading={recipesTexts.dishes}>
-            {menu.data.dishes.length === 0 ? (
-              <NoDishes />
-            ) : (
-              <ul className="flex flex-col gap-3">
-                {menu.data.dishes.map((dish) => (
-                  <DishCard key={dish.id} dish={dish} today={menu.data?.today ?? ''} />
-                ))}
-              </ul>
-            )}
-          </Section>
-          <Section heading={recipesTexts.preparations}>
-            {preparations.data.preparations.length === 0 ? (
-              <NoPreparations />
-            ) : (
-              <ul className="flex flex-col gap-3">
-                {preparations.data.preparations.map((preparation) => (
-                  <PreparationCard key={preparation.id} preparation={preparation} today={preparations.data?.today ?? ''} />
-                ))}
-              </ul>
-            )}
-          </Section>
+          {seesRecipes && (
+            <AppLink href={NEW_RECIPE_ADDRESS} className={cn(mainButton, 'sm:self-start')}>
+              <Plus aria-hidden className="size-5" />
+              {recipesTexts.add}
+            </AppLink>
+          )}
+          {menu.data && (
+            <Section heading={recipesTexts.dishes}>
+              {menu.data.dishes.length === 0 ? (
+                <NoDishes />
+              ) : (
+                <ul className="flex flex-col gap-3">
+                  {menu.data.dishes.map((dish) => (
+                    <DishCard key={dish.id} dish={dish} today={menu.data?.today ?? ''} seesRecipes={seesRecipes} />
+                  ))}
+                </ul>
+              )}
+            </Section>
+          )}
+          {preparations.data && (
+            <Section heading={recipesTexts.preparations}>
+              {preparations.data.preparations.length === 0 ? (
+                <NoPreparations />
+              ) : (
+                <ul className="flex flex-col gap-3">
+                  {preparations.data.preparations.map((preparation) => (
+                    <PreparationCard key={preparation.id} preparation={preparation} today={preparations.data?.today ?? ''} />
+                  ))}
+                </ul>
+              )}
+            </Section>
+          )}
         </>
       )}
     </>
@@ -96,7 +106,13 @@ function NoDishes() {
   );
 }
 
-function DishCard({ dish: { name, brandName, price, recipes }, today }: { readonly dish: Dish; readonly today: string }) {
+interface DishCardProps {
+  readonly dish: Dish;
+  readonly today: string;
+  readonly seesRecipes: boolean;
+}
+
+function DishCard({ dish: { name, brandName, price, recipes }, today, seesRecipes }: DishCardProps) {
   return (
     <li>
       <Card className="gap-3 p-4 shadow-card ring-0 sm:p-5">
@@ -105,13 +121,10 @@ function DishCard({ dish: { name, brandName, price, recipes }, today }: { readon
             <h3 className="text-lg leading-snug font-medium tracking-tight wrap-anywhere">{name}</h3>
             <p className="text-sm text-muted-foreground">{brandName}</p>
           </div>
-          {price === null ? (
-            <p className="shrink-0 text-[15px] text-muted-foreground">{recipesTexts.noPrice}</p>
-          ) : (
-            <p className="num shrink-0 text-lg font-medium">{formatMoney(price)}</p>
-          )}
+          {price === null && <p className="shrink-0 text-[15px] text-muted-foreground">{recipesTexts.noPrice}</p>}
+          {price != null && <p className="num shrink-0 text-lg font-medium">{formatMoney(price)}</p>}
         </div>
-        <Recipes recipes={recipes} today={today} none={recipesTexts.noDishRecipe} formatOutput={formatPortions} />
+        {seesRecipes && <Recipes recipes={recipes} today={today} none={recipesTexts.noDishRecipe} formatOutput={formatPortions} />}
       </Card>
     </li>
   );

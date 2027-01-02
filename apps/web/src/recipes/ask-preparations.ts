@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { askServer, type ServerAnswer } from '../lib/ask-server.ts';
 import { exactNumberSchema } from '../lib/exact-number.ts';
-import type { Memory } from '../lib/use-question.ts';
+import { createMemory } from '../lib/use-question.ts';
 import { unitSchema } from '../stock/units.ts';
 
 const ingredientSchema = z.object({ stockItemId: z.string(), name: z.string(), unit: unitSchema, quantity: exactNumberSchema });
@@ -28,7 +28,7 @@ export type PreparationsReport = z.infer<typeof preparationsSchema>;
 export type Preparation = PreparationsReport['preparations'][number];
 
 /** The list and the form of a recipe use the same answer. */
-export const preparationsMemory: Memory<PreparationsReport> = { data: undefined };
+export const preparationsMemory = createMemory<PreparationsReport>();
 
 export function askPreparations(request: typeof fetch): Promise<ServerAnswer<PreparationsReport>> {
   return askServer(request, '/api/preparations', preparationsSchema);

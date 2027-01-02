@@ -3,13 +3,13 @@ import { useCallback } from 'react';
 import { ConnectionNotice } from '@/components/ConnectionNotice.tsx';
 import { LoadingCard } from '@/components/LoadingCard.tsx';
 import { Card } from '@/components/ui/card.tsx';
-import { type Memory, useQuestion } from '@/lib/use-question.ts';
+import { createMemory, useQuestion } from '@/lib/use-question.ts';
 
 import { askOrder, type Order } from './ask-orders.ts';
 import { OrderDifferences } from './OrderDifferences.tsx';
 import { orderChoiceTexts as texts } from './texts.ts';
 
-const memory: Memory<{ readonly order: Order | undefined }> = { data: undefined };
+const memory = createMemory<{ readonly order: Order | undefined }>();
 /** Somebody may correct a price or receive the rest while this page is open. */
 const PAUSE_MS = 10_000;
 

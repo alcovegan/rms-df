@@ -37,6 +37,14 @@ export const troubleHeadings = {
   forgotten: 'Нет ответа на отправку',
 } as const;
 
+/** The role of the person does not open this any more, or the warehouse belongs to a venue that is not theirs any more. */
+export const notAcceptedTexts = {
+  heading: 'Запись не принята',
+  explanation: 'Эта часть RMS вам больше не открыта. Введённое осталось здесь, покажите его владельцу.',
+  /** It had been sent before, and no answer has come then. */
+  wasUnknown: 'Неизвестно, записалась ли она раньше.',
+} as const;
+
 /** The same for everything that is recorded. */
 export const commonRefusals = {
   recorded_differently: {

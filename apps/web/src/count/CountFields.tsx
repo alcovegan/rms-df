@@ -16,6 +16,7 @@ import { mainButton, secondButton } from '@/lib/button-look.ts';
 import { cn } from '@/lib/utils.ts';
 import { usePerson } from '@/session/person-context.ts';
 import type { Choices } from '@/stock/ask-stock.ts';
+import { isWarehouseGone } from '@/stock/entered-document.ts';
 import { rememberWarehouse } from '@/stock/remembered-warehouse.ts';
 
 import type { CountForm, CountFormState } from './count-form.ts';
@@ -41,7 +42,8 @@ export function CountFields({ form, formState: { entered, phase }, choices }: Co
 
   const warehouse = choices.warehouses.find(({ id }) => id === warehouseId);
   const quantities = quantitiesOf(entered);
-  const sheet = items ?? [];
+  // A list that is closed to the person is not given any more, but what they have counted keeps its names.
+  const sheet = items ?? (items === null ? choices.stockItems.flatMap(({ id, ...item }) => (quantities[id] === undefined ? [] : [{ ...item, stockItemId: id }])) : []);
   const counted = findCounted(entered, sheet);
   /** What goes at once. */
   const part = firstPart(counted);
@@ -82,7 +84,7 @@ export function CountFields({ form, formState: { entered, phase }, choices }: Co
 
   return (
     <>
-      <PhaseNotice phase={phase} fate={countFate} refusals={countRefusals} onClear={clear}>
+      <PhaseNotice phase={phase} fate={countFate} refusals={countRefusals} onClear={clear} isPlaceClosed={Object.keys(quantities).length > 0 && isWarehouseGone(warehouseId, choices.warehouses)}>
         {isEditing && phase.refusal === 'no_opening_balance' && <OpeningLink className="mt-4 mr-2" />}
       </PhaseNotice>
       {/* While the fate of the count is not known, nobody may change it. */}
@@ -98,7 +100,7 @@ export function CountFields({ form, formState: { entered, phase }, choices }: Co
             onValue={chooseWarehouse}
           />
         </Card>
-        {warehouseId !== '' && sheet.length === 0 && <NoSheet state={state} items={items} isUnknown={phase.name === 'unknown'} />}
+        {warehouseId !== '' && !items?.length && <NoSheet state={state} items={items} isUnknown={phase.name === 'unknown'} />}
         {sheet.length > 0 && (
           <>
             <Card className="gap-3 p-4 shadow-card ring-0 sm:p-5">

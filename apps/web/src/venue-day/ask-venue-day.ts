@@ -3,11 +3,17 @@ import { z } from 'zod';
 import { askServer, type ServerAnswer } from '../lib/ask-server.ts';
 import { exactNumberSchema } from '../lib/exact-number.ts';
 import { causeSchema, figuresSchema, targetSchema } from '../morning/ask-morning.ts';
-import { soldDishSchema, takenItemSchema } from '../shifts/ask-shift.ts';
+import { DISH_PROBLEMS, soldDishSchema, takenItemSchema } from '../shifts/ask-shift.ts';
 import { shiftSchema } from '../shifts/ask-shifts.ts';
 import { unitSchema } from '../stock/units.ts';
 
-const dayDishSchema = soldDishSchema.extend({ overspend: exactNumberSchema.nullable() });
+const dayDishSchema = soldDishSchema.extend({
+  // Here the costs are never left out: the whole day is about them.
+  cost: exactNumberSchema.nullable(),
+  foodCost: exactNumberSchema.nullable(),
+  problem: z.enum(DISH_PROBLEMS).nullable(),
+  overspend: exactNumberSchema.nullable(),
+});
 export type DayDish = z.infer<typeof dayDishSchema>;
 
 const documentSchema = z.object({
@@ -23,7 +29,13 @@ const documentSchema = z.object({
 });
 export type BroughtDocument = z.infer<typeof documentSchema>;
 
-const dayItemSchema = takenItemSchema.extend({ averagePrice: exactNumberSchema, documents: z.array(documentSchema), hasEarlierDocuments: z.boolean() });
+const dayItemSchema = takenItemSchema.extend({
+  cost: exactNumberSchema,
+  averagePrice: exactNumberSchema,
+  /** Not there for somebody who does not see the receipts, and neither is the next one. */
+  documents: z.array(documentSchema).optional(),
+  hasEarlierDocuments: z.boolean().optional(),
+});
 export type DayItem = z.infer<typeof dayItemSchema>;
 
 const venueDaySchema = figuresSchema.extend({

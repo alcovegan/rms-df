@@ -19,6 +19,7 @@ import { ShortageRow } from './ShortageRow.tsx';
 import { listTexts as texts, neverCountedHereText, neverCountedText, nothingMissingText } from './texts.ts';
 
 const SHORTAGES: ReviewedThings<Shortages, Shortage, SeenShortage, ReviewBody> = {
+  reviewedIn: 'stock',
   formOf: reviewFormOf,
   memory: shortagesMemory,
   ask: askShortages,

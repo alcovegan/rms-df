@@ -23,6 +23,8 @@ import {
   findForeignWarehouse,
   findMistakes,
   findOfferedItems,
+  hasContent,
+  isWarehouseGone,
   MOST_LINES,
   sumOfDocument,
   toExactNumber,
@@ -131,7 +133,7 @@ export function DocumentFields({ kind, form, formState: { entered, phase }, choi
 
   return (
     <>
-      <PhaseNotice phase={phase} fate={texts} refusals={refusalTexts} onClear={clear}>
+      <PhaseNotice phase={phase} fate={texts} refusals={refusalTexts} onClear={clear} isPlaceClosed={entered.lines.some(hasContent) && isWarehouseGone(entered.warehouseId, choices.warehouses)}>
         {isEditing && phase.refusal === 'before_first_stocktake' && <p>{isOpenedToldBelow ? whichIsOpenedTexts.below : whichIsOpenedTexts.journal}</p>}
       </PhaseNotice>
       {foreignWarehouse && phase.name !== 'unknown' && <ForeignDraft warehouse={foreignWarehouse} />}

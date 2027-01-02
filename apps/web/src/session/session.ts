@@ -1,7 +1,7 @@
 import type { Trouble } from '../forms/send.ts';
 import { readStored, type TextStorage, writeStored } from '../lib/storage.ts';
 import type { SessionAnswer } from './ask-session.ts';
-import { type Person, personSchema } from './person.ts';
+import { accessKey, type Person, personSchema } from './person.ts';
 
 const KEY = 'rms:person';
 
@@ -41,10 +41,12 @@ export interface SessionOptions {
   readonly storage: TextStorage | undefined;
   /** Never rejects. */
   readonly ask: () => Promise<SessionAnswer>;
+  /** Somebody else is here, or the same person may see something else: nobody has been told of it yet. */
+  readonly forget?: () => void;
 }
 
 /** Who is signed in, for the whole page. */
-export function createSession({ storage, ask }: SessionOptions): Session {
+export function createSession({ storage, ask, forget }: SessionOptions): Session {
   let state: SessionState = { person: readStored(storage, KEY, personSchema), isSettled: false, trouble: undefined, ended: undefined, hasReplaced: false };
   /** Grows whenever this page signs somebody in or out: an answer from before says nothing about that. */
   let round = 0;
@@ -56,6 +58,8 @@ export function createSession({ storage, ask }: SessionOptions): Session {
   };
   const take = (person: Person | undefined, changes: Partial<SessionState> = {}): void => {
     writeStored(storage, KEY, person);
+    const { person: before } = state;
+    if (before && (!person || accessKey(before) !== accessKey(person))) forget?.();
     show({ person, isSettled: true, trouble: undefined, ended: undefined, hasReplaced: false, ...changes });
   };
 

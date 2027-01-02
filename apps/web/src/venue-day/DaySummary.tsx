@@ -11,6 +11,8 @@ import { formatPoints, formatSignedMoney } from '@/lib/signed-format.ts';
 import { cn } from '@/lib/utils.ts';
 import { BigNumber } from '@/morning/BigNumber.tsx';
 import { findKnownRevenue, findMissingPart, signOfMoney, withoutSign } from '@/morning/numbers.ts';
+import { targetTexts } from '@/morning/texts.ts';
+import { useRights } from '@/session/person-context.ts';
 import { countReceipts } from '@/shifts/format.ts';
 
 import type { VenueDay } from './ask-venue-day.ts';
@@ -19,6 +21,7 @@ import { dayTexts as texts } from './texts.ts';
 /** The figures of the day, and the sentence that shows how the overspend comes out of them. */
 export function DaySummary({ day }: { readonly day: VenueDay }) {
   const { revenue, receiptCount, state, cost, foodCost, overspend, deviation, target, openShiftCount, revenueWithoutCost } = day;
+  const { mayForAll } = useRights();
   const missing = cost === null ? undefined : findMissingPart(revenueWithoutCost);
   return (
     <Card className="gap-4 bg-hero p-5 text-[15px] leading-snug text-hero-foreground ring-0 sm:p-7">
@@ -66,9 +69,13 @@ export function DaySummary({ day }: { readonly day: VenueDay }) {
         {openShiftCount > 0 && <p>{openShiftCount === 1 ? texts.oneOpen : texts.manyOpen}</p>}
         {target === null && state === 'calculated' && cost !== null && (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <AppLink href={planAddress(day.venue.id)} className={cn(mainButton, 'max-sm:w-full')}>
-              {texts.setTarget}
-            </AppLink>
+            {mayForAll('group_structure', 'decides') ? (
+              <AppLink href={planAddress(day.venue.id)} className={cn(mainButton, 'max-sm:w-full')}>
+                {texts.setTarget}
+              </AppLink>
+            ) : (
+              <p className="font-medium">{targetTexts.byOwner}</p>
+            )}
             <p className="min-w-0 flex-1 basis-64">{texts.setTargetAdvice}</p>
           </div>
         )}

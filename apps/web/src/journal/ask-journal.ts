@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { askServer, type ServerAnswer } from '../lib/ask-server.ts';
 import { exactNumberSchema } from '../lib/exact-number.ts';
 import { differenceSchema } from '../count/ask-count.ts';
+import { roleNameSchema } from '../session/person.ts';
 import { unitSchema } from '../stock/units.ts';
 
 const amountSchema = z.object({ name: z.string(), unit: unitSchema, quantity: exactNumberSchema });
@@ -14,6 +15,12 @@ const factsSchema = z.object({
   userName: z.string(),
 });
 const documentSchema = factsSchema.extend({ documentId: z.string(), happenedAt: z.iso.datetime(), warehouseName: z.string() });
+
+const namesSchema = z.array(z.string());
+/** A role at that time. Places that are closed to whoever asks are not in it. */
+const placedRoleSchema = z
+  .object({ role: roleNameSchema, wholeGroup: z.boolean(), cityNames: namesSchema, venueNames: namesSchema })
+  .transform(({ cityNames, venueNames, ...role }) => ({ ...role, placeNames: [...cityNames, ...venueNames] }));
 
 const byCommandSchema = { byCommand: z.literal(true).optional() };
 
@@ -118,6 +125,8 @@ const entrySchema = z.discriminatedUnion('action', [
     ...byCommandSchema,
     lines: z.array(z.never()),
   }),
+  /** Null: without a role, before or after. */
+  factsSchema.extend({ action: z.literal('role_changed'), name: z.string(), earlier: placedRoleSchema.nullable(), now: placedRoleSchema.nullable(), ...byCommandSchema, lines: z.array(z.never()) }),
   /** The name is the one of whoever has got the link. */
   factsSchema.extend({ action: z.literal('invitation_given'), name: z.string(), ...byCommandSchema, lines: z.array(z.never()) }),
   factsSchema.extend({ action: z.literal('password_set'), lines: z.array(z.never()) }),

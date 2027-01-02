@@ -177,18 +177,20 @@ function Dishes({ shift: { dishes } }: { readonly shift: ShiftDetails }) {
  * leave the name so little room that even a short one breaks, beside the empty place of a cost that is not known.
  */
 function DishRow({ dish: { dishCode, dishName, quantity, sum, cost, foodCost, problem, missing } }: { readonly dish: SoldDish }) {
+  // Whoever does not see the costs gets no empty columns for them either.
+  const columns = cost === undefined ? 'lg:grid-cols-[minmax(0,1fr)_7.5rem_9rem]' : 'lg:grid-cols-[minmax(0,1fr)_7.5rem_9rem_9rem_5rem]';
   return (
-    <li className="grid grid-cols-2 items-baseline gap-x-4 gap-y-1 px-3 py-3.5 not-first:border-t lg:grid-cols-[minmax(0,1fr)_7.5rem_9rem_9rem_5rem]">
+    <li className={cn('grid grid-cols-2 items-baseline gap-x-4 gap-y-1 px-3 py-3.5 not-first:border-t', columns)}>
       <p className="col-span-2 text-base leading-snug font-medium wrap-anywhere lg:col-span-1">{dishName ?? texts.nameless}</p>
       <p className="num text-[15px] text-muted-foreground lg:text-right">{formatPortions(quantity)}</p>
       <p className="num text-right text-base font-medium wrap-anywhere whitespace-normal">{formatMoney(sum)}</p>
-      {cost !== null && (
+      {cost != null && (
         <div className="col-span-2 flex flex-wrap justify-between gap-x-4 gap-y-1 lg:contents">
           <p className="text-[15px] text-muted-foreground lg:text-right">
             <span className="text-sm lg:block">{pageTexts.cost}</span> <span className="num font-medium text-foreground">{formatCalculatedMoney(cost)}</span>
           </p>
           <p className="text-right text-[15px] text-muted-foreground">
-            {foodCost !== null && (
+            {foodCost != null && (
               <>
                 <span className="text-sm lg:block">{pageTexts.foodCost}</span> <span className="num font-medium text-foreground">{formatPercent(foodCost)}</span>
               </>
@@ -196,7 +198,7 @@ function DishRow({ dish: { dishCode, dishName, quantity, sum, cost, foodCost, pr
           </p>
         </div>
       )}
-      {problem !== null && <Problem problem={problem} dishCode={dishCode} missing={missing} />}
+      {problem != null && <Problem problem={problem} dishCode={dishCode} missing={missing} />}
     </li>
   );
 }
@@ -235,10 +237,10 @@ function Taken({ items }: { readonly items: readonly TakenItem[] }) {
     <Section heading={texts.taken}>
       <ul>
         {items.map(({ stockItemId, name, unit, quantity, cost }) => (
-          <li key={stockItemId} className="grid grid-cols-2 items-baseline gap-x-4 gap-y-1 px-3 py-3 not-first:border-t md:grid-cols-[minmax(0,1fr)_12rem_9rem]">
+          <li key={stockItemId} className={cn('grid grid-cols-2 items-baseline gap-x-4 gap-y-1 px-3 py-3 not-first:border-t', cost === undefined ? 'md:grid-cols-[minmax(0,1fr)_12rem]' : 'md:grid-cols-[minmax(0,1fr)_12rem_9rem]')}>
             <p className="col-span-2 text-base leading-snug font-medium wrap-anywhere md:col-span-1">{name}</p>
             <p className="num text-[15px] md:text-right">{formatQuantity(quantity, unit)}</p>
-            <p className="num text-right text-[15px] text-muted-foreground">{formatCalculatedMoney(cost)}</p>
+            {cost !== undefined && <p className="num text-right text-[15px] text-muted-foreground">{formatCalculatedMoney(cost)}</p>}
           </li>
         ))}
       </ul>

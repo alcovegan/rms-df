@@ -1,13 +1,13 @@
 import { useCallback, useMemo } from 'react';
 
 import { requestUntil } from '@/lib/request-until.ts';
-import { type Memory, useQuestion } from '@/lib/use-question.ts';
+import { createMemory, useQuestion } from '@/lib/use-question.ts';
 
 import { askCountedItems, type CountedItems } from './ask-counted-items.ts';
 
 const PAUSE_BETWEEN_QUESTIONS_MS = 30_000;
 
-const memory: Memory<CountedItems> = { data: undefined };
+const memory = createMemory<CountedItems>();
 
 /**
  * When the items of the warehouse were counted last, for the hints of a receipt. The page keeps asking: somebody else may

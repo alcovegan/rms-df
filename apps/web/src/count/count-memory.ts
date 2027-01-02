@@ -1,4 +1,5 @@
 import { personalForms } from '../forms/personal-forms.ts';
+import { onForgetting } from '../lib/forgetting.ts';
 import { askClock } from '../stock/ask-stock.ts';
 import { rememberWarehouse } from '../stock/remembered-warehouse.ts';
 import type { ShownCount } from './ask-count.ts';
@@ -16,6 +17,7 @@ export function beginWith(warehouseId: string, form: CountForm): void {
 }
 
 let recorded: { readonly id: string; readonly count: ShownCount } | undefined;
+onForgetting(() => (recorded = undefined));
 
 /** The answer to the count goes along to the page of its result. */
 export function rememberRecorded(id: string, count: ShownCount): void {
