@@ -6,7 +6,8 @@ import { usePersonalForm } from '@/forms/personal-forms.ts';
 import { useIsHeld } from '@/lib/held.ts';
 import { createMemory, type QuestionView, useQuestion } from '@/lib/use-question.ts';
 import { askOrdersWith, type OrdersReport, pauseOfOrders } from '@/purchases/ask-orders.ts';
-import { useRights } from '@/session/person-context.ts';
+import { rightsOf, usePerson, useRights } from '@/session/person-context.ts';
+import type { Person } from '@/session/person.ts';
 
 import { isComplete } from './ask-stock.ts';
 import { ChoicesTrouble } from './ChoicesTrouble.tsx';
@@ -21,6 +22,7 @@ import { documentTexts } from './texts.ts';
 import { useChoices } from './use-choices.ts';
 import { useCountedItems } from './use-counted-items.ts';
 import { useSuggestedWarehouse } from './use-suggested-warehouse.ts';
+import { KEEPING, RECEIVING } from './warehouse-uses.ts';
 
 const ordersMemory = createMemory<OrdersReport>();
 
@@ -86,6 +88,14 @@ function ReceiptWithoutOrders(props: Omit<OpenDocumentProps, 'orders' | 'isOrder
   return <OpenDocument {...props} counted={counted} />;
 }
 
+/** Only orders for a warehouse where the person receives goods: an order of another one is to this form like one that is not there. */
+async function askReceivable(person: Person, orderId: string): ReturnType<typeof askOrdersWith> {
+  const answer = await askOrdersWith(fetch, orderId);
+  if (answer.state !== 'answered') return answer;
+  const { may } = rightsOf(person);
+  return { ...answer, data: { ...answer.data, orders: answer.data.orders.filter(({ warehouse }) => may(RECEIVING.section, RECEIVING.level, warehouse.venueId)) } };
+}
+
 /**
  * Whoever receives goods first tells for which order they have come. The page keeps asking: somebody else may receive a part of
  * the same order meanwhile.
@@ -95,8 +105,9 @@ function OpenReceipt(props: Omit<OpenDocumentProps, 'orders' | 'isOrderUnknown' 
   const [wantedId, setWantedId] = useState(() => orderInAddress(window.location.search));
   const [isOrderUnknown, setOrderUnknown] = useState(false);
   const orderId = wantedId || (formState.entered.purchaseOrderId ?? '');
+  const person = usePerson();
   const ask = useCallback(async () => {
-    const answer = await askOrdersWith(fetch, orderId);
+    const answer = await askReceivable(person, orderId);
     // The person may have gone to another page meanwhile, and then nothing begins behind their back.
     const isStillWanted = wantedId !== '' && window.location.pathname === RECEIPT_ADDRESS && orderInAddress(window.location.search) === wantedId;
     if (answer.state !== 'answered' || !isStillWanted) return answer;
@@ -107,7 +118,7 @@ function OpenReceipt(props: Omit<OpenDocumentProps, 'orders' | 'isOrderUnknown' 
     setOrderUnknown(!order);
     setWantedId('');
     return answer;
-  }, [orderId, wantedId, form]);
+  }, [orderId, wantedId, form, person]);
   const orders = useQuestion(ordersMemory, ask, pauseOfOrders);
   const { phase, entered } = formState;
   const counted = useCountedItems(entered.warehouseId, phase.name === 'editing' && phase.refusal !== undefined);
@@ -119,7 +130,7 @@ function OpenReceipt(props: Omit<OpenDocumentProps, 'orders' | 'isOrderUnknown' 
 function OpenDocument({ kind, form, formState, orders, isOrderUnknown = false, counted }: OpenDocumentProps) {
   const { phase } = formState;
   const refusal = phase.name === 'editing' ? phase.refusal : undefined;
-  const { state, choices } = useChoices(refusal === 'not_found');
+  const { state, choices } = useChoices(refusal === 'not_found', kind === 'goods_receipt' ? RECEIVING : KEEPING);
   useSuggestedWarehouse(form.suggestWarehouse, choices);
   // What stands beside the typed values was told to somebody with another role.
   const isHeld = useIsHeld();

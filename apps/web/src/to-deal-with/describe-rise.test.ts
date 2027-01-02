@@ -34,5 +34,6 @@ test('by warehouse, the one with the largest sum first, and in it the order of t
     ['warehouse', 'Пицца на Речной', '150,50 ₽', [large, small]],
   ]);
   expect(groupByWarehouse([])).toEqual([]);
+  expect(groupByWarehouse([riseOf({ venueId: 'river' }), riseOf({ ...elsewhere, venueId: null })]).map(({ venueId }) => venueId)).toEqual(['river', null]);
   expect(groupByWarehouse([riseOf({ cityName: 'Приозёрск' })])).toMatchObject([{ venueName: 'Пицца на Речной', cityName: 'Приозёрск' }]);
 });

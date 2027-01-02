@@ -44,5 +44,5 @@ export function groupByWarehouse(rises: readonly PriceRise[]): ReviewedWarehouse
   return [...Map.groupBy(rises, ({ warehouseId }) => warehouseId)]
     .map(([warehouseId, items]) => ({ warehouseId, items, sum: sumOf(items.map(({ extraCost }) => decimal(extraCost))) }))
     .toSorted((one, other) => Number(other.sum.isMoreThan(one.sum)) - Number(one.sum.isMoreThan(other.sum)))
-    .map(({ warehouseId, items, sum }) => ({ warehouseId, warehouseName: items[0]?.warehouseName ?? '', venueName: items[0]?.venueName ?? null, cityName: items[0]?.cityName, worth: describeWorth(toExactNumber(sum)), items }));
+    .map(({ warehouseId, items, sum }) => ({ warehouseId, warehouseName: items[0]?.warehouseName ?? '', venueId: items[0]?.venueId, venueName: items[0]?.venueName ?? null, cityName: items[0]?.cityName, worth: describeWorth(toExactNumber(sum)), items }));
 }

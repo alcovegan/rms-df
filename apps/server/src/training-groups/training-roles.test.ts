@@ -2,7 +2,6 @@ import { expect, test } from 'vitest';
 
 import { groupC } from './group-c.ts';
 import { groupM } from './group-m.ts';
-import { withRole } from '../users/test-support/signed-in.ts';
 import { findMissingRoles } from './training-roles.ts';
 
 const { roles = [], users } = groupC;
@@ -25,10 +24,19 @@ test('a group from before the roles gets all of them', () => {
 });
 
 test.each([
-  ['somebody who has another one', PEOPLE.map((one) => (one.id === gleb.userId ? { ...one, ...withRole({ role: 'chef', wholeGroup: true, cities: [], venues: [], worksIn: [] }) } : one)), new Set<string>()],
+  ['somebody who has another one', PEOPLE.map((one) => (one.id === gleb.userId ? { ...one, roles: [{ role: 'chef' as const, wholeGroup: true, cities: [], venues: [], worksIn: [] }] } : one)), new Set<string>()],
   ['an owner', PEOPLE.map((one) => (one.id === gleb.userId ? { ...one, isOwner: true } : one)), new Set<string>()],
   ['somebody who is not there', PEOPLE.filter(({ id }) => id !== gleb.userId), new Set<string>()],
   ['somebody whose role an owner has taken away', PEOPLE, new Set([gleb.userId])],
 ])('%s gets none', (_what, people, decidedAbout) => {
   expect(findMissingRoles(people, decidedAbout, roles)).toEqual(others);
+});
+
+test('Nina runs one venue and buys for its whole city, and gets both or neither', () => {
+  const nina = '019b7000-0000-7000-8000-000000010507';
+  const both = [{ userId: nina, role: 'manager', venueIds: ['019b7000-0000-7000-8000-000000010301'] }, { userId: nina, role: 'buyer', cities: ['Лесногорье'] }];
+  expect(roles.filter(({ userId }) => userId === nina)).toEqual(both);
+  const buyer = { role: 'buyer' as const, wholeGroup: true, cities: [], venues: [], worksIn: [] };
+  const without = PEOPLE.map((one) => (one.id === nina ? { ...one, roles: [buyer] } : one));
+  expect(findMissingRoles(without, new Set(), roles).filter(({ userId }) => userId === nina)).toEqual([]);
 });

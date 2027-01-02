@@ -48,15 +48,15 @@ export interface Refused<Reason> {
 
 export type RecordingOutcome =
   /** `repeated`: it had been there already, and this is the answer that was given then. */
-  { readonly state: 'recorded' | 'repeated'; readonly items: readonly RecordedRow[] } | Refused<DocumentRefusal>;
+  { readonly state: 'recorded' | 'repeated'; /** Left out for whoever does not see the stock of this warehouse. */ readonly items?: readonly RecordedRow[] } | Refused<DocumentRefusal>;
 
 /**
  * Records a document together with everything that follows from it, or nothing at all. If it rejects, nobody knows
  * whether the document is recorded. The same document may be sent again then.
  *
- * A warehouse or an order that the author does not see is not found.
+ * A warehouse where the author may not record is not found, and neither is an order where they do not see orders.
  */
-export type RecordDocument = (document: RecordedDocument, author: Pick<View, 'scope' | 'sees'>) => Promise<RecordingOutcome>;
+export type RecordDocument = (document: RecordedDocument, author: Pick<View, 'scope' | 'seenIn'>) => Promise<RecordingOutcome>;
 
 export function refuse<Reason>(reason: Reason): Refused<Reason> {
   return { state: 'refused', reason };
@@ -80,26 +80,27 @@ export interface RecorderOptions extends Pick<Database, 'inShortTransaction'> {
 
 /** For a receipt or a stocktake. */
 export function createDocumentRecorder({ inShortTransaction, onUselessState }: RecorderOptions): RecordDocument {
-  return (document, { scope, sees }) =>
+  return (document, { scope, seenIn }) =>
     inShortTransaction(async (transaction): Promise<RecordingOutcome> => {
       const { id, kind, lines, warehouseId, authorId, happenedAt, purchase } = document;
       const itemIds = [...new Set(lines.map(({ stockItemId }) => stockItemId))];
 
       // Before anything is said about an earlier document with this id: only whoever may write there is told what became of it.
       if (!(await mayUseWarehouse(transaction, warehouseId, scope))) return refuse('not_found');
-      if (purchase?.orderId && !sees('purchase_orders')) return refuse('not_found');
+      const order = purchase?.orderId ? await findOrderedFrom(transaction, purchase.orderId, seenIn('purchase_orders')) : undefined;
+      if (purchase?.orderId && !order) return refuse('not_found');
+      const seesStock = await mayUseWarehouse(transaction, warehouseId, seenIn('stock'));
       await waitForDocument(transaction, id);
       const earlier = await readVersionNumber(transaction, id, FIRST_VERSION);
       if (earlier) {
         if (!isPriced(earlier) || !isSameContent(earlier, document)) return refuse('recorded_differently');
-        return { state: 'repeated', items: describeRecorded(await readItems(transaction, itemIds), earlier.answeredStock) };
+        return { state: 'repeated', ...(seesStock && { items: describeRecorded(await readItems(transaction, itemIds), earlier.answeredStock) }) };
       }
 
       await waitForWarehouse(transaction, warehouseId);
       const { isTooLate, warehouseName } = await readWarehouse(transaction, warehouseId, happenedAt);
       const items = await readItems(transaction, itemIds);
-      const order = purchase?.orderId ? await findOrderedFrom(transaction, purchase.orderId, scope) : undefined;
-      if (warehouseName === null || items.length < itemIds.length || (purchase?.orderId && !order)) return refuse('not_found');
+      if (warehouseName === null || items.length < itemIds.length) return refuse('not_found');
       if (order && order.warehouseId !== warehouseId) return refuse('order_of_another_warehouse');
       if (kind === 'goods_receipt' && items.some((item) => item.kind === 'preparation')) return refuse('wrong_kind_of_item');
       if (isTooLate) return refuse('happens_later');
@@ -129,6 +130,6 @@ export function createDocumentRecorder({ inShortTransaction, onUselessState }: R
           }),
         },
       });
-      return { state: 'recorded', items: describeRecorded(items, answeredStock) };
+      return { state: 'recorded', ...(seesStock && { items: describeRecorded(items, answeredStock) }) };
     });
 }

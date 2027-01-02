@@ -30,9 +30,6 @@ export const unknownPartTexts = {
   },
 } as const;
 
-/** For everybody else than an owner: nobody else can choose one. */
-export const targetTexts = { byOwner: 'План задаёт владелец' } as const;
-
 export const brightTexts = {
   overspent: 'Вчера переплатили за продукты',
   saved: 'Вчера уложились в план',

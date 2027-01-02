@@ -44,7 +44,7 @@ interface DocumentRow extends Record<string, unknown> {
 }
 
 /** The last documents of every item over all of its warehouses, one more than is shown: so it is known whether there are earlier ones. */
-async function readRows(transaction: NodePgDatabase, sold: readonly SoldItem[]): Promise<DocumentRow[]> {
+async function readRows(transaction: NodePgDatabase, sold: readonly SoldItem[], seesStock: boolean): Promise<DocumentRow[]> {
   const wanted = JSON.stringify(sold.map(({ warehouseId, stockItemId, lastSoldAt }) => ({ warehouse_id: warehouseId, stock_item_id: stockItemId, last_sold_at: lastSoldAt })));
   const { rows } = await transaction.execute<DocumentRow>(sql`
     with sold as (select * from json_to_recordset(${wanted}::json) as one(warehouse_id uuid, stock_item_id uuid, last_sold_at timestamptz)),
@@ -63,7 +63,7 @@ async function readRows(transaction: NodePgDatabase, sold: readonly SoldItem[]):
         join ${documents} on ${documents.id} = ${documentVersions.documentId}
       where ${documentVersions.warehouseId} = brought.warehouse_id and ${documentVersions.happenedAt} <= brought.last_sold_at
         -- What a cooking has taken and what somebody has counted are lines too, but they have brought nothing.
-        and (brought.is_made or ${documents.kind} in ('goods_receipt', 'stocktake'))
+        and ${seesStock ? sql`(brought.is_made or ${documents.kind} in ('goods_receipt', 'stocktake'))` : sql`${documents.kind} = 'goods_receipt'`}
         and not exists (select from ${documentVersions} as newer where newer.document_id = ${documents.id} and newer.version > ${documentVersions.version})
     )
     select numbered.stock_item_id as "stockItemId", version_id as "versionId", numbered.document_id as id, kind,
@@ -87,10 +87,13 @@ async function readIngredients(transaction: NodePgDatabase, versionIds: readonly
   return new Map([...Map.groupBy(rows, ({ versionId }) => versionId)].map(([id, own]) => [id, own.map(({ name, unit, quantity }) => ({ name, unit, quantity: decimal(quantity).toString() }))]));
 }
 
-/** What has brought these items into their warehouses until they were sold for the last time, by the item, the newest first. */
-export async function readBroughtItems(transaction: NodePgDatabase, sold: readonly SoldItem[]): Promise<ReadonlyMap<string, BroughtItem>> {
+/**
+ * What has brought these items into their warehouses until they were sold for the last time, by the item, the newest first.
+ * `seesStock`: otherwise it is as if there were only goods receipts. Cookings and opening balances belong to the stock.
+ */
+export async function readBroughtItems(transaction: NodePgDatabase, sold: readonly SoldItem[], seesStock: boolean): Promise<ReadonlyMap<string, BroughtItem>> {
   if (sold.length === 0) return new Map();
-  const byItem = Map.groupBy(await readRows(transaction, sold), ({ stockItemId }) => stockItemId);
+  const byItem = Map.groupBy(await readRows(transaction, sold, seesStock), ({ stockItemId }) => stockItemId);
   const shown = new Map([...byItem].map(([item, rows]) => [item, rows.slice(0, MOST_DOCUMENTS)]));
   const cooked = [...shown.values()].flat().filter(({ kind }) => kind === 'cooking');
   const ingredients = await readIngredients(transaction, cooked.map(({ versionId }) => versionId));

@@ -1,15 +1,14 @@
 import { Store } from 'lucide-react';
 
 import { EmptyCard } from '@/components/EmptyCard.tsx';
-import { useRights } from '@/session/person-context.ts';
+import { usePerson } from '@/session/person-context.ts';
 import { TextWithCommand } from '@/system/TextWithCommand.tsx';
 
 import { noGroupText, noOwnVenuesText } from './texts.ts';
 
-/** There is nothing to choose from. Only somebody of the whole group can do something about that. */
+/** There is nothing to choose from. Only an owner can do something about that. */
 export function NoGroup() {
-  const { isWholeGroup } = useRights();
-  if (!isWholeGroup) {
+  if (!usePerson().isOwner) {
     return (
       <EmptyCard Icon={Store} heading={noOwnVenuesText.heading}>
         {noOwnVenuesText.explanation}

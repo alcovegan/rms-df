@@ -14,12 +14,15 @@ import { createMemory, PAUSE_MS, useQuestion } from '@/lib/use-question.ts';
 import { cn } from '@/lib/utils.ts';
 import { useRights } from '@/session/person-context.ts';
 import { formatPrice, formatQuantity } from '@/stock/format.ts';
+import { RECEIVING } from '@/stock/warehouse-uses.ts';
+import { useOpening } from '@/use-opens.ts';
+import { whoDoesForGroup } from '@/who-does-it.ts';
 
 import { askOffAgreement, askOrders, type OffAgreementReceipt, type OffAgreementReport, type Order, type OrdersReport, pauseOfOrders } from './ask-orders.ts';
 import { askSuppliers, suppliersMemory, type SuppliersReport } from './ask-suppliers.ts';
 import { NoSuppliers } from './NoSuppliers.tsx';
 import { OrderCard } from './OrderCard.tsx';
-import { nothingOrderedText, purchasesTexts as texts } from './texts.ts';
+import { describeNothingOrdered, nothingOrderedHeading, purchasesTexts as texts } from './texts.ts';
 
 const ordersMemory = createMemory<OrdersReport>();
 const offAgreementMemory = createMemory<OffAgreementReport>();
@@ -38,13 +41,14 @@ const SHOWN_AT_ONCE = 20;
  * The cards stand right in `main`, without a box around those of one part: a part is what stands between two headings.
  */
 export function PurchasesPage() {
-  const { may } = useRights();
+  const { may, mayBeside } = useRights();
+  const openingOf = useOpening();
   const [seesOrders, seesReceipts, seesPrices] = [may('purchase_orders'), may('goods_receipts'), may('suppliers')];
   const orders = useQuestion(ordersMemory, seesOrders ? askForOrders : undefined, pauseOfOrders);
   const offAgreement = useQuestion(offAgreementMemory, seesReceipts ? askForOffAgreement : undefined);
   const suppliers = useQuestion(suppliersMemory, seesPrices ? askForSuppliers : undefined, pauseOfSuppliers);
-  // Whoever receives goods without seeing the stock has no other way there.
-  const isReceiver = may('goods_receipts', 'decides') && !may('stock');
+  // Whoever receives goods where they do not see the stock has no other way there.
+  const isReceiver = may(RECEIVING.section, RECEIVING.level) && (!may('stock') || mayBeside(RECEIVING, 'stock'));
   // All answers come from the same server, so one trouble is told once.
   const down = [orders.state, offAgreement.state, suppliers.state].find((state) => state === 'server-down' || state === 'database-down');
   // A part that is closed to the person is neither waited for nor missed.
@@ -64,27 +68,23 @@ export function PurchasesPage() {
       {!isLoaded && !down && <LoadingCard text={texts.loading} />}
       {isLoaded && !hasSuppliers && !down && <NoSuppliers />}
       {isLoaded && hasSuppliers && (
-        <div className="flex flex-col gap-2 sm:flex-row">
+        <div className="flex flex-col gap-2 empty:hidden sm:flex-row">
           {isReceiver && (
             <AppLink href={RECEIPT_ADDRESS} className={mainButton}>
               {texts.toReceipt}
             </AppLink>
           )}
-          {seesOrders && (
-            <AppLink href={NEW_ORDER_ADDRESS} className={mainButton}>
-              {texts.order}
-            </AppLink>
-          )}
-          {seesPrices && (
-            <AppLink href={AGREED_PRICE_ADDRESS} className={secondButton}>
-              {texts.agree}
-            </AppLink>
-          )}
+          <AppLink href={NEW_ORDER_ADDRESS} className={mainButton}>
+            {texts.order}
+          </AppLink>
+          <AppLink href={AGREED_PRICE_ADDRESS} className={secondButton}>
+            {texts.agree}
+          </AppLink>
         </div>
       )}
       {isLoaded && seesOrders && hasSuppliers && all.length === 0 && !down && (
-        <EmptyCard Icon={ClipboardList} heading={nothingOrderedText.heading}>
-          {nothingOrderedText.explanation}
+        <EmptyCard Icon={ClipboardList} heading={nothingOrderedHeading}>
+          {describeNothingOrdered(openingOf(NEW_ORDER_ADDRESS) === 'open', whoDoesForGroup('agreedPrice', openingOf(AGREED_PRICE_ADDRESS)))}
         </EmptyCard>
       )}
       {isLoaded && all.length > 0 && (

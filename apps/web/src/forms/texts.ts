@@ -9,7 +9,7 @@ export interface NoticeText {
 }
 
 /** Only the refusals that can happen to a form. */
-export type RefusalTexts = Readonly<Partial<Record<Refusal, NoticeText>>>;
+export type RefusalTexts = Readonly<Partial<Record<Refusal, NoticeText & { /** For whoever has no journal to look into. */ readonly withoutJournal?: string }>>>;
 
 /** What a form says about the thing that it sends. */
 export interface FateTexts {
@@ -51,6 +51,8 @@ export const commonRefusals = {
     heading: 'Под этим номером уже записано другое',
     explanation:
       'Так бывает, если страницу открыли в двух вкладках. Посмотрите в журнале, нет ли там этого документа. Если есть, нажмите «Очистить форму». Если нет, оформите его как новый: введённое останется.',
+    withoutJournal:
+      'Так бывает, если страницу открыли в двух вкладках. Посмотрите на странице «Закупки», нет ли там этой приёмки. Если есть, нажмите «Очистить форму». Если нет, оформите её как новый документ: введённое останется.',
   },
   invalid_request: {
     heading: 'RMS не приняла документ',

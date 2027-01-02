@@ -4,12 +4,15 @@ import type { ComponentType, ReactNode } from 'react';
 import type { PersonalForm } from '../forms/personal-forms.ts';
 import type { ServerAnswer } from '../lib/ask-server.ts';
 import type { Memory, Pause } from '../lib/use-question.ts';
+import type { Rights } from '../session/person-context.ts';
 import type { Place } from './place.ts';
 import type { ReviewForm, SeenFacts } from './review-form.ts';
 import type { ReviewPageTexts } from './texts.ts';
 
 /** Everything of one warehouse that nobody has reviewed yet. */
-export interface ReviewedWarehouse<One> extends Place {
+export interface ReviewedWarehouse<One> extends Omit<Place, 'venueId'> {
+  /** Always said, also if it is not known: it decides whether the person may mark something here. */
+  readonly venueId: Place['venueId'];
   /** The sum beside its name. Undefined if nothing there is worth anything. */
   readonly worth: string | undefined;
   readonly items: readonly One[];
@@ -33,7 +36,7 @@ export interface AskedList {
 
 /** A page on which people choose what they have looked at. Lives outside of the components, so it is always the same. */
 export interface ReviewedThings<List extends AskedList, One, Seen extends SeenFacts, Body extends { readonly id: string }> {
-  /** Whoever decides in this section may mark them as reviewed. */
+  /** Whoever decides in this section may mark them as reviewed, in the venues where they do. */
   readonly reviewedIn: GroupSection;
   readonly formOf: PersonalForm<ReviewForm<One, Seen, Body>>;
   readonly memory: Memory<List>;
@@ -49,8 +52,10 @@ export interface ReviewedThings<List extends AskedList, One, Seen extends SeenFa
   readonly countReviewed: (body: Body) => number;
   /** «Выбрано 2 на 312,48 ₽». Undefined if nothing is. */
   readonly describeChoice: (chosen: readonly One[]) => string | undefined;
+  /** In the place of `meaning` of the texts, if it depends on what else the person may do. `own`: where they mark things. */
+  readonly describeMeaning?: (may: Rights['may'], own: readonly Place[]) => string;
   readonly Row: ComponentType<RowProps<One>>;
-  /** There is nothing to review, in the whole group or in the part that the page is about. */
-  readonly describeNothing: (list: List, now: Date, isOfPart: boolean) => ReactNode;
+  /** There is nothing to review. `venueIds`: of the part that the page is about, undefined for everything that the person sees. */
+  readonly describeNothing: (list: List, now: Date, venueIds: readonly string[] | undefined) => ReactNode;
   readonly texts: ReviewPageTexts;
 }

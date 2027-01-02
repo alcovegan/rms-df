@@ -162,6 +162,47 @@ export interface Grant {
 export type Action = Omit<AccessDeclaration, 'section'> & { readonly section: GroupSection; readonly place: string | null };
 
 export function mayDo({ role, scope }: Grant, { section, level, place }: Action): boolean {
-  const isInside = scope === 'group' || (place !== null && scope.has(place));
-  return isInside && reaches(levelOf(role, section), level);
+  return isInside(scope, place) && reaches(levelOf(role, section), level);
+}
+
+/*
+ * Somebody may have several roles, each with its own places. They are never mixed: the level of one and the place of another give
+ * nothing. Where two of them work in the same venue, each section has the one that allows more.
+ */
+
+/** `place`: as in `Action`. */
+export function isInside(scope: Scope, place: string | null): boolean {
+  return scope === 'group' || (place !== null && scope.has(place));
+}
+
+/** No venue at all, for example because none stands in the city of a role yet. */
+export function isNowhere(scope: Scope): boolean {
+  return scope !== 'group' && scope.size === 0;
+}
+
+/** What is in at least one of them. */
+export function unionOf(scopes: readonly Scope[]): Scope {
+  const venues = new Set<string>();
+  for (const scope of scopes) {
+    if (scope === 'group') return 'group';
+    for (const venue of scope) venues.add(venue);
+  }
+  return venues;
+}
+
+/** What is in both. */
+export function overlapOf(one: Scope, other: Scope): Scope {
+  if (one === 'group') return other;
+  return other === 'group' ? one : new Set([...one].filter((venue) => other.has(venue)));
+}
+
+/** Where somebody with these roles reaches a level: wherever one of those works that reach it. Nowhere if none does. */
+export function scopeWhere(grants: readonly Grant[], section: GroupSection, level: AccessLevel): Scope {
+  return unionOf(grants.filter(({ role }) => reaches(levelOf(role, section), level)).map(({ scope }) => scope));
+}
+
+/** What somebody with these roles may do at one place, see `Action`: the highest level of those that work there. */
+export function levelAt(grants: readonly Grant[], section: GroupSection, place: string | null): AccessLevel {
+  const levels = grants.filter(({ scope }) => isInside(scope, place)).map(({ role }) => levelOf(role, section));
+  return levels.reduce((highest, level) => (reaches(level, highest) ? level : highest), 'none');
 }

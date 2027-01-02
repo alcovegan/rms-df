@@ -30,7 +30,7 @@ export function InsteadOfPart({ grouping, view: { state, data }, heading, loadin
   // An older answer may not have it yet, and an earlier server tells nothing about parts at all.
   const isUnknown = state === 'answered' && data !== undefined && partsOf(data, grouping) !== undefined;
   const unknown = unknownPartTexts[grouping];
-  const { isWholeGroup } = useRights();
+  const isWholeGroup = useRights().mayForAll('cost');
   const all = isWholeGroup ? partTexts.wholeGroup : partTexts.ownVenues;
   return (
     <>

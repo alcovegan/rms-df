@@ -5,9 +5,7 @@ import type { StockReader } from './stock-store.ts';
 import { buildStockApp } from './test-support/stock-app.ts';
 import { ANNA, AS_ANNA, withoutEmptyRoles } from '../users/test-support/signed-in.ts';
 
-const WAREHOUSE = { id: '019b7000-0000-7000-8000-000000000401', name: 'Склад пиццы на Речной', venueName: null };
-/** What ticket 20 adds. Spread in, so that it is no mistake to a type that does not know it yet. */
-const OF_GROUP = { venueId: null };
+const WAREHOUSE = { id: '019b7000-0000-7000-8000-000000000401', name: 'Склад пиццы на Речной', venueId: null, venueName: null };
 const CHICKEN = { id: '019b7000-0000-7000-8000-000000000601', name: 'Куриное филе', unit: 'kg' } as const;
 const ROW = { stockItemId: CHICKEN.id, name: CHICKEN.name, unit: 'kg', quantity: '14.5', cost: '5120', averagePrice: '353.10' } as const;
 const ENTRY = {
@@ -22,7 +20,7 @@ const ENTRY = {
 } as const;
 
 const READER: StockReader = {
-  readWarehouses: async () => [{ ...WAREHOUSE, ...OF_GROUP }],
+  readWarehouses: async () => [WAREHOUSE],
   readStockItems: async () => [CHICKEN],
   readStock: async (id) => (id === WAREHOUSE.id ? [ROW] : undefined),
   readAuditLog: async () => [{ ...ENTRY, lines: ENTRY.lines.map((line) => ({ ...line, stockItemId: CHICKEN.id })) }],
@@ -43,7 +41,7 @@ async function ask(url: string, changes: Partial<StockOptions> = { reader: READE
 
 test.each([
   ['/api/users', { users: [{ ...ANNA, access: 'active' }] }],
-  ['/api/warehouses', { warehouses: [WAREHOUSE] }],
+  ['/api/warehouses', { warehouses: [{ ...WAREHOUSE, levels: { stock: 'decides', goods_receipts: 'decides', purchase_orders: 'decides' } }] }],
   ['/api/stock-items', { stockItems: [CHICKEN] }],
   [`/api/warehouses/${WAREHOUSE.id}/stock`, { items: [ROW] }],
 ])('%s', async (url, body) => {
@@ -51,7 +49,7 @@ test.each([
 
   expect(response.statusCode).toBe(200);
   expect(response.headers['cache-control']).toBe('no-store');
-  expect(withoutEmptyRoles(response.body)).toMatchObject(body);
+  expect(withoutEmptyRoles(response.body)).toEqual(body);
 });
 
 test('/api/audit-log', async () => {

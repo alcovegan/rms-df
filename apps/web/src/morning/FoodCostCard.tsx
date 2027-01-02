@@ -1,6 +1,7 @@
 import { CircleAlert } from 'lucide-react';
 
 import { formatMoney, formatPercent, formatPlainPercent } from '@/lib/format.ts';
+import { useOpening } from '@/use-opens.ts';
 
 import type { Morning } from './ask-morning.ts';
 import { DailyChart, hasValues } from './DailyChart.tsx';
@@ -24,6 +25,7 @@ function describeValue({ group: { shiftCount, state, foodCost, revenue, cost }, 
 }
 
 export function FoodCostCard({ morning, now }: { readonly morning: Morning; readonly now: Date }) {
+  const openingOf = useOpening();
   const { group, venues, days } = morning;
   const { foodCost, deviation, target, revenueWithoutCost } = group;
   const { value, isWord, why } = describeValue(morning);
@@ -60,7 +62,7 @@ export function FoodCostCard({ morning, now }: { readonly morning: Morning; read
             <p>
               {texts.withoutCost} <span className="num font-medium">{formatMoney(missing)}</span>
             </p>
-            <ReasonList reasons={explainUnknownCosts(venues.flatMap(({ unknownCosts }) => unknownCosts))} />
+            <ReasonList reasons={explainUnknownCosts(venues.flatMap(({ unknownCosts }) => unknownCosts), openingOf, venues)} />
           </div>
         </div>
       )}

@@ -1,4 +1,4 @@
-import { type AccessLevel, type GroupSection, levelOf, reaches } from '@rms/domain';
+import type { GroupSection } from '@rms/domain';
 
 import {
   AGREED_PRICE_ADDRESS,
@@ -26,13 +26,9 @@ import {
   SYSTEM_ADDRESS,
   venueInAddress,
 } from './addresses.ts';
+import { decodeId } from './lib/decode-id.ts';
+import { type Need, rightsOf, type Where } from './session/person-context.ts';
 import type { Person } from './session/person.ts';
-
-/** What one may do in a section of the product. */
-interface Need {
-  readonly section: GroupSection;
-  readonly level: AccessLevel;
-}
 
 /** `any_role`: whatever it is. `owner`: what no role gives. Otherwise one of the needs is enough. */
 type PageAccess =
@@ -41,15 +37,15 @@ type PageAccess =
   | 'owner'
   | {
       readonly oneOf: readonly Need[];
-      /** Needed besides: the page asks for something of another section too. */
+      /** Needed besides and at the same place: the page asks for something of another section too. */
       readonly also?: Need;
       /** It changes something that the whole group has in common, so a role for some venues is not enough. */
       readonly isCommon?: true;
     };
 
-/** In the navigation, in its order. */
-export const MAIN_PAGES = ['morning', 'stock', 'recipes', 'journal', 'shifts', 'system'] as const;
-type MainPage = (typeof MAIN_PAGES)[number];
+/** The places of the navigation, in their order. */
+const MAIN_PLACES = ['morning', 'stock', 'recipes', 'journal', 'shifts', 'system'] as const;
+type MainPlace = (typeof MAIN_PLACES)[number];
 
 export interface PageFacts {
   /** Only of a page that has an address of its own. The others have an id in it, see `pageAt`. */
@@ -58,8 +54,8 @@ export interface PageFacts {
   readonly inside?: string;
   /** Without it nobody knows whom the page is for, so a page that does not say it cannot be added. */
   readonly access: PageAccess;
-  /** Which name of the navigation it belongs to. */
-  readonly belongsTo?: MainPage;
+  /** Which place of the navigation it belongs to. */
+  readonly belongsTo?: MainPlace;
   /** What its form is called where the drafts lie, see `findUnsent`. Only if somebody types something there. */
   readonly draft?: string;
 }
@@ -71,7 +67,8 @@ const decidesForAll = (section: GroupSection): PageAccess => ({ oneOf: [{ sectio
 
 /**
  * All pages, and what each of them needs. This is the only place that decides it, like the access of the addresses of the
- * server: `App` opens a page only if `openingOf` says so, and a page that is not opened asks the server for nothing.
+ * server: `App` opens a page only if `openingOf` says so, and a page that is not opened asks the server for nothing. And `AppLink`
+ * shows no link to a page that would not open.
  */
 const PAGES_BY_NAME = {
   morning: { address: MORNING_ADDRESS, access: sees('cost'), belongsTo: 'morning' },
@@ -125,15 +122,44 @@ export function pageAt(path: string): PageName {
 /** `common`: the role would be enough, but it works only in some of the venues. */
 export type Opening = 'open' | 'closed' | 'common';
 
-export function openingOf({ isOwner, access }: Pick<Person, 'isOwner' | 'access'>, name: PageName): Opening {
+/** `where`: only for a page about something of a certain venue. */
+export function openingOf(person: Pick<Person, 'isOwner' | 'access'>, name: PageName, where?: Where): Opening {
   const needed = PAGES[name].access;
   if (needed === 'everybody') return 'open';
-  if (!access) return 'closed';
+  if (!person.access) return 'closed';
   if (needed === 'any_role') return 'open';
-  if (needed === 'owner') return isOwner ? 'open' : 'closed';
-  const has = ({ section, level }: Need) => reaches(levelOf(access.role, section), level);
-  if (!needed.oneOf.some(has) || (needed.also && !has(needed.also))) return 'closed';
-  return needed.isCommon && !access.scope.wholeGroup ? 'common' : 'open';
+  if (needed === 'owner') return person.isOwner ? 'open' : 'closed';
+  const { mayAll } = rightsOf(person);
+  const isEnough = (at: Where) => needed.oneOf.some((need) => mayAll(needed.also ? [need, needed.also] : [need], at));
+  if (needed.isCommon) return isEnough(null) ? 'open' : isEnough(undefined) ? 'common' : 'closed';
+  return isEnough(where) ? 'open' : 'closed';
+}
+
+/** What becomes of a link to this address. If it names a venue itself, that one decides, otherwise `where`. */
+export function openingOfAddress(person: Pick<Person, 'isOwner' | 'access'>, address: string, where?: Where): Opening {
+  const [path = ''] = address.split(/[?#]/);
+  const venue = venueInAddress(path);
+  return openingOf(person, pageAt(path), venue ? decodeId(venue.venueId) : where);
+}
+
+/** What the navigation has for somebody, in its order. */
+export interface MainPage {
+  readonly name: PageName;
+  /** The pages that belong to it are marked with it. */
+  readonly place: MainPlace;
+}
+
+/**
+ * Only what is open. Whoever has no «Склад» finds «Закупки» in its place: there is no room for one more name at 360 px, and all
+ * others get there from «Склад». The state of the system is a matter of owners, though its address opens for everybody.
+ */
+export function mainPagesOf(person: Pick<Person, 'isOwner' | 'access'>): MainPage[] {
+  const isOpen = (name: PageName) => openingOf(person, name) === 'open';
+  return MAIN_PLACES.flatMap((place): MainPage[] => {
+    if (place === 'system') return person.isOwner ? [{ name: place, place }] : [];
+    if (place === 'stock' && !isOpen('stock')) return isOpen('purchases') ? [{ name: 'purchases', place }] : [];
+    return isOpen(place) ? [{ name: place, place }] : [];
+  });
 }
 
 /** Where a person begins whose role does not open the morning. */

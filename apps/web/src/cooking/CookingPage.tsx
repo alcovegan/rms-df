@@ -10,6 +10,7 @@ import { isComplete } from '@/stock/ask-stock.ts';
 import { ChoicesTrouble } from '@/stock/ChoicesTrouble.tsx';
 import { useChoices } from '@/stock/use-choices.ts';
 import { useSuggestedWarehouse } from '@/stock/use-suggested-warehouse.ts';
+import { KEEPING } from '@/stock/warehouse-uses.ts';
 
 import { askWarehouse, type WarehouseReport } from './ask-warehouse.ts';
 import { cookingFormOf, type CookingFormState } from './cooking-form.ts';
@@ -62,7 +63,7 @@ function OpenCooking({ formState, recipes, stock }: OpenCookingProps) {
   const cookingForm = usePersonalForm(cookingFormOf);
   const { phase } = formState;
   const refusal = phase.name === 'editing' ? phase.refusal : undefined;
-  const lists = useChoices(refusal === 'not_found');
+  const lists = useChoices(refusal === 'not_found', KEEPING);
   const { choices } = lists;
   // How much there is was told to somebody with another role. What was typed stays.
   const isHeld = useIsHeld();

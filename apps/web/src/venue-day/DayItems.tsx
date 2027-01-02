@@ -1,10 +1,12 @@
 import { TrendingUp } from 'lucide-react';
 
+import { JOURNAL_ADDRESS, SHIFTS_ADDRESS } from '@/addresses.ts';
 import { formatCalculatedMoney, formatDayAndTime, formatMoney } from '@/lib/format.ts';
 import type { Cause } from '@/morning/ask-morning.ts';
 import { findMissingPart } from '@/morning/numbers.ts';
 import { formatAveragePrice, formatQuantity } from '@/stock/format.ts';
 import type { Unit } from '@/stock/units.ts';
+import { useOpens } from '@/use-opens.ts';
 
 import type { BroughtDocument, DayItem, VenueDay } from './ask-venue-day.ts';
 import { Openable } from './Openable.tsx';
@@ -12,10 +14,12 @@ import { Section } from './Section.tsx';
 import { dayTexts as texts, documentNames } from './texts.ts';
 
 /** What the dishes have taken, and what had brought that into the stock. */
-export function DayItems({ day: { items, causes, revenueWithoutCost }, now }: { readonly day: VenueDay; readonly now: Date }) {
+export function DayItems({ day: { venue, items, causes, revenueWithoutCost }, now }: { readonly day: VenueDay; readonly now: Date }) {
   const causeOf = new Map(causes.map((cause) => [cause.stockItemId, cause]));
+  const opens = useOpens();
+  const isIncomplete = findMissingPart(revenueWithoutCost) !== undefined;
   const isOpenable = items.some(({ documents }) => documents !== undefined);
-  const explanation = [isOpenable && texts.itemsAdvice, findMissingPart(revenueWithoutCost) !== undefined && texts.onlyKnownItems].filter(Boolean).join(' ');
+  const explanation = [isOpenable && texts.itemsAdvice, isIncomplete && texts.onlyKnownItems, isIncomplete && opens(SHIFTS_ADDRESS, venue.id) && texts.othersInShift].filter(Boolean).join(' ');
   return (
     <Section heading={texts.items} explanation={explanation}>
       <ul>
@@ -26,7 +30,7 @@ export function DayItems({ day: { items, causes, revenueWithoutCost }, now }: { 
           if (!documents) return <li key={stockItemId} className="px-3 py-3 not-first:border-t">{figures}</li>;
           return (
             <Openable key={stockItemId} row={figures}>
-              {() => <Documents item={item} documents={documents} now={now} />}
+              {() => <Documents item={item} documents={documents} isInJournal={opens(JOURNAL_ADDRESS, venue.id)} now={now} />}
             </Openable>
           );
         })}
@@ -56,7 +60,15 @@ function ItemFigures({ item: { name, unit, quantity, cost, averagePrice }, cause
   );
 }
 
-function Documents({ item: { hasEarlierDocuments, unit }, documents, now }: { readonly item: DayItem; readonly documents: readonly BroughtDocument[]; readonly now: Date }) {
+interface DocumentsProps {
+  readonly item: DayItem;
+  readonly documents: readonly BroughtDocument[];
+  /** The person finds the others there. */
+  readonly isInJournal: boolean;
+  readonly now: Date;
+}
+
+function Documents({ item: { hasEarlierDocuments, unit }, documents, isInJournal, now }: DocumentsProps) {
   if (documents.length === 0) return <p className="py-2 text-muted-foreground">{texts.noDocuments}</p>;
   return (
     <>
@@ -68,7 +80,12 @@ function Documents({ item: { hasEarlierDocuments, unit }, documents, now }: { re
           </li>
         ))}
       </ul>
-      {hasEarlierDocuments && <p className="border-t py-2.5 text-muted-foreground">{texts.earlierDocuments}</p>}
+      {hasEarlierDocuments && (
+        <p className="border-t py-2.5 text-muted-foreground">
+          {texts.earlierDocuments}
+          {isInJournal && texts.inJournal}.
+        </p>
+      )}
     </>
   );
 }

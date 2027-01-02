@@ -1,5 +1,6 @@
 import { commonRefusals, type FateTexts, type NoticeText, type RefusalTexts, sendingTexts } from '../forms/texts.ts';
 import { GROUP_COMMAND } from '../system/texts.ts';
+import { whoDoesIt } from '../who-does-it.ts';
 import type { DocumentKind } from './entered-document.ts';
 
 export const stockTexts = {
@@ -17,17 +18,28 @@ export const stockTexts = {
 } as const;
 
 /** Said once above the list. Which items it is about is marked in the list itself. */
-export const belowZeroText: NoticeText = {
-  heading: 'Продано больше, чем записано',
-  explanation:
-    'Касса продала блюда, на которые по записям не хватило продуктов. Скорее всего, приёмку или приготовление ещё не записали. Запишите их, а в приёмке укажите, когда привезли товар: остаток исправится сам.',
-};
+export const belowZeroHeading = 'Продано больше, чем записано';
 
-export const emptyStockText: NoticeText = {
-  heading: 'Здесь пока ничего нет',
-  explanation:
-    'Посчитайте, что лежит на складе, и введите начальный остаток. Если склад ещё пустой, сразу примите первый товар.',
-};
+/** What the person may do at this warehouse. */
+export interface StockRights {
+  readonly mayReceive: boolean;
+  /** Cooking, counting and the opening balance. */
+  readonly mayKeep: boolean;
+}
+
+export function describeBelowZero({ mayReceive, mayKeep }: StockRights): string {
+  const why = 'Касса продала блюда, на которые по записям не хватило продуктов. Скорее всего, приёмку или приготовление ещё не записали.';
+  if (mayReceive && mayKeep) return `${why} Запишите их, а в приёмке укажите, когда привезли товар: остаток исправится сам.`;
+  if (mayReceive) return `${why} Если забыли приёмку, запишите её и укажите, когда привезли товар: остаток исправится сам. ${whoDoesIt.cooking}`;
+  return `${why} ${whoDoesIt.receipt} ${whoDoesIt.cooking} Потом остаток исправится сам.`;
+}
+
+export const emptyStockHeading = 'Здесь пока ничего нет';
+
+export function describeEmptyStock({ mayReceive, mayKeep }: StockRights): string {
+  if (mayReceive && mayKeep) return 'Посчитайте, что лежит на складе, и введите начальный остаток. Если склад ещё пустой, сразу примите первый товар.';
+  return `На этот склад ещё ничего не записали. ${whoDoesIt.opening}${mayReceive ? ' Если склад ещё пустой, сразу примите первый товар.' : ''}`;
+}
 
 /** For a role in a city where nothing has opened yet, or in a venue without a warehouse. */
 export const noOwnVenuesText = {
@@ -101,7 +113,10 @@ export const arrivalTexts = {
   /** Before the moment, in the recorded receipt. */
   came: 'Привезли',
   countedSince: 'Потом товар считали',
-  notIncreased: 'Остаток считается от этого подсчёта, приёмка его не увеличила. Если этот привоз тогда не посчитали, посчитайте товар ещё раз.',
+  notIncreased: 'Остаток считается от этого подсчёта, приёмка его не увеличила. Если этот привоз тогда не посчитали,',
+  countAgain: 'посчитайте товар ещё раз.',
+  /** For whoever cannot count. */
+  askToCount: 'скажите управляющему: товар считает он.',
 } as const;
 
 /** What a receipt loses if the goods were in the opening balance: some of its items, all of them, or all that came for an order. */

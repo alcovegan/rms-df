@@ -1,10 +1,12 @@
 import { DatabaseZap, FileQuestionMark, FileWarning, LockKeyhole, type LucideIcon, ServerOff } from 'lucide-react';
 import { type ReactNode, useEffect, useRef } from 'react';
 
+import { JOURNAL_ADDRESS } from '@/addresses.ts';
 import { Notice } from '@/components/Notice.tsx';
 import { mainButton, secondButton } from '@/lib/button-look.ts';
 import { useIsHeld } from '@/lib/held.ts';
 import { cn } from '@/lib/utils.ts';
+import { useOpens } from '@/use-opens.ts';
 
 import type { Refusal, Shortage, Trouble } from './send.ts';
 import { commonRefusals, type FateTexts, notAcceptedTexts, type RefusalTexts, sendingTexts, troubleHeadings } from './texts.ts';
@@ -108,7 +110,8 @@ export function PhaseNotice({ phase, fate, refusals, clear = sendingTexts.clear,
   const isHeld = useIsHeld();
   const isNotAccepted = isHeld || phase.refusal === 'not_allowed' || (phase.name === 'editing' && isPlaceClosed);
   const refusal = phase.name === 'editing' && !isNotAccepted ? phase.refusal : undefined;
-  const refused = refusal && (refusals[refusal] ?? commonRefusals.invalid_request);
+  const refused: RefusalTexts[Refusal] = refusal && (refusals[refusal] ?? commonRefusals.invalid_request);
+  const hasJournal = useOpens()(JOURNAL_ADDRESS);
   const trouble = isNotAccepted ? undefined : findTrouble(phase);
   const isShown = isNotAccepted || refused !== undefined || trouble !== undefined;
   useEffect(() => {
@@ -137,7 +140,7 @@ export function PhaseNotice({ phase, fate, refusals, clear = sendingTexts.clear,
       )}
       {refused && (
         <Notice Icon={FileWarning} heading={refused.heading}>
-          <p>{refused.explanation}</p>
+          <p>{(!hasJournal && refused.withoutJournal) || refused.explanation}</p>
           {children}
           {/* Here and not in the bar below: a thumb that goes for the main button must not empty the form. */}
           <button type="button" onClick={onClear} className={cn(secondButton, 'mt-4')}>

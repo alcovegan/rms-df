@@ -30,7 +30,7 @@ export interface TrainingAccess {
   readonly isOwner?: boolean;
 }
 
-/** What somebody of the group may do, and where: at least one city or one venue. */
+/** What somebody of the group may do, and where: at least one city or one venue. Somebody with several roles has one of these for each. */
 export interface TrainingRole {
   readonly userId: string;
   readonly role: GivenRole;

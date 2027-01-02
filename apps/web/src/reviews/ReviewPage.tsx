@@ -74,7 +74,7 @@ export function ReviewPage<List extends AskedList, One, Seen extends SeenFacts, 
         <ReviewFields things={things} form={form} formState={formState} warehouses={warehouses} now={now} doneCount={doneCount} />
       )}
       {!list && !trouble && <LoadingCard text={texts.loading} />}
-      {list && !isListed && !isUnsettled && (doneCount === undefined ? describeNothing(list, now, part !== undefined) : <AllReviewed text={texts.allReviewed} morningAddress={morningAddress} />)}
+      {list && !isListed && !isUnsettled && (doneCount === undefined ? describeNothing(list, now, part?.venueIds) : <AllReviewed text={texts.allReviewed} morningAddress={morningAddress} />)}
     </>
   );
 }

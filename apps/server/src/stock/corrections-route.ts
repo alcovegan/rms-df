@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 import { answerDatabaseFailure, RECORDING_ERRORS } from '../api-errors.ts';
 import { CREATED, REFUSALS, REPEATED } from '../refusals.ts';
-import { scopeOf, sees, userOf } from '../users/identify-user.ts';
+import { userOf, viewOf } from '../users/identify-user.ts';
 import type { CorrectPrices } from './correction-store.ts';
 import { idSchema, priceCorrectionSchema, toCorrection } from './document-body.ts';
 import { correctedSchema } from './stock-schemas.ts';
@@ -35,12 +35,12 @@ export const correctionsRoute: FastifyPluginAsyncZod<CorrectionsRouteOptions> = 
       async (request, reply) => {
         const about = { documentId: request.params.id, kind, authorId: userOf(request).id };
         try {
-          const outcome = await correctPrices(toCorrection(request.body, about), scopeOf(request));
+          const outcome = await correctPrices(toCorrection(request.body, about), viewOf(request));
           if (outcome.state === 'refused') {
             const { status, error } = REFUSALS[outcome.reason];
             return await reply.code(status).send({ error });
           }
-          return await reply.code(outcome.state === 'recorded' ? CREATED : REPEATED).send({ id: request.body.id, ...(sees(request, 'stock') && { items: [...outcome.items] }) });
+          return await reply.code(outcome.state === 'recorded' ? CREATED : REPEATED).send({ id: request.body.id, ...(outcome.items && { items: [...outcome.items] }) });
         } catch (error) {
           return answerDatabaseFailure(request, reply, error);
         }

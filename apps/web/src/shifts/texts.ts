@@ -87,6 +87,8 @@ export const dishProblems: Readonly<Record<DishProblem, { readonly name: string;
 /** Instead of the general words if it is known what had no price. The names follow the heading. */
 export const missingTexts = {
   name: 'Не было на складе:',
+  /** Instead of both advices for somebody who cannot follow them. Who does it comes after it. */
+  why: 'Когда продавали это блюдо, RMS ещё не знала, сколько стоят его продукты.',
   adviceForOne:
     'Когда продавали это блюдо, RMS ещё не знала цену. Если продукта до сих пор нет на складе, введите начальный остаток: у следующих продаж себестоимость будет.',
   adviceForMany:
@@ -105,7 +107,8 @@ export const reasonTexts = {
 } as const;
 
 /** What a person can do about it. The words of iiko stay out of here: later there will be other tills. */
-export const problemTexts: Readonly<Record<Problem, NoticeText>> = {
+/** `forOthers`: for everybody else than an owner, if the advice is only for one. */
+export const problemTexts: Readonly<Record<Problem, NoticeText & { readonly forOthers?: string }>> = {
   no_free_place: {
     heading: 'В кассе нет свободного места',
     explanation:
@@ -114,6 +117,7 @@ export const problemTexts: Readonly<Record<Problem, NoticeText>> = {
   login_refused: {
     heading: 'Касса не пустила RMS',
     explanation: 'Логин или пароль не подошли, либо им не открыты отчёты. Проверьте пользователя, под которым RMS входит в кассу.',
+    forOthers: 'Логин или пароль не подошли, либо им не открыты отчёты. Сообщите тому, кто настраивает систему.',
   },
   till_unavailable: {
     heading: 'Касса не отвечает',

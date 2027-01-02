@@ -11,6 +11,7 @@ import { isComplete } from '@/stock/ask-stock.ts';
 import { ChoicesTrouble } from '@/stock/ChoicesTrouble.tsx';
 import { useChoices } from '@/stock/use-choices.ts';
 import { useSuggestedWarehouse } from '@/stock/use-suggested-warehouse.ts';
+import { ORDERING } from '@/stock/warehouse-uses.ts';
 
 import { askSuppliers, suppliersMemory, type SuppliersReport } from './ask-suppliers.ts';
 import { NoSuppliers } from './NoSuppliers.tsx';
@@ -54,7 +55,7 @@ function OpenOrder({ formState, suppliers }: OpenOrderProps) {
   const orderForm = usePersonalForm(orderFormOf);
   const { phase } = formState;
   const refusal = phase.name === 'editing' ? phase.refusal : undefined;
-  const lists = useChoices(refusal === 'not_found');
+  const lists = useChoices(refusal === 'not_found', ORDERING);
   const { choices } = lists;
   useSuggestedWarehouse(orderForm.suggestWarehouse, choices);
 

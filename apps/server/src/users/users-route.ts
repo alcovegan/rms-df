@@ -18,7 +18,7 @@ export interface UsersRouteOptions {
 export const usersRoute: FastifyPluginAsyncZod<UsersRouteOptions> = async (app, { readUsers }) => {
   addQuestion(app, {
     url: '/api/users',
-    summary: 'Everybody who works in a venue of the person, and for an owner everybody, with their role and whether they can sign in',
+    summary: 'Everybody who works in a venue of the person, and for an owner everybody, with their roles and whether they can sign in',
     access: { section: 'employees_and_roles', level: 'sees', place: 'venues' },
     answer: usersSchema,
     read: async (request) => ({ users: await readUsers(viewOf(request)) }),

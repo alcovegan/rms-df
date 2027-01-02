@@ -71,11 +71,16 @@ const refusals = {
   },
 } as const satisfies RefusalTexts;
 
+/** `mayCorrect`: the person can put a mistyped price right. */
+export function describeMeaning(mayCorrect: boolean): string {
+  return `Отметка уйдёт в журнал, снять её нельзя. Если цена введена с ошибкой, ${mayCorrect ? 'сначала исправьте её' : 'сначала её должен исправить управляющий'}. Следующую поставку RMS сравнит уже с новой ценой.`;
+}
+
 export const listTexts = {
   heading: 'Подорожавшие товары',
   headingOfPart: 'подорожавшие товары',
   loading: 'Загружаем подорожавшие товары…',
-  meaning: 'Отметка уйдёт в журнал, снять её нельзя. Если цена введена с ошибкой, сначала исправьте её. Следующую поставку RMS сравнит уже с новой ценой.',
+  meaning: describeMeaning(true),
   nothingChosen: 'Выберите хотя бы один товар',
   tooMany: 'За один раз можно отметить не больше 200 товаров. Снимите выбор с остальных.',
   allReviewed: {

@@ -49,7 +49,7 @@ function OpenPrice({ formState, suppliers }: OpenPriceProps) {
   const priceForm = usePersonalForm(priceFormOf);
   const { phase } = formState;
   const refusal = phase.name === 'editing' ? phase.refusal : undefined;
-  const lists = useChoices(refusal === 'not_found');
+  const lists = useChoices(refusal === 'not_found', undefined);
   const { choices } = lists;
 
   if (suppliers.data && choices && isComplete(choices)) {
@@ -70,7 +70,7 @@ interface RecordedPriceProps {
 
 function RecordedPrice({ sent: { body }, report }: RecordedPriceProps) {
   const { startNext } = usePersonalForm(priceFormOf);
-  const { choices } = useChoices(false);
+  const { choices } = useChoices(false, undefined);
   const supplier = report?.suppliers.find(({ id }) => id === body.supplierId);
   const item = choices?.stockItems.find(({ id }) => id === body.stockItemId);
   const price = exactNumberSchema.safeParse(body.price).data;

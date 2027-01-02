@@ -54,11 +54,13 @@ export const dayTexts = {
 
   items: 'Продукты',
   itemsAdvice: 'Нажмите на продукт, чтобы увидеть, откуда взялась его цена.',
-  onlyKnownItems: 'Здесь только то, что ушло на блюда с известной себестоимостью. Остальное видно на странице смены.',
+  onlyKnownItems: 'Здесь только то, что ушло на блюда с известной себестоимостью.',
+  othersInShift: 'Остальное видно на странице смены.',
   before: '28 дней назад было',
   by: 'по',
   went: 'Ушло:',
-  earlierDocuments: 'Есть и более ранние документы, они в «Журнале».',
+  earlierDocuments: 'Есть и более ранние документы',
+  inJournal: ', они в «Журнале»',
   noDocuments: 'Документов до этой продажи нет.',
 
   shifts: 'Смены',
@@ -76,6 +78,8 @@ export const documentNames: Readonly<Record<BroughtDocument['kind'], string>> = 
 export const noShiftTexts = {
   heading: 'В этот день смен не было',
   explanation: 'Если заведение работало, откройте «Смены» и проверьте, что касса передала продажи.',
+  /** For whoever does not see the shifts. */
+  nothingCame: 'Касса не передала за этот день ни одной продажи.',
   openShifts: 'Открыть смены',
 } as const;
 

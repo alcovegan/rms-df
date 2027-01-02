@@ -13,7 +13,7 @@ import { morningTexts, partTexts as texts } from './texts.ts';
 export function PartMorningPage() {
   const named = partPageInAddress(useAddress());
   const view = useMorning();
-  const { isWholeGroup } = useRights();
+  const isWholeGroup = useRights().mayForAll('cost');
   // `App` opens this page only for such an address.
   if (!named) return undefined;
   const part = view.data && findPart(view.data, named);

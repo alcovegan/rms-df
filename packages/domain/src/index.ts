@@ -39,12 +39,18 @@ export {
   type Grant,
   GROUP_SECTIONS,
   type GroupSection,
+  isInside,
+  isNowhere,
+  levelAt,
   levelOf,
   mayDo,
+  overlapOf,
   reaches,
   type Role,
   ROLES,
   type Scope,
+  scopeWhere,
+  unionOf,
 } from './roles.ts';
 export { KOPECK_DECIMAL_PLACES, roundToKopecks } from './rounding.ts';
 export { averagePriceOf, type CountDifference, lastPriceOf, MOVEMENT_KINDS, type MovementKind, type StockBalance, type UndividedPrice } from './stock.ts';

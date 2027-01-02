@@ -12,6 +12,8 @@ import { BigNumber } from '@/morning/BigNumber.tsx';
 import { describePlace } from '@/reviews/place.ts';
 import { describeWorth } from '@/reviews/worth.ts';
 import { formatQuantity } from '@/stock/format.ts';
+import { useOpens } from '@/use-opens.ts';
+import { whoDoesIt } from '@/who-does-it.ts';
 
 import type { Shortages } from './ask-shortages.ts';
 import { keysOf } from './chosen-shortages.ts';
@@ -21,12 +23,12 @@ import { cardTexts as texts, cardTroubles, shortageTexts } from './texts.ts';
 const SHOWN = 3;
 
 interface ShortagesCardProps extends QuestionView<Shortages> {
-  /** It is about a part of the group, and so is the list. */
-  readonly isOfPart: boolean;
+  /** It is about these alone, a part of the group, and so is the list. Undefined: about all that the person sees. */
+  readonly venueIds: readonly string[] | undefined;
   readonly listAddress: string;
 }
 
-export function ShortagesCard({ state, data, now, isOfPart, listAddress }: ShortagesCardProps) {
+export function ShortagesCard({ state, data, now, venueIds, listAddress }: ShortagesCardProps) {
   const isDown = state === 'server-down' || state === 'database-down';
   if (!data) {
     if (!isDown) return <InfoCard Icon={Hourglass}>{texts.loading}</InfoCard>;
@@ -37,7 +39,7 @@ export function ShortagesCard({ state, data, now, isOfPart, listAddress }: Short
     );
   }
   if (data.warehouses.length > 0) return <Missing shortages={data} now={now} isOlder={isDown} listAddress={listAddress} />;
-  return data.lastCountAt === null ? <NeverCounted text={isOfPart ? texts.neverCountedHere : texts.neverCounted} /> : <NothingMissing lastCountAt={data.lastCountAt} now={now} />;
+  return data.lastCountAt === null ? <NeverCounted venueIds={venueIds} /> : <NothingMissing lastCountAt={data.lastCountAt} now={now} />;
 }
 
 function NothingMissing({ lastCountAt, now }: { readonly lastCountAt: string; readonly now: Date }) {
@@ -48,14 +50,17 @@ function NothingMissing({ lastCountAt, now }: { readonly lastCountAt: string; re
   );
 }
 
-function NeverCounted({ text }: { readonly text: string }) {
+function NeverCounted({ venueIds }: Pick<ShortagesCardProps, 'venueIds'>) {
+  const mayCount = useOpens()(COUNT_ADDRESS, venueIds);
   return (
     <Card className="gap-4 p-4 text-[15px] leading-snug shadow-card ring-0 sm:flex-row sm:items-center sm:justify-between sm:p-5">
       <p className="flex min-w-0 gap-3">
         <ClipboardList aria-hidden className="mt-0.5 size-5 shrink-0" />
-        <span className="min-w-0 text-pretty">{text}</span>
+        <span className="min-w-0 text-pretty">
+          {venueIds ? texts.neverCountedHere : texts.neverCounted} {mayCount ? texts.countIt : whoDoesIt.count}
+        </span>
       </p>
-      <AppLink href={COUNT_ADDRESS} className={cn(secondButton, 'shrink-0')}>
+      <AppLink href={COUNT_ADDRESS} where={venueIds} className={cn(secondButton, 'shrink-0')}>
         {texts.count}
       </AppLink>
     </Card>

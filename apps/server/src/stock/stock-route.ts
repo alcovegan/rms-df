@@ -1,3 +1,4 @@
+import type { GroupSection } from '@rms/domain';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
@@ -15,10 +16,19 @@ const SEES_ORDERS = { section: 'purchase_orders', level: 'sees' } as const;
 export const stockRoute: FastifyPluginAsyncZod<StockReader> = async (app, reader) => {
   addQuestion(app, {
     url: '/api/warehouses',
-    summary: 'Warehouses of the venues of the person, and of the whole group for somebody with a role for all of it',
+    summary: 'Warehouses where the person sees stock, goods receipts or orders, each with what they may do there. Those of the whole group only for a role for all of it',
     access: { ...SEES_STOCK, or: [SEES_RECEIPTS, SEES_ORDERS], place: 'venues' },
     answer: warehousesSchema,
-    read: async (request) => ({ warehouses: await reader.readWarehouses(scopeOf(request)) }),
+    read: async (request) => {
+      const { scope, levelAt } = viewOf(request);
+      const warehouses = await reader.readWarehouses(scope);
+      return {
+        warehouses: warehouses.map((warehouse) => {
+          const level = (section: GroupSection) => levelAt(section, warehouse.venueId);
+          return { ...warehouse, levels: { stock: level('stock'), goods_receipts: level('goods_receipts'), purchase_orders: level('purchase_orders') } };
+        }),
+      };
+    },
   });
   addQuestion(app, {
     url: '/api/stock-items',

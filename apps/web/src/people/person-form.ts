@@ -4,7 +4,7 @@ import { personalForms } from '../forms/personal-forms.ts';
 import { type SendingOutcome, sendToServer } from '../forms/send.ts';
 import { createSendingForm, type FormOwner, type FormState, type SendingForm } from '../forms/sending-form.ts';
 import type { TextStorage } from '../lib/storage.ts';
-import { type EnteredPerson, enteredPersonSchema, personBodySchema, type SeenPerson, shownPerson, toPersonBody, toRoleBody, type TypedPerson } from './entered-person.ts';
+import { type EnteredPerson, enteredPersonSchema, personBodySchema, type SeenPerson, shownPerson, toPersonBody, toRolesBody, type TypedPerson } from './entered-person.ts';
 
 const sentPersonSchema = z.object({ userId: z.string(), body: personBodySchema });
 export type SentPerson = z.infer<typeof sentPersonSchema>;
@@ -32,12 +32,12 @@ export interface PersonFormOptions extends FormOwner {
   readonly createId: () => string;
 }
 
-function toSeen({ name, position, phone, role }: SeenPerson): SeenPerson {
-  return { name, position, phone, ...(role !== undefined && { role }) };
+function toSeen({ name, position, phone, roles }: SeenPerson): SeenPerson {
+  return { name, position, phone, ...(roles !== undefined && { roles }) };
 }
 
-/** A role that nobody has touched is not mentioned at all, neither the one seen nor a new one. */
-function withoutRole({ role: _role, ...seen }: SeenPerson): SeenPerson {
+/** Roles that nobody has touched are not mentioned at all, neither those seen nor new ones. */
+function withoutRoles({ roles: _roles, ...seen }: SeenPerson): SeenPerson {
   return seen;
 }
 
@@ -50,9 +50,8 @@ export function createPersonForm({ id, ...options }: PersonFormOptions): PersonF
     createEmpty: (): EnteredPerson => ({ userId: options.owner, typed: {}, seen: null }),
     // Without the clock: nobody is asked since when somebody works here.
     prepare: async (newId, { userId, typed, seen }, shown: Shown) => {
-      const isRoleTyped = typed.role !== undefined;
-      const body = { ...toPersonBody(shownPerson(typed, shown)), ...(typed.role !== undefined && { role: toRoleBody(typed.role) }) };
-      return { sent: { userId, body: id === undefined ? { id: newId, ...body } : { ...body, ...(seen && { seen: isRoleTyped ? seen : withoutRole(seen) }) } } };
+      const body = { ...toPersonBody(shownPerson(typed, shown)), ...(typed.roles && { roles: toRolesBody(typed.roles) }) };
+      return { sent: { userId, body: id === undefined ? { id: newId, ...body } : { ...body, ...(seen && { seen: typed.roles ? seen : withoutRoles(seen) }) } } };
     },
   });
   const entered = () => form.getState().entered;

@@ -6,6 +6,7 @@ import { formatPlainPercent, formatPortions } from '../lib/format.ts';
 import { describePlace, listPlace } from '../reviews/place.ts';
 import { describeForWorth } from '../reviews/worth.ts';
 import { listNames } from '../shifts/cost-reason.ts';
+import type { Where } from '../session/person-context.ts';
 import { formatQuantity } from '../stock/format.ts';
 import type { BelowZero, PriceRise, ToDealWith, UnknownDishes } from './ask-to-deal-with.ts';
 import { describeExtraCost, describePrices, keyOfRise } from './describe-rise.ts';
@@ -23,6 +24,8 @@ export interface Row {
   readonly money?: ExactNumber;
   /** Where something can be done about it. */
   readonly address: string;
+  /** The venue that it is about. */
+  readonly where: Where;
 }
 
 function describeDearer(rise: PriceRise, address: string): Row {
@@ -36,6 +39,7 @@ function describeDearer(rise: PriceRise, address: string): Row {
     place: describePlace(rise),
     money: extraCost,
     address,
+    where: rise.venueId,
   };
 }
 
@@ -49,6 +53,7 @@ function describeBelowZero({ warehouseId, stockItemId, name, unit, kind, quantit
     text: `${shown}. ${kind === 'preparation' ? texts.forgottenCooking : texts.forgottenReceipt}`,
     place: describePlace(place),
     address: stockAddress(warehouseId),
+    where: place.venueId,
   };
 }
 
@@ -80,6 +85,7 @@ function describeUnknown({ pointOfSaleName, venueId, venueName, cityName, dishes
     place: listPlace(pointOfSaleName ?? texts.unknownTill, venueName, cityName),
     ...(revenue !== undefined && { money: sum }),
     address: venueId === null ? SHIFTS_ADDRESS : venueDayAddress(venueId, lastDay),
+    where: venueId,
   };
 }
 

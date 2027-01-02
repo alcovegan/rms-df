@@ -1,6 +1,8 @@
+import type { AccessLevel } from '@rms/domain';
 import { describe, expect, test } from 'vitest';
 
-import { askChoices, askClock, askStock, isComplete } from './ask-stock.ts';
+import { askChoices, askClock, askStock, isComplete, mayUse, type Warehouse } from './ask-stock.ts';
+import { KEEPING, ORDERING, RECEIVING } from './warehouse-uses.ts';
 
 const PIZZA = { id: 'pizza', name: 'Склад пиццы на Речной', venueName: 'Пицца на Речной' };
 const SUSHI = { id: 'sushi', name: 'Склад суши на Речной', venueName: null };
@@ -65,6 +67,25 @@ describe('the stock', () => {
     expect(await askStock(serverWith({ ...answers, '/api/warehouses/pizza/stock': databaseDown() }), 'pizza')).toEqual({
       state: 'database-down',
     });
+  });
+});
+
+describe('a warehouse says what may be done with it', () => {
+  const levels = (stock: AccessLevel, goods_receipts: AccessLevel) => ({ venueId: null, levels: { stock, goods_receipts, purchase_orders: 'none' as const } });
+  const [OWN, FOREIGN] = [{ ...SUSHI, ...levels('decides', 'decides') }, { ...PIZZA, ...levels('none', 'decides') }];
+  const answers = { '/api/warehouses': { warehouses: [FOREIGN, OWN] }, '/api/warehouses/sushi/stock': { items: [ROW] } };
+
+  test('one whose stock is closed is not in the choice of «Склад», and named in the address it is like an unknown one', async () => {
+    expect(await askStock(serverWith(answers), FOREIGN.id)).toMatchObject({ data: { warehouses: [{ id: OWN.id }], warehouseId: OWN.id } });
+  });
+
+  test('each form offers only those where the person may do just this', () => {
+    expect([RECEIVING, KEEPING, ORDERING].map((use) => [FOREIGN, OWN].filter((one) => mayUse(one, use)).map(({ id }) => id))).toEqual([['pizza', 'sushi'], ['sushi'], []]);
+  });
+
+  test('one from an older server may be chosen everywhere, and the server decides', () => {
+    const fromBefore: Warehouse = PIZZA;
+    expect([RECEIVING, KEEPING, ORDERING].every((use) => mayUse(fromBefore, use))).toBe(true);
   });
 });
 

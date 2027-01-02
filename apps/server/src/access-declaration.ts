@@ -9,7 +9,7 @@ export type RouteAccess = AccessDeclaration & {
   /** Each of them is enough as well. */
   readonly or?: readonly AccessDeclaration[];
   /**
-   * `venues`: the data belong to venues, and the handler has to ask for the scope, see `scopeOf`. `group`: common to the group,
+   * `venues`: the data belong to venues, and the handler has to ask for the scope, see `viewOf`. `group`: common to the group,
    * so whoever records needs a role for all of it. `none`: about the system or about whoever asks, for everybody.
    */
   readonly place: (typeof PLACES)[number];

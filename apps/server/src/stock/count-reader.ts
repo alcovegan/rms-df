@@ -24,6 +24,8 @@ export interface ShownCount {
   readonly id: string;
   readonly warehouseId: string;
   readonly warehouseName: string;
+  /** Null for a warehouse of the whole group. The reader always tells it. */
+  readonly venueId?: string | null;
   /** ISO 8601 in UTC. */
   readonly happenedAt: string;
   readonly userName: string;
@@ -103,7 +105,7 @@ export function createCountReader({ api, inSnapshot }: Pick<Database, 'api' | 'i
         const count = await readLastVersion(transaction, id);
         if (count?.kind !== 'stock_count' || !(await mayUseWarehouse(transaction, count.warehouseId, scope))) return undefined;
         const [author] = await transaction.select({ name: users.name }).from(users).where(eq(users.id, count.authorId));
-        const [warehouse] = await transaction.select({ name: warehouses.name }).from(warehouses).where(eq(warehouses.id, count.warehouseId));
+        const [warehouse] = await transaction.select({ name: warehouses.name, venueId: warehouses.venueId }).from(warehouses).where(eq(warehouses.id, count.warehouseId));
         if (!author || !warehouse) throw new Error(`The count ${id} has lost its author or its warehouse`);
         const itemOf = nameItems(await readItems(transaction, count.lines.map(({ stockItemId }) => stockItemId)));
         const rows = await transaction.select().from(stockCountDifferences).where(eq(stockCountDifferences.documentId, id));
@@ -121,6 +123,7 @@ export function createCountReader({ api, inSnapshot }: Pick<Database, 'api' | 'i
           id,
           warehouseId: count.warehouseId,
           warehouseName: warehouse.name,
+          venueId: warehouse.venueId,
           happenedAt: count.happenedAt.toISOString(),
           userName: author.name,
           lines,

@@ -8,6 +8,7 @@ import { EmptyCard } from '@/components/EmptyCard.tsx';
 import { LoadingCard } from '@/components/LoadingCard.tsx';
 import { PageHeading } from '@/components/PageHeading.tsx';
 import { Card } from '@/components/ui/card.tsx';
+import { mayCorrect } from '@/correction/may-correct.ts';
 import { inOrderOfResult } from '@/count/describe-difference.ts';
 import { DifferenceText } from '@/count/DifferenceText.tsx';
 import { secondButton } from '@/lib/button-look.ts';
@@ -17,6 +18,7 @@ import { createMemory, useQuestion } from '@/lib/use-question.ts';
 import { cn } from '@/lib/utils.ts';
 import { describeTerm } from '@/purchases/term.ts';
 import { describeWorth } from '@/reviews/worth.ts';
+import { useRights } from '@/session/person-context.ts';
 import { countReceipts } from '@/shifts/format.ts';
 import { hasSameNumbers } from '@/shifts/same-numbers.ts';
 import { shiftTexts } from '@/shifts/texts.ts';
@@ -94,7 +96,7 @@ const NOTABLE_DELAY_MS = 5 * 60_000;
 
 function Entry({ entry, now }: { readonly entry: JournalEntry; readonly now: Date }) {
   const { at, userName, action } = entry;
-  const isCorrectable = action === 'goods_receipt_recorded' || action === 'stocktake_recorded';
+  const { may } = useRights();
   return (
     <li>
       <Card className="gap-3 p-4 shadow-card ring-0 sm:p-5 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] md:gap-x-10">
@@ -118,15 +120,12 @@ function Entry({ entry, now }: { readonly entry: JournalEntry; readonly now: Dat
           <PersonEntry entry={entry} />
           {entry.lines.length > 0 && <Lines lines={entry.action === 'stock_count_recorded' ? inOrderOfResult(entry.lines) : entry.lines} now={now} />}
           {entry.action === 'stock_count_recorded' && (
-            <AppLink href={countAddress(entry.documentId)} className={ENTRY_LINK}>
+            <AppLink href={countAddress(entry.documentId)} where={entry.venueId} className={ENTRY_LINK}>
               {journalTexts.openCount}
             </AppLink>
           )}
-          {isCorrectable && (
-            <AppLink
-              href={correctionAddress(entry.documentId)}
-              className={ENTRY_LINK}
-            >
+          {(entry.action === 'goods_receipt_recorded' || entry.action === 'stocktake_recorded') && mayCorrect(may, KINDS[entry.action], entry.venueId) && (
+            <AppLink href={correctionAddress(entry.documentId)} where={entry.venueId} className={ENTRY_LINK}>
               {journalTexts.correct}
             </AppLink>
           )}
@@ -135,6 +134,9 @@ function Entry({ entry, now }: { readonly entry: JournalEntry; readonly now: Dat
     </li>
   );
 }
+
+/** Those with prices that somebody has written. */
+const KINDS = { goods_receipt_recorded: 'goods_receipt', stocktake_recorded: 'stocktake' } as const;
 
 const ENTRY_LINK = '-mb-2 flex min-h-11 items-center self-start text-[15px] font-medium underline underline-offset-4 md:self-end';
 

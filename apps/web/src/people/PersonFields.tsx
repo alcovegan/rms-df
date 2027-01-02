@@ -12,8 +12,8 @@ import { cn } from '@/lib/utils.ts';
 import { type Employee, toSeenPerson } from './ask-employees.ts';
 import { findPersonMistakes, isPersonUnchanged, type PersonField, shownPerson, type TypedPerson } from './entered-person.ts';
 import type { PersonForm, PersonFormState } from './person-form.ts';
-import { describeRoleAlone, toPlacedRole } from './role-words.ts';
-import { RoleFields } from './RoleFields.tsx';
+import { describeRoles } from './role-words.ts';
+import { RolesFields } from './RolesFields.tsx';
 import { describePhoneTaken, employeesTexts, personFate, personFormTexts as texts, personMistakes, personRefusals } from './texts.ts';
 
 interface PersonFieldsProps {
@@ -74,7 +74,7 @@ export function PersonFields({ id, form, formState: { entered, phase }, employee
       <PhaseNotice phase={isTaken ? { name: 'editing' } : phase} fate={personFate} refusals={personRefusals} onClear={clear}>
         {refusal === 'changed_meanwhile' && employee && (
           <p className="mt-2 font-medium wrap-anywhere">
-            {texts.now} «{employee.name}», {employee.position}, {employee.phone === null ? employeesTexts.noPhone.toLowerCase() : formatPhone(employee.phone)}. {describeRoleAlone(employee.role && toPlacedRole(employee.role))}
+            {texts.now} «{employee.name}», {employee.position}, {employee.phone === null ? employeesTexts.noPhone.toLowerCase() : formatPhone(employee.phone)}. {describeRoles(employee.roles).join('. ')}.
           </p>
         )}
       </PhaseNotice>
@@ -93,7 +93,7 @@ export function PersonFields({ id, form, formState: { entered, phase }, employee
             <p className="px-1 text-base">{texts.isOwner}</p>
           </Card>
         ) : (
-          <RoleFields role={values.role ?? null} isNowhere={isChecked && mistakes.place !== undefined} onRole={(role) => type({ role })} />
+          <RolesFields roles={values.roles} mistakes={isChecked ? mistakes.roles : undefined} onRoles={(roles) => type({ roles })} />
         )}
       </fieldset>
       <ActionBar warning={isChecked ? (hasMistakes || isTaken ? texts.mistakes : isNothingNew ? texts.unchanged : undefined) : undefined}>

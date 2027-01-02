@@ -254,23 +254,25 @@ export const userAccess = rms.table('user_access', {
 });
 
 /**
- * What somebody may do. Where stands in the two tables below, unless it is the whole group. Whoever has no row here and is no
- * owner sees only themself. An owner needs none, and if there is one all the same, being an owner wins.
+ * What somebody may do, each role once. Where stands in the two tables below, unless it is the whole group. Whoever has no row here and is no
+ * owner sees only themself. An owner needs none, and if there are some all the same, being an owner wins.
  */
 export const userRoles = rms.table(
   'user_roles',
   {
     id: id(),
-    /** One role for a person, until ticket 20 allows several: the places belong to the role and not to the person for that reason. */
     userId: uuid()
       .notNull()
-      .unique('user_roles_user_id')
       .references(() => users.id),
     role: text({ enum: GIVEN_ROLES }).notNull(),
     /** Then it has no places. */
     wholeGroup: boolean().notNull(),
   },
-  (table) => [check('user_roles_role', sql`${table.role} in ('brand_manager', 'chef', 'purchasing_manager', 'buyer', 'manager', 'assistant_manager', 'accountant')`)],
+  (table) => [
+    // A second time the same role would only be more places: those are added to the one that is there.
+    unique('user_roles_user_id_role').on(table.userId, table.role),
+    check('user_roles_role', sql`${table.role} in ('brand_manager', 'chef', 'purchasing_manager', 'buyer', 'manager', 'assistant_manager', 'accountant')`),
+  ],
 );
 
 /** The role works in every venue that stands in the city, also in one that opens later. */
@@ -1114,7 +1116,9 @@ export interface AuditedPerson extends MaybeByCommand {
   readonly name: string;
   readonly position: string;
   readonly phone: string;
-  /** The role that came along with them. Only there to recognise the same person sent again, `role_changed` tells people about it. */
+  /** The roles that came along with them. Only there to recognise the same person sent again, `role_changed` tells people about them. */
+  readonly sentRoles?: readonly RoleByIds[];
+  /** The same in entries from before there could be several. */
   readonly sentRole?: RoleByIds;
   readonly lines: readonly never[];
 }

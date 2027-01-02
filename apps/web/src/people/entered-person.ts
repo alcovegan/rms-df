@@ -1,20 +1,29 @@
-import { findTextProblem, formatPhone, GIVEN_ROLES, LONGEST_NAME, readPhone, type TextProblem, tidyText } from '@rms/domain';
+import { findTextProblem, formatPhone, GIVEN_ROLES, type GivenRole, LONGEST_NAME, readPhone, type TextProblem, tidyText } from '@rms/domain';
 import { z } from 'zod';
 
 const text = () => z.string().exactOptional();
-/** What nobody has touched is not here, so a correction never takes back what somebody else has just corrected in another field. */
 /** A role as the server takes it: with the ids of its places. */
 const roleSchema = z.object({ role: z.enum(GIVEN_ROLES), wholeGroup: z.boolean(), cityIds: z.array(z.string()), venueIds: z.array(z.string()) });
 export type PersonRole = z.infer<typeof roleSchema>;
+/** The same while somebody fills it in. */
+const roleBlockSchema = roleSchema.extend({
+  /** Its own among the blocks of the form, as long as they stand there. */
+  key: z.int(),
+  /** Null: nobody has chosen one yet. */
+  role: z.enum(GIVEN_ROLES).nullable(),
+});
+export type RoleBlock = z.infer<typeof roleBlockSchema>;
+
+/** What nobody has touched is not here, so a correction never takes back what somebody else has just corrected in another field. */
 const typedSchema = z.object({
   name: text(),
   position: text(),
   phone: text(),
-  /** Null: without a role. */
-  role: roleSchema.nullable().exactOptional(),
+  /** All of them, in the order in which they were added. */
+  roles: z.array(roleBlockSchema).exactOptional(),
 });
 export type TypedPerson = z.infer<typeof typedSchema>;
-export type PersonField = Exclude<keyof TypedPerson, 'role'>;
+export type PersonField = Exclude<keyof TypedPerson, 'roles'>;
 
 /** Exactly as the server has told it. */
 const seenSchema = z.object({
@@ -22,7 +31,7 @@ const seenSchema = z.object({
   position: z.string(),
   phone: z.string().nullable(),
   /** Not there for an owner: their role is not changed here. */
-  role: roleSchema.nullable().exactOptional(),
+  roles: z.array(roleSchema).exactOptional(),
 });
 export type SeenPerson = z.infer<typeof seenSchema>;
 
@@ -42,28 +51,52 @@ export const personBodySchema = z.object({
   position: z.string(),
   phone: z.string(),
   /** Only if somebody has touched it: then nothing is said about what they have not looked at. */
-  role: roleSchema.nullable().exactOptional(),
+  roles: z.array(roleSchema).exactOptional(),
   seen: seenSchema.optional(),
 });
 export type PersonBody = z.infer<typeof personBodySchema>;
 
 /** What stands in the fields. */
-export type PersonValues = Required<Omit<TypedPerson, 'role'>> & Pick<TypedPerson, 'role'>;
+export type PersonValues = Required<TypedPerson>;
 
 /** `person`: who is corrected. Where nobody has typed, they are shown as they are now. */
 export function shownPerson(typed: TypedPerson, person: SeenPerson | undefined): PersonValues {
-  const { name = '', position = '', phone = null, role = null } = person ?? {};
-  return { name, position, phone: phone === null ? '' : formatPhone(phone), role, ...typed };
+  const { name = '', position = '', phone = null, roles = [] } = person ?? {};
+  return { name, position, phone: phone === null ? '' : formatPhone(phone), roles: roles.map((role, key) => ({ ...role, key })), ...typed };
 }
 
-export type PersonMistakes = Partial<Record<PersonField, TextProblem>> & { /** A role that works nowhere. */ readonly place?: 'missing' };
+/** One more block, in which nothing is chosen. Nowhere at first: everywhere would be too much to be given by not looking. */
+export function withNewRole(roles: readonly RoleBlock[]): RoleBlock[] {
+  const key = Math.max(-1, ...roles.map((one) => one.key)) + 1;
+  return [...roles, { key, role: null, wholeGroup: false, cityIds: [], venueIds: [] }];
+}
 
-export function findPersonMistakes({ name, position, phone, role }: PersonValues): PersonMistakes {
+/** A role is given once, so what another block has is not offered. In the order of the table of roles. */
+export function findFreeRoles(roles: readonly RoleBlock[], own?: GivenRole | null): GivenRole[] {
+  return GIVEN_ROLES.filter((role) => role === own || !roles.some((one) => one.role === role));
+}
+
+/** What is wrong with a block. */
+export interface RoleMistakes {
+  readonly isRoleMissing: boolean;
+  /** It works nowhere. */
+  readonly isPlaceMissing: boolean;
+}
+
+export type PersonMistakes = Partial<Record<PersonField, TextProblem>> & {
+  /** By the key of the block. Only if there is something wrong with one of them. */
+  readonly roles?: ReadonlyMap<number, RoleMistakes>;
+};
+
+export function findPersonMistakes({ name, position, phone, roles = [] }: Omit<PersonValues, 'roles'> & Pick<TypedPerson, 'roles'>): PersonMistakes {
+  const ofRoles = roles
+    .map(({ key, role, wholeGroup, cityIds, venueIds }) => [key, { isRoleMissing: role === null, isPlaceMissing: !wholeGroup && cityIds.length + venueIds.length === 0 }] as const)
+    .filter(([, { isRoleMissing, isPlaceMissing }]) => isRoleMissing || isPlaceMissing);
   const problems = {
     name: findTextProblem(name, LONGEST_NAME),
     position: findTextProblem(position, LONGEST_NAME),
     phone: phone.trim() === '' ? ('missing' as const) : readPhone(phone) === undefined ? ('unreadable' as const) : undefined,
-    place: role && !role.wholeGroup && role.cityIds.length + role.venueIds.length === 0 ? ('missing' as const) : undefined,
+    roles: ofRoles.length > 0 ? new Map(ofRoles) : undefined,
   };
   return Object.fromEntries(Object.entries(problems).filter(([, problem]) => problem !== undefined));
 }
@@ -73,19 +106,21 @@ export function toPersonBody({ name, position, phone }: PersonValues): Pick<Pers
   return { name: tidyText(name), position: tidyText(position), phone: readPhone(phone) ?? phone };
 }
 
-/** With a role everywhere its places say nothing. */
-export function toRoleBody(role: PersonRole | null): PersonRole | null {
-  return role?.wholeGroup ? { ...role, cityIds: [], venueIds: [] } : role;
+/** Only for blocks without mistakes. With a role everywhere its places say nothing. */
+export function toRolesBody(roles: readonly RoleBlock[]): PersonRole[] {
+  return roles.flatMap(({ role, wholeGroup, cityIds, venueIds }) => (role === null ? [] : [{ role, wholeGroup, cityIds: wholeGroup ? [] : cityIds, venueIds: wholeGroup ? [] : venueIds }]));
 }
 
-function isSameRole(one: PersonRole | null, other: PersonRole | null): boolean {
-  const tell = (role: PersonRole | null) => role && [role.role, role.wholeGroup, role.cityIds.toSorted(), role.venueIds.toSorted()];
-  return JSON.stringify(tell(toRoleBody(one))) === JSON.stringify(tell(toRoleBody(other)));
+/** In any order. */
+function isSameRoles(some: readonly PersonRole[], others: readonly PersonRole[]): boolean {
+  const tell = (roles: readonly PersonRole[]) => JSON.stringify(roles.map(({ role, wholeGroup, cityIds, venueIds }) => JSON.stringify([role, wholeGroup, cityIds.toSorted(), venueIds.toSorted()])).toSorted());
+  return tell(some) === tell(others);
 }
 
 /** Whether the correction would change nothing of what the person has seen. */
 export function isPersonUnchanged({ typed, seen }: EnteredPerson): boolean {
   if (!seen) return true;
   const { name, position, phone } = toPersonBody(shownPerson(typed, seen));
-  return name === seen.name && position === seen.position && phone === seen.phone && (typed.role === undefined || isSameRole(typed.role, seen.role ?? null));
+  const isEveryRoleChosen = typed.roles?.every(({ role }) => role !== null) ?? true;
+  return name === seen.name && position === seen.position && phone === seen.phone && (typed.roles === undefined || (isEveryRoleChosen && isSameRoles(toRolesBody(typed.roles), seen.roles ?? [])));
 }

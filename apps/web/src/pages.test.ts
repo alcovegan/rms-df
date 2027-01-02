@@ -1,14 +1,25 @@
-import { type Role, ROLES } from '@rms/domain';
+import { GROUP_SECTIONS, levelAt, type Role, ROLES } from '@rms/domain';
 import { describe, expect, test } from 'vitest';
 
-import { firstPageOf, openingOf, pageAt, PAGE_NAMES, type PageFacts, type PageName } from './pages.ts';
+import { firstPageOf, mainPagesOf, openingOf, openingOfAddress, pageAt, PAGE_NAMES, type PageFacts, type PageName } from './pages.ts';
 import type { Person } from './session/person.ts';
 
 const ID = '0190aaaa-0000-7000-8000-000000000001';
 const VENUE = { id: ID, name: 'Самовар' };
 
-function withRole(role: Role, wholeGroup = true): Pick<Person, 'isOwner' | 'access'> {
-  return { isOwner: role === 'owner', access: { role, scope: { wholeGroup, cities: [], venues: wholeGroup ? [] : [VENUE] } } };
+type Someone = Pick<Person, 'isOwner' | 'access'>;
+const OTHER = '0190aaaa-0000-7000-8000-000000000002';
+
+/** As the server tells it. `venueIds`: undefined for the whole group. */
+function withRoles(...given: readonly { readonly role: Role; readonly venueIds?: readonly string[] }[]): Someone {
+  const levelsAt = (place: string | null) => Object.fromEntries(GROUP_SECTIONS.map((section) => [section, levelAt(given.map(({ role, venueIds }) => ({ role, scope: venueIds ? new Set(venueIds) : 'group' })), section, place)]));
+  const ids = [...new Set(given.flatMap(({ venueIds = [] }) => venueIds))];
+  const roles = given.map(({ role, venueIds }) => ({ role, wholeGroup: !venueIds, cities: [], venues: (venueIds ?? []).map((id) => ({ ...VENUE, id })) }));
+  return { isOwner: given.some(({ role }) => role === 'owner'), access: { roles, everywhere: levelsAt(null), venues: ids.map((id) => ({ id, levels: levelsAt(id) })) } };
+}
+
+function withRole(role: Role, wholeGroup = true): Someone {
+  return withRoles({ role, ...(!wholeGroup && { venueIds: [ID] }) });
 }
 
 const ALWAYS: readonly PageName[] = ['me', 'system'];
@@ -55,6 +66,54 @@ describe('which pages a role opens', () => {
     // Decided by the compiler: `true` would not fit as soon as `access` may be missing.
     const isEnoughWithout: Omit<PageFacts, 'access'> extends PageFacts ? true : false = false;
     expect(isEnoughWithout).toBe(false);
+  });
+});
+
+describe('several roles', () => {
+  const nina = withRoles({ role: 'manager', venueIds: [ID] }, { role: 'buyer', venueIds: [ID, OTHER] });
+
+  test('a page is open if one of them opens it somewhere, and only there if it is about one venue', () => {
+    expect([openingOf(nina, 'count'), openingOf(nina, 'count', ID), openingOf(nina, 'count', OTHER), openingOf(nina, 'receipt', OTHER)]).toEqual(['open', 'open', 'closed', 'open']);
+  });
+
+  test('a page that needs two sections needs them at the same place', () => {
+    const apart = withRoles({ role: 'chef', venueIds: [ID] }, { role: 'buyer', venueIds: [OTHER] });
+    expect([openingOf(apart, 'morning'), openingOf(apart, 'receipt'), openingOf(apart, 'price_rises')]).toEqual(['open', 'open', 'closed']);
+    expect(openingOf(nina, 'price_rises')).toBe('open');
+  });
+
+  test('common things take one role that decides and works everywhere', () => {
+    expect(openingOf(withRoles({ role: 'chef', venueIds: [ID] }, { role: 'brand_manager' }), 'new_recipe')).toBe('common');
+    expect(openingOf(withRoles({ role: 'chef' }, { role: 'manager', venueIds: [ID] }), 'new_recipe')).toBe('open');
+  });
+
+  test('an address that names a venue is decided by that one, whatever else is said', () => {
+    expect([openingOfAddress(nina, `/venues/${ID}/2026-12-31`), openingOfAddress(nina, `/venues/${OTHER}/2026-12-31`, ID)]).toEqual(['open', 'closed']);
+    expect([openingOfAddress(nina, `/stock?warehouse=${ID}`, OTHER), openingOfAddress(nina, `/stock/receipt?order=${ID}`, OTHER)]).toEqual(['closed', 'open']);
+  });
+});
+
+describe('the navigation has only what is open', () => {
+  const namesFor = (person: Someone) => mainPagesOf(person).map(({ name }) => name);
+
+  test.each([
+    ['owner', ['morning', 'stock', 'recipes', 'journal', 'shifts', 'system']],
+    ['brand_manager', ['morning', 'recipes', 'shifts']],
+    ['chef', ['morning', 'stock', 'recipes', 'journal', 'shifts']],
+    ['purchasing_manager', ['morning', 'stock', 'recipes', 'journal']],
+    // Whoever has no «Склад» finds the purchases in its place.
+    ['buyer', ['purchases']],
+    ['manager', ['morning', 'stock', 'recipes', 'journal', 'shifts']],
+    ['assistant_manager', ['stock', 'recipes', 'journal', 'shifts']],
+    ['accountant', ['morning', 'stock', 'journal', 'shifts']],
+  ] as const)('%s', (role, names) => {
+    expect(namesFor(withRole(role))).toEqual(names);
+    expect(namesFor(withRole(role, false))).toEqual(names);
+  });
+
+  test('of two roles everything that one of them opens', () => {
+    expect(namesFor(withRoles({ role: 'brand_manager', venueIds: [ID] }, { role: 'buyer', venueIds: [OTHER] }))).toEqual(['morning', 'purchases', 'recipes', 'shifts']);
+    expect(namesFor({ isOwner: false, access: null })).toEqual([]);
   });
 });
 

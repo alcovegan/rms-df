@@ -69,23 +69,36 @@ const SIGNS: Readonly<Record<Row['kind'], { readonly Icon: LucideIcon; readonly 
   'unknown-dishes': { Icon: UtensilsCrossed, look: 'bg-series-soft text-foreground' },
 };
 
-function RowLink({ row: { kind, heading, text, place, money, address } }: { readonly row: Row }) {
-  const { Icon, look } = SIGNS[kind];
+const ROW = 'flex min-h-14 gap-3.5 rounded-2xl px-3 py-3.5';
+
+/** A way to where something can be done about it. Whoever cannot go there still has to know of it. */
+function RowLink({ row }: { readonly row: Row }) {
+  const { address, where } = row;
+  const content = <RowContent row={row} />;
   return (
     <li className="not-first:border-t">
-      <AppLink href={address} className="flex min-h-14 gap-3.5 rounded-2xl px-3 py-3.5 hover:bg-muted">
-        <span className={cn('grid size-11 shrink-0 place-items-center rounded-[34%]', look)}>
-          <Icon aria-hidden className="size-5" />
-        </span>
-        <span className="flex min-w-0 grow flex-col gap-0.5">
-          <span className="flex flex-wrap items-baseline justify-between gap-x-6 text-base leading-snug font-medium">
-            <span className="min-w-0 grow basis-44 tracking-tight wrap-anywhere">{heading}</span>
-            {money !== undefined && <span className="num ml-auto">{describeWorth(money)}</span>}
-          </span>
-          <span className="wrap-anywhere">{text}</span>
-          <span className="text-sm text-muted-foreground wrap-anywhere">{place}</span>
-        </span>
+      <AppLink href={address} where={where} instead={<div className={ROW}>{content}</div>} className={cn(ROW, 'hover:bg-muted')}>
+        {content}
       </AppLink>
     </li>
+  );
+}
+
+function RowContent({ row: { kind, heading, text, place, money } }: { readonly row: Row }) {
+  const { Icon, look } = SIGNS[kind];
+  return (
+    <>
+      <span className={cn('grid size-11 shrink-0 place-items-center rounded-[34%]', look)}>
+        <Icon aria-hidden className="size-5" />
+      </span>
+      <span className="flex min-w-0 grow flex-col gap-0.5">
+        <span className="flex flex-wrap items-baseline justify-between gap-x-6 text-base leading-snug font-medium">
+          <span className="min-w-0 grow basis-44 tracking-tight wrap-anywhere">{heading}</span>
+          {money !== undefined && <span className="num ml-auto">{describeWorth(money)}</span>}
+        </span>
+        <span className="wrap-anywhere">{text}</span>
+        <span className="text-sm text-muted-foreground wrap-anywhere">{place}</span>
+      </span>
+    </>
   );
 }

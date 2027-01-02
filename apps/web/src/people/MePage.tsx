@@ -15,7 +15,7 @@ import { openStorage } from '@/lib/storage.ts';
 import { cn } from '@/lib/utils.ts';
 import { signOut } from '@/session/ask-session.ts';
 import { usePerson } from '@/session/person-context.ts';
-import { initialsOf, type Person } from '@/session/person.ts';
+import { initialsOf, type Person, type PlacedRole, readAccess } from '@/session/person.ts';
 import { session } from '@/session/use-session.ts';
 import { openAddress } from '@/use-address.ts';
 
@@ -77,13 +77,11 @@ export function MePage() {
             <p className="num text-[15px]">{phone === null ? texts.noPhone : formatPhone(phone)}</p>
           </div>
         </div>
-        {access && <OwnRole access={access} />}
+        {access && <OwnRoles access={access} />}
         <div className="flex flex-col gap-2 sm:flex-row">
-          {access && (
-            <AppLink href={EMPLOYEES_ADDRESS} className={secondButton}>
-              {texts.employees}
-            </AppLink>
-          )}
+          <AppLink href={EMPLOYEES_ADDRESS} className={secondButton}>
+            {texts.employees}
+          </AppLink>
           <button type="button" onClick={askOrLeave} disabled={isLeaving || unsent.length > 0} className={secondButton}>
             {isLeaving ? texts.signingOut : texts.signOut}
           </button>
@@ -93,16 +91,28 @@ export function MePage() {
   );
 }
 
-/** What the person may do, and where. */
-function OwnRole({ access: { role, scope } }: { readonly access: NonNullable<Person['access']> }) {
-  const names = (places: readonly { readonly name: string }[]) => places.map(({ name }) => name).join(', ');
-  const hasCities = scope.cities.length > 0;
+/** What the person may do, and where: each role with its own places. */
+function OwnRoles({ access }: { readonly access: NonNullable<Person['access']> }) {
   return (
-    <dl className="grid gap-x-8 gap-y-4 border-t pt-4 sm:grid-cols-2 lg:grid-cols-3">
+    <ul className="flex flex-col">
+      {readAccess(access).roles.map((role) => (
+        <li key={role.role} className="border-t py-4 last:pb-0">
+          <OwnRole role={role} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function OwnRole({ role: { role, wholeGroup, cities, venues } }: { readonly role: PlacedRole }) {
+  const names = (places: readonly { readonly name: string }[]) => places.map(({ name }) => name).join(', ');
+  const hasCities = cities.length > 0;
+  return (
+    <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
       <Fact name={texts.role} value={ROLES[role]} />
-      {scope.wholeGroup && <Fact name={texts.place} value={capitalize(roleTexts.everywhere)} />}
-      {hasCities && <Fact name={texts.place} value={names(scope.cities)} />}
-      {scope.venues.length > 0 && !scope.wholeGroup && <Fact name={hasCities ? texts.venues : texts.place} value={names(scope.venues)} />}
+      {wholeGroup && <Fact name={texts.place} value={capitalize(roleTexts.everywhere)} />}
+      {hasCities && <Fact name={texts.place} value={names(cities)} />}
+      {venues.length > 0 && !wholeGroup && <Fact name={hasCities ? texts.venues : texts.place} value={names(venues)} />}
     </dl>
   );
 }

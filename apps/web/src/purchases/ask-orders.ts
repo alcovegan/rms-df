@@ -16,7 +16,8 @@ export const orderSchema = z.object({
   at: z.iso.datetime(),
   userName: z.string(),
   supplier: namedSchema,
-  warehouse: namedSchema,
+  /** `venueId`: null for one of the whole group. An older server does not tell it. */
+  warehouse: namedSchema.extend({ venueId: z.string().nullable().optional() }),
   /** Received: something has come, maybe not everything. */
   state: z.enum(['waiting', 'received']),
   lines: z.array(

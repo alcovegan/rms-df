@@ -11,9 +11,11 @@ import { mainButton } from '@/lib/button-look.ts';
 import { formatCalendarDay, formatMoney, formatPortions } from '@/lib/format.ts';
 import { useQuestion } from '@/lib/use-question.ts';
 import { cn } from '@/lib/utils.ts';
-import { useRights } from '@/session/person-context.ts';
+import { usePerson, useRights } from '@/session/person-context.ts';
 import { formatQuantity } from '@/stock/format.ts';
 import { TextWithCommand } from '@/system/TextWithCommand.tsx';
+import { useOpening } from '@/use-opens.ts';
+import { whoDoesForGroup } from '@/who-does-it.ts';
 
 import { askDishes, type Dish, dishesMemory } from './ask-dishes.ts';
 import { askPreparations, type Preparation, preparationsMemory, type Recipe, sortRecipes } from './ask-preparations.ts';
@@ -47,12 +49,10 @@ export function RecipesPage() {
       {isEmpty && !state && <NoPreparations />}
       {isFilled && (
         <>
-          {seesRecipes && (
-            <AppLink href={NEW_RECIPE_ADDRESS} className={cn(mainButton, 'sm:self-start')}>
-              <Plus aria-hidden className="size-5" />
-              {recipesTexts.add}
-            </AppLink>
-          )}
+          <AppLink href={NEW_RECIPE_ADDRESS} className={cn(mainButton, 'sm:self-start')}>
+            <Plus aria-hidden className="size-5" />
+            {recipesTexts.add}
+          </AppLink>
           {menu.data && (
             <Section heading={recipesTexts.dishes}>
               {menu.data.dishes.length === 0 ? (
@@ -100,7 +100,7 @@ function NoDishes() {
     <Card className="gap-1.5 p-4 shadow-card ring-0 sm:p-5">
       <p className="text-lg leading-snug font-medium tracking-tight">{noDishesText.heading}</p>
       <p className="text-[15px] text-pretty text-muted-foreground">
-        <TextWithCommand text={noDishesText.explanation} />
+        <TextWithCommand text={usePerson().isOwner ? noDishesText.explanation : noDishesText.forOthers} />
       </p>
     </Card>
   );
@@ -159,12 +159,13 @@ interface RecipesProps {
 function Recipes({ recipes, today, none, formatOutput }: RecipesProps) {
   const { future, current, earlier } = sortRecipes(recipes, today);
   const others = future.length + earlier.length;
+  const who = whoDoesForGroup('recipe', useOpening()(NEW_RECIPE_ADDRESS));
   return (
     <>
       {current ? (
         <RecipeContent recipe={current} formatOutput={formatOutput} today={today} since={recipesTexts.current} />
       ) : (
-        <p className="text-[15px] text-pretty text-muted-foreground">{none}</p>
+        <p className="text-[15px] text-pretty text-muted-foreground">{[none, who].filter(Boolean).join(' ')}</p>
       )}
       {others > 0 && (
         <details className="border-t">

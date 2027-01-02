@@ -1,6 +1,6 @@
 import { type AuditedPersonChange, PERSON_FIELDS, type PersonValues, type RoleByIds } from '../database/schema.ts';
 import { refuse, type Refused } from '../stock/document-store.ts';
-import type { PersonWithRole } from './stored-role.ts';
+import type { PersonWithRoles } from './stored-role.ts';
 
 /** A person as they are right now. */
 export interface StoredPerson extends Omit<PersonValues, 'phone'> {
@@ -9,23 +9,23 @@ export interface StoredPerson extends Omit<PersonValues, 'phone'> {
 }
 
 /** With what they may do. */
-export type KnownPerson = StoredPerson & PersonWithRole;
+export type KnownPerson = StoredPerson & PersonWithRoles;
 
-/** Left out: nothing is said about the role. Null: none. */
-interface MaybeRole {
-  readonly role?: RoleByIds | null | undefined;
+/** Each role once. Left out: nothing is said about them. Empty: none. */
+interface MaybeRoles {
+  readonly roles?: readonly RoleByIds[] | undefined;
 }
 
-export interface NewPerson extends PersonValues, MaybeRole {
+export interface NewPerson extends PersonValues, MaybeRoles {
   /** Made by the page. */
   readonly id: string;
 }
 
 export interface PersonCorrection {
   readonly id: string;
-  readonly wanted: PersonValues & MaybeRole;
-  /** What the owner has seen before they have typed. With the role, if one is wanted. */
-  readonly seen: Omit<StoredPerson, 'id'> & MaybeRole;
+  readonly wanted: PersonValues & MaybeRoles;
+  /** What the owner has seen before they have typed. With the roles, if some are wanted. */
+  readonly seen: Omit<StoredPerson, 'id'> & MaybeRoles;
 }
 
 export type PersonRefusal = Refused<'not_found' | 'recorded_differently' | 'changed_meanwhile' | 'phone_taken' | 'owner_keeps_role'>;
@@ -37,12 +37,12 @@ export function isPhoneTaken(people: readonly StoredPerson[], phone: string, id:
 
 export type PlannedPersonCorrection = { readonly state: 'planned'; readonly content: AuditedPersonChange } | { readonly state: 'unchanged' } | PersonRefusal;
 
-/** Whether nobody else has corrected the person since the owner has looked. The role is not compared here. */
+/** Whether nobody else has corrected the person since the owner has looked. The roles are not compared here. */
 export function isPersonAsSeen(now: StoredPerson, seen: PersonCorrection['seen']): boolean {
   return PERSON_FIELDS.every((field) => now[field] === seen[field]);
 }
 
-/** What a correction changes, or why it is not made. The role has a plan of its own: `role-rules.ts`. */
+/** What a correction changes, or why it is not made. The roles have a plan of their own: `role-rules.ts`. */
 export function planPersonCorrection(people: readonly StoredPerson[], { id, wanted, seen }: PersonCorrection): PlannedPersonCorrection {
   const now = people.find((person) => person.id === id);
   if (!now) return refuse('not_found');

@@ -20,6 +20,8 @@ export interface ShownDocument {
   readonly kind: DocumentKind;
   readonly version: number;
   readonly warehouseName: string;
+  /** Null for a warehouse of the whole group. The reader always tells it. */
+  readonly venueId?: string | null;
   /** ISO 8601 in UTC. */
   readonly happenedAt: string;
   /** Who recorded it, also after somebody else has corrected it. */
@@ -30,21 +32,20 @@ export interface ShownDocument {
   readonly lines: (ShownAmount & { readonly lineNumber: number; readonly price?: string })[];
 }
 
-/** Undefined if there is no such document for whoever asks: a goods receipt belongs to another section than the others. */
-export type ReadDocument = (id: string, view: Pick<View, 'scope' | 'sees'>) => Promise<ShownDocument | undefined>;
+/** Undefined if there is no such document for whoever asks: a goods receipt belongs to another section than the others, and so it may be seen elsewhere. */
+export type ReadDocument = (id: string, view: Pick<View, 'seenIn'>) => Promise<ShownDocument | undefined>;
 
 export function createDocumentReader({ api }: Pick<Database, 'api'>): ReadDocument {
-  return async (id, { scope, sees }) => {
+  return async (id, { seenIn }) => {
     // Without a transaction: a version never changes.
     const version = await readLastVersion(api, id);
-    if (!version || !sees(sectionOfDocument(version.kind))) return undefined;
-    if (!(await mayUseWarehouse(api, version.warehouseId, scope))) return undefined;
+    if (!version || !(await mayUseWarehouse(api, version.warehouseId, seenIn(sectionOfDocument(version.kind))))) return undefined;
     const made = version.kind === 'cooking' ? version : undefined;
     const itemIds = version.lines.map(({ stockItemId }) => stockItemId);
     const [items, [recorded]] = await Promise.all([
       readItems(api, made ? [made.preparationId, ...itemIds] : itemIds),
       api
-        .select({ userName: users.name, warehouseName: warehouses.name })
+        .select({ userName: users.name, warehouseName: warehouses.name, venueId: warehouses.venueId })
         .from(documentVersions)
         .innerJoin(users, eq(users.id, documentVersions.authorId))
         .innerJoin(warehouses, eq(warehouses.id, documentVersions.warehouseId))

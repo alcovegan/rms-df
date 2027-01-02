@@ -32,7 +32,8 @@ interface OrderFacts {
   readonly at: string;
   readonly userName: string;
   readonly supplier: { readonly id: string; readonly name: string };
-  readonly warehouse: { readonly id: string; readonly name: string };
+  /** `venueId`: null for a warehouse of the whole group. The server always tells it. */
+  readonly warehouse: { readonly id: string; readonly name: string; readonly venueId?: string | null };
 }
 
 export interface StoredOrder extends OrderFacts {

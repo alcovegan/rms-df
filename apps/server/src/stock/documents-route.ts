@@ -4,7 +4,7 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import type { RouteAccess } from '../access-declaration.ts';
 import { answerDatabaseFailure, RECORDING_ERRORS } from '../api-errors.ts';
 import { CREATED, REFUSALS, REPEATED } from '../refusals.ts';
-import { sees, userOf, viewOf } from '../users/identify-user.ts';
+import { userOf, viewOf } from '../users/identify-user.ts';
 import { goodsReceiptSchema, stocktakeSchema, toContent } from './document-body.ts';
 import type { RecordDocument } from './document-store.ts';
 import { receivedSchema, recordedSchema } from './stock-schemas.ts';
@@ -61,7 +61,7 @@ export const documentsRoute: FastifyPluginAsyncZod<DocumentsRouteOptions> = asyn
             const { status, error } = REFUSALS[outcome.reason];
             return await reply.code(status).send({ error });
           }
-          return await reply.code(outcome.state === 'recorded' ? CREATED : REPEATED).send({ id, ...(sees(request, 'stock') && { items: [...outcome.items] }) });
+          return await reply.code(outcome.state === 'recorded' ? CREATED : REPEATED).send({ id, ...(outcome.items && { items: [...outcome.items] }) });
         } catch (error) {
           return answerDatabaseFailure(request, reply, error);
         }

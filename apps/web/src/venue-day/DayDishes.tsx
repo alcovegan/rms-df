@@ -9,6 +9,7 @@ import { type Memory, useQuestion } from '@/lib/use-question.ts';
 import { cn } from '@/lib/utils.ts';
 import { signOfMoney } from '@/morning/numbers.ts';
 import { describeProblem } from '@/shifts/cost-reason.ts';
+import { useWhoSolves } from '@/shifts/use-who-solves.ts';
 
 import { askDishSales, type DayDish, type DishSales, type VenueDay } from './ask-venue-day.ts';
 import { formatSaleTime } from './format.ts';
@@ -24,7 +25,7 @@ export function DayDishes({ day }: { readonly day: VenueDay }) {
     <Section heading={texts.dishes} explanation={texts.dishesAdvice}>
       <ul>
         {day.dishes.map((dish) => (
-          <Openable key={JSON.stringify([dish.dishCode, dish.dishName])} row={<DishFigures dish={dish} />} below={dish.problem !== null && <Problem dish={dish} />}>
+          <Openable key={JSON.stringify([dish.dishCode, dish.dishName])} row={<DishFigures dish={dish} />} below={dish.problem !== null && <Problem dish={dish} venueId={day.venue.id} />}>
             {() => <Sales venueId={day.venue.id} day={day.day} dish={dish} hasSeveralShifts={day.shifts.length > 1} />}
           </Openable>
         ))}
@@ -76,9 +77,10 @@ function Named({ name, isRight = false, className, children }: NamedProps) {
 }
 
 /** Why nobody knows what the dish has cost, and what to do about it. */
-function Problem({ dish: { problem, dishCode, missing } }: { readonly dish: DayDish }) {
+function Problem({ dish: { problem, dishCode, missing }, venueId }: { readonly dish: DayDish; readonly venueId: string }) {
+  const who = useWhoSolves(venueId);
   if (problem === null) return undefined;
-  const { name, advice } = describeProblem(problem, missing);
+  const { name, advice } = describeProblem(problem, missing, who(problem));
   return (
     <div className="mx-3 mb-3 flex flex-col gap-1.5 rounded-2xl bg-muted p-3">
       <p className="flex items-start gap-1.5 font-medium">
@@ -101,7 +103,7 @@ function Problem({ dish: { problem, dishCode, missing } }: { readonly dish: DayD
         </AppLink>
       )}
       {problem === 'no_price_yet' && (
-        <AppLink href={OPENING_ADDRESS} className="-mb-2 flex min-h-11 items-center self-start font-medium underline underline-offset-4">
+        <AppLink href={OPENING_ADDRESS} where={venueId} className="-mb-2 flex min-h-11 items-center self-start font-medium underline underline-offset-4">
           {texts.enterOpening}
         </AppLink>
       )}

@@ -1,6 +1,7 @@
 import { CookingPot } from 'lucide-react';
 
 import { EmptyCard } from '@/components/EmptyCard.tsx';
+import { usePerson } from '@/session/person-context.ts';
 import { TextWithCommand } from '@/system/TextWithCommand.tsx';
 
 import { noPreparationsText } from './texts.ts';
@@ -9,7 +10,7 @@ import { noPreparationsText } from './texts.ts';
 export function NoPreparations() {
   return (
     <EmptyCard Icon={CookingPot} heading={noPreparationsText.heading}>
-      <TextWithCommand text={noPreparationsText.explanation} />
+      <TextWithCommand text={usePerson().isOwner ? noPreparationsText.explanation : noPreparationsText.forOthers} />
     </EmptyCard>
   );
 }

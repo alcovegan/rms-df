@@ -26,7 +26,8 @@ export const cookingTexts = {
   lackingCount: 'Не хватает ингредиентов:',
   lackingAdvice: 'Сначала запишите приёмку товара или приготовьте недостающую заготовку. Если получилось меньше, исправьте количество.',
   receive: 'Принять товар',
-  noRecipe: 'Для этой заготовки сегодня нет рецептуры, поэтому неизвестно, что списать. Сначала запишите её.',
+  noRecipe: 'Для этой заготовки сегодня нет рецептуры, поэтому неизвестно, что списать.',
+  writeRecipe: 'Сначала запишите её.',
   openRecipes: 'Записать новую рецептуру',
   recorded: 'Приготовлено',
   cost: 'Стоимость',
@@ -68,6 +69,11 @@ export const cookingRefusals = {
     explanation: 'Ничего не записано. Выберите склад и заготовку заново.',
   },
 } as const satisfies RefusalTexts;
+
+/** `who`: writes recipes, if the person cannot. */
+export function cookingRefusalsFor(who: string | undefined): RefusalTexts {
+  return who === undefined ? cookingRefusals : { ...cookingRefusals, no_recipe: { heading: cookingRefusals.no_recipe.heading, explanation: `Ничего не записано. ${who}` } };
+}
 
 export const cookingMistakes = {
   warehouse: 'Выберите склад',
