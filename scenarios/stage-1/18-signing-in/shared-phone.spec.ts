@@ -28,7 +28,7 @@ interface Scene {
 
 async function sceneOf(stock: StockSystem, page: Page): Promise<Scene> {
   const access = new Access(stock.system);
-  const [anna, boris] = [await access.hire({ name: `Анна ${randomUUID().slice(0, 8)}` }), await access.hire({ name: `Борис ${randomUUID().slice(0, 8)}` })];
+  const [anna, boris] = [await access.hireOwner({ name: `Анна ${randomUUID().slice(0, 8)}` }), await access.hireOwner({ name: `Борис ${randomUUID().slice(0, 8)}` })];
   return { access, anna, boris, warehouse: stock.newWarehouse(), pages: new StockPages(page, stock.system.webUrl) };
 }
 

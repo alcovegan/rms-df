@@ -107,6 +107,9 @@ export function linkIn(output: string): InviteLink {
   return { address, token };
 }
 
+/** Whom ticket 19 adds to the training group С. */
+export const PURCHASERS_OF_GROUP_C: readonly string[] = ['Зоя Орлова', 'Игорь Лапин'];
+
 /** One running system and the people of a scenario. Nobody of the training group is signed out or locked by them. */
 export class Access {
   readonly origin: string;
@@ -173,6 +176,13 @@ export class Access {
     const reply = await this.accept(token, password);
     expect(reply.status, reply.text).toBe(200);
     return { ...person, password, token: tokenOfReply(reply) };
+  }
+
+  /** For who is hired and then works, whatever the work is: ticket 19 gives a person without a role nothing. */
+  async hireOwner(changes: Partial<Person> = {}, password = PASSWORD): Promise<SignedPerson> {
+    const person = await this.hire(changes, password);
+    await this.makeOwner(person.id);
+    return person;
   }
 
   signIn(phone: string, password: string, token?: string): Promise<Reply> {

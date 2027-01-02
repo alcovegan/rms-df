@@ -1,5 +1,5 @@
 import { type App, buildApp, type PeopleOptions, type StockOptions } from '../../app.ts';
-import { ANNA, createOnlyAnna } from '../../users/test-support/signed-in.ts';
+import { ANNA, createOnlyAnna, NO_ROLE } from '../../users/test-support/signed-in.ts';
 import type { StockReader } from '../stock-store.ts';
 
 function notExpected(): Promise<never> {
@@ -19,7 +19,7 @@ export function buildStockApp(changes: Partial<StockOptions>, people: Partial<Pe
     readDatabaseTime: notExpected,
     people: createOnlyAnna(people),
     stock: {
-      readUsers: async () => [{ ...ANNA, access: 'active' }],
+      readUsers: async () => [{ ...ANNA, access: 'active', ...NO_ROLE }],
       recordDocument: notExpected,
       reader: NO_READER,
       ...changes,

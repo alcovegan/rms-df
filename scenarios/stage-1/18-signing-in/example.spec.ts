@@ -3,6 +3,7 @@ import type { Browser, Page } from '@playwright/test';
 import { Access, linkIn, newPhone, PASSWORD, personName } from '../../support/access.js';
 import { currentPassword, expectMorning, headingOf, newPassword, openSignedOut, SIGN_IN_HEADING, signInOnPage, textWithFields } from '../../support/access-pages.js';
 import { expect, test } from '../../support/access-system.js';
+import { query } from '../../support/database.js';
 import { openPage } from '../../support/open-page.js';
 import { leaveSignedOut } from '../../support/sessions.js';
 import { StockPages, WAREHOUSE } from '../../support/stock-pages.js';
@@ -40,6 +41,8 @@ test('Vera hires Anna by a link, Anna records a receipt under her name, and a ne
   await main.getByRole('textbox', { name: /телефон|номер/i }).fill(phone);
   await main.getByRole('button', { name: /добавить|пригласить|сохранить|записать/i }).tap();
   const first = await invitationLink();
+  // Ticket 19: without a role a person sees only «Вы», and this one is going to work.
+  await access.makeOwner(query(access.container, `select user_id from rms.user_access where phone = '${phone}'`));
 
   const anna = await annasPhone(browser);
   await openPage(anna, `${first.address}/invite#${first.token}`);

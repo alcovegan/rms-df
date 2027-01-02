@@ -5,8 +5,12 @@ import type { SessionAnswer } from './ask-session.ts';
 import { initialsOf, type Person } from './person.ts';
 import { createSession } from './session.ts';
 
-const ANNA: Person = { id: 'anna', name: 'Анна Волкова', position: 'управляющий', phone: '+79001234567', isOwner: false };
-const BORIS: Person = { id: 'boris', name: 'Борис', position: 'помощник', phone: null, isOwner: false };
+/** What ticket 19 adds to a person: no role. Spread in, so that it is no mistake to a type that does not know it yet. */
+const NO_ACCESS = { access: null };
+/** What is expected of a remembered person: what the page keeps of an answer is up to its schema. */
+const SHOWN_ANNA = { id: 'anna', name: 'Анна Волкова', position: 'управляющий', phone: '+79001234567', isOwner: false };
+const ANNA: Person = { ...SHOWN_ANNA, ...NO_ACCESS };
+const BORIS: Person = { id: 'boris', name: 'Борис', position: 'помощник', phone: null, isOwner: false, ...NO_ACCESS };
 
 function createStorage(): TextStorage {
   const values = new Map<string, string>();
@@ -25,7 +29,7 @@ test('until the server has answered, nobody is shown anything', async () => {
   const { session } = open([is(ANNA)]);
   expect(session.getState()).toMatchObject({ person: undefined, isSettled: false });
   await session.check();
-  expect(session.getState()).toMatchObject({ person: ANNA, isSettled: true, hasReplaced: false });
+  expect(session.getState()).toMatchObject({ person: SHOWN_ANNA, isSettled: true, hasReplaced: false });
 });
 
 test('while the server is away, the page remembers who it was', async () => {
@@ -33,20 +37,20 @@ test('while the server is away, the page remembers who it was', async () => {
   await session.check();
   const again = open([SERVER_DOWN, is(ANNA)], storage).session;
   await again.check();
-  expect(again.getState()).toMatchObject({ person: ANNA, isSettled: true, trouble: 'server-down' });
+  expect(again.getState()).toMatchObject({ person: SHOWN_ANNA, isSettled: true, trouble: 'server-down' });
   await again.check();
-  expect(again.getState()).toMatchObject({ person: ANNA, trouble: undefined });
+  expect(again.getState()).toMatchObject({ person: SHOWN_ANNA, trouble: undefined });
 });
 
 test('a session that ends while the page is open leaves the name of its person', async () => {
   const { session } = open([is(ANNA), is(null), is(null)]);
   await session.check();
   await session.check();
-  expect(session.getState()).toMatchObject({ person: undefined, ended: ANNA });
+  expect(session.getState()).toMatchObject({ person: undefined, ended: SHOWN_ANNA });
   await session.check();
-  expect(session.getState(), 'also after the next question').toMatchObject({ ended: ANNA });
+  expect(session.getState(), 'also after the next question').toMatchObject({ ended: SHOWN_ANNA });
   session.begin(ANNA);
-  expect(session.getState()).toMatchObject({ person: ANNA, ended: undefined });
+  expect(session.getState()).toMatchObject({ person: SHOWN_ANNA, ended: undefined });
 });
 
 test('whoever has worked here while the server was away is told that their session is over', async () => {
@@ -55,7 +59,7 @@ test('whoever has worked here while the server was away is told that their sessi
   const again = open([SERVER_DOWN, is(null)], storage).session;
   await again.check();
   await again.check();
-  expect(again.getState()).toMatchObject({ person: undefined, ended: ANNA });
+  expect(again.getState()).toMatchObject({ person: undefined, ended: SHOWN_ANNA });
 });
 
 test('whoever was only remembered is simply not signed in', async () => {
@@ -111,7 +115,7 @@ test('if the server does not answer, whoever the page remembers does not wait fo
   await first.check();
   const { session } = open([], storage);
   session.settle();
-  expect(session.getState()).toMatchObject({ person: ANNA, isSettled: true });
+  expect(session.getState()).toMatchObject({ person: SHOWN_ANNA, isSettled: true });
 });
 
 test.each([

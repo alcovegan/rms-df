@@ -18,7 +18,8 @@ test('somebody new is sent in the name of the owner, with the number in the one 
   form.type({ position: 'повар' }, undefined);
   form.type({ phone: '8 (900) 123-45-67' }, undefined);
   await form.send(undefined);
-  expect(send).toHaveBeenCalledExactlyOnceWith({ userId: 'vera', body: { id: 'new', name: 'Анна Волкова', position: 'повар', phone: '+79001234567' } });
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(send.mock.lastCall?.[0]).toMatchObject({ userId: 'vera', body: { id: 'new', name: 'Анна Волкова', position: 'повар', phone: '+79001234567' } });
 });
 
 test('a correction says what was seen, and a field that nobody has touched follows the others', async () => {
@@ -26,7 +27,7 @@ test('a correction says what was seen, and a field that nobody has touched follo
   form.type({ name: 'Анна Волкова' }, ANNA);
   // Somebody else has corrected the position meanwhile.
   await form.send({ ...ANNA, position: 'управляющий' });
-  expect(send.mock.lastCall?.[0].body).toEqual({ name: 'Анна Волкова', position: 'управляющий', phone: '+79001234567', seen: ANNA });
+  expect(send.mock.lastCall?.[0].body).toMatchObject({ name: 'Анна Волкова', position: 'управляющий', phone: '+79001234567', seen: ANNA });
 });
 
 test('the same number in another spelling changes nothing', () => {

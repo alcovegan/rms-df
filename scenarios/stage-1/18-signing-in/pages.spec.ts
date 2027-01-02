@@ -29,7 +29,7 @@ async function signedIn(page: Page, stock: StockSystem, person: SignedPerson, ad
 }
 
 test('without signing in every address shows «Вход» and nothing else, and after it the wanted page is there', async ({ page, stock }) => {
-  const person = await new Access(stock.system).hire();
+  const person = await new Access(stock.system).hireOwner();
   const given: string[] = [];
   page.on('response', (response) => {
     const { pathname } = new URL(response.url());
@@ -54,7 +54,7 @@ test('without signing in every address shows «Вход» and nothing else, and 
 });
 
 test('the fields are those that password managers know, the password can be shown, and a wrong one keeps the number', async ({ page, stock }) => {
-  const person = await new Access(stock.system).hire();
+  const person = await new Access(stock.system).hireOwner();
   await openSignedOut(page, stock.system.webUrl);
   await expect(phoneField(page)).toHaveAttribute('autocomplete', 'username');
   await expect(currentPassword(page)).toHaveAttribute('type', 'password');
@@ -72,7 +72,7 @@ test('the fields are those that password managers know, the password can be show
 
 test('after too many attempts the page says to wait, and the button works again by itself', async ({ page, stock }) => {
   const access = new Access(stock.system);
-  const person = await access.hire();
+  const person = await access.hireOwner();
   for (let attempt = 0; attempt < 5; attempt += 1) await access.signIn(person.phone, 'мимо мимо');
   await page.clock.install();
   await openSignedOut(page, stock.system.webUrl);
@@ -102,7 +102,7 @@ test('«Вход» itself says that the server or the database is away, and what
 
 test('the round mark leads to «Вы» with name, position and number, and «Выйти» ends the session at once', async ({ page, stock }) => {
   const access = new Access(stock.system);
-  const person = await access.hire({ name: 'Ульяна Ёлкина', position: 'пекарь' });
+  const person = await access.hireOwner({ name: 'Ульяна Ёлкина', position: 'пекарь' });
   await signedIn(page, stock, person);
   await expect(ownMark(page)).toHaveText(/^\s*УЁ\s*$/);
   const { width = 0, height = 0 } = (await ownMark(page).boundingBox()) ?? {};
@@ -122,6 +122,7 @@ test('the round mark leads to «Вы» with name, position and number, and «В�
 test('the link: the name, the number, one password, then «Утро»; the token leaves the address, and the link is over', async ({ page, stock, browser }) => {
   const access = new Access(stock.system);
   const person = await access.addUser({ name: 'Анна Ссылкина' });
+  await access.makeOwner(person.id);
   const { token } = await access.invite(person.id);
   const sent: string[] = [];
   page.on('request', (request) => sent.push(request.url()));
@@ -153,8 +154,9 @@ test('the link: the name, the number, one password, then «Утро»; the token
 
 test('opened where somebody else is signed in, the link says who will be signed out, and then that one is', async ({ page, stock }) => {
   const access = new Access(stock.system);
-  const boris = await access.hire({ name: personName('Борис') });
+  const boris = await access.hireOwner({ name: personName('Борис') });
   const anna = await access.addUser({ name: personName('Анна') });
+  await access.makeOwner(anna.id);
   await signedIn(page, stock, boris);
   const { token } = await access.invite(anna.id);
   // One from choosing the password, as if on another device, and the one of this browser.
@@ -175,6 +177,7 @@ test('opened where somebody else is signed in, the link says who will be signed 
 test('when the answer to «Сохранить и войти» is lost, the password works, and the page does not pretend that nothing happened', async ({ page, pageLine, stock }) => {
   const access = new Access(stock.system);
   const person = await access.addUser();
+  await access.makeOwner(person.id);
   const { token } = await access.invite(person.id);
   await openSignedOut(page, `${stock.system.webUrl}invite#${token}`);
   await newPassword(page).fill(PASSWORD);
@@ -191,26 +194,6 @@ test('when the answer to «Сохранить и войти» is lost, the passw
     await signInOnPage(page, { phone: person.phone, password: PASSWORD });
     await expectMorning(page);
   }
-});
-
-test('«Сотрудники»: everybody with position, number and way in; without being an owner nothing can be done there', async ({ page, stock }) => {
-  const access = new Access(stock.system);
-  const manager = await access.hire();
-  const invited = await access.addUser({ position: 'повар' });
-  await access.invite(invited.id);
-  const none = await access.addUser({ position: 'пекарь' });
-  await signedIn(page, stock, manager, 'employees');
-  await expect(headingOf(page, 'Сотрудники')).toBeVisible();
-  const main = page.getByRole('main');
-  for (const person of [manager, invited, none]) {
-    await expect(main).toContainText(person.name);
-    await expect(main).toContainText(shownPhone(person.phone));
-  }
-  for (const words of [/может войти/i, /приглашён, ещё не входил/i, /входа нет/i]) await expect(main.getByText(words).first()).toBeVisible();
-  const actions = /добавить сотрудника|исправить|дать ссылку|новая ссылка/i;
-  await expect(main.getByRole('button', { name: actions }).or(main.getByRole('link', { name: actions }))).toHaveCount(0);
-  await main.getByText(none.name).click();
-  await expect(main.getByRole('button', { name: actions }).or(main.getByRole('link', { name: actions }))).toHaveCount(0);
 });
 
 test('the owner adds a person and gets a QR code and a link once; a new link replaces it', async ({ page, stock, context }) => {

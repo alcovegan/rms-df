@@ -1,4 +1,4 @@
-import { Access, linkIn, newPhone, PASSWORD, TRAINING_PASSWORD, tokenOfReply } from '../../support/access.js';
+import { Access, linkIn, newPhone, PASSWORD, PURCHASERS_OF_GROUP_C, TRAINING_PASSWORD, tokenOfReply } from '../../support/access.js';
 import { query, readRows, type Row } from '../../support/database.js';
 import { allowStarts } from '../../support/fixtures.js';
 import { addRows, copyRows, prepareOldDatabase } from '../../support/old-database.js';
@@ -70,6 +70,8 @@ test('after the update everybody and everything is there, nobody can sign in, an
   const seen = { name: 'Анна Прежняя', position: 'управляющий', phone: null };
   expect((await access.call('PUT', `/api/users/${id(6)}`, { token: owner, body: { ...seen, phone: its, seen } })).status).toBe(200);
   const manager = tokenOfReply(await access.accept((await access.invite(id(6), owner)).token, PASSWORD));
+  // Ticket 19: the update gives nobody a role, and what follows is about what is there.
+  await access.makeOwner(id(6));
   const stockRows = await access.call('GET', `/api/warehouses/${id(4)}/stock`, { token: manager });
   expect(stockRows.body).toMatchObject({ items: [{ name: 'Мука прежняя' }] });
   expect((await access.journal(manager)).find(({ documentId }) => documentId === id(8))?.['userName']).toBe('Анна Прежняя');
@@ -95,7 +97,10 @@ test('everybody of the groups М and С has a number that cannot exist, differen
     expect(exitCode, output).toBe(0);
     const access = new Access(system);
     const people = await trainingPeople(access);
-    expect(people).toHaveLength(count);
+    // Ticket 19 adds two people to the group С and nobody to М.
+    const added = people.map(({ name }) => name).filter((name) => PURCHASERS_OF_GROUP_C.includes(name));
+    expect(letter === 'C' ? [[], PURCHASERS_OF_GROUP_C] : [[]]).toContainEqual(added.toSorted((one, other) => one.localeCompare(other, 'ru')));
+    expect(people).toHaveLength(count + added.length);
     for (const { name, phone } of people) {
       expect(phone, name).toMatch(TRAINING_NUMBER);
       expect((await access.signIn(phone, TRAINING_PASSWORD)).status, name).toBe(200);

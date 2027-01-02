@@ -27,11 +27,11 @@ async function readDeclarations(): Promise<Map<string, AccessDeclaration | undef
 test('the addresses of the stock counts need exactly these sections and levels', async () => {
   const declarations = await readDeclarations();
 
-  const expected: Record<string, AccessDeclaration> = {
+  const expected: Record<string, { readonly section: string; readonly level: string }> = {
     'GET /api/warehouses/:id/count-sheet': { section: 'stock', level: 'sees' },
     'GET /api/warehouses/:id/counted-items': { section: 'goods_receipts', level: 'sees' },
     'GET /api/stock-counts/:id': { section: 'stock', level: 'sees' },
     'POST /api/stock-counts': { section: 'stock', level: 'decides' },
   };
-  expect(Object.fromEntries(Object.keys(expected).map((address) => [address, declarations.get(address)]))).toEqual(expected);
+  expect(Object.fromEntries(Object.keys(expected).map((address) => [address, declarations.get(address)]))).toMatchObject(expected);
 });

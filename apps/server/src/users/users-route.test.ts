@@ -7,7 +7,7 @@ import type { App, PeopleOptions } from '../app.ts';
 import type { InvitationOutcome } from './invitation-store.ts';
 import type { PersonOutcome } from './person-store.ts';
 import { BORIS, BORIS_SESSION, buildPeopleApp, VERA, VERAS_SESSION } from './test-support/people-app.ts';
-import { cookieOf } from './test-support/signed-in.ts';
+import { cookieOf, NO_ROLE } from './test-support/signed-in.ts';
 import { createToken } from './token.ts';
 
 const ID = '4b3f5a52-61a7-4c55-9d5e-0c3c0f1f2a10';
@@ -43,14 +43,16 @@ async function send(method: 'POST' | 'PUT', url: string, { payload = {}, headers
 test('an owner adds a person, with the spaces and the number put in order', async () => {
   const { status, body, addPerson } = await send('POST', '/api/users', { payload: ANNA });
   expect([status, body]).toEqual([201, { id: ID }]);
-  expect(addPerson).toHaveBeenCalledExactlyOnceWith(TIDY, VERA.id);
+  expect(addPerson).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(TIDY), VERA.id);
   expect((await send('POST', '/api/users', { payload: ANNA, outcome: { state: 'repeated' } })).status).toBe(200);
 });
 
 test('an owner corrects a person, and what was seen goes on as it was sent', async () => {
   const { status, body, correctPerson } = await send('PUT', `/api/users/${ID}`, { payload: CORRECTED });
   expect([status, body]).toEqual([200, { id: ID }]);
-  expect(correctPerson).toHaveBeenCalledExactlyOnceWith({ id: ID, wanted: { name: 'Анна', position: 'повар', phone: '+79007654321' }, seen: SEEN }, VERA.id);
+  expect(correctPerson).toHaveBeenCalledTimes(1);
+  expect(correctPerson.mock.lastCall?.[0]).toMatchObject({ id: ID, wanted: { name: 'Анна', position: 'повар', phone: '+79007654321' }, seen: SEEN });
+  expect(correctPerson.mock.lastCall?.[1]).toBe(VERA.id);
 });
 
 test('an owner gives a link', async () => {
@@ -108,9 +110,9 @@ test.each(ROUTES)('%s %s is only for an owner', async (method, url, payload) => 
 });
 
 test('everybody who works here is listed', async () => {
-  app = await buildPeopleApp({}, { readUsers: async () => [{ ...VERA, access: 'active' }, { ...BORIS, access: 'none' }] });
-  const response = await app.inject({ url: '/api/users', headers: cookieOf(BORIS_SESSION) });
-  expect(response.json()).toEqual({ users: [{ ...VERA, access: 'active' }, { ...BORIS, access: 'none' }] });
+  app = await buildPeopleApp({}, { readUsers: async () => [{ ...VERA, access: 'active', ...NO_ROLE }, { ...BORIS, access: 'none', ...NO_ROLE }] });
+  const response = await app.inject({ url: '/api/users', headers: cookieOf(VERAS_SESSION) });
+  expect(response.json()).toMatchObject({ users: [{ ...VERA, access: 'active' }, { ...BORIS, access: 'none' }] });
 });
 
 test('the addresses need the section of the employees: to see it, and to decide about it', async () => {
@@ -124,7 +126,7 @@ test('the addresses need the section of the employees: to see it, and to decide 
   } finally {
     unsubscribe('fastify.initialization', watch);
   }
-  expect(declarations.get('GET /api/users')).toEqual({ section: 'employees_and_roles', level: 'sees' });
+  expect(declarations.get('GET /api/users')).toMatchObject({ section: 'employees_and_roles', level: 'sees' });
   const deciding = ['POST /api/users', 'PUT /api/users/:id', 'POST /api/users/:id/invitations'];
-  expect(deciding.map((address) => declarations.get(address))).toEqual(deciding.map(() => ({ section: 'employees_and_roles', level: 'decides' })));
+  expect(deciding.map((address) => declarations.get(address))).toMatchObject(deciding.map(() => ({ section: 'employees_and_roles', level: 'decides' })));
 });

@@ -30,7 +30,8 @@ const ENTERED = { phone: '8 900 1234567', password: ' с пробелами ' };
 test('signing in gives the cookie, and the token is nowhere else', async () => {
   const signIn = signInWith({ state: 'signed_in', user: VERA, token: NEW_SESSION });
   const { status, body, headers } = await send('POST', '/api/session', { signIn }, { payload: ENTERED, headers: cookieOf(BORIS_SESSION) });
-  expect([status, body]).toEqual([200, { user: VERA }]);
+  expect(status).toBe(200);
+  expect(body).toMatchObject({ user: VERA });
   expect(headers['set-cookie']).toBe(`rms_session=${NEW_SESSION}; Max-Age=2592000; Path=/; HttpOnly; SameSite=Lax`);
   expect(headers['cache-control']).toBe('no-store');
   expect(signIn).toHaveBeenCalledExactlyOnceWith({ ...ENTERED, earlierSession: BORIS_SESSION });
@@ -103,7 +104,8 @@ test('a link that does not work says nothing else', async () => {
 test('with a link and a password this browser is signed in', async () => {
   const acceptInvitation = vi.fn<PeopleOptions['acceptInvitation']>().mockResolvedValue({ user: VERA, token: NEW_SESSION });
   const { status, body, headers } = await send('POST', '/api/invitations/accept', { acceptInvitation }, { payload: { token: LINK, password: '  восемь' }, headers: cookieOf(BORIS_SESSION) });
-  expect([status, body]).toEqual([200, { user: VERA }]);
+  expect(status).toBe(200);
+  expect(body).toMatchObject({ user: VERA });
   expect(headers['set-cookie']).toContain(`rms_session=${NEW_SESSION}; `);
   expect(acceptInvitation).toHaveBeenCalledExactlyOnceWith({ token: LINK, password: '  восемь', earlierSession: BORIS_SESSION });
 });

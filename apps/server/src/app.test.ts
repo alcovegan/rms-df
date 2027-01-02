@@ -6,7 +6,7 @@ import { AS_ANNA, createOnlyAnna } from './users/test-support/signed-in.ts';
 
 const DATABASE_TIME = '2026-12-24T09:15:30.123Z';
 /** For the routes that the tests add: every route has to declare something. */
-const ANY_ACCESS = { access: { section: 'system', level: 'sees' } } as const;
+const ANY_ACCESS = { access: { section: 'system', level: 'sees', place: 'none' } } as const;
 
 let app: App | undefined;
 

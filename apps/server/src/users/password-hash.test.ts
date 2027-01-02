@@ -33,15 +33,17 @@ test('nobody has any password, and that takes as long as a wrong one', async () 
   expect(await isPasswordOf(undefined, '')).toBe(false);
   const stored = await hashPassword('rms-training');
   const measure = async (of: string | undefined) => {
-    const times: number[] = [];
-    for (let round = 0; round < 5; round += 1) {
-      const start = performance.now();
-      await isPasswordOf(of, 'wrong password');
-      times.push(performance.now() - start);
-    }
-    return Math.min(...times);
+    const start = performance.now();
+    await isPasswordOf(of, 'wrong password');
+    return performance.now() - start;
   };
-  const [nobody, somebody] = [await measure(undefined), await measure(stored)];
+  // In turns, and the fastest counts: other tests may keep the computer busy during any of them. An answer without the work
+  // takes next to nothing, so no number of rounds would let it pass.
+  let [nobody, somebody] = [Infinity, Infinity];
+  for (let round = 0; round < 20 && (round < 3 || nobody <= somebody / 2); round += 1) {
+    nobody = Math.min(nobody, await measure(undefined));
+    somebody = Math.min(somebody, await measure(stored));
+  }
   expect(nobody).toBeGreaterThan(somebody / 2);
 });
 

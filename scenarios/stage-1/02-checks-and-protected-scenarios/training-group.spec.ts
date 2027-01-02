@@ -37,9 +37,20 @@ async function createGroup(system: DevSystem): Promise<Tables> {
   return Object.fromEntries(
     Object.entries(after)
       .filter(([name, rows]) => JSON.stringify(rows) !== JSON.stringify(before[name]))
-      // A password is hashed with a salt of its own and at its own time (ticket 18): only whose it is can be the same.
-      .map(([name, rows]) => [name, name === 'rms.user_passwords' ? rows.map(({ password_hash: _hash, set_at: _at, ...row }) => row) : rows]),
+      .map(([name, rows]) => [name, comparable(name, rows, after)]),
   );
+}
+
+/** What one run of the command cannot have in common with another. */
+function comparable(name: string, rows: readonly Row[], tables: Tables): readonly Row[] {
+  // A password is hashed with a salt of its own and at its own time (ticket 18): only whose it is can be the same.
+  if (name === 'rms.user_passwords') return rows.map(({ password_hash: _hash, set_at: _at, ...row }) => row);
+  // A role has an id of its own (ticket 19): its places are told by whose role it is, and the order must not follow the ids.
+  const inOrder = (all: readonly Row[]) => all.toSorted((one, other) => JSON.stringify(one).localeCompare(JSON.stringify(other)));
+  if (name === 'rms.user_roles') return inOrder(rows.map(({ id: _id, ...row }) => row));
+  if (name !== 'rms.user_role_cities' && name !== 'rms.user_role_venues') return rows;
+  const whose = new Map(tables['rms.user_roles']?.map((role) => [role['id'], role['user_id']]));
+  return inOrder(rows.map(({ role_id: role, ...row }) => ({ ...row, whose: whose.get(role) })));
 }
 
 /** The table named after a term of the glossary, in singular or plural. */
