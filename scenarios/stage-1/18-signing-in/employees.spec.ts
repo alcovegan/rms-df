@@ -20,9 +20,10 @@ test('the list shows everybody by name with position, number, ownership and whet
 
   const users = await access.users(active.token);
   const of = (id: string) => users.find((user) => user['id'] === id);
-  // Ticket 19 adds `role`, which is null for a person without one.
-  const { role, ...listed } = of(none.id) ?? {};
+  // Ticket 19 adds `role`, which is null for a person without one; ticket 20 says `roles`, a list that is empty then.
+  const { role, roles, ...listed } = of(none.id) ?? {};
   expect(role ?? null).toBeNull();
+  expect(roles ?? []).toEqual([]);
   expect(listed).toEqual({ ...none, isOwner: false, access: 'none' });
   expect(of(invited.id)).toMatchObject({ access: 'invited' });
   expect(of(active.id)).toMatchObject({ access: 'active' });

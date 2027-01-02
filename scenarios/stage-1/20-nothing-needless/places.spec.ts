@@ -97,14 +97,18 @@ test('the journal tells a manager here and a buyer there everything of the one v
     if (mappingOf(reply.body)['hasOlder'] !== true) break;
     before = `?before=${String(page.at(-1)?.['id'])}`;
   }
-  const naming = (text: string) => entries.filter((entry) => JSON.stringify(entry).includes(text));
+  const naming = (text: string, all = entries) => all.filter((entry) => JSON.stringify(entry).includes(text));
+  // An entry about an order does not tell its id: it is known by its warehouse and goods.
+  const ordersOf = (site: RoleSite, all = entries) => naming(site.item.name, naming(site.warehouse.name, all)).filter(({ action }) => action === 'purchase_order_recorded');
+  const ofOwner = await access.journal();
+  expect([ordersOf(x, ofOwner).length, ordersOf(z, ofOwner).length], 'the owner reads both orders').toEqual([1, 1]);
   expect(naming(x.countId).length).toBeGreaterThan(0);
-  expect(naming(x.orderId).length).toBeGreaterThan(0);
+  expect(ordersOf(x)).toHaveLength(1);
   expect(naming(z.receiptId).length).toBeGreaterThan(0);
   expect(naming(z.countId)).toEqual([]);
-  expect(naming(z.orderId)).toEqual([]);
+  expect(ordersOf(z)).toEqual([]);
   expect(naming(z.warehouse.name).filter(({ action }) => !String(action).startsWith('goods_receipt'))).toEqual([]);
-  for (const secret of [y.warehouse.name, y.venue.name, y.receiptId, y.countId, y.orderId]) expect.soft(naming(secret), secret).toEqual([]);
+  for (const secret of [y.warehouse.name, y.venue.name, y.receiptId, y.countId]) expect.soft(naming(secret), secret).toEqual([]);
 });
 
 const contentOf = (container: string) => JSON.stringify(Object.entries(readTables(container)).filter(([name]) => !name.endsWith('.till_exchange')));

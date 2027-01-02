@@ -28,7 +28,7 @@ export interface RoleSite {
   readonly item: StockItem;
   /** Counted as it was opened: recording it again changes nothing that a scenario compares. */
   readonly spare: StockItem;
-  /** Sold and never received: below zero. */
+  /** More of it was sold than there was: below zero. */
   readonly lacking: StockItem;
   readonly dish: TradeDish;
   /** Of `item`, some days ago. */
@@ -91,7 +91,8 @@ export async function buildSites(stock: StockSystem): Promise<Sites> {
     const { shop, item, dish } = await simpleShop(venue, day, { price: money.price, dishPrice: money.dishPrice });
     const receiptId = await shop.receive([[item, '11.5', money.price]], minutesTo(shop, `${dayAfter(day, -1)}T14:05:00`));
     const [spare, lacking] = [await shop.goods(), await shop.goods()];
-    await shop.open([[spare, '5', '100']], minutesTo(shop, `${dayAfter(day, -60)}T11:00:00`));
+    // What was never counted is not written off, so there is one of `lacking`, and two are sold.
+    await shop.open([[spare, '5', '100'], [lacking, '1', '100']], minutesTo(shop, `${dayAfter(day, -60)}T11:00:00`));
     const lackingDish = await shop.dish([take(lacking, '1')], { price: '19' });
     const sold = shop.receipt(minutesTo(shop, `${day}T13:00:00`), shop.line(dish, '3'));
     const [shift] = await venue.sell(shop, venue.dayShift(shop, day, [sold]));

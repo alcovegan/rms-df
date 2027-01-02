@@ -61,7 +61,12 @@ test('the owner is advised on the same pages what the others may not be, and has
   await openAs(page, { token: await access.owner() }, stock.system.webUrl);
   await expectSettled(page);
   expect(await navigationNames(page)).toEqual(['Утро', 'Склад', 'Рецептуры', 'Журнал', 'Смены', 'Состояние системы']);
-  await expect(page.getByRole('main')).toContainText(/задайте план/i);
+  // Some venues have a plan, so the whole group is not asked for one: the row of the venue without it is, and its day.
+  const { y, day } = sites;
+  await expect(page.getByRole('main').locator(`a[href="/venues/${y.venue.id}/plan"]`)).toHaveText('Задать план фудкоста');
+  await openPage(page, `${stock.system.webUrl}venues/${y.venue.id}/${day}`);
+  await expectSettled(page);
+  await expect(page.getByRole('main')).toContainText('Задайте план фудкоста');
   await openPage(page, `${stock.system.webUrl}stock?warehouse=${sites.x.office.id}`);
   await expectSettled(page);
   await expect(page.getByRole('main')).toContainText(/введите начальный остаток/i);

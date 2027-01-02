@@ -36,10 +36,11 @@ test('a manager here and a buyer of the city: a receipt goes into both venues, e
   await openAs(page, person, stock.system.webUrl, 'stock/receipt');
   await expectOffers(page, [...own, y.warehouse, y.office], 'receipt');
   const order = page.getByRole('main').getByRole('combobox', { name: 'По заказу' });
+  // The field itself is there also without orders, with «without an order» alone: what is offered is counted.
   await choose(page, x.warehouse);
-  await expect(order).toBeVisible();
+  await expect(order.locator('option').nth(1), 'the order of the own venue').toHaveCount(1);
   await choose(page, y.warehouse);
-  await expect(order).toHaveCount(0);
+  await expect(order.locator('option').nth(1), 'an order that is not seen').toHaveCount(0);
   for (const address of ['stock', 'stock/count', 'stock/opening', 'stock/cooking', 'purchases/order']) {
     // The warehouse of the venue where only a receipt may be recorded has been remembered: here it is as an unknown one.
     await openPage(page, `${stock.system.webUrl}${address}`);
