@@ -39,7 +39,7 @@ test('Vera hires Anna by a link, Anna records a receipt under her name, and a ne
   await main.getByRole('textbox', { name: /имя/i }).fill(name);
   await main.getByRole('textbox', { name: /должность/i }).fill('управляющий');
   await main.getByRole('textbox', { name: /телефон|номер/i }).fill(phone);
-  await main.getByRole('button', { name: /добавить|пригласить|сохранить|записать/i }).tap();
+  await main.getByRole('button', { name: /добавить(?! роль)|пригласить|сохранить|записать/i }).tap();
   const first = await invitationLink();
   // Ticket 19: without a role a person sees only «Вы», and this one is going to work.
   await access.makeOwner(query(access.container, `select user_id from rms.user_access where phone = '${phone}'`));
