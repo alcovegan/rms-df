@@ -26,7 +26,7 @@ const SHORTAGES: ReviewedThings<Shortages, Shortage, SeenShortage, ReviewBody> =
   ask: askShortages,
   pause: pauseOfShortages,
   keyOf,
-  warehousesOf: ({ warehouses }) => warehouses.map(({ cost, ...warehouse }) => ({ ...warehouse, worth: describeWorth(cost) })),
+  warehousesOf: ({ warehouses }) => warehouses.map(({ cost, ...warehouse }) => ({ ...warehouse, venueId: warehouse.venueId, worth: describeWorth(cost) })),
   ofVenues: shortagesOfVenues,
   withoutReviewed: (shortages, { shortages: reviewed }) => withoutReviewed(shortages, reviewed),
   countReviewed: ({ shortages: reviewed }) => reviewed.length,

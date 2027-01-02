@@ -10,7 +10,9 @@ import type { ReviewForm, SeenFacts } from './review-form.ts';
 import type { ReviewPageTexts } from './texts.ts';
 
 /** Everything of one warehouse that nobody has reviewed yet. */
-export interface ReviewedWarehouse<One> extends Place {
+export interface ReviewedWarehouse<One> extends Omit<Place, 'venueId'> {
+  /** Always said, also if it is not known: it decides whether the person may mark something here. */
+  readonly venueId: Place['venueId'];
   /** The sum beside its name. Undefined if nothing there is worth anything. */
   readonly worth: string | undefined;
   readonly items: readonly One[];
