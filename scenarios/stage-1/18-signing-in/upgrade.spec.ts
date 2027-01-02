@@ -1,4 +1,4 @@
-import { Access, linkIn, newPhone, PASSWORD, PURCHASERS_OF_GROUP_C, TRAINING_PASSWORD, tokenOfReply } from '../../support/access.js';
+import { Access, linkIn, newPhone, PASSWORD, ADDED_TO_GROUP_C, ADDITIONS_TO_GROUP_C, TRAINING_PASSWORD, tokenOfReply } from '../../support/access.js';
 import { query, readRows, type Row } from '../../support/database.js';
 import { allowStarts } from '../../support/fixtures.js';
 import { addRows, copyRows, prepareOldDatabase } from '../../support/old-database.js';
@@ -97,9 +97,9 @@ test('everybody of the groups М and С has a number that cannot exist, differen
     expect(exitCode, output).toBe(0);
     const access = new Access(system);
     const people = await trainingPeople(access);
-    // Ticket 19 adds two people to the group С and nobody to М.
-    const added = people.map(({ name }) => name).filter((name) => PURCHASERS_OF_GROUP_C.includes(name));
-    expect(letter === 'C' ? [[], PURCHASERS_OF_GROUP_C] : [[]]).toContainEqual(added.toSorted((one, other) => one.localeCompare(other, 'ru')));
+    // Tickets 19 and 20 add people to the group С and nobody to М.
+    const added = people.map(({ name }) => name).filter((name) => ADDED_TO_GROUP_C.includes(name));
+    expect(letter === 'C' ? ADDITIONS_TO_GROUP_C : [[]]).toContainEqual(added.toSorted((one, other) => one.localeCompare(other, 'ru')));
     expect(people).toHaveLength(count + added.length);
     for (const { name, phone } of people) {
       expect(phone, name).toMatch(TRAINING_NUMBER);

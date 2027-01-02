@@ -45,11 +45,10 @@ test('the first page is the first open one: «Закупки» with a way to «�
     await expect(heading(page, title), person.name).toBeVisible();
     await expect(page, person.name).toHaveURL(`${stock.system.webUrl}${address}`);
   }
-  // Opening «/» with a session does the same, and a press on «Утро» says that it is closed.
+  // Opening «/» with a session does the same. The press on «Утро» that stood here is gone: since ticket 20 an assistant
+  // has no such item, see the scenarios of the navigation there. That a closed address says so is checked below.
   await openAs(page, assistant, stock.system.webUrl);
   await expect(page).toHaveURL(`${stock.system.webUrl}stock`);
-  await page.getByRole('banner').getByRole('link', { name: 'Утро', exact: true }).click();
-  await expect(heading(page, CLOSED)).toBeVisible();
   await openAs(page, world.buyer, stock.system.webUrl);
   await expect(heading(page, 'Закупки')).toBeVisible();
   await page.getByRole('main').getByRole('link', { name: /при[её]мк|принять/i }).first().click();

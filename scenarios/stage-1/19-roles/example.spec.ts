@@ -13,7 +13,6 @@ import { hireWithRole } from '../../support/roles.js';
 import { expectSettled } from '../../support/roles-pages.js';
 import { expect, test } from '../../support/roles-system.js';
 import { leaveSignedOut } from '../../support/sessions.js';
-import { StockPages } from '../../support/stock-pages.js';
 import { ANNA, OLGA, type StockSystem } from '../../support/stock-system.js';
 import { START_TIMEOUT_MS } from '../../support/system.js';
 
@@ -96,8 +95,12 @@ test('Вера gives Дарья the role of the manager of the cafe on Заре�
   await row.getByRole('link', { name: /исправить/i }).or(row.getByRole('button', { name: /исправить/i })).first().tap();
   const main = vera.getByRole('main');
   await expect(main).toContainText('Увидит только свою страницу.');
-  const form = new StockPages(vera, system.webUrl);
-  await form.choose(/роль/i, 'Управляющий');
+  // Since ticket 20 a role is a block of its own, which has to be added first.
+  const addRole = main.getByRole('button', { name: 'Добавить роль' });
+  const roleField = main.getByRole('combobox', { name: /роль/i });
+  await expect(roleField.or(addRole).first()).toBeVisible();
+  if ((await roleField.count()) === 0) await addRole.tap();
+  await roleField.selectOption({ label: 'Управляющий' });
   await main.getByRole('radio', { name: /выбрать/i }).check();
   await main.getByRole('button', { name: /сохранить|записать|исправить/i }).tap();
   await expect(main).toContainText('Выберите хотя бы одно место');
