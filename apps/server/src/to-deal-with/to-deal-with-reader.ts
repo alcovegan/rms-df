@@ -1,4 +1,4 @@
-import { decimal, type Scope } from '@rms/domain';
+import { decimal, isNowhere, overlapOf, type Scope } from '@rms/domain';
 import { and, asc, eq, inArray, lt } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
@@ -31,15 +31,15 @@ export interface ShownBelowZero extends Place, Pick<StockItem, 'name' | 'unit' |
 }
 
 export interface ToDealWith {
-  /** Left out for whoever does not see goods receipts. */
+  /** Left out if the person sees costs and goods receipts together nowhere. */
   readonly priceRises?: ShownRise[];
-  /** Left out for whoever does not see the stock. */
+  /** The same with the stock. */
   readonly belowZero?: ShownBelowZero[];
   readonly unknownDishes: UnknownDishes[];
 }
 
 /** Everything in the scope that is worth a look, read at one moment. */
-export type ReadToDealWith = (view: Pick<View, 'scope' | 'sees'>) => Promise<ToDealWith>;
+export type ReadToDealWith = (view: Pick<View, 'scope' | 'seenIn'>) => Promise<ToDealWith>;
 
 export interface ToDealWithReaderOptions extends Pick<Database, 'inSnapshot'>, VenueClock {}
 
@@ -108,12 +108,13 @@ async function readBelowZero(transaction: NodePgDatabase, scope: Scope): Promise
 }
 
 export function createToDealWithReader({ inSnapshot, ...clock }: ToDealWithReaderOptions): ReadToDealWith {
-  return ({ scope, sees }) =>
+  return ({ scope, seenIn }) =>
     inSnapshot(async (transaction) => {
       const first = await readFirstShown(transaction, clock);
+      const [withReceipts, withStock] = [overlapOf(scope, seenIn('goods_receipts')), overlapOf(scope, seenIn('stock'))];
       return {
-        ...(sees('goods_receipts') && { priceRises: await readRises(transaction, first.moment, scope) }),
-        ...(sees('stock') && { belowZero: await readBelowZero(transaction, scope) }),
+        ...(!isNowhere(withReceipts) && { priceRises: await readRises(transaction, first.moment, withReceipts) }),
+        ...(!isNowhere(withStock) && { belowZero: await readBelowZero(transaction, withStock) }),
         unknownDishes: byMoney(await readUnknownDishes(transaction, first.day, scope), ({ sum }) => sum),
       };
     });

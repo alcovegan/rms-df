@@ -16,8 +16,20 @@ const scopeSchema = z.object({
   venues: placesSchema.describe('By name. Empty for the whole group'),
 });
 const roleNameSchema = z.enum(Object.keys(ROLES) as [Role, ...Role[]]);
+const shownRolesSchema = z.array(scopeSchema.extend({ role: roleNameSchema })).describe('In the order of the table of roles. An owner has one, `owner`');
+const levelsSchema = z.record(z.enum(GROUP_SECTIONS), z.enum(ACCESS_LEVELS));
+const OF_BEFORE = 'Only for a page of the version before, and only with exactly one role. Goes away with the next version';
 const accessSchema = z
-  .object({ role: roleNameSchema, scope: scopeSchema, sections: z.record(z.enum(GROUP_SECTIONS), z.enum(ACCESS_LEVELS)) })
+  .object({
+    roles: shownRolesSchema,
+    everywhere: levelsSchema.describe('What the roles for the whole group give, also for what belongs to no venue'),
+    venues: z
+      .array(z.object({ id: z.uuid(), cityId: z.uuid(), levels: levelsSchema }))
+      .describe('Every venue that a role for some places works in, with the highest level of each section there, `everywhere` included. In every other venue it is `everywhere`'),
+    role: roleNameSchema.optional().describe(OF_BEFORE),
+    scope: scopeSchema.optional().describe(OF_BEFORE),
+    sections: levelsSchema.optional().describe(OF_BEFORE),
+  })
   .nullable()
   .describe('What the person may do and where, as it is right now. Null: no role, so they see nothing but themself');
 
@@ -34,7 +46,7 @@ export const usersSchema = z
         access: z
           .enum(ACCESS_STATES)
           .describe('invited: no password yet, but a link that still works. active: has a password'),
-        role: scopeSchema.extend({ role: roleNameSchema }).nullable().optional().describe('Always there. Null: none. Whoever is no owner sees only the places that are theirs too'),
+        roles: shownRolesSchema.describe('In the order of the table of roles. Empty: none. An owner has one, `owner`. Whoever is no owner sees only the roles that work in their venues, and only these places of them'),
       }),
     ),
   })
@@ -57,14 +69,20 @@ const textSchema = z
 const roleSchema = z
   .object({ role: z.enum(GIVEN_ROLES), wholeGroup: z.boolean(), cityIds: z.array(idSchema), venueIds: z.array(idSchema) })
   .refine(({ wholeGroup, cityIds, venueIds }) => wholeGroup === (cityIds.length + venueIds.length === 0), { error: 'Either the whole group or at least one place' })
-  .nullable()
   .meta({ id: 'GivenRole' })
-  .describe('Null: no role. Otherwise the whole group or at least one city or venue');
+  .describe('For the whole group or at least one city or venue');
+const rolesSchema = z
+  .array(roleSchema)
+  .refine((roles) => new Set(roles.map(({ role }) => role)).size === roles.length, { error: 'A role is given once, with all of its places' })
+  .describe('All of them. Empty: none');
+/** A page of the version before would believe that it has changed something. */
+const roleOfBeforeSchema = z.never().optional().describe('Not taken any more, see `roles`');
 const valuesSchema = z.object({
   name: textSchema,
   position: textSchema,
   phone: enteredPhoneSchema,
-  role: roleSchema.optional().describe('Left out: a new person has none, and one who is there keeps theirs'),
+  roles: rolesSchema.optional().describe('Left out: a new person has none, and one who is there keeps theirs'),
+  role: roleOfBeforeSchema,
 });
 
 export const newPersonSchema = valuesSchema
@@ -74,9 +92,9 @@ export const newPersonSchema = valuesSchema
 export const correctedPersonSchema = valuesSchema
   .extend({
     // Exactly as the server has told it: names from before the rules of today are not changed on the way.
-    seen: z.object({ name: z.string(), position: z.string(), phone: z.string().nullable(), role: roleSchema.optional() }).describe('What the owner has seen before they have typed'),
+    seen: z.object({ name: z.string(), position: z.string(), phone: z.string().nullable(), roles: rolesSchema.optional(), role: roleOfBeforeSchema }).describe('What the owner has seen before they have typed'),
   })
-  .refine(({ role, seen }) => role === undefined || seen.role !== undefined, { error: 'Whoever gives a role has seen the one from before', path: ['seen', 'role'] })
+  .refine(({ roles, seen }) => roles === undefined || seen.roles !== undefined, { error: 'Whoever gives roles has seen those from before', path: ['seen', 'roles'] })
   .meta({ id: 'CorrectedPerson' })
   .transform(({ seen, ...wanted }) => ({ wanted, seen }));
 

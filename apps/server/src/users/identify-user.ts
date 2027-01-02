@@ -1,10 +1,10 @@
-import { type AccessDeclaration, type Grant, type GroupSection, levelOf, mayDo, reaches, type Scope } from '@rms/domain';
+import { type AccessDeclaration, type AccessLevel, type Grant, type GroupSection, levelAt, levelOf, reaches, type Scope, scopeWhere, unionOf } from '@rms/domain';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 import type { RouteAccess } from '../access-declaration.ts';
 import { answerDatabaseFailure, type ApiError } from '../api-errors.ts';
 import { readSessionCookie } from './session-cookie.ts';
-import { grantOf, type PersonWithRole, type Reader } from './stored-role.ts';
+import { grantsOf, type PersonWithRoles, type Reader } from './stored-role.ts';
 
 /** For whom the page believes to act. It proves nothing: whoever is signed in says the cookie. */
 export const USER_HEADER = 'x-rms-user';
@@ -13,12 +13,12 @@ declare module 'fastify' {
   interface FastifyContextConfig {
     /** Works without signing in. Every other route is closed, also one that somebody adds later. */
     readonly isOpen?: true;
-    /** Answers only to an owner, whatever anybody's role allows. */
+    /** Answers only to an owner, whatever anybody's roles allow. */
     readonly isOwnerOnly?: true;
   }
 }
 
-export interface SignedInUser extends PersonWithRole {
+export interface SignedInUser extends PersonWithRoles {
   readonly id: string;
   readonly name: string;
   readonly position: string;
@@ -39,14 +39,19 @@ function refuse(reply: FastifyReply, status: 401 | 403, error: ApiError['error']
   return reply.code(status).header('cache-control', 'no-store').send({ error } satisfies ApiError);
 }
 
+/** Somewhere, also if that is a city in which no venue stands yet. Where it is only matters for what belongs to a venue. */
+function reachesSomewhere(grants: readonly Grant[], { section, level }: { readonly section: GroupSection; readonly level: AccessLevel }): boolean {
+  return grants.some(({ role }) => reaches(levelOf(role, section), level));
+}
+
 /** Which venues it is about is not asked here: what is not in the scope does not exist for the person, and only the handler knows that. */
-function isAllowed(grant: Grant | undefined, { or = [], place, ...declared }: RouteAccess): boolean {
+function isAllowed(grants: readonly Grant[], { or = [], place, ...declared }: RouteAccess): boolean {
   if (place === 'none') return true;
-  if (!grant) return false;
   return [declared, ...or].some(({ section, level }: AccessDeclaration) => {
     if (section === 'system') return false;
-    // What is common is seen by everybody who has the section. Whoever changes it changes it for all venues.
-    return place === 'group' && level !== 'sees' ? mayDo(grant, { section, level, place: null }) : reaches(levelOf(grant.role, section), level);
+    // What is common is seen by everybody who has the section. Whoever changes it changes it for all venues, so one and the same
+    // role has to allow it and to work for the whole group.
+    return place === 'group' && level !== 'sees' ? reaches(levelAt(grants, section, null), level) : reachesSomewhere(grants, { section, level });
   });
 }
 
@@ -66,7 +71,7 @@ export function identifyUsers(app: Pick<FastifyInstance, 'addHook'>, findSession
       const named = request.headers[USER_HEADER];
       if (named !== undefined && String(named).toLowerCase() !== user.id) return refuse(reply, 401, 'user_changed');
       if (config.isOwnerOnly && !user.isOwner) return refuse(reply, 403, 'owner_only');
-      if (!isAllowed(grantOf(user), config.access)) return refuse(reply, 403, 'not_allowed');
+      if (!isAllowed(grantsOf(user), config.access)) return refuse(reply, 403, 'not_allowed');
       identified.set(request, user);
     } catch (error) {
       return answerDatabaseFailure(request, reply, error);
@@ -80,38 +85,65 @@ export function identifyUsers(app: Pick<FastifyInstance, 'addHook'>, findSession
   });
 }
 
-/** Who has sent the request. Only for routes that are not open. */
-export function userOf(request: FastifyRequest): SignedInUser {
+function personOf(request: FastifyRequest): SignedInUser {
   const user = identified.get(request);
   if (!user) throw new Error(`${request.method} ${request.url} does not know its user`);
   return user;
 }
 
-function grantOfRequest(request: FastifyRequest): Grant {
-  const grant = grantOf(userOf(request));
-  if (!grant) throw new Error(`${request.method} ${request.url} asks for the scope of somebody without a role`);
-  return grant;
+/** Who has sent the request. Only for routes that are not open. What they may do is asked with the functions below, never of their roles. */
+export function userOf(request: FastifyRequest): Pick<SignedInUser, 'id'> {
+  return personOf(request);
 }
 
-/** For which venues a request may be answered. Every route with `place: 'venues'` has to ask for it and to hand it on. */
-export function scopeOf(request: FastifyRequest): Scope {
-  const { scope } = grantOfRequest(request);
-  scoped.add(request);
-  return scope;
-}
-
-/** Whether the person sees another section than the one of the address: parts of an answer belong to it. */
-export function sees(request: FastifyRequest, section: GroupSection): boolean {
-  return reaches(levelOf(grantOfRequest(request).role, section), 'sees');
-}
-
-/** Everything about the person that decides what an answer has in it. */
+/** The person, and what decides place by place what an answer about venues has in it. */
 export interface View extends Reader {
-  readonly sees: (section: GroupSection) => boolean;
+  /** Where they may do what the address declares. Nothing outside of it is found. */
+  readonly scope: Scope;
+  /**
+   * Where they see this section, for a part of an answer that belongs to another one than the address. It may be larger than `scope`:
+   * another role gives it. So what was not already looked up in `scope` has to be in both, see `overlapOf`.
+   */
+  readonly seenIn: (section: GroupSection) => Scope;
+  /** `place`: a venue, or null for what belongs to none. */
+  readonly levelAt: (section: GroupSection, place: string | null) => AccessLevel;
 }
 
-/** Like `scopeOf`, for an answer whose parts belong to several sections. */
+/** For an answer whose parts belong to several sections. Whether the person sees one of them «somewhere» it does not tell: their roles do not mix. */
 export function viewOf(request: FastifyRequest): View {
-  const { id: userId, isOwner } = userOf(request);
-  return { userId, isOwner, scope: scopeOf(request), sees: (section) => sees(request, section) };
+  const person = personOf(request);
+  const grants = grantsOf(person);
+  const { section: declared, level: needed, or = [] } = request.routeOptions.config.access;
+  const scopes = [{ section: declared, level: needed }, ...or].flatMap(({ section, level }) => (section === 'system' ? [] : [scopeWhere(grants, section, level)]));
+  scoped.add(request);
+  return {
+    userId: person.id,
+    isOwner: person.isOwner,
+    scope: unionOf(scopes),
+    seenIn: (section) => scopeWhere(grants, section, 'sees'),
+    levelAt: (section, place) => levelAt(grants, section, place),
+  };
+}
+
+/**
+ * For which venues a request may be answered: where the person reaches the section and the level that the address declares. Every
+ * route with `place: 'venues'` has to ask for it, or for the whole view, and to hand it on.
+ */
+export function scopeOf(request: FastifyRequest): Scope {
+  return viewOf(request).scope;
+}
+
+/** A request to an address with this place. An ordinary one does not say it, so it is none of these to the compiler. */
+export type RequestAbout<Place extends RouteAccess['place']> = FastifyRequest & { readonly routeOptions: { readonly config: { readonly access: { readonly place: Place } } } };
+
+export function isAbout<Place extends RouteAccess['place']>(request: FastifyRequest, place: Place): request is RequestAbout<Place> {
+  return request.routeOptions.config.access.place === place;
+}
+
+/**
+ * Whether the person sees another section than the one of the address. Only for what the whole group has in common: an address with
+ * data of venues cannot ask this, there it would mix the level of one role with the place of another.
+ */
+export function seesCommon(request: RequestAbout<'group'>, section: GroupSection): boolean {
+  return reachesSomewhere(grantsOf(personOf(request)), { section, level: 'sees' });
 }

@@ -1,11 +1,12 @@
-import type { FastifyInstance } from 'fastify';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { GROUP_SECTIONS } from '@rms/domain';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { afterEach, describe, expect, expectTypeOf, test, vi } from 'vitest';
 import { z } from 'zod';
 
 import type { App, KitchenOptions, StockOptions } from '../app.ts';
 import { buildWholeApp } from '../test-support/whole-app.ts';
-import type { SoldDish } from '../sales/shift-details.ts';
-import { scopeOf, type SignedInUser, viewOf } from './identify-user.ts';
+import { type SoldDish, withoutCosts } from '../sales/shift-details.ts';
+import { type RequestAbout, scopeOf, seesCommon, type SignedInUser, userOf, type View } from './identify-user.ts';
 import type { StoredRole } from './stored-role.ts';
 import { cookieOf } from './test-support/signed-in.ts';
 import { createToken } from './token.ts';
@@ -13,8 +14,9 @@ import { createToken } from './token.ts';
 const [RIVER, STATION] = ['019b7000-0000-7000-8000-000000010305', '019b7000-0000-7000-8000-000000010301'];
 const ID = '4b3f5a52-61a7-4c55-9d5e-0c3c0f1f2a10';
 const SESSION = createToken();
-const MANAGER: StoredRole = { role: 'manager', wholeGroup: false, cities: [], venues: [{ id: RIVER, name: 'Самовар на Заречной' }], worksIn: [RIVER] };
-const as = (role: StoredRole | null | undefined, changes: Partial<SignedInUser> = {}): SignedInUser => ({ id: ID, name: 'Дарья', position: 'повар', phone: null, isOwner: false, ...(role !== undefined && { role }), ...changes });
+const [RIVER_CITY, FOREST_CITY] = ['019b7000-0000-7000-8000-000000010002', '019b7000-0000-7000-8000-000000010001'];
+const MANAGER: StoredRole = { role: 'manager', wholeGroup: false, cities: [], venues: [{ id: RIVER, name: 'Самовар на Заречной' }], worksIn: [{ id: RIVER, cityId: RIVER_CITY }] };
+const as = (role: StoredRole | readonly StoredRole[] | undefined, changes: Partial<SignedInUser> = {}): SignedInUser => ({ id: ID, name: 'Дарья', position: 'повар', phone: null, isOwner: false, ...(role !== undefined && { roles: [role].flat() as StoredRole[] }), ...changes });
 
 const notExpected = () => Promise.reject(new Error('The test does not expect this question'));
 const KITCHEN: KitchenOptions = { readPreparations: notExpected, recordRecipe: notExpected, recordCooking: notExpected, correctPrices: notExpected, readDocument: notExpected };
@@ -48,7 +50,7 @@ describe('a route about venues that has not asked for the scope', () => {
   };
 
   test.each(['object', 'text', 'nothing', 'sent'])('fails instead of answering with everything: %s', async (what) => {
-    for (const user of [as(MANAGER), as(null, { isOwner: true })]) {
+    for (const user of [as(MANAGER), as([], { isOwner: true })]) {
       const server = await start(user);
       add(server);
       expect(await ask(server, `/api/later/${what}`)).toEqual({ status: 500, body: { error: 'internal_error' } });
@@ -71,7 +73,7 @@ test.each([
   ['a place for the system', { section: 'system', level: 'sees', place: 'group' }, /"system" has no place/],
   ['one more section that is unknown', { section: 'stock', level: 'sees', or: [{ section: 'warehouse', level: 'sees' }], place: 'venues' }, /unknown section "warehouse"/],
 ])('a server with a route that declares %s does not start', async (_what, access, reason) => {
-  const server = await start(as(null));
+  const server = await start(as([]));
   expect(() => server.get('/api/later', { config: { access: access as never } }, () => 'later')).toThrow(reason);
 });
 
@@ -83,15 +85,15 @@ describe('what comes first', () => {
   });
 
   test('being no owner, before the role is looked at', async () => {
-    for (const role of [null, undefined, MANAGER]) expect(await ask(await start(as(role)), '/api/users', 'POST', {})).toEqual({ status: 403, body: { error: 'owner_only' } });
+    for (const role of [[], undefined, MANAGER]) expect(await ask(await start(as(role)), '/api/users', 'POST', {})).toEqual({ status: 403, body: { error: 'owner_only' } });
   });
 });
 
 test('a role counts from the next request on, also none', async () => {
-  const roles: (StoredRole | null)[] = [MANAGER, { ...MANAGER, role: 'buyer' }, null, MANAGER];
+  const roles: (StoredRole | StoredRole[])[] = [MANAGER, { ...MANAGER, role: 'buyer' }, [], [{ ...MANAGER, role: 'buyer' }, MANAGER]];
   const findSession = vi.fn<(token: string) => Promise<SignedInUser>>();
   for (const role of roles) findSession.mockResolvedValueOnce(as(role));
-  const server = await start(as(null), { people: { findSession }, stock: { reader: { readWarehouses: async () => [], readStock: async () => [], readStockItems: async () => [], readAuditLog: async () => [] } } });
+  const server = await start(as([]), { people: { findSession }, stock: { reader: { readWarehouses: async () => [], readStock: async () => [], readStockItems: async () => [], readAuditLog: async () => [] } } });
   const answers: number[] = [];
   for (const _role of roles) answers.push((await ask(server, `/api/warehouses/${ID}/stock`)).status);
   expect(answers).toEqual([200, 403, 403, 200]);
@@ -103,28 +105,57 @@ test('the scope is every venue that the role works in now, and everything for th
     scopes.push(reader.scope);
     return [];
   };
-  const inCity = { ...MANAGER, venues: [], cities: [{ id: ID, name: 'Лесногорье' }], worksIn: [STATION, RIVER] };
+  const inCity = { ...MANAGER, venues: [], cities: [{ id: FOREST_CITY, name: 'Лесногорье' }], worksIn: [STATION, RIVER].map((id) => ({ id, cityId: FOREST_CITY })) };
   for (const user of [as(MANAGER), as(inCity), as({ ...MANAGER, worksIn: [] }), as({ ...MANAGER, wholeGroup: true, venues: [], worksIn: [] }), as(MANAGER, { isOwner: true })]) await ask(await start(user, { stock: { readUsers } }), '/api/users');
   expect(scopes).toEqual([new Set([RIVER]), new Set([STATION, RIVER]), new Set(), 'group', 'group']);
 });
 
-describe('what the session says about the role', () => {
-  const accessOf = async (user: SignedInUser) => (await ask(await start(user), '/api/session')).body as { user: { access: unknown } };
+describe('what the session says about the roles', () => {
+  const accessOf = async (user: SignedInUser) => z.object({ user: z.object({ access: accessSchema.nullable() }) }).parse((await ask(await start(user), '/api/session')).body).user.access;
+  const levelsSchema = z.record(z.string(), z.string());
+  const accessSchema = z.looseObject({ roles: z.array(z.looseObject({ role: z.string() })), everywhere: levelsSchema, venues: z.array(z.object({ id: z.string(), cityId: z.string(), levels: levelsSchema })) });
+  const BUYER: StoredRole = { role: 'buyer', wholeGroup: false, cities: [{ id: FOREST_CITY, name: 'Лесногорье' }], venues: [], worksIn: [{ id: STATION, cityId: FOREST_CITY }] };
 
   test('nothing without one', async () => {
-    for (const role of [null, undefined]) expect((await accessOf(as(role))).user.access).toBeNull();
+    for (const roles of [[], undefined]) expect(await accessOf(as(roles))).toBeNull();
   });
 
-  test('what it allows and where it was given for, and nothing of how the server knows that', async () => {
-    const { user } = await accessOf(as(MANAGER));
-    expect(user).toMatchObject({ isOwner: false, access: { role: 'manager', scope: { wholeGroup: false, cities: [], venues: [{ id: RIVER, name: 'Самовар на Заречной' }] }, sections: { stock: 'decides', purchase_orders: 'decides_within', cost: 'sees', group_structure: 'none' } } });
-    expect(JSON.stringify(user)).not.toMatch(/worksIn|"system"/);
+  test('each with its places, and every venue with what is allowed there', async () => {
+    const access = await accessOf(as([MANAGER, BUYER]));
+    expect(access?.roles).toEqual([
+      { role: 'buyer', wholeGroup: false, cities: BUYER.cities, venues: [] },
+      { role: 'manager', wholeGroup: false, cities: [], venues: MANAGER.venues },
+    ]);
+    expect(access?.venues).toMatchObject([
+      { id: STATION, cityId: FOREST_CITY, levels: { stock: 'none', goods_receipts: 'decides', cost: 'none', suppliers: 'sees' } },
+      { id: RIVER, cityId: RIVER_CITY, levels: { stock: 'decides', goods_receipts: 'decides', purchase_orders: 'decides_within', cost: 'sees' } },
+    ]);
+    for (const levels of [access?.everywhere, ...(access?.venues.map((venue) => venue.levels) ?? [])]) expect(Object.keys(levels ?? {})).toEqual([...GROUP_SECTIONS]);
+    expect(Object.values(access?.everywhere ?? {}).filter((level) => level !== 'none')).toEqual([]);
+    expect(JSON.stringify(access)).not.toMatch(/worksIn|"system"/);
   });
 
-  test('an owner decides, also with a role from before', async () => {
-    for (const role of [undefined, null, MANAGER]) {
-      expect((await accessOf(as(role, { isOwner: true }))).user.access).toMatchObject({ role: 'owner', scope: { wholeGroup: true, cities: [], venues: [] }, sections: { group_structure: 'decides', cost: 'sees' } });
+  test('in one venue the highest level, and the roles for the whole group count there too', async () => {
+    const access = await accessOf(as([{ ...MANAGER, role: 'assistant_manager' }, { ...MANAGER, role: 'brand_manager', wholeGroup: true, venues: [], worksIn: [] }]));
+    expect(access?.everywhere).toMatchObject({ sale_prices: 'decides', stock: 'none', cost: 'sees' });
+    expect(access?.venues).toMatchObject([{ id: RIVER, levels: { sale_prices: 'decides', stock: 'proposes', cost: 'sees' } }]);
+  });
+
+  test('roles for the whole group alone need no list of venues', async () => {
+    expect(await accessOf(as({ ...MANAGER, role: 'chef', wholeGroup: true, venues: [], worksIn: [] }))).toMatchObject({ everywhere: { recipes: 'decides' }, venues: [] });
+  });
+
+  test('an owner decides, also with roles from before', async () => {
+    for (const roles of [undefined, [], [MANAGER, BUYER]]) {
+      expect(await accessOf(as(roles, { isOwner: true }))).toMatchObject({ roles: [{ role: 'owner', wholeGroup: true, cities: [], venues: [] }], everywhere: { group_structure: 'decides', cost: 'sees' }, venues: [] });
     }
+  });
+
+  test('a page of the version before finds what it reads, as long as there is one role', async () => {
+    expect(await accessOf(as(MANAGER))).toMatchObject({ role: 'manager', scope: { wholeGroup: false, cities: [], venues: MANAGER.venues }, sections: { stock: 'decides', purchase_orders: 'decides_within', cost: 'sees', group_structure: 'none' } });
+    expect(await accessOf(as([MANAGER], { isOwner: true }))).toMatchObject({ role: 'owner', scope: { wholeGroup: true }, sections: { group_structure: 'decides' } });
+    const several = await accessOf(as([MANAGER, BUYER]));
+    for (const field of ['role', 'scope', 'sections']) expect(several).not.toHaveProperty(field);
   });
 });
 
@@ -132,40 +163,46 @@ describe('parts of an answer that belong to another section', () => {
   const ROW = { stockItemId: ID, name: 'Курица', unit: 'kg', quantity: '14.5', cost: '5120', averagePrice: '353.10' } as const;
   const LINE = { stockItemId: ID, quantity: '1', price: '360' };
 
-  test.each(['recorded', 'repeated'] as const)('a buyer who has received goods is not told how much there is, a manager is: %s', async (state) => {
-    const stock = {
-      recordDocument: async () => ({ state, items: [ROW] }),
-      kitchen: { ...KITCHEN, correctPrices: async () => ({ state, items: [{ ...ROW, averagePriceBefore: '340.00' }] }) },
-    };
+  test.each(['recorded', 'repeated'] as const)('what a receipt has left in the stock is told only if the store tells it: %s', async (state) => {
     const sendings = [
       ['/api/goods-receipts', { id: ID, warehouseId: RIVER, happenedAt: '2026-12-25T09:00:00.000Z', lines: [LINE] }],
       [`/api/goods-receipts/${ID}/corrections`, { id: ID, version: 1, prices: [{ lineNumber: 1, price: '1' }] }],
     ] as const;
     for (const [url, body] of sendings) {
-      const answer = (role: StoredRole['role']) => start(as({ ...MANAGER, role }), { stock }).then((server) => ask(server, url, 'POST', body));
-      expect((await answer('buyer')).body).toEqual({ id: ID });
-      expect((await answer('manager')).body).toMatchObject({ id: ID, items: [ROW] });
+      const answer = async (items: object) => ask(await start(as(MANAGER), { stock: { recordDocument: async () => ({ state, ...items }), kitchen: { ...KITCHEN, correctPrices: async () => ({ state, ...items }) } } }), url, 'POST', body);
+      expect((await answer({})).body).toEqual({ id: ID });
+      expect((await answer({ items: [{ ...ROW, averagePriceBefore: '340.00' }] })).body).toMatchObject({ id: ID, items: [ROW] });
     }
   });
 
-  const SHIFT = { id: ID, number: 7, accountingDay: '2026-12-25', openedAt: '2026-12-25T07:00:00.000Z', closedAt: null, receiptCount: 1, total: '450', costing: { state: 'calculated', cost: '61.97', foodCost: '13.8', revenueWithoutCost: '0' } } as const;
-  const DISH: SoldDish = { dishCode: '00012', dishName: 'Цезарь', dish: null, quantity: '1', sum: '450', cost: null, foodCost: null, problem: 'no_price_yet', missing: [{ stockItemId: ID, name: 'Соус' }] };
-  const DETAILS = { ...SHIFT, pointOfSale: null, dishes: [DISH], taken: [{ stockItemId: ID, name: 'Курица', unit: 'kg', kind: 'goods', quantity: '0.15', cost: '61.97' } as const], versions: [] };
-  const shifts = { shifts: { readShifts: async () => ({ lastSuccessAt: undefined, shifts: [SHIFT] }), readExchangeReport: () => ({ state: 'waiting', lastSuccessAt: undefined, nextAttemptAt: null }) as const }, shift: { readShift: async () => DETAILS } };
-
-  test('an assistant sees a shift without anything about costs, not even that there is something', async () => {
-    const server = await start(as({ ...MANAGER, role: 'assistant_manager' }), shifts);
-    const { costing: _costing, ...shift } = SHIFT;
-    expect((await ask(server, '/api/shifts')).body).toMatchObject({ shifts: [shift] });
-    const { dishCode, dishName, dish, quantity, sum } = DISH;
-    expect((await ask(server, `/api/shifts/${ID}`)).body).toEqual({ ...shift, pointOfSale: null, versions: [], dishes: [{ dishCode, dishName, dish, quantity, sum }], taken: [{ stockItemId: ID, name: 'Курица', unit: 'kg', kind: 'goods', quantity: '0.15' }] });
-    for (const url of ['/api/shifts', `/api/shifts/${ID}`]) expect(JSON.stringify((await ask(server, url)).body)).not.toMatch(/cost|problem|missing|61\.97/i);
+  test('of two shifts in one list only one may have costs', async () => {
+    const shift = { id: ID, number: 7, accountingDay: '2026-12-25', openedAt: '2026-12-25T07:00:00.000Z', closedAt: null, receiptCount: 1, total: '450' };
+    const shifts = [{ ...shift, costing: { state: 'calculated', cost: '61.97', foodCost: '13.8', revenueWithoutCost: '0' } } as const, shift];
+    const server = await start(as(MANAGER), { shifts: { readShifts: async () => ({ lastSuccessAt: undefined, shifts }), readExchangeReport: () => ({ state: 'waiting', lastSuccessAt: undefined, nextAttemptAt: null }) } });
+    expect((await ask(server, '/api/shifts')).body).toMatchObject({ shifts: [{ costing: { cost: '61.97' } }, {}] });
+    expect(JSON.stringify(((await ask(server, '/api/shifts')).body as { shifts: unknown[] }).shifts[1])).not.toContain('cost');
   });
 
-  test('a manager sees all of it', async () => {
-    const server = await start(as(MANAGER), shifts);
-    expect((await ask(server, '/api/shifts')).body).toMatchObject({ shifts: [SHIFT] });
-    expect((await ask(server, `/api/shifts/${ID}`)).body).toEqual(DETAILS);
+  test('a shift without costs says nothing of them, not even that there is something', async () => {
+    const dish: SoldDish = { dishCode: '00012', dishName: 'Цезарь', dish: null, quantity: '1', sum: '450', cost: null, foodCost: null, problem: 'no_price_yet', missing: [{ stockItemId: ID, name: 'Соус' }] };
+    const taken = { stockItemId: ID, name: 'Курица', unit: 'kg', kind: 'goods', quantity: '0.15', cost: '61.97' } as const;
+    const details = { id: ID, costing: { cost: '61.97' }, dishes: [dish], taken: [taken] };
+    expect(withoutCosts(details)).toEqual({ id: ID, dishes: [{ dishCode: '00012', dishName: 'Цезарь', dish: null, quantity: '1', sum: '450' }], taken: [{ stockItemId: ID, name: 'Курица', unit: 'kg', kind: 'goods', quantity: '0.15' }] });
+  });
+
+  test('every warehouse says what may be done just there', async () => {
+    const readWarehouses = async () => [{ id: STATION, name: 'Склад на Вокзальной', venueId: STATION, venueName: null }, { id: RIVER, name: 'Склад на Заречной', venueId: RIVER, venueName: null }, { id: ID, name: 'Общий', venueId: null, venueName: null }];
+    const reader = { readWarehouses, readStock: notExpected, readStockItems: notExpected, readAuditLog: notExpected };
+    const buyer: StoredRole = { role: 'buyer', wholeGroup: false, cities: [], venues: [], worksIn: [{ id: STATION, cityId: FOREST_CITY }] };
+    const accountant: StoredRole = { role: 'accountant', wholeGroup: true, cities: [], venues: [], worksIn: [] };
+    const levels = (stock: string, goods_receipts: string, purchase_orders: string) => ({ levels: { stock, goods_receipts, purchase_orders } });
+    expect((await ask(await start(as([MANAGER, buyer, accountant]), { stock: { reader } }), '/api/warehouses')).body).toMatchObject({
+      warehouses: [
+        { venueId: STATION, ...levels('sees', 'decides', 'sees') },
+        { venueId: RIVER, ...levels('decides', 'decides', 'decides_within') },
+        { venueId: null, ...levels('sees', 'sees', 'sees') },
+      ],
+    });
   });
 
   test.each([
@@ -179,11 +216,18 @@ describe('parts of an answer that belong to another section', () => {
   });
 });
 
-test('a view says which sections are seen', async () => {
-  const server = await start(as({ ...MANAGER, role: 'buyer' }));
-  server.get('/api/later', { config: { access: { section: 'suppliers', level: 'sees', place: 'group' } } }, (request) => {
-    const { sees, userId, isOwner } = viewOf(request);
-    return { seen: (['goods_receipts', 'suppliers', 'stock', 'purchase_orders'] as const).filter(sees), userId, isOwner };
+describe('whether somebody sees a section «somewhere»', () => {
+  test('cannot be asked on an address with data of venues: that does not even compile', () => {
+    expectTypeOf<FastifyRequest>().not.toExtend<RequestAbout<'group'>>();
+    expectTypeOf<RequestAbout<'venues'>>().not.toExtend<RequestAbout<'group'>>();
+    expectTypeOf(seesCommon).parameter(0).toEqualTypeOf<RequestAbout<'group'>>();
+    expectTypeOf<View>().not.toHaveProperty('sees');
+    expectTypeOf(userOf).returns.toEqualTypeOf<Pick<SignedInUser, 'id'>>();
   });
-  expect((await ask(server, '/api/later')).body).toEqual({ seen: ['goods_receipts', 'suppliers'], userId: ID, isOwner: false });
+
+  test('a common thing is seen with any of the roles', async () => {
+    const readDishes = async () => ({ today: '2026-12-25', dishes: [{ id: ID, name: 'Цезарь', brandName: 'Самовар', price: '450', recipes: [] }] });
+    const server = await start(as([{ ...MANAGER, role: 'purchasing_manager' }, { ...MANAGER, role: 'accountant', worksIn: [] }]), { menu: { readDishes } });
+    expect((await ask(server, '/api/dishes')).body).toMatchObject({ dishes: [{ price: '450', recipes: [] }] });
+  });
 });

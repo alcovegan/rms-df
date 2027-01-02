@@ -3,14 +3,14 @@ import { and, eq, gt, lte, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { type Database, readClock } from '../database/database.ts';
-import { signInFailures, userAccess, userPasswords, userRoles, users, userSessions } from '../database/schema.ts';
+import { signInFailures, userAccess, userPasswords, users, userSessions } from '../database/schema.ts';
 import { waitForAttemptsOf, waitForPeople } from '../database/turns.ts';
 import { type Attempt, judgeAttempt } from './guessing.ts';
 import type { SignedInUser } from './identify-user.ts';
 import { isPasswordOf } from './password-hash.ts';
 import { BUSY_RETRY_SECONDS, type InTurn, TooBusyError } from './password-queue.ts';
 import { SESSION_DAYS } from './session-cookie.ts';
-import { selectRole } from './stored-role.ts';
+import { selectRoles } from './stored-role.ts';
 import { createToken, hashToken, isToken } from './token.ts';
 
 /** Somebody could try one number after the other. Beyond that the oldest are forgotten: nobody gains a guess by that, it takes longer than the longest wait. */
@@ -50,7 +50,7 @@ const SIGNED_IN = {
   position: users.position,
   phone: userAccess.phone,
   isOwner: sql<boolean>`coalesce(${userAccess.isOwner}, false)`,
-  role: selectRole('group'),
+  roles: selectRoles(users.id, 'group'),
 };
 
 export async function findSignedIn(database: NodePgDatabase, userId: string): Promise<SignedInUser | undefined> {
@@ -58,7 +58,6 @@ export async function findSignedIn(database: NodePgDatabase, userId: string): Pr
     .select(SIGNED_IN)
     .from(users)
     .leftJoin(userAccess, eq(userAccess.userId, users.id))
-    .leftJoin(userRoles, eq(userRoles.userId, users.id))
     .where(eq(users.id, userId));
   return user;
 }
@@ -144,7 +143,6 @@ export function createSessionStore({ api, inShortTransaction, inTurn }: SessionS
         .from(userSessions)
         .innerJoin(users, eq(users.id, userSessions.userId))
         .leftJoin(userAccess, eq(userAccess.userId, users.id))
-        .leftJoin(userRoles, eq(userRoles.userId, users.id))
         .where(and(eq(userSessions.tokenHash, hashToken(token)), gt(userSessions.expiresAt, sql`clock_timestamp()`)));
       return user;
     },

@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 import { addQuestion } from '../question-route.ts';
 import { exactNumberSchema } from '../stock/stock-schemas.ts';
-import { sees } from '../users/identify-user.ts';
+import { seesCommon } from '../users/identify-user.ts';
 import type { ReadDishes } from './dish-reader.ts';
 import { shownRecipeSchema } from './recipe-schema.ts';
 
@@ -34,7 +34,7 @@ export const dishesRoute: FastifyPluginAsync<DishesRouteOptions> = async (app, {
     answer: dishesSchema,
     read: async (request) => {
       const { today, dishes } = await readDishes();
-      const [seesPrices, seesRecipes] = [sees(request, 'sale_prices'), sees(request, 'recipes')];
+      const [seesPrices, seesRecipes] = [seesCommon(request, 'sale_prices'), seesCommon(request, 'recipes')];
       return { today, dishes: dishes.map(({ price, recipes, ...dish }) => ({ ...dish, ...(seesPrices && { price }), ...(seesRecipes && { recipes }) })) };
     },
   });

@@ -17,6 +17,8 @@ const DARIA = '019b7000-0000-7000-8000-000000010503';
 const YEGOR = '019b7000-0000-7000-8000-000000010504';
 const ZOYA = '019b7000-0000-7000-8000-000000010505';
 const IGOR = '019b7000-0000-7000-8000-000000010506';
+/** Two roles: runs one venue and buys for the whole city. */
+const NINA = '019b7000-0000-7000-8000-000000010507';
 const FIRST_VENUE = '019b7000-0000-7000-8000-000000010301';
 const RIVER_VENUE = '019b7000-0000-7000-8000-000000010305';
 const VENUE_WITH_BAR = '019b7000-0000-7000-8000-000000010302';
@@ -74,6 +76,7 @@ export const groupC: TrainingGroup = {
     { id: YEGOR, name: 'Егор Белов', position: 'помощник управляющего' },
     { id: ZOYA, name: 'Зоя Орлова', position: 'менеджер по закупкам' },
     { id: IGOR, name: 'Игорь Лапин', position: 'закупщик' },
+    { id: NINA, name: 'Нина Ершова', position: 'управляющий и закупщик' },
   ],
   access: [
     { userId: OWNER, phone: '+70000000201', isOwner: true },
@@ -82,6 +85,7 @@ export const groupC: TrainingGroup = {
     { userId: YEGOR, phone: '+70000000204' },
     { userId: ZOYA, phone: '+70000000205' },
     { userId: IGOR, phone: '+70000000206' },
+    { userId: NINA, phone: '+70000000207' },
   ],
   roles: [
     { userId: GLEB, role: 'manager', cities: [FOREST_CITY] },
@@ -89,6 +93,8 @@ export const groupC: TrainingGroup = {
     { userId: YEGOR, role: 'assistant_manager', venueIds: [FIRST_VENUE] },
     { userId: ZOYA, role: 'purchasing_manager', cities: [FOREST_CITY] },
     { userId: IGOR, role: 'buyer', cities: [FOREST_CITY] },
+    { userId: NINA, role: 'manager', venueIds: [FIRST_VENUE] },
+    { userId: NINA, role: 'buyer', cities: [FOREST_CITY] },
   ],
   ...goods,
   // Every venue sells, so that there is a city to compare another one with. A venue with a bar sells from its kitchen: the dishes are

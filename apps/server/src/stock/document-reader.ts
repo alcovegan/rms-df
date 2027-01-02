@@ -30,15 +30,14 @@ export interface ShownDocument {
   readonly lines: (ShownAmount & { readonly lineNumber: number; readonly price?: string })[];
 }
 
-/** Undefined if there is no such document for whoever asks: a goods receipt belongs to another section than the others. */
-export type ReadDocument = (id: string, view: Pick<View, 'scope' | 'sees'>) => Promise<ShownDocument | undefined>;
+/** Undefined if there is no such document for whoever asks: a goods receipt belongs to another section than the others, and so it may be seen elsewhere. */
+export type ReadDocument = (id: string, view: Pick<View, 'seenIn'>) => Promise<ShownDocument | undefined>;
 
 export function createDocumentReader({ api }: Pick<Database, 'api'>): ReadDocument {
-  return async (id, { scope, sees }) => {
+  return async (id, { seenIn }) => {
     // Without a transaction: a version never changes.
     const version = await readLastVersion(api, id);
-    if (!version || !sees(sectionOfDocument(version.kind))) return undefined;
-    if (!(await mayUseWarehouse(api, version.warehouseId, scope))) return undefined;
+    if (!version || !(await mayUseWarehouse(api, version.warehouseId, seenIn(sectionOfDocument(version.kind))))) return undefined;
     const made = version.kind === 'cooking' ? version : undefined;
     const itemIds = version.lines.map(({ stockItemId }) => stockItemId);
     const [items, [recorded]] = await Promise.all([

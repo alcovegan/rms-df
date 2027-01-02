@@ -1,20 +1,20 @@
 import { and, asc, eq, sql } from 'drizzle-orm';
 
 import type { Database } from '../database/database.ts';
-import { userAccess, userInvitations, userPasswords, userRoles, users } from '../database/schema.ts';
+import { userAccess, userInvitations, userPasswords, users } from '../database/schema.ts';
 import type { SignedInUser } from './identify-user.ts';
-import { personSeenBy, type Reader, selectRole, type ShownRole, showRole, type StoredRole } from './stored-role.ts';
+import { personSeenBy, type Reader, selectRoles, type ShownRole, showRoles, type StoredRole } from './stored-role.ts';
 
 export const ACCESS_STATES = ['none', 'invited', 'active'] as const;
 
-export interface ListedUser extends Omit<SignedInUser, 'role'> {
+export interface ListedUser extends Omit<SignedInUser, 'roles'> {
   /** `invited`: no password yet, but a link that still works. */
   readonly access: (typeof ACCESS_STATES)[number];
-  /** The server always tells it. Null: none. */
-  readonly role?: ShownRole | null;
+  /** In the order of the table of roles. Empty: none. */
+  readonly roles: ShownRole[];
 }
 
-/** Everybody whom the reader sees, by name, and of their places only those that the reader sees too. */
+/** Everybody whom the reader sees, by name, and of their roles only those that work where the reader sees them, with these places alone. */
 export type ReadUsers = (reader: Reader) => Promise<ListedUser[]>;
 
 export function createUserReader({ api }: Pick<Database, 'api'>): ReadUsers {
@@ -32,15 +32,14 @@ export function createUserReader({ api }: Pick<Database, 'api'>): ReadUsers {
         phone: userAccess.phone,
         isOwner: sql<boolean>`coalesce(${userAccess.isOwner}, false)`,
         access: sql<ListedUser['access']>`case when ${userPasswords.userId} is not null then 'active' when ${isInvited} then 'invited' else 'none' end`,
-        // One's own places are one's own, also a city in which no venue stands yet.
-        role: sql<StoredRole | null>`case when ${users.id} = ${userId} then ${selectRole('group')} else ${selectRole(scope)} end`,
+        // One's own roles are one's own, also in a city in which no venue stands yet.
+        roles: sql<StoredRole[]>`case when ${users.id} = ${userId} then ${selectRoles(users.id, 'group')} else ${selectRoles(users.id, scope)} end`,
       })
       .from(users)
       .leftJoin(userAccess, eq(userAccess.userId, users.id))
       .leftJoin(userPasswords, eq(userPasswords.userId, users.id))
-      .leftJoin(userRoles, eq(userRoles.userId, users.id))
       .where(personSeenBy(users.id, reader))
       .orderBy(asc(users.name), asc(users.id));
-    return rows.map((row) => ({ ...row, role: showRole(row) }));
+    return rows.map((row) => ({ ...row, roles: showRoles(row) }));
   };
 }

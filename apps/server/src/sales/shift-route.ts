@@ -6,9 +6,9 @@ import { STOCK_ITEM_KINDS } from '../database/schema.ts';
 import { idSchema } from '../stock/document-body.ts';
 import { exactNumberSchema, unitSchema } from '../stock/stock-schemas.ts';
 import { shiftSchema } from '../till/shifts-route.ts';
-import { scopeOf, sees } from '../users/identify-user.ts';
+import { viewOf } from '../users/identify-user.ts';
 import { costingSchema } from './costing-schema.ts';
-import { DISH_PROBLEMS, withoutCosts } from './shift-details.ts';
+import { DISH_PROBLEMS } from './shift-details.ts';
 import type { ShiftReader } from './shift-reader.ts';
 
 const costSchema = exactNumberSchema.nullable().describe('Roubles, exact. Null if it is not known, and never 0 instead');
@@ -37,7 +37,7 @@ export const takenItemSchema = z.object({
   cost: exactNumberSchema,
 });
 
-const LEFT_OUT = 'Left out for whoever does not see costs';
+const LEFT_OUT = 'Left out for whoever does not see the costs of the venue';
 
 const detailsSchema = shiftSchema
   .extend({
@@ -67,9 +67,7 @@ export const shiftRoute: FastifyPluginAsyncZod<Pick<ShiftReader, 'readShift'>> =
     async (request, reply) => {
       reply.header('cache-control', 'no-store');
       try {
-        const shift = await readShift(request.params.id, scopeOf(request));
-        if (!shift) return await reply.code(404).send({ error: 'not_found' });
-        return sees(request, 'cost') ? shift : withoutCosts(shift);
+        return (await readShift(request.params.id, viewOf(request))) ?? (await reply.code(404).send({ error: 'not_found' }));
       } catch (error) {
         return answerDatabaseFailure(request, reply, error);
       }

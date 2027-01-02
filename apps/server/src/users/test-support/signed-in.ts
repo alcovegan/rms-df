@@ -12,12 +12,12 @@ export function cookieOf(session: string): { readonly cookie: string } {
   return { cookie: `rms_session=${session}` };
 }
 
-/** What the list of the people says about the role of somebody who has none. */
-export const NO_ROLE = { role: null };
+/** What the list of the people says about the roles of somebody who has none. */
+export const NO_ROLE = { roles: [] };
 
 /** An answer without the roles that are empty, for the tests that are not about roles. */
 export function withoutEmptyRoles(body: string): unknown {
-  return JSON.parse(body, (key: string, value: unknown) => (key === 'role' && value === null ? undefined : value));
+  return JSON.parse(body, (key: string, value: unknown) => (key === 'roles' && Array.isArray(value) && value.length === 0 ? undefined : value));
 }
 
 /** What the browser of Anna sends along. */

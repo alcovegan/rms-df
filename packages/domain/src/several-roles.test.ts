@@ -49,7 +49,7 @@ const anyPlace = fc.constantFrom(...VENUES, 'foreign', null);
 
 describe('whatever roles somebody has', () => {
   test('a place is in the scope of a level exactly if one single role reaches that level right there', () => {
-    fc.assert(
+    void fc.assert(
       fc.property(anyGrants, fc.constantFrom(...GROUP_SECTIONS), anyPlace, (grants, section, place) => {
         for (const level of ACCESS_LEVELS.slice(1)) {
           const byOne = grants.some((grant) => mayDo(grant, { section, level, place } as Parameters<typeof mayDo>[1]));
@@ -60,7 +60,7 @@ describe('whatever roles somebody has', () => {
   });
 
   test('the level at a place is the highest of the roles that work there', () => {
-    fc.assert(
+    void fc.assert(
       fc.property(anyGrants, fc.constantFrom(...GROUP_SECTIONS), anyPlace, (grants, section, place) => {
         const there = grants.filter(({ scope }) => scope === 'group' || (place !== null && scope.has(place))).map(({ role }) => ACCESS_LEVELS.indexOf(levelOf(role, section)));
         expect(ACCESS_LEVELS.indexOf(levelAt(grants, section, place))).toBe(Math.max(0, ...there));
@@ -69,7 +69,7 @@ describe('whatever roles somebody has', () => {
   });
 
   test('a union has what is in one of its scopes, an overlap what is in both', () => {
-    fc.assert(
+    void fc.assert(
       fc.property(anyScope, anyScope, anyPlace, (one, other, place) => {
         expect(isInside(unionOf([one, other]), place)).toBe(isInside(one, place) || isInside(other, place));
         expect(isInside(overlapOf(one, other), place)).toBe(isInside(one, place) && isInside(other, place));

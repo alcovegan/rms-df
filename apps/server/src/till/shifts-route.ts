@@ -1,12 +1,10 @@
-import type { Scope } from '@rms/domain';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
 import { QUESTION_ERRORS } from '../api-errors.ts';
 import { reasonOf } from '../logging.ts';
 import { costingSchema } from '../sales/costing-schema.ts';
-import { withoutCosting } from '../sales/shift-details.ts';
-import { scopeOf, sees } from '../users/identify-user.ts';
+import { type View, viewOf } from '../users/identify-user.ts';
 import { EXCHANGE_STATES, type ExchangeReport } from './exchange.ts';
 import type { LoadedShifts } from './shift-store.ts';
 
@@ -21,7 +19,7 @@ export const shiftSchema = z
     closedAt: z.iso.datetime().nullable().describe('Empty while the shift is going on'),
     receiptCount: z.int().min(0),
     total: exactNumberSchema.describe('Roubles, an exact number as text'),
-    costing: costingSchema.optional().describe('The server always sends it to whoever sees costs, and leaves it out for the others'),
+    costing: costingSchema.optional().describe('The server always sends it to whoever sees the costs of the venue, and leaves it out for the others'),
   })
   .meta({ id: 'Shift' });
 
@@ -45,7 +43,7 @@ const shiftsReportSchema = z
 
 export interface ShiftsRouteOptions {
   /** Rejects in a few seconds if the database does not answer. */
-  readonly readShifts: (scope: Scope) => Promise<LoadedShifts>;
+  readonly readShifts: (view: Pick<View, 'scope' | 'seenIn'>) => Promise<LoadedShifts>;
   readonly readExchangeReport: () => ExchangeReport;
 }
 
@@ -64,9 +62,8 @@ export const shiftsRoute: FastifyPluginAsyncZod<ShiftsRouteOptions> = async (app
       // Before the shifts: they may be newer than the report says, but not older.
       const report = readExchangeReport();
       try {
-        const loaded = await readShifts(scopeOf(request));
-        const shifts = sees(request, 'cost') ? [...loaded.shifts] : loaded.shifts.map(withoutCosting);
-        return { exchange: describeExchange(report, loaded.lastSuccessAt), shifts };
+        const loaded = await readShifts(viewOf(request));
+        return { exchange: describeExchange(report, loaded.lastSuccessAt), shifts: [...loaded.shifts] };
       } catch (error) {
         request.log.warn({ reason: reasonOf(error) }, 'the database is unavailable');
         return reply.code(503).send({ error: 'database_unavailable' });

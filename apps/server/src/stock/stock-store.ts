@@ -38,7 +38,8 @@ export const SHOWN_ENTRIES = 100;
 export interface Warehouse {
   readonly id: string;
   readonly name: string;
-  /** Null for a warehouse of the whole group. */
+  /** Both are null for a warehouse of the whole group. */
+  readonly venueId: string | null;
   readonly venueName: string | null;
 }
 
@@ -176,7 +177,7 @@ export function createStockReader({ api }: Pick<Database, 'api'>): StockReader {
   return {
     readWarehouses: (scope) =>
       api
-        .select({ id: warehouses.id, name: warehouses.name, venueName: venues.name })
+        .select({ id: warehouses.id, name: warehouses.name, venueId: warehouses.venueId, venueName: venues.name })
         .from(warehouses)
         .leftJoin(venues, eq(venues.id, warehouses.venueId))
         .where(venueInScope(warehouses.venueId, scope))

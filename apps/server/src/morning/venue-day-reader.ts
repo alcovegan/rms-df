@@ -1,4 +1,4 @@
-import { decimal, overspendOf, type Scope } from '@rms/domain';
+import { decimal, isInside, overspendOf, type Scope } from '@rms/domain';
 import { and, asc, eq, inArray, type SQL, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
@@ -27,7 +27,7 @@ export interface DayDish extends SoldDish {
   readonly overspend: string | null;
 }
 
-/** What has brought it is left out for whoever does not see the goods receipts. */
+/** What has brought it is left out for whoever does not see the goods receipts of the venue. */
 export interface DayItem extends TakenItem, Partial<BroughtItem> {
   readonly averagePrice: string;
 }
@@ -55,7 +55,7 @@ export type DayAnswer<T> = T | 'not_found' | 'future';
 
 /** A venue that is not in the scope is not found. */
 export interface VenueDayReader {
-  readonly readVenueDay: (venueId: string, day: string, view: Pick<View, 'scope' | 'sees'>) => Promise<DayAnswer<VenueOnDay>>;
+  readonly readVenueDay: (venueId: string, day: string, view: Pick<View, 'scope' | 'seenIn'>) => Promise<DayAnswer<VenueOnDay>>;
   readonly readDishSales: (venueId: string, day: string, dish: Pick<SoldDish, 'dishCode' | 'dishName'>, scope: Scope) => Promise<DayAnswer<DishSales>>;
 }
 
@@ -124,7 +124,7 @@ async function findDay(transaction: NodePgDatabase, { dayOf }: MorningReaderOpti
   return venue ? { venue } : 'not_found';
 }
 
-async function readDay(transaction: NodePgDatabase, options: MorningReaderOptions, venueId: string, day: string, { scope, sees }: Pick<View, 'scope' | 'sees'>): Promise<DayAnswer<VenueOnDay>> {
+async function readDay(transaction: NodePgDatabase, options: MorningReaderOptions, venueId: string, day: string, { scope, seenIn }: Pick<View, 'scope' | 'seenIn'>): Promise<DayAnswer<VenueOnDay>> {
   const found = await findDay(transaction, options, venueId, day, scope);
   if (typeof found === 'string') return found;
   const onlyThis: Scope = new Set([venueId]);
@@ -158,7 +158,7 @@ async function readDay(transaction: NodePgDatabase, options: MorningReaderOption
     causes: causes?.get(venueId) ?? [],
     shifts: own.map(({ shift }) => shift),
     dishes: soldDishes.map((dish) => ({ ...dish, overspend: overspendOf(dish.cost === null ? undefined : decimal(dish.cost), decimal(dish.sum), target)?.toString() ?? null })),
-    items: describeItems(withCost, items, sees('goods_receipts') ? await readBroughtItems(transaction, findSoldItems(withCost)) : undefined),
+    items: describeItems(withCost, items, isInside(seenIn('goods_receipts'), venueId) ? await readBroughtItems(transaction, findSoldItems(withCost), isInside(seenIn('stock'), venueId)) : undefined),
   };
 }
 

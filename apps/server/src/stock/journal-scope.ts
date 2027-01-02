@@ -1,4 +1,4 @@
-import { DOCUMENT_KINDS, type DocumentKind, type GroupSection, type Scope } from '@rms/domain';
+import { DOCUMENT_KINDS, type DocumentKind, type GroupSection, isNowhere, type Scope } from '@rms/domain';
 import { and, eq, inArray, or, type SQL, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
@@ -25,6 +25,8 @@ import { FIRST_VERSION } from './document-versions.ts';
 /*
  * Who sees which entries of the journal. An entry has names and no venue, so where it belongs is asked of what it is about. Names
  * are never compared: they may have changed since, and two warehouses may have had the same one.
+ *
+ * Every kind of entry belongs to a section and is seen where the reader sees that section, whatever they see elsewhere.
  */
 
 type Action = (typeof AUDIT_ACTIONS)[number];
@@ -32,6 +34,11 @@ type Action = (typeof AUDIT_ACTIONS)[number];
 export function sectionOfDocument(kind: DocumentKind): GroupSection {
   return kind === 'goods_receipt' ? 'goods_receipts' : 'stock';
 }
+
+/** Their entries may name foreign places beside own ones, see `showOwnOnly`. */
+const SECTION_OF_SHORTAGES = 'stock';
+const SECTION_OF_RISES = 'goods_receipts';
+const SECTION_OF_PEOPLE = 'employees_and_roles';
 
 const { content } = auditLog;
 /** Null if the entry is about something else. */
@@ -44,15 +51,18 @@ function exists(from: SQL, place: SQL | undefined): SQL | undefined {
   return place && sql`exists (select from ${from} and ${place})`;
 }
 
-function documentsSeenBy({ scope, sees }: View): SQL | undefined {
-  const kinds = DOCUMENT_KINDS.filter((kind) => sees(sectionOfDocument(kind)));
-  const isKind = kinds.length === DOCUMENT_KINDS.length ? undefined : inArray(documents.kind, kinds);
+/** Receipts and everything else may be seen in different places. */
+function documentsSeenBy({ seenIn }: Pick<View, 'seenIn'>): SQL | undefined {
+  const bySection = [...Map.groupBy(DOCUMENT_KINDS, sectionOfDocument)].map(([section, kinds]) => ({ kinds, scope: seenIn(section) }));
+  const isSeen = bySection.every(({ scope }) => scope === 'group')
+    ? undefined
+    : or(...bySection.filter(({ scope }) => !isNowhere(scope)).map(({ kinds, scope }) => and(inArray(documents.kind, kinds), warehouseInScope(documentVersions.warehouseId, scope)))) ?? sql`false`;
   return and(
     inArray(auditLog.action, [...DOCUMENT_ACTIONS]),
-    exists(sql`${documents} where ${documents.id} = ${auditLog.documentId}`, isKind),
     exists(
-      sql`${documentVersions} where ${documentVersions.documentId} = ${auditLog.documentId} and ${documentVersions.version} = ${FIRST_VERSION}`,
-      warehouseInScope(documentVersions.warehouseId, scope),
+      sql`${documentVersions} join ${documents} on ${documents.id} = ${documentVersions.documentId}
+        where ${documentVersions.documentId} = ${auditLog.documentId} and ${documentVersions.version} = ${FIRST_VERSION}`,
+      isSeen,
     ),
   );
 }
@@ -66,16 +76,21 @@ const COUNTS_OF_REVIEW = sql`${shortageReviewLines} join ${documentVersions} on 
 /** An entry about people is seen by whoever sees that person in «Сотрудники». */
 const PERSON = sql`coalesce(${idIn('addedUserId')}, ${idIn('changedUserId')}, ${idIn('invitedUserId')}, ${idIn('passwordOfUserId')}, ${idIn('userId')})`;
 
-/** Of a role in the entry, `earlier` or `now`: what is left of it without the foreign places. The same two times if only those have changed. */
+/**
+ * Of a role in the entry, `earlier` or `now`: what is left of it without the foreign places. Null if it works in no venue of the scope,
+ * like `withOwnPlacesOnly`. The same two times if only foreign places have changed.
+ */
 function ownPartOf(which: 'earlier' | 'now', scope: Scope): SQL {
   const isOurs = venueInScope(venues.id, scope);
   const own = (ids: 'cityIds' | 'venueIds', column: typeof venues.id | typeof venues.cityId): SQL =>
-    sql`(select array_agg(place.id order by place.id) from jsonb_array_elements_text(${content} #> ${sql.param([which, ids])}::text[]) as place(id)
+    sql`(select jsonb_agg(place.id order by place.id) from jsonb_array_elements_text(${content} #> ${sql.param([which, ids])}::text[]) as place(id)
       where place.id::uuid in (select ${column} from ${venues} where ${orEverything(isOurs)}))`;
-  return sql`(${content} #>> ${sql.param([which, 'role'])}::text[], ${content} #>> ${sql.param([which, 'wholeGroup'])}::text[], ${own('cityIds', venues.cityId)}, ${own('venueIds', venues.id)})`;
+  return sql`(select case when part.is_everywhere or part.cities is not null or part.venues is not null then to_jsonb(part) end
+    from (select ${content} #>> ${sql.param([which, 'role'])}::text[] as role, (${content} #>> ${sql.param([which, 'wholeGroup'])}::text[])::boolean as is_everywhere,
+      ${own('cityIds', venues.cityId)} as cities, ${own('venueIds', venues.id)} as venues) as part)`;
 }
 
-/** An entry with nothing new in it for the reader would only tell that something has changed elsewhere. */
+/** An entry with nothing in it for the reader would only tell that something has changed elsewhere. */
 function hasChangedFor(scope: Scope): SQL | undefined {
   return scope === 'group' ? undefined : sql`(${auditLog.action} <> 'role_changed' or ${ownPartOf('earlier', scope)} is distinct from ${ownPartOf('now', scope)})`;
 }
@@ -83,29 +98,29 @@ function hasChangedFor(scope: Scope): SQL | undefined {
 interface Kind {
   readonly section: GroupSection;
   readonly actions: readonly Action[];
-  /** Undefined: whoever sees the section sees it. */
+  /** Undefined: the whole group has it in common, so whoever sees the section sees it. */
   readonly place?: SQL | undefined;
 }
 
-function kindsOfOthers(view: View): Kind[] {
-  const { scope } = view;
+function kindsOfOthers({ userId, isOwner, seenIn }: View): Kind[] {
+  const withPeople = seenIn(SECTION_OF_PEOPLE);
   return [
-    { section: 'purchase_orders', actions: ['purchase_order_recorded'], place: exists(sql`${purchaseOrders} where ${purchaseOrders.id} = ${idIn('purchaseOrderId')}`, warehouseInScope(purchaseOrders.warehouseId, scope)) },
-    { section: 'sales_and_shifts', actions: ['shift_corrected'], place: exists(SHIFT_IN_FORCE, pointOfSaleInScope(shiftVersions.pointOfSaleId, scope)) },
-    { section: 'stock', actions: ['shortage_reviewed'], place: exists(COUNTS_OF_REVIEW, warehouseInScope(documentVersions.warehouseId, scope)) },
-    { section: 'goods_receipts', actions: ['price_rise_reviewed'], place: exists(sql`${priceRiseReviewLines} where ${priceRiseReviewLines.reviewId} = ${idIn('priceRiseReviewId')}`, warehouseInScope(priceRiseReviewLines.warehouseId, scope)) },
-    { section: 'cost', actions: ['food_cost_target_recorded'], place: venueInScope(idIn('venue', 'id'), scope) },
+    { section: 'purchase_orders', actions: ['purchase_order_recorded'], place: exists(sql`${purchaseOrders} where ${purchaseOrders.id} = ${idIn('purchaseOrderId')}`, warehouseInScope(purchaseOrders.warehouseId, seenIn('purchase_orders'))) },
+    { section: 'sales_and_shifts', actions: ['shift_corrected'], place: exists(SHIFT_IN_FORCE, pointOfSaleInScope(shiftVersions.pointOfSaleId, seenIn('sales_and_shifts'))) },
+    { section: SECTION_OF_SHORTAGES, actions: ['shortage_reviewed'], place: exists(COUNTS_OF_REVIEW, warehouseInScope(documentVersions.warehouseId, seenIn(SECTION_OF_SHORTAGES))) },
+    { section: SECTION_OF_RISES, actions: ['price_rise_reviewed'], place: exists(sql`${priceRiseReviewLines} where ${priceRiseReviewLines.reviewId} = ${idIn('priceRiseReviewId')}`, warehouseInScope(priceRiseReviewLines.warehouseId, seenIn(SECTION_OF_RISES))) },
+    { section: 'cost', actions: ['food_cost_target_recorded'], place: venueInScope(idIn('venue', 'id'), seenIn('cost')) },
     { section: 'recipes', actions: ['recipe_recorded'] },
     { section: 'suppliers', actions: ['agreed_price_recorded'] },
     { section: 'group_structure', actions: ['structure_added', 'structure_changed'] },
-    { section: 'employees_and_roles', actions: ['user_added', 'user_changed', 'invitation_given', 'password_set', 'role_changed'], place: and(personSeenBy(PERSON, view), hasChangedFor(scope)) },
+    { section: SECTION_OF_PEOPLE, actions: ['user_added', 'user_changed', 'invitation_given', 'password_set', 'role_changed'], place: and(personSeenBy(PERSON, { userId, isOwner, scope: withPeople }), hasChangedFor(withPeople)) },
   ];
 }
 
 /** Of a row of `audit_log`. Undefined: an owner sees all of them. An action that stands nowhere here is seen by nobody else. */
 export function entriesSeenBy(view: View): SQL | undefined {
   if (view.isOwner) return undefined;
-  const others = kindsOfOthers(view).filter(({ section }) => view.sees(section));
+  const others = kindsOfOthers(view).filter(({ section }) => !isNowhere(view.seenIn(section)));
   return or(documentsSeenBy(view), ...others.map(({ actions, place }) => and(inArray(auditLog.action, [...actions]), place))) ?? sql`false`;
 }
 
@@ -156,9 +171,11 @@ async function readOwnPlaces(api: NodePgDatabase, scope: ReadonlySet<string>, en
   return { cityIds: new Set(inCities.map(({ id }) => id)), venueIds: scope, warehouseIds: new Set(ownWarehouses.map(({ id }) => id)), foreignItems };
 }
 
+/** Null also if none of its places is an own one: nobody is told of a role that works elsewhere. */
 function withOwnPlacesOnly(role: AuditedRole | null, { cityIds, venueIds }: Pick<OwnPlaces, 'cityIds' | 'venueIds'>): AuditedRole | null {
   if (!role) return null;
   const [inCities, inVenues] = [role.cityIds.map((id) => cityIds.has(id)), role.venueIds.map((id) => venueIds.has(id))];
+  if (!role.wholeGroup && ![...inCities, ...inVenues].includes(true)) return null;
   const keep = (names: readonly string[], isOwn: readonly boolean[]) => names.filter((_name, index) => isOwn[index]);
   return {
     ...role,
@@ -185,10 +202,23 @@ export function leaveOutForeign<One extends Entry>(entry: One, own: OwnPlaces): 
   return entry;
 }
 
+/** Whose places decide what of an entry is foreign. Undefined: it names none that the reader does not see. */
+function sectionOfPlacesIn({ content: about }: Entry): GroupSection | undefined {
+  if ('shortageReviewId' in about) return SECTION_OF_SHORTAGES;
+  if ('priceRiseReviewId' in about) return SECTION_OF_RISES;
+  return 'earlier' in about ? SECTION_OF_PEOPLE : undefined;
+}
+
 /** The entries without anything foreign in them. */
-export async function showOwnOnly<One extends Entry>(api: NodePgDatabase, entries: readonly One[], { scope }: Pick<View, 'scope'>): Promise<readonly One[]> {
-  const mayNameForeign = ({ content: about }: Entry) => 'shortageReviewId' in about || 'priceRiseReviewId' in about || 'earlier' in about;
-  if (scope === 'group' || !entries.some(mayNameForeign)) return entries;
-  const own = await readOwnPlaces(api, scope, entries);
-  return entries.map((entry) => leaveOutForeign(entry, own));
+export async function showOwnOnly<One extends Entry>(api: NodePgDatabase, entries: readonly One[], { seenIn }: Pick<View, 'seenIn'>): Promise<readonly One[]> {
+  const ownPlaces = new Map<GroupSection, OwnPlaces>();
+  for (const [section, about] of Map.groupBy(entries, sectionOfPlacesIn)) {
+    const scope = section === undefined ? 'group' : seenIn(section);
+    if (section !== undefined && scope !== 'group') ownPlaces.set(section, await readOwnPlaces(api, scope, about));
+  }
+  return entries.map((entry) => {
+    const section = sectionOfPlacesIn(entry);
+    const own = section && ownPlaces.get(section);
+    return own ? leaveOutForeign(entry, own) : entry;
+  });
 }

@@ -1,4 +1,4 @@
-import { DOCUMENT_KINDS, GIVEN_ROLES } from '@rms/domain';
+import { ACCESS_LEVELS, DOCUMENT_KINDS, GIVEN_ROLES } from '@rms/domain';
 import { z } from 'zod';
 
 import { apiErrorSchema } from '../api-errors.ts';
@@ -21,10 +21,18 @@ export const stockRowSchema = z
   })
   .meta({ id: 'StockRow' });
 
+const levelSchema = z.enum(ACCESS_LEVELS);
+
 export const warehousesSchema = z
   .object({
     warehouses: z.array(
-      z.object({ id: z.uuid(), name: z.string(), venueName: z.string().nullable().describe('Null for a warehouse of the whole group') }),
+      z.object({
+        id: z.uuid(),
+        name: z.string(),
+        venueId: z.uuid().nullable().describe('Null for a warehouse of the whole group'),
+        venueName: z.string().nullable().describe('As venueId'),
+        levels: z.object({ stock: levelSchema, goods_receipts: levelSchema, purchase_orders: levelSchema }).describe('What the person may do with this warehouse. At least one of them is not none'),
+      }),
     ),
   })
   .meta({ id: 'Warehouses' });
@@ -314,10 +322,10 @@ const invitationEntrySchema = entrySchema.extend({
 const auditedRoleSchema = z
   .object({ role: z.enum(GIVEN_ROLES), wholeGroup: z.boolean(), cityNames: z.array(z.string()).readonly(), venueNames: z.array(z.string()).readonly() })
   .nullable()
-  .describe('Names as they were at that moment, and only those of places that the reader sees: both lists may be empty also without the whole group. Null: no role');
+  .describe('Names as they were at that moment, and only those of places that the reader sees. Null: the person did not have this role, or it worked in none of the venues of the reader');
 
 const roleEntrySchema = entrySchema.extend({
-  action: z.literal('role_changed'),
+  action: z.literal('role_changed').describe('One role of a person was added, taken or got other places'),
   userId: z.uuid().describe('Whose role it is'),
   name: z.string(),
   earlier: auditedRoleSchema,

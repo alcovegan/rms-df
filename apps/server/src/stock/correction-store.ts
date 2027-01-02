@@ -1,8 +1,9 @@
-import { calculateWarehouse, type Scope, withPrices } from '@rms/domain';
+import { calculateWarehouse, withPrices } from '@rms/domain';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { mayUseWarehouse } from '../access/scope.ts';
 import { waitForDocument, waitForWarehouse } from '../database/turns.ts';
+import type { View } from '../users/identify-user.ts';
 import { type CorrectedRow, describeCorrection, findCorrected } from './balances.ts';
 import { findNewPrices, leadsTo, type PriceCorrection } from './document-content.ts';
 import { type RecorderOptions, refuse, type Refused } from './document-store.ts';
@@ -21,14 +22,14 @@ export type CorrectionRefusal =
   | 'nothing_to_correct';
 
 export type CorrectionOutcome =
-  /** Everything whose cost has changed. */
-  { readonly state: 'recorded' | 'repeated'; readonly items: readonly CorrectedRow[] } | Refused<CorrectionRefusal>;
+  /** Everything whose cost has changed. Left out for whoever does not see the stock of this warehouse. */
+  { readonly state: 'recorded' | 'repeated'; readonly items?: readonly CorrectedRow[] } | Refused<CorrectionRefusal>;
 
 /** Records a new version of a document and everything that follows from it, or nothing at all, see `RecordDocument`. */
-export type CorrectPrices = (correction: PriceCorrection, scope: Scope) => Promise<CorrectionOutcome>;
+export type CorrectPrices = (correction: PriceCorrection, author: Pick<View, 'scope' | 'seenIn'>) => Promise<CorrectionOutcome>;
 
 /** The answer to a correction that has been recorded before. Undefined if its id is still free. */
-async function findRepeated(transaction: NodePgDatabase, correction: PriceCorrection): Promise<CorrectionOutcome | undefined> {
+async function findRepeated(transaction: NodePgDatabase, correction: PriceCorrection, seesStock: boolean): Promise<CorrectionOutcome | undefined> {
   const { id, documentId, kind, authorId, version, prices } = correction;
   const earlier = await readVersionById(transaction, id);
   if (!earlier) return undefined;
@@ -38,12 +39,13 @@ async function findRepeated(transaction: NodePgDatabase, correction: PriceCorrec
   if (!corrected || !isPriced(corrected) || !isPriced(earlier) || !leadsTo(corrected.lines, prices, earlier.lines)) {
     return refuse('recorded_differently');
   }
+  if (!seesStock) return { state: 'repeated' };
   const items = await readItems(transaction, earlier.answeredStock.map(({ stockItemId }) => stockItemId));
   return { state: 'repeated', items: describeCorrection(items, earlier.answeredStock) };
 }
 
 export function createPriceCorrector({ inShortTransaction, onUselessState }: RecorderOptions): CorrectPrices {
-  return (correction, scope) =>
+  return (correction, { scope, seenIn }) =>
     inShortTransaction(async (transaction): Promise<CorrectionOutcome> => {
       const { id, documentId, kind, authorId, version, prices } = correction;
 
@@ -51,8 +53,9 @@ export function createPriceCorrector({ inShortTransaction, onUselessState }: Rec
       // nobody else adds a version.
       const first = await readVersionNumber(transaction, documentId, FIRST_VERSION);
       if (first?.kind !== kind || !(await mayUseWarehouse(transaction, first.warehouseId, scope))) return refuse('not_found');
+      const seesStock = await mayUseWarehouse(transaction, first.warehouseId, seenIn('stock'));
       await waitForDocument(transaction, id);
-      const repeated = await findRepeated(transaction, correction);
+      const repeated = await findRepeated(transaction, correction, seesStock);
       if (repeated) return repeated;
 
       await waitForWarehouse(transaction, first.warehouseId);
@@ -99,6 +102,6 @@ export function createPriceCorrector({ inShortTransaction, onUselessState }: Rec
           }),
         },
       });
-      return { state: 'recorded', items: describeCorrection(items, answeredStock) };
+      return { state: 'recorded', ...(seesStock && { items: describeCorrection(items, answeredStock) }) };
     });
 }

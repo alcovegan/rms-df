@@ -88,9 +88,9 @@ const ofVenue = new Map(GIVEN_ROLES.map((role) => [role, createToken()]));
 const ofGroup = new Map(GIVEN_ROLES.map((role) => [role, createToken()]));
 const SESSIONS = new Map<string, SignedInUser>([
   [OWNERS, person({ isOwner: true })],
-  [NO_ROLE, person({ role: null })],
-  ...[...ofVenue].map(([role, token]) => [token, person({ role: { role, wholeGroup: false, cities: [], venues: [{ id: VENUE, name: 'Кафе' }], worksIn: [VENUE] } })] as const),
-  ...[...ofGroup].map(([role, token]) => [token, person({ role: { role, wholeGroup: true, cities: [], venues: [], worksIn: [] } })] as const),
+  [NO_ROLE, person({ roles: [] })],
+  ...[...ofVenue].map(([role, token]) => [token, person({ roles: [{ role, wholeGroup: false, cities: [], venues: [{ id: VENUE, name: 'Кафе' }], worksIn: [{ id: VENUE, cityId: ID }] }] })] as const),
+  ...[...ofGroup].map(([role, token]) => [token, person({ roles: [{ role, wholeGroup: true, cities: [], venues: [], worksIn: [] }] })] as const),
 ]);
 
 let app: App;
