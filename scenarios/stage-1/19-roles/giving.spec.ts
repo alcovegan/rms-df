@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { Access, newPhone, personName, userOf } from '../../support/access.js';
 import { query, queryAs, readTables } from '../../support/database.js';
-import { addWithRole, answerOf, changeRole, EVERY_ROLE, forCities, forGroup, forVenues, hireWithRole, levelInTable, personInList, roleEntries, SECTION_NAMES, sendRole, shownRole } from '../../support/roles.js';
+import { addWithRole, answerOf, apiFormOf, changeRole, EVERY_ROLE, forCities, forGroup, forVenues, grantOf, hireWithRole, levelInTable, roleEntries, roleFields, roleInList, SECTION_NAMES, sendRole, shownRole } from '../../support/roles.js';
 import { expect, test } from '../../support/roles-system.js';
 import { Founder } from '../../support/structure-system.js';
 
@@ -15,20 +15,20 @@ test('the session and the list tell the role, its places by name and the 12 leve
   const { a1, b1 } = world;
   for (const role of EVERY_ROLE.filter((one) => one !== 'owner')) {
     const member = await hireWithRole(access, forVenues(role, b1.venue));
-    const grant = userOf(await access.session(member.token))['access'];
+    const grant = await grantOf(access, member.token);
     const sections = Object.fromEntries(SECTION_NAMES.map((section) => [section, levelInTable(role, section)]));
     expect.soft(grant, role).toEqual({ role, scope: { wholeGroup: false, cities: [], venues: [b1.venue] }, sections });
-    expect.soft((await personInList(access, owner, member))?.['role'], role).toEqual(shownRole(role, { venues: [b1.venue] }));
+    expect.soft(await roleInList(access, owner, member), role).toEqual(shownRole(role, { venues: [b1.venue] }));
   }
   const ofCity = await hireWithRole(access, forCities('manager', a1.city));
-  expect(userOf(await access.session(ofCity.token))['access']).toMatchObject({ scope: { wholeGroup: false, cities: [a1.city], venues: [] } });
+  expect(await grantOf(access, ofCity.token)).toMatchObject({ scope: { wholeGroup: false, cities: [a1.city], venues: [] } });
   const none = await hireWithRole(access, null);
-  expect(userOf(await access.session(none.token))['access']).toBeNull();
-  expect((await personInList(access, owner, none))?.['role']).toBeNull();
+  expect(await grantOf(access, none.token)).toBeNull();
+  expect(await roleInList(access, owner, none)).toBeNull();
   const me = userOf(await access.session(owner));
   const ofOwner = Object.fromEntries(SECTION_NAMES.map((section) => [section, levelInTable('owner', section)]));
-  expect(me['access']).toEqual({ role: 'owner', scope: { wholeGroup: true, cities: [], venues: [] }, sections: ofOwner });
-  expect((await personInList(access, owner, { id: String(me['id']) }))?.['role']).toEqual(shownRole('owner', 'group'));
+  expect(await grantOf(access, owner)).toEqual({ role: 'owner', scope: { wholeGroup: true, cities: [], venues: [] }, sections: ofOwner });
+  expect(await roleInList(access, owner, { id: String(me['id']) })).toEqual(shownRole('owner', 'group'));
 });
 
 test('a repeat is done once, and a program of the version before, which says nothing of roles, takes none away', async ({ stock, world }) => {
@@ -36,14 +36,15 @@ test('a repeat is done once, and a program of the version before, which says not
   const owner = await access.owner();
   const id = randomUUID();
   const body = { id, name: personName(), position: 'повар', phone: newPhone() };
-  const post = (role: unknown) => access.call('POST', '/api/users', { token: owner, body: { ...body, ...(role === undefined ? {} : { role }) } });
+  const form = await apiFormOf(access);
+  const post = (role: unknown) => access.call('POST', '/api/users', { token: owner, body: { ...body, ...roleFields(form, role) } });
   const role = forCities('chef', world.a1.city, world.b1.city);
   expect((await post(role)).status).toBe(201);
   // The order of the places does not matter, and a venue of a city that is named too says nothing new.
   const again = { ...role, cityIds: role.cityIds.toReversed(), venueIds: [world.a1.venue.id] };
   expect((await post(again)).status).toBe(200);
   expect(answerOf(await post(forCities('chef', world.a1.city)))).toMatchObject({ status: 409, body: { error: 'recorded_differently' } });
-  const shown = async () => (await personInList(access, owner, { id }))?.['role'];
+  const shown = () => roleInList(access, owner, { id });
   const cities = shownRole('chef', { cities: [world.a1.city, world.b1.city] });
   expect(await shown()).toMatchObject({ role: 'chef', venues: [] });
   expect((await shown() as { cities: unknown[] }).cities).toEqual(expect.arrayContaining([...cities.cities]));
@@ -53,7 +54,7 @@ test('a repeat is done once, and a program of the version before, which says not
   expect(put.status, put.text).toBe(200);
   expect(await shown()).toMatchObject({ role: 'chef' });
   const old = await access.addUser();
-  expect((await personInList(access, owner, old))?.['role']).toBeNull();
+  expect(await roleInList(access, owner, old)).toBeNull();
 });
 
 test('a role is corrected on what was seen, in any order of the ids', async ({ stock, world }) => {
@@ -66,14 +67,14 @@ test('a role is corrected on what was seen, in any order of the ids', async ({ s
   expect(answerOf(stale)).toMatchObject({ status: 409, body: { error: 'changed_meanwhile' } });
   expect(answerOf(await sendRole(access, person, next, null))).toMatchObject({ status: 409, body: { error: 'changed_meanwhile' } });
   const known = { name: person.name, position: person.position, phone: person.phone };
-  const unseen = await access.call('PUT', `/api/users/${person.id}`, { token: owner, body: { ...known, role: next, seen: known } });
+  const unseen = await access.call('PUT', `/api/users/${person.id}`, { token: owner, body: { ...known, ...roleFields(await apiFormOf(access), next), seen: known } });
   expect(unseen.status, 'what was there has to be said').toBe(400);
-  expect((await personInList(access, owner, person))?.['role']).toMatchObject({ role: 'manager' });
+  expect(await roleInList(access, owner, person)).toMatchObject({ role: 'manager' });
 
   await changeRole(access, person, next, { ...first, venueIds: first.venueIds.toReversed() });
-  expect((await personInList(access, owner, person))?.['role']).toEqual(shownRole('accountant', 'group'));
+  expect(await roleInList(access, owner, person)).toEqual(shownRole('accountant', 'group'));
   await changeRole(access, person, null, next);
-  expect((await personInList(access, owner, person))?.['role']).toBeNull();
+  expect(await roleInList(access, owner, person)).toBeNull();
 });
 
 test('a role without a place, with both, of no such kind or in no such place is refused and nothing is written', async ({ stock, world }) => {
@@ -83,6 +84,7 @@ test('a role without a place, with both, of no such kind or in no such place is 
   const { a1 } = world;
   const content = () => JSON.stringify(Object.entries(readTables(access.container)).filter(([name]) => !name.endsWith('.till_exchange')));
   const before = content();
+  const form = await apiFormOf(access);
   const wrong: readonly (readonly [string, object, number])[] = [
     ['the whole group and a city', { ...forCities('manager', a1.city), wholeGroup: true }, 400],
     ['the whole group and a venue', { ...forVenues('manager', a1.venue), wholeGroup: true }, 400],
@@ -94,7 +96,7 @@ test('a role without a place, with both, of no such kind or in no such place is 
     ['a venue given as a city', forCities('manager', a1.venue), 404],
   ];
   for (const [what, role, status] of wrong) {
-    const added = await access.call('POST', '/api/users', { token: owner, body: { id: randomUUID(), name: personName(), position: 'повар', phone: newPhone(), role } });
+    const added = await access.call('POST', '/api/users', { token: owner, body: { id: randomUUID(), name: personName(), position: 'повар', phone: newPhone(), ...roleFields(form, role) } });
     expect.soft(added.status, `${what}, a new person: ${added.text}`).toBe(status);
     const corrected = await sendRole(access, person, role as never, null);
     expect.soft(corrected.status, `${what}, a correction: ${corrected.text}`).toBe(status);
@@ -126,7 +128,7 @@ test('the command that makes an owner removes the role', async ({ stock, world }
   const { exitCode, output } = await stock.system.runCommand('owner:invite', person.name, person.phone);
   expect(exitCode, output).toBe(0);
   expect(access.count('rms.user_roles', `user_id = '${person.id}'`)).toBe(0);
-  expect(userOf(await access.session(person.token))['access']).toMatchObject({ role: 'owner', scope: { wholeGroup: true } });
+  expect(await grantOf(access, person.token)).toMatchObject({ role: 'owner', scope: { wholeGroup: true } });
 });
 
 test('the journal tells who has given whom which role, with the names of the places as they were then', async ({ stock }) => {
@@ -137,23 +139,26 @@ test('the journal tells who has given whom which role, with the names of the pla
   const venue = await founder.venue({ cityId: city.id });
   const ofVenue = forVenues('manager', venue);
   const person = await addWithRole(access, ofVenue);
-  await changeRole(access, person, forCities('chef', city), ofVenue);
+  // The same role with other places: one entry both before and after ticket 20, which writes one for each role.
+  const ofCity = forCities('manager', city);
+  await changeRole(access, person, ofCity, ofVenue);
   // Nothing new, and something that does not work: no entry of either kind.
-  await changeRole(access, person, forCities('chef', city), forCities('chef', city));
+  await changeRole(access, person, ofCity, ofCity);
   const other = await access.addUser();
   const known = { name: person.name, position: person.position, phone: person.phone };
-  const taken = await access.call('PUT', `/api/users/${person.id}`, { token: owner, body: { ...known, phone: other.phone, role: null, seen: { ...known, role: forCities('chef', city) } } });
+  const form = await apiFormOf(access);
+  const taken = await access.call('PUT', `/api/users/${person.id}`, { token: owner, body: { ...known, phone: other.phone, ...roleFields(form, null), seen: { ...known, ...roleFields(form, ofCity) } } });
   expect(taken.status).toBe(409);
   const renamed = await founder.api.put('city', city.id, { name: `${city.name} Новая`, seen: { name: city.name } }, await founder.user());
   expect(renamed.status, JSON.stringify(renamed.body)).toBe(200);
-  await changeRole(access, person, null, forCities('chef', city));
+  await changeRole(access, person, null, ofCity);
 
   const manager = { role: 'manager', wholeGroup: false, cityNames: [], venueNames: [venue.name] };
-  const chef = { role: 'chef', wholeGroup: false, cityNames: [city.name], venueNames: [] };
+  const wider = { role: 'manager', wholeGroup: false, cityNames: [city.name], venueNames: [] };
   const entries = await roleEntries(access, person.name);
   expect(entries.map(({ userId, name, earlier, now }) => ({ userId, name, earlier, now }))).toEqual([
-    { userId: person.id, name: person.name, earlier: { ...chef, cityNames: [`${city.name} Новая`] }, now: null },
-    { userId: person.id, name: person.name, earlier: manager, now: chef },
+    { userId: person.id, name: person.name, earlier: { ...wider, cityNames: [`${city.name} Новая`] }, now: null },
+    { userId: person.id, name: person.name, earlier: manager, now: wider },
     { userId: person.id, name: person.name, earlier: null, now: manager },
   ]);
   const all = await access.journalAbout(person.name);

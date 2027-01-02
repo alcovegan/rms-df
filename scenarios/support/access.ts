@@ -109,6 +109,12 @@ export function linkIn(output: string): InviteLink {
 
 /** Whom ticket 19 adds to the training group С. */
 export const PURCHASERS_OF_GROUP_C: readonly string[] = ['Зоя Орлова', 'Игорь Лапин'];
+/** And ticket 20: she has two roles. */
+export const SEVERAL_ROLES_OF_GROUP_C = 'Нина Ершова';
+/** Whom later tickets have added to the group С. */
+export const ADDED_TO_GROUP_C: readonly string[] = [...PURCHASERS_OF_GROUP_C, SEVERAL_ROLES_OF_GROUP_C];
+/** What the group may have of them, in the order of the alphabet: before ticket 19, with it, and with ticket 20. */
+export const ADDITIONS_TO_GROUP_C: readonly (readonly string[])[] = [[], PURCHASERS_OF_GROUP_C, ADDED_TO_GROUP_C];
 
 /** One running system and the people of a scenario. Nobody of the training group is signed out or locked by them. */
 export class Access {
