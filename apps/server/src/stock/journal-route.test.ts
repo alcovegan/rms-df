@@ -50,6 +50,12 @@ test.each([
   expect(readAuditLog.mock.lastCall).toContain(undefined);
 });
 
+test.each(['019b7000-0000-7000-8000-000000000301', null])('a document tells the venue of its warehouse: %s', async (venueId) => {
+  const { response } = await ask('/api/audit-log', entries(1).map((entry) => ({ ...entry, venueId })));
+
+  expect(response.json()).toMatchObject({ entries: [{ venueId }] });
+});
+
 test('the entries before a known one', async () => {
   const { response, readAuditLog } = await ask(`/api/audit-log?before=${ID.toUpperCase()}`, entries(SHOWN + 1));
 

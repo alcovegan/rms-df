@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { answerDatabaseFailure, READING_ERRORS } from '../api-errors.ts';
 import { STOCK_ITEM_KINDS } from '../database/schema.ts';
 import { idSchema } from '../stock/document-body.ts';
-import { exactNumberSchema, unitSchema } from '../stock/stock-schemas.ts';
+import { exactNumberSchema, unitSchema, venueOfThingSchema } from '../stock/stock-schemas.ts';
 import { shiftSchema } from '../till/shifts-route.ts';
 import { viewOf } from '../users/identify-user.ts';
 import { costingSchema } from './costing-schema.ts';
@@ -42,7 +42,7 @@ const LEFT_OUT = 'Left out for whoever does not see the costs of the venue';
 const detailsSchema = shiftSchema
   .extend({
     costing: costingSchema.optional().describe(LEFT_OUT),
-    pointOfSale: z.object({ name: z.string(), warehouseName: z.string() }).nullable().describe('Null if RMS does not know it: then nothing is taken'),
+    pointOfSale: z.object({ name: z.string(), warehouseName: z.string(), venueId: venueOfThingSchema }).nullable().describe('Null if RMS does not know it: then nothing is taken'),
     dishes: z
       .array(soldDishSchema.partial({ cost: true, foodCost: true, problem: true }))
       .describe(`One for every code and name, the largest sum first. cost, foodCost, problem, missing: ${LEFT_OUT}`),

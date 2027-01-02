@@ -20,6 +20,8 @@ export interface ShownDocument {
   readonly kind: DocumentKind;
   readonly version: number;
   readonly warehouseName: string;
+  /** Null for a warehouse of the whole group. The reader always tells it. */
+  readonly venueId?: string | null;
   /** ISO 8601 in UTC. */
   readonly happenedAt: string;
   /** Who recorded it, also after somebody else has corrected it. */
@@ -43,7 +45,7 @@ export function createDocumentReader({ api }: Pick<Database, 'api'>): ReadDocume
     const [items, [recorded]] = await Promise.all([
       readItems(api, made ? [made.preparationId, ...itemIds] : itemIds),
       api
-        .select({ userName: users.name, warehouseName: warehouses.name })
+        .select({ userName: users.name, warehouseName: warehouses.name, venueId: warehouses.venueId })
         .from(documentVersions)
         .innerJoin(users, eq(users.id, documentVersions.authorId))
         .innerJoin(warehouses, eq(warehouses.id, documentVersions.warehouseId))

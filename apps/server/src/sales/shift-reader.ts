@@ -30,7 +30,7 @@ export interface CostedShift extends LoadedShift {
 
 export interface ShiftDetails extends CostedShift {
   /** Null if nobody has written down where this till works. */
-  readonly pointOfSale: { readonly name: string; readonly warehouseName: string } | null;
+  readonly pointOfSale: { readonly name: string; readonly warehouseName: string; readonly venueId?: string | null } | null;
   readonly dishes: SoldDish[];
   /** What was really taken from the stock, by name. */
   readonly taken: TakenItem[];
@@ -83,7 +83,7 @@ async function readDetails(database: NodePgDatabase, id: string, { scope, seenIn
     version.pointOfSaleId === null
       ? []
       : await database
-          .select({ name: pointsOfSale.name, warehouseName: warehouses.name })
+          .select({ name: pointsOfSale.name, warehouseName: warehouses.name, venueId: warehouses.venueId })
           .from(pointsOfSale)
           .innerJoin(warehouses, eq(warehouses.id, pointsOfSale.warehouseId))
           .where(eq(pointsOfSale.id, version.pointOfSaleId));

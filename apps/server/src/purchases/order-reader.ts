@@ -134,7 +134,7 @@ async function readOrdersWhere(database: NodePgDatabase, scope: Scope, condition
       recordedAt: purchaseOrders.recordedAt,
       userName: users.name,
       supplier: { id: suppliers.id, name: suppliers.name },
-      warehouse: { id: warehouses.id, name: warehouses.name },
+      warehouse: { id: warehouses.id, name: warehouses.name, venueId: warehouses.venueId },
     })
     .from(purchaseOrders)
     .innerJoin(users, eq(users.id, purchaseOrders.authorId))

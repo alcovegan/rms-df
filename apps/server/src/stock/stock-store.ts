@@ -22,6 +22,7 @@ import {
   auditLog,
   DOCUMENT_ACTIONS,
   type DocumentAction,
+  documentVersions,
   stockBalances,
   stockItems,
   users,
@@ -30,6 +31,7 @@ import {
 } from '../database/schema.ts';
 import type { View } from '../users/identify-user.ts';
 import { describeBalance, type NamedItem, type StockRow } from './balances.ts';
+import { FIRST_VERSION } from './document-versions.ts';
 import { entriesSeenBy, showOwnOnly } from './journal-scope.ts';
 
 /** What the API shows at once. */
@@ -56,6 +58,8 @@ interface AuthoredFacts extends EntryFacts {
 export interface DocumentEntry extends AuthoredFacts, AuditedDocument {
   readonly action: DocumentAction;
   readonly documentId: string;
+  /** Of its warehouse, null for one of the whole group. The reader always tells it. */
+  readonly venueId?: string | null;
 }
 
 /** A recipe is not a document: it belongs to no warehouse and to no moment. */
@@ -138,7 +142,7 @@ function isDocumentAction(action: string): action is DocumentAction {
   return DOCUMENT_ACTIONS.some((known) => known === action);
 }
 
-function describeEntry({ id, at, action, documentId, content }: typeof auditLog.$inferSelect, userName: string | null): AuditEntry {
+function describeEntry({ id, at, action, documentId, content }: typeof auditLog.$inferSelect, { userName, venueId }: { readonly userName: string | null; readonly venueId: string | null }): AuditEntry {
   const facts: EntryFacts = { id, at: at.toISOString() };
   if (action === 'shift_corrected' && 'shift' in content) return { ...content, ...facts, action, userName: null, lines: [] };
   if (userName !== null) {
@@ -155,7 +159,7 @@ function describeEntry({ id, at, action, documentId, content }: typeof auditLog.
     if (action === 'shortage_reviewed' && 'shortageReviewId' in content) return { ...content, ...facts, action, userName };
     if (action === 'price_rise_reviewed' && 'priceRiseReviewId' in content) return { ...content, ...facts, action, userName };
     if (action === 'purchase_order_recorded' && 'purchaseOrderId' in content) return { ...content, ...facts, action, userName };
-    if (isDocumentAction(action) && documentId !== null && 'happenedAt' in content) return { ...content, ...facts, action, documentId, userName };
+    if (isDocumentAction(action) && documentId !== null && 'happenedAt' in content) return { ...content, ...facts, action, documentId, venueId, userName };
   }
   throw new Error(`The entry ${id} of the audit log does not fit its action`);
 }
@@ -203,15 +207,17 @@ export function createStockReader({ api }: Pick<Database, 'api'>): StockReader {
       const [cursor] = before === undefined ? [] : await api.select({ entryOrder: auditLog.entryOrder }).from(auditLog).where(and(eq(auditLog.id, before), isSeen));
       if (before !== undefined && !cursor) return undefined;
       const rows = await api
-        .select({ entry: auditLog, userName: users.name })
+        .select({ entry: auditLog, userName: users.name, venueId: warehouses.venueId })
         .from(auditLog)
         .leftJoin(users, eq(users.id, auditLog.userId))
+        .leftJoin(documentVersions, and(eq(documentVersions.documentId, auditLog.documentId), eq(documentVersions.version, FIRST_VERSION)))
+        .leftJoin(warehouses, eq(warehouses.id, documentVersions.warehouseId))
         .where(and(cursor && lt(auditLog.entryOrder, cursor.entryOrder), isSeen))
         .orderBy(desc(auditLog.entryOrder))
         .limit(SHOWN_ENTRIES + 1);
-      const userNames = new Map(rows.map(({ entry, userName }) => [entry.id, userName]));
+      const facts = new Map(rows.map(({ entry, ...others }) => [entry.id, others]));
       const entries = await showOwnOnly(api, rows.map(({ entry }) => entry), view);
-      return entries.map((entry) => describeEntry(entry, userNames.get(entry.id) ?? null));
+      return entries.map((entry) => describeEntry(entry, facts.get(entry.id) ?? { userName: null, venueId: null }));
     },
   };
 }

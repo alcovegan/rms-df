@@ -22,6 +22,8 @@ export const stockRowSchema = z
   .meta({ id: 'StockRow' });
 
 const levelSchema = z.enum(ACCESS_LEVELS);
+/** So that a page can tell what may be done there. */
+export const venueOfThingSchema = z.uuid().nullable().optional().describe('Always there. The venue of the warehouse, null for a warehouse of the whole group');
 
 export const warehousesSchema = z
   .object({
@@ -107,6 +109,7 @@ export const shownCountSchema = z
     id: z.uuid(),
     warehouseId: z.uuid(),
     warehouseName: z.string(),
+    venueId: venueOfThingSchema,
     happenedAt: z.iso.datetime(),
     userName: z.string(),
     lines: z.array(
@@ -161,6 +164,7 @@ export const documentSchema = z
     kind: z.enum(DOCUMENT_KINDS),
     version: z.int().describe('The one in force'),
     warehouseName: z.string(),
+    venueId: venueOfThingSchema,
     happenedAt: z.iso.datetime(),
     userName: z.string().describe('Who recorded the document. Who corrected it later is in the audit log'),
     preparation: amountSchema.optional().describe('Only of a cooking: what it has made'),
@@ -181,6 +185,7 @@ const documentEntrySchema = entrySchema.extend({
   documentId: z.uuid(),
   happenedAt: z.iso.datetime(),
   warehouseName: z.string(),
+  venueId: venueOfThingSchema,
   preparation: amountSchema.optional().describe('Only of a cooking: what it has made'),
   purchase: z
     .object({ supplierName: z.string() })

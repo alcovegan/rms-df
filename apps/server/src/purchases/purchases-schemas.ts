@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { exactNumberSchema, unitSchema } from '../stock/stock-schemas.ts';
+import { exactNumberSchema, unitSchema, venueOfThingSchema } from '../stock/stock-schemas.ts';
 
 const itemSchema = z.object({ stockItemId: z.uuid(), name: z.string(), unit: unitSchema });
 const namedSchema = z.object({ id: z.uuid(), name: z.string() });
@@ -39,7 +39,7 @@ export const orderSchema = z
     at: z.iso.datetime().describe('When it was recorded, by the clock of the database'),
     userName: z.string(),
     supplier: namedSchema,
-    warehouse: namedSchema,
+    warehouse: namedSchema.extend({ venueId: venueOfThingSchema }),
     state: z.enum(['waiting', 'received']).describe('Received: something has come for it, maybe not everything'),
     lines: z.array(
       itemSchema.extend({
