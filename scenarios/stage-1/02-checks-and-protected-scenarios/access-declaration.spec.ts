@@ -49,15 +49,17 @@ async function withExtraRoutes(
   }
 }
 
+/** Ticket 19 wants to know of every route whose data it gives. Said everywhere, so that a refusal is for what is named. */
+const PLACE = 'group';
 const refused: Record<string, ExtraRoute> = {
   'no declaration at all': { method: 'DELETE' },
-  'no section': { method: 'GET', config: { access: { level: 'sees' } } },
-  'no level': { method: 'GET', config: { access: { section: 'system' } } },
-  'an unknown section': { method: 'GET', config: { access: { section: 'scenario_section', level: 'sees' } } },
-  'an unknown level': { method: 'POST', config: { access: { section: 'system', level: 'scenario_level' } } },
+  'no section': { method: 'GET', config: { access: { level: 'sees', place: PLACE } } },
+  'no level': { method: 'GET', config: { access: { section: 'system', place: PLACE } } },
+  'an unknown section': { method: 'GET', config: { access: { section: 'scenario_section', level: 'sees', place: PLACE } } },
+  'an unknown level': { method: 'POST', config: { access: { section: 'system', level: 'scenario_level', place: PLACE } } },
   '"decides within" outside of prices and orders': {
     method: 'PUT',
-    config: { access: { section: 'stock', level: 'decides_within' } },
+    config: { access: { section: 'stock', level: 'decides_within', place: PLACE } },
   },
   'the word "public" instead of a declaration': { method: 'GET', config: { access: 'public' } },
 };
@@ -87,7 +89,7 @@ test('routes of every section of the product with every level that it has work',
     const levels = SECTIONS_WITH_LIMITS.includes(section) ? [...LEVELS, 'decides_within'] : LEVELS;
     return levels.map((level) => ({ section, level }));
   });
-  const routes = declarations.map((access) => ({ method: 'GET', config: { access } }));
+  const routes = declarations.map((access) => ({ method: 'GET', config: { access: { ...access, place: PLACE } } }));
   await withExtraRoutes(routes, async (added) => {
     const system = await launch({ preload: added.module });
     await system.waitUntilReady();
@@ -98,6 +100,9 @@ test('routes of every section of the product with every level that it has work',
     const answers = await Promise.all(paths.map((path) => fetch(new URL(path, system.statusUrl), { headers })));
 
     expect(paths).toHaveLength(declarations.length);
-    expect(answers.filter(({ status }) => status !== 200)).toEqual([]);
+    const said = answers.map(({ status }, index) => ({ ...declarations[index], status }));
+    // Nobody may change what is calculated: the owner only sees the cost, and from ticket 19 on that is kept to.
+    const isBeyondOwner = ({ section, level }: { section?: string; level?: string }) => section === 'cost' && level !== 'sees';
+    expect(said.filter((one) => one.status !== 200 && !(one.status === 403 && isBeyondOwner(one)))).toEqual([]);
   });
 });

@@ -65,7 +65,7 @@ test('what is open is open without a session, and an address that does not exist
 
 test('a cookie that no session has is nobody: made up, cut short, or the hash that the database keeps', async ({ stock }) => {
   const access = new Access(stock.system);
-  const person = await access.hire();
+  const person = await access.hireOwner();
   for (const token of [newToken(), person.token.slice(0, -1), tokenHash(person.token), '']) {
     const reply = await access.call('GET', '/api/users', { token });
     expect.soft({ status: reply.status, body: reply.body }, token).toEqual(UNKNOWN);
@@ -75,7 +75,7 @@ test('a cookie that no session has is nobody: made up, cut short, or the hash th
 
 test('the header naming somebody else than the session is `user_changed`, and nothing is recorded', async ({ stock }) => {
   const access = new Access(stock.system);
-  const [anna, boris] = [await access.hire(), await access.hire()];
+  const [anna, boris] = [await access.hireOwner(), await access.hire()];
   const warehouse = stock.newWarehouse();
   const body = documentOf(warehouse, [documentLine(await stock.item(), '1', '100')]);
   const before = countsOf(access.container);
@@ -94,7 +94,7 @@ test('the header naming somebody else than the session is `user_changed`, and no
 
 test('the author is the person of the session: no body can name another one', async ({ stock }) => {
   const access = new Access(stock.system);
-  const [anna, boris] = [await access.hire(), await access.hire()];
+  const [anna, boris] = [await access.hireOwner(), await access.hire()];
   const document = documentOf(stock.newWarehouse(), [documentLine(await stock.item(), '1', '100')]);
   const body = { ...document, userId: boris.id, authorId: boris.id, userName: boris.name };
   const reply = await access.call('POST', '/api/goods-receipts', { token: anna.token, body });

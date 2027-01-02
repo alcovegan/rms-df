@@ -27,7 +27,7 @@ async function readDeclarations(): Promise<Map<string, AccessDeclaration | undef
 test('the addresses of the morning screen need these sections and levels', async () => {
   const declarations = await readDeclarations();
 
-  const expected: Record<string, AccessDeclaration> = {
+  const expected: Record<string, { readonly section: string; readonly level: string }> = {
     'GET /api/morning': { section: 'cost', level: 'sees' },
     'GET /api/venues/:id/days/:day': { section: 'cost', level: 'sees' },
     'GET /api/venues/:id/days/:day/sales': { section: 'cost', level: 'sees' },

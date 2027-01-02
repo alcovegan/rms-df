@@ -14,7 +14,8 @@ function createServer() {
 
 test('a route with a section, a level and a place is accepted', async () => {
   const app = createServer();
-  app.get('/api/menu', { config: { access: { section: 'menu', level: 'sees', place: 'group' } } }, () => 'menu');
+  const config = { access: { section: 'menu', level: 'sees', place: 'group' } } as const;
+  app.get('/api/menu', { config }, () => 'menu');
 
   expect((await app.inject('/api/menu')).statusCode).toBe(200);
 });
@@ -29,7 +30,7 @@ test('a route without a declaration is refused, the error names its method and i
 
 test('a level that the section does not have is refused', () => {
   const app = createServer();
-  const config = { access: { section: 'stock', level: 'decides_within' } } as unknown as { access: never };
+  const config = { access: { section: 'stock', level: 'decides_within', place: 'group' } } as unknown as { access: never };
 
   expect(() => app.get('/api/stock', { config }, () => 'stock')).toThrow(/^GET \/api\/stock: section "stock"/);
 });

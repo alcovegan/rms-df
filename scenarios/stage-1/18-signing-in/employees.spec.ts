@@ -12,7 +12,7 @@ test('the list shows everybody by name with position, number, ownership and whet
   const none = await access.addUser({ position: 'повар' });
   const invited = await access.addUser();
   await access.invite(invited.id);
-  const active = await access.hire();
+  const active = await access.hireOwner();
   await access.invite(active.id);
   const over = await access.addUser();
   await access.invite(over.id);
@@ -20,7 +20,10 @@ test('the list shows everybody by name with position, number, ownership and whet
 
   const users = await access.users(active.token);
   const of = (id: string) => users.find((user) => user['id'] === id);
-  expect(of(none.id)).toEqual({ ...none, isOwner: false, access: 'none' });
+  // Ticket 19 adds `role`, which is null for a person without one.
+  const { role, ...listed } = of(none.id) ?? {};
+  expect(role ?? null).toBeNull();
+  expect(listed).toEqual({ ...none, isOwner: false, access: 'none' });
   expect(of(invited.id)).toMatchObject({ access: 'invited' });
   expect(of(active.id)).toMatchObject({ access: 'active' });
   expect(of(over.id), 'a link that does not work is no invitation').toMatchObject({ access: 'none' });
