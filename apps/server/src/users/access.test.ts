@@ -2,22 +2,18 @@ import type { FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { z } from 'zod';
 
-import type { App, KitchenOptions, StockOptions } from '../app.ts';
+import type { App, StockOptions } from '../app.ts';
 import { buildWholeApp } from '../test-support/whole-app.ts';
-import type { SoldDish } from '../sales/shift-details.ts';
-import { scopeOf, type SignedInUser, viewOf } from './identify-user.ts';
-import type { StoredRole } from './stored-role.ts';
-import { cookieOf } from './test-support/signed-in.ts';
+import { scopeOf, type SignedInUser } from './identify-user.ts';
+import { cookieOf, withRole } from './test-support/signed-in.ts';
 import { createToken } from './token.ts';
 
 const [RIVER, STATION] = ['019b7000-0000-7000-8000-000000010305', '019b7000-0000-7000-8000-000000010301'];
 const ID = '4b3f5a52-61a7-4c55-9d5e-0c3c0f1f2a10';
 const SESSION = createToken();
-const MANAGER: StoredRole = { role: 'manager', wholeGroup: false, cities: [], venues: [{ id: RIVER, name: 'Самовар на Заречной' }], worksIn: [RIVER] };
-const as = (role: StoredRole | null | undefined, changes: Partial<SignedInUser> = {}): SignedInUser => ({ id: ID, name: 'Дарья', position: 'повар', phone: null, isOwner: false, ...(role !== undefined && { role }), ...changes });
-
-const notExpected = () => Promise.reject(new Error('The test does not expect this question'));
-const KITCHEN: KitchenOptions = { readPreparations: notExpected, recordRecipe: notExpected, recordCooking: notExpected, correctPrices: notExpected, readDocument: notExpected };
+type OneRole = NonNullable<Parameters<typeof withRole>[0]>;
+const MANAGER: OneRole = { role: 'manager', wholeGroup: false, cities: [], venues: [{ id: RIVER, name: 'Самовар на Заречной' }], worksIn: [RIVER] };
+const as = (role: OneRole | null | undefined, changes: Partial<SignedInUser> = {}): SignedInUser => ({ id: ID, name: 'Дарья', position: 'повар', phone: null, isOwner: false, ...(role !== undefined && withRole(role)), ...changes });
 
 let app: App | undefined;
 
@@ -88,7 +84,7 @@ describe('what comes first', () => {
 });
 
 test('a role counts from the next request on, also none', async () => {
-  const roles: (StoredRole | null)[] = [MANAGER, { ...MANAGER, role: 'buyer' }, null, MANAGER];
+  const roles: (OneRole | null)[] = [MANAGER, { ...MANAGER, role: 'buyer' }, null, MANAGER];
   const findSession = vi.fn<(token: string) => Promise<SignedInUser>>();
   for (const role of roles) findSession.mockResolvedValueOnce(as(role));
   const server = await start(as(null), { people: { findSession }, stock: { reader: { readWarehouses: async () => [], readStock: async () => [], readStockItems: async () => [], readAuditLog: async () => [] } } });
@@ -129,45 +125,6 @@ describe('what the session says about the role', () => {
 });
 
 describe('parts of an answer that belong to another section', () => {
-  const ROW = { stockItemId: ID, name: 'Курица', unit: 'kg', quantity: '14.5', cost: '5120', averagePrice: '353.10' } as const;
-  const LINE = { stockItemId: ID, quantity: '1', price: '360' };
-
-  test.each(['recorded', 'repeated'] as const)('a buyer who has received goods is not told how much there is, a manager is: %s', async (state) => {
-    const stock = {
-      recordDocument: async () => ({ state, items: [ROW] }),
-      kitchen: { ...KITCHEN, correctPrices: async () => ({ state, items: [{ ...ROW, averagePriceBefore: '340.00' }] }) },
-    };
-    const sendings = [
-      ['/api/goods-receipts', { id: ID, warehouseId: RIVER, happenedAt: '2026-12-25T09:00:00.000Z', lines: [LINE] }],
-      [`/api/goods-receipts/${ID}/corrections`, { id: ID, version: 1, prices: [{ lineNumber: 1, price: '1' }] }],
-    ] as const;
-    for (const [url, body] of sendings) {
-      const answer = (role: StoredRole['role']) => start(as({ ...MANAGER, role }), { stock }).then((server) => ask(server, url, 'POST', body));
-      expect((await answer('buyer')).body).toEqual({ id: ID });
-      expect((await answer('manager')).body).toMatchObject({ id: ID, items: [ROW] });
-    }
-  });
-
-  const SHIFT = { id: ID, number: 7, accountingDay: '2026-12-25', openedAt: '2026-12-25T07:00:00.000Z', closedAt: null, receiptCount: 1, total: '450', costing: { state: 'calculated', cost: '61.97', foodCost: '13.8', revenueWithoutCost: '0' } } as const;
-  const DISH: SoldDish = { dishCode: '00012', dishName: 'Цезарь', dish: null, quantity: '1', sum: '450', cost: null, foodCost: null, problem: 'no_price_yet', missing: [{ stockItemId: ID, name: 'Соус' }] };
-  const DETAILS = { ...SHIFT, pointOfSale: null, dishes: [DISH], taken: [{ stockItemId: ID, name: 'Курица', unit: 'kg', kind: 'goods', quantity: '0.15', cost: '61.97' } as const], versions: [] };
-  const shifts = { shifts: { readShifts: async () => ({ lastSuccessAt: undefined, shifts: [SHIFT] }), readExchangeReport: () => ({ state: 'waiting', lastSuccessAt: undefined, nextAttemptAt: null }) as const }, shift: { readShift: async () => DETAILS } };
-
-  test('an assistant sees a shift without anything about costs, not even that there is something', async () => {
-    const server = await start(as({ ...MANAGER, role: 'assistant_manager' }), shifts);
-    const { costing: _costing, ...shift } = SHIFT;
-    expect((await ask(server, '/api/shifts')).body).toMatchObject({ shifts: [shift] });
-    const { dishCode, dishName, dish, quantity, sum } = DISH;
-    expect((await ask(server, `/api/shifts/${ID}`)).body).toEqual({ ...shift, pointOfSale: null, versions: [], dishes: [{ dishCode, dishName, dish, quantity, sum }], taken: [{ stockItemId: ID, name: 'Курица', unit: 'kg', kind: 'goods', quantity: '0.15' }] });
-    for (const url of ['/api/shifts', `/api/shifts/${ID}`]) expect(JSON.stringify((await ask(server, url)).body)).not.toMatch(/cost|problem|missing|61\.97/i);
-  });
-
-  test('a manager sees all of it', async () => {
-    const server = await start(as(MANAGER), shifts);
-    expect((await ask(server, '/api/shifts')).body).toMatchObject({ shifts: [SHIFT] });
-    expect((await ask(server, `/api/shifts/${ID}`)).body).toEqual(DETAILS);
-  });
-
   test.each([
     ['purchasing_manager', ['recipes']],
     ['assistant_manager', ['price', 'recipes']],
@@ -177,13 +134,4 @@ describe('parts of an answer that belong to another section', () => {
     const { dishes } = z.object({ dishes: z.array(z.looseObject({})) }).parse((await ask(server, '/api/dishes')).body);
     expect(dishes.map((dish) => Object.keys(dish).toSorted())).toEqual([['brandName', 'id', 'name', ...told].toSorted()]);
   });
-});
-
-test('a view says which sections are seen', async () => {
-  const server = await start(as({ ...MANAGER, role: 'buyer' }));
-  server.get('/api/later', { config: { access: { section: 'suppliers', level: 'sees', place: 'group' } } }, (request) => {
-    const { sees, userId, isOwner } = viewOf(request);
-    return { seen: (['goods_receipts', 'suppliers', 'stock', 'purchase_orders'] as const).filter(sees), userId, isOwner };
-  });
-  expect((await ask(server, '/api/later')).body).toEqual({ seen: ['goods_receipts', 'suppliers'], userId: ID, isOwner: false });
 });

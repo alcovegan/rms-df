@@ -1,3 +1,4 @@
+import type { GroupSection } from '@rms/domain';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { expect, test } from 'vitest';
 
@@ -8,7 +9,10 @@ import { entriesSeenBy, leaveOutForeign } from './journal-scope.ts';
 /** Never asked: only the text of the question is read. */
 const database = drizzle('postgres://nobody@127.0.0.1:1/nothing', { casing: 'snake_case' });
 const questionOf = (view: View) => database.select({ id: auditLog.id }).from(auditLog).where(entriesSeenBy(view)).toSQL();
-const view = (changes: Partial<View>): View => ({ userId: '4b3f5a52-61a7-4c55-9d5e-0c3c0f1f2a10', isOwner: false, scope: new Set(['river']), sees: () => true, ...changes });
+const RIVER: View['scope'] = new Set(['river']);
+/** Which sections are seen, in the words of before ticket 20 and of after it. */
+const seeing = (isSeen: (section: GroupSection) => boolean) => ({ sees: isSeen, seenIn: (section: GroupSection): View['scope'] => (isSeen(section) ? RIVER : new Set()), levelAt: () => 'none' as const });
+const view = (changes: object): View => ({ userId: '4b3f5a52-61a7-4c55-9d5e-0c3c0f1f2a10', isOwner: false, scope: RIVER, ...seeing(() => true), ...changes });
 
 test('an owner is asked no questions', () => {
   expect(questionOf(view({ isOwner: true, scope: 'group' })).sql).not.toContain('where');
@@ -19,7 +23,7 @@ test('every action has a rule: whoever sees all sections can see each of them', 
 });
 
 test('without a section its entries are not asked for', () => {
-  const { params } = questionOf(view({ sees: (section) => section === 'stock' }));
+  const { params } = questionOf(view(seeing((section) => section === 'stock')));
   expect(params).toContain('shortage_reviewed');
   for (const action of ['purchase_order_recorded', 'price_rise_reviewed', 'role_changed', 'recipe_recorded']) expect(params).not.toContain(action);
 });

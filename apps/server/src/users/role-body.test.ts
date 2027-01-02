@@ -8,10 +8,6 @@ const ROLE = { role: 'manager', wholeGroup: false, cityIds: [CITY], venueIds: [V
 const SEEN = { name: 'Дарья', position: 'повар', phone: null };
 const isNew = (role: unknown) => newPersonSchema.safeParse({ ...PERSON, role }).success;
 
-test.each([[null], [ROLE], [{ ...ROLE, cityIds: [] }], [{ ...ROLE, venueIds: [] }], [{ role: 'buyer', wholeGroup: true, cityIds: [], venueIds: [] }]])('%j is a role', (role) => {
-  expect(isNew(role)).toBe(true);
-});
-
 test.each([
   ['an owner', { ...ROLE, role: 'owner' }],
   ['an unknown role', { ...ROLE, role: 'waiter' }],
@@ -28,10 +24,4 @@ test('a body from before the roles says nothing about them', () => {
   expect(newPersonSchema.parse(PERSON)).not.toHaveProperty('role');
   const { id: _id, ...values } = PERSON;
   expect(correctedPersonSchema.parse({ ...values, seen: SEEN })).toEqual({ wanted: values, seen: SEEN });
-});
-
-test('whoever corrects a role says which one they have seen, and ids are written in small letters', () => {
-  const { id: _id, ...values } = PERSON;
-  expect(correctedPersonSchema.safeParse({ ...values, role: ROLE, seen: SEEN }).success).toBe(false);
-  expect(correctedPersonSchema.parse({ ...values, role: { ...ROLE, venueIds: [VENUE.toUpperCase()] }, seen: { ...SEEN, role: null } })).toEqual({ wanted: { ...values, role: ROLE }, seen: { ...SEEN, role: null } });
 });

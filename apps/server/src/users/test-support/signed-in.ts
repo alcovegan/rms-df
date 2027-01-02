@@ -1,3 +1,5 @@
+import type { GivenRole } from '@rms/domain';
+
 import type { PeopleOptions } from '../../app.ts';
 import type { SignedInUser } from '../identify-user.ts';
 import { createToken } from '../token.ts';
@@ -13,11 +15,25 @@ export function cookieOf(session: string): { readonly cookie: string } {
 }
 
 /** What the list of the people says about the role of somebody who has none. */
-export const NO_ROLE = { role: null };
+export const NO_ROLE = { role: null, roles: [] };
 
 /** An answer without the roles that are empty, for the tests that are not about roles. */
 export function withoutEmptyRoles(body: string): unknown {
-  return JSON.parse(body, (key: string, value: unknown) => (key === 'role' && value === null ? undefined : value));
+  return JSON.parse(body, (key: string, value: unknown) => ((key === 'role' && value === null) || (key === 'roles' && Array.isArray(value) && value.length === 0) ? undefined : value));
+}
+
+interface OneRole {
+  readonly role: GivenRole;
+  readonly wholeGroup: boolean;
+  readonly cities: readonly { readonly id: string; readonly name: string }[];
+  readonly venues: readonly { readonly id: string; readonly name: string }[];
+  /** Ids of venues. */
+  readonly worksIn: readonly string[];
+}
+
+/** Somebody with this one role, as it is told before ticket 20 (`role`) and after it (`roles`). Spread in. */
+export function withRole(role: OneRole | null) {
+  return { role, roles: role ? [{ ...role, worksIn: role.worksIn.map((id) => ({ id, cityId: id })) }] : [] };
 }
 
 /** What the browser of Anna sends along. */
