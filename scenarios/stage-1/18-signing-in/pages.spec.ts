@@ -214,7 +214,7 @@ test('the owner adds a person and gets a QR code and a link once; a new link rep
   await main.getByRole('textbox', { name: /имя/i }).fill(name);
   await main.getByRole('textbox', { name: /должность/i }).fill('пекарь');
   await main.getByRole('textbox', { name: /телефон|номер/i }).fill(`8${phone.slice(2)}`);
-  await main.getByRole('button', { name: /добавить|пригласить|сохранить|записать/i }).click();
+  await main.getByRole('button', { name: /добавить(?! роль)|пригласить|сохранить|записать/i }).click();
 
   const linkText = () => textWithFields(page);
   await expect.poll(linkText).toMatch(/\/invite#[A-Za-z0-9_-]{43}/);

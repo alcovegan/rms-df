@@ -20,9 +20,16 @@ function headerTroubles(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const header = document.querySelector('header');
     if (!header) return ['there is no header'];
+    /** A paragraph is as wide as its line, and what stands beside its words lies on nothing. */
+    const boxOf = (element: Element): DOMRect => {
+      if (!element.matches('p')) return element.getBoundingClientRect();
+      const words = document.createRange();
+      words.selectNodeContents(element);
+      return words.getBoundingClientRect();
+    };
     const parts = [...header.querySelectorAll('a, p, button')]
       .filter((element) => element.checkVisibility({ visibilityProperty: true }))
-      .map((element) => ({ name: element.textContent?.trim() ?? '', box: element.getBoundingClientRect() }))
+      .map((element) => ({ name: element.textContent?.trim() ?? '', box: boxOf(element) }))
       .filter(({ box }) => box.width > 1 && box.height > 1);
     const width = document.documentElement.clientWidth;
     const found = parts.filter(({ box }) => box.left < -0.5 || box.right > width + 0.5).map(({ name }) => `${name} sticks out`);

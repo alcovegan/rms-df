@@ -83,24 +83,29 @@ test('a manager here and a buyer there reads there only what a buyer reads, and 
   expect((await access.call('GET', '/api/to-deal-with', { token: person.token })).text).not.toContain(z.warehouse.id);
 });
 
+/** Every page until there is nothing older. */
+async function wholeJournal(access: Access, token: string): Promise<Readonly<Record<string, unknown>>[]> {
+  const entries: Readonly<Record<string, unknown>>[] = [];
+  let before = '';
+  for (;;) {
+    const reply = await access.call('GET', `/api/audit-log${before}`, { token });
+    expect(reply.status, reply.text).toBe(200);
+    const page = objectsIn(reply.body, 'entries');
+    entries.push(...page);
+    if (mappingOf(reply.body)['hasOlder'] !== true) return entries;
+    before = `?before=${String(page.at(-1)?.['id'])}`;
+  }
+}
+
 test('the journal tells a manager here and a buyer there everything of the one venue and the receipts of the other', async ({ stock, sites }) => {
   const access = new Access(stock.system);
   const { x, y, z } = sites;
   const person = await managerAndBuyer(access, sites);
-  const entries: Readonly<Record<string, unknown>>[] = [];
-  let before = '';
-  for (;;) {
-    const reply = await access.call('GET', `/api/audit-log${before}`, { token: person.token });
-    expect(reply.status, reply.text).toBe(200);
-    const page = objectsIn(reply.body, 'entries');
-    entries.push(...page);
-    if (mappingOf(reply.body)['hasOlder'] !== true) break;
-    before = `?before=${String(page.at(-1)?.['id'])}`;
-  }
+  const entries = await wholeJournal(access, person.token);
   const naming = (text: string, all = entries) => all.filter((entry) => JSON.stringify(entry).includes(text));
   // An entry about an order does not tell its id: it is known by its warehouse and goods.
   const ordersOf = (site: RoleSite, all = entries) => naming(site.item.name, naming(site.warehouse.name, all)).filter(({ action }) => action === 'purchase_order_recorded');
-  const ofOwner = await access.journal();
+  const ofOwner = await wholeJournal(access, await access.owner());
   expect([ordersOf(x, ofOwner).length, ordersOf(z, ofOwner).length], 'the owner reads both orders').toEqual([1, 1]);
   expect(naming(x.countId).length).toBeGreaterThan(0);
   expect(ordersOf(x)).toHaveLength(1);
