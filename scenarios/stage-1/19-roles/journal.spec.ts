@@ -80,3 +80,17 @@ test('many newer entries of a foreign venue take no place on a page, and what is
   const receipts = entries.filter(({ action }) => action === 'goods_receipt_recorded').map(({ documentId }) => String(documentId));
   expect(receipts).toEqual(own.toReversed());
 });
+
+test('an entry about a person is read by who sees that person in «Сотрудники», and by nobody else', async ({ stock, world }) => {
+  const access = new Access(stock.system);
+  const colleague = await hireWithRole(access, forVenues('assistant_manager', world.a1.venue));
+  const newcomer = await hireWithRole(access, null);
+  const entries = JSON.stringify((await wholeJournal(access, world.manager.token)).entries);
+  expect(entries).toContain(colleague.name);
+  for (const { name, phone } of [world.stranger, newcomer]) {
+    expect.soft(entries.includes(name), name).toBe(false);
+    expect.soft(entries.includes(phone), phone).toBe(false);
+  }
+  const ofOwner = JSON.stringify((await wholeJournal(access, await access.owner())).entries);
+  for (const { name } of [colleague, world.stranger, newcomer]) expect.soft(ofOwner, name).toContain(name);
+});
