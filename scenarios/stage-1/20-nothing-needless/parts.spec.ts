@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { Access } from '../../support/access.js';
 import { mappingOf } from '../../support/json.js';
 import { correctionOf } from '../../support/kitchen-api.js';
-import { receiptFor } from '../../support/purchases-api.js';
+import { orderLine, orderOf, receiptFor } from '../../support/purchases-api.js';
 import { answerOf, forVenues, objectsIn } from '../../support/roles.js';
 import { hireWithRoles } from '../../support/several-roles.js';
 import { expect, test } from '../../support/several-roles-system.js';
@@ -100,15 +100,18 @@ test('the answer to a receipt tells the stock where the stock is seen and not wh
 
 test('a receipt takes the order of the own venue, and the order of the venue where only a buyer is like none', async ({ stock, sites }) => {
   const access = new Access(stock.system);
-  const { x, z } = sites;
+  const { x, z, supplier } = sites;
   const person = await hireWithRoles(access, [forVenues('manager', x.venue), forVenues('buyer', z.venue)]);
+  // An order of its own: one that has come is not offered any more, and other scenarios need theirs waiting.
+  const order = orderOf(supplier, x.warehouse, [orderLine('1', { id: x.agreedPriceId, stockItemId: x.item.id })]);
+  expect((await access.call('POST', '/api/purchase-orders', { token: await access.owner(), body: order })).status).toBe(201);
   const send = (body: object) => access.call('POST', '/api/goods-receipts', { token: person.token, body });
   const into = (site: typeof x, orderId: string) => receiptFor({ id: orderId, warehouseId: site.warehouse.id }, [documentLine(site.spare, '1', '100')]);
   const [none, its] = [await send(into(z, randomUUID())), await send(into(z, z.orderId))];
   expect(answerOf(its)).toEqual(answerOf(none));
   expect(its.status, its.text).toBe(404);
   // The order of one venue does not go into the warehouse of another, whatever is seen of both.
-  expect([200, 201]).not.toContain((await send(into(z, x.orderId))).status);
-  const own = await send(into(x, x.orderId));
+  expect([200, 201]).not.toContain((await send(into(z, order.id))).status);
+  const own = await send(into(x, order.id));
   expect(own.status, own.text).toBe(201);
 });
