@@ -92,6 +92,7 @@ test('without «Склад» the answer to a receipt and to its correction tells
   answers.push(await send(buyer.token, address, correction), await send(buyer.token, address, correction));
   expect(answers.map(({ status }) => status)).toEqual([201, 200, 201, 200]);
   for (const { body, text } of answers) expect.soft(Object.keys(mappingOf(body)), text).not.toContain('items');
-  const own = await send(owner, '/api/goods-receipts', receipt);
+  // Another one: the same receipt in another name would be another content.
+  const own = await send(owner, '/api/goods-receipts', documentOf(a1.warehouse, [documentLine(a1.item, '1', a1.price)]));
   expect(Object.keys(mappingOf(own.body)), own.text).toContain('items');
 });
