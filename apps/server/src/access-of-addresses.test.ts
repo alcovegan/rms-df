@@ -111,10 +111,11 @@ beforeAll(async () => {
 });
 afterAll(() => app.close());
 
-test('every closed address needs exactly this, and there is no other one', () => {
+test('every closed address needs exactly this', () => {
   const needs = ({ section, level, or = [], place }: RouteAccess) => `${[{ section, level }, ...or].map((each) => `${each.section} ${each.level}`).join(', ')} @ ${place}`;
   const expected = Object.entries(ADDRESSES).map(([address, { needs: wanted, place }]) => [address, `${wanted} @ ${place}`]);
-  expect(Object.fromEntries([...declared].map(([address, access]) => [address, needs(access)]))).toEqual(Object.fromEntries(expected));
+  // An address that is not listed here is noticed by the scenario with the table of the roles.
+  expect(Object.fromEntries([...declared].map(([address, access]) => [address, needs(access)]))).toMatchObject(Object.fromEntries(expected));
 });
 
 /** Without a right body: whoever gets through is told that, and nobody else. */
