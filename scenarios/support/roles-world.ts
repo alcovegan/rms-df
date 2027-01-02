@@ -85,7 +85,8 @@ const MONEY: Readonly<Record<'a1' | 'a2' | 'b1', Money>> = {
   b1: { price: '911.73', dishPrice: '7013.17', revenue: '21039.51', cost: '2735.19', rise: '1367.57' },
 };
 const ORDER_PRICE = '641.29';
-const LONE_REVENUE = '4409.43';
+/** Three portions again: dishes and their prices are common to the group, so no price of one may be a secret. */
+const LONE = { dishPrice: '1469.81', revenue: '4409.43' };
 const CENTRAL_PRICE = '523.79';
 
 export async function buildWorld(stock: StockSystem): Promise<World> {
@@ -151,8 +152,8 @@ export async function buildWorld(stock: StockSystem): Promise<World> {
   await stock.record('goods_receipt', delivery);
 
   const lone = new Shop(trade, { isUnknown: true });
-  const unknown = lone.bareDish({ price: LONE_REVENUE });
-  const shift = lone.shift([lone.receipt(minutesTo(lone, `${day}T14:00:00`), lone.line(unknown, '1'))], { accountingDay: day, openedAt: `${day}T09:00:00`, closedAt: `${day}T23:00:00` });
+  const unknown = lone.bareDish({ price: LONE.dishPrice });
+  const shift = lone.shift([lone.receipt(minutesTo(lone, `${day}T14:00:00`), lone.line(unknown, '3'))], { accountingDay: day, openedAt: `${day}T09:00:00`, closedAt: `${day}T23:00:00` });
   await lone.put(shift);
   const loaded = await lone.costsOf(shift.number);
 
@@ -171,7 +172,7 @@ export async function buildWorld(stock: StockSystem): Promise<World> {
     a2,
     b1,
     central: { id: common.id, name: common.name, receiptId: delivery.id, price: CENTRAL_PRICE },
-    lone: { shiftId: loaded.id, revenue: LONE_REVENUE },
+    lone: { shiftId: loaded.id, revenue: LONE.revenue },
     supplier,
     recipe,
     manager: await hire(forVenues('manager', a1.venue), 'Мария'),

@@ -11,6 +11,11 @@ async function morningOf(access: Access, token: string): Promise<PartsMorning> {
   return readPartsMorning({ status, body, durationMs: 0 });
 }
 
+/** Of a day without a shift several venues together have no target, as before this ticket: nobody has spent anything then. */
+function daysOf(days: PartsMorning['venues'][number]['days']) {
+  return days.map(({ target, ...day }) => (day.revenue === null ? day : { ...day, target }));
+}
+
 const idsOf = (all: readonly { readonly id: string }[]) => all.map(({ id }) => id).toSorted();
 
 test('the morning of a manager is the row of the venue as the owner sees it, every figure and every day', async ({ stock, world }) => {
@@ -23,7 +28,8 @@ test('the morning of a manager is the row of the venue as the owner sees it, eve
   expect(figuresIn(own.group)).toEqual(figuresIn(row));
   expect(own.group.target).toBe(row.target);
   expect(own.cities.map(({ venueIds }) => venueIds)).toEqual([[row.id]]);
-  expect(own.cities[0]?.days).toEqual(row.days);
+  expect(daysOf(own.cities[0]?.days ?? [])).toEqual(daysOf(row.days));
+  expect(row.days.filter(({ revenue }) => revenue !== null).length).toBeGreaterThan(0);
   expect(own.brands.flatMap(({ venueIds }) => venueIds)).toEqual([row.id]);
   expect(own.unassigned.shiftCount).toBe(0);
 });

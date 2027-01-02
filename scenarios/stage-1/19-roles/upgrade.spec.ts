@@ -34,7 +34,7 @@ test('after the update nobody has a role: the owner sees everything as before, e
       addRows(container, 'rms.venues', [{ id: venue, name: 'Кафе у дома', city_id: city, address: 'ул. Старая, 1' }]);
       addRows(container, 'rms.warehouses', [{ id: warehouse, name: 'Склад', venue_id: venue, legal_entity_id: legal }]);
       addRows(container, 'rms.users', [{ id: owner, name: 'Вера Прежняя', position: 'владелец' }, { id: manager, name: 'Анна Прежняя', position: 'управляющий' }]);
-      addRows(container, 'rms.user_access', [{ user_id: owner, is_owner: true }, { user_id: manager, phone, is_owner: false }]);
+      addRows(container, 'rms.user_access', [{ user_id: owner, phone: null, is_owner: true }, { user_id: manager, phone, is_owner: false }]);
     },
   });
   const system = await launch({ project, ports, environment: QUIET });

@@ -150,7 +150,9 @@ test('to the manager of one venue no page tells a name of another, and the morni
   await expect(page.getByRole('button', { name: /по брендам/i }).or(page.getByRole('radio', { name: /по брендам/i }))).toHaveCount(0);
   await openAs(page, chef, stock.system.webUrl);
   await expect(page.getByRole('main')).toContainText(a2.venue.name);
-  await expect(page.getByRole('main')).toContainText(/ваши заведения/i);
+  await expect(page.getByRole('main')).not.toContainText(/вся группа/i);
+  await openAs(page, chef, stock.system.webUrl, `cities/${a1.city.id}`);
+  await expect(page.getByRole('main').getByRole('link', { name: 'Ваши заведения' })).toBeVisible();
   await expect(page.getByRole('main')).not.toContainText(/вся группа/i);
 });
 
