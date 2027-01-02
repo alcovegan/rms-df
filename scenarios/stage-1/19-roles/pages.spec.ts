@@ -204,3 +204,15 @@ test('what was typed into a form stays when the place is taken, and the page say
   await openPage(page, `${stock.system.webUrl}stock/receipt`);
   await expect(pages.quantity()).toHaveValue('9,5');
 });
+
+test('a manager reads «Сотрудники», but only an owner can add, correct or invite somebody there', async ({ page, stock, world }) => {
+  const access = new Access(stock.system);
+  const colleague = await hireWithRole(access, forVenues('assistant_manager', world.a1.venue));
+  const actions = /добавить сотрудника|исправить|дать ссылку|новая ссылка/i;
+  await openAs(page, world.manager, stock.system.webUrl, 'employees');
+  await expect(heading(page, 'Сотрудники')).toBeVisible();
+  const main = page.getByRole('main');
+  await expect(main).toContainText(colleague.name);
+  await main.getByText(colleague.name).click();
+  await expect(main.getByRole('button', { name: actions }).or(main.getByRole('link', { name: actions }))).toHaveCount(0);
+});
