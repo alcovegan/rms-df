@@ -2,6 +2,7 @@
  * Script: give an owner their first link, "pnpm owner:invite <name> <phone>".
  *
  * Created: 2027-01-01
+ * Last updated: 2027-01-02
  * Status: active
  *
  * Purpose: prints a link with which the owner chooses a password. Everybody else is invited by the owner on the page «Сотрудники».
@@ -11,7 +12,8 @@
  * Inputs: the name and the phone number, in any spelling; DATABASE_HOST, DATABASE_PORT, DATABASE_OWNER_PASSWORD, RMS_ADDRESS
  *   and WEB_PORT from the environment or .env.
  * Outputs: who it is for and the link. Exit code 0, or 1 with the reason in words.
- * Side effects: a person who is not there yet is added as «владелец». One who is there becomes an owner and gets the number.
+ * Side effects: a person who is not there yet is added as «владелец». One who is there becomes an owner, gets the number
+ *   and loses the role from before: an owner needs none.
  *   Earlier links of this person stop working. All of it is in the journal, apart from the link.
  * Safety: changes nothing if two people have this name or if somebody else has the number. A password that is set already works
  *   until the new one is chosen. Whoever sees the link can sign in as the owner: it works once and for three days.
