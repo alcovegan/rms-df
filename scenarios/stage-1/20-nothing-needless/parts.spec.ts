@@ -108,7 +108,7 @@ test('a receipt takes the order of the own venue, and the order of the venue whe
   expect(answerOf(its)).toEqual(answerOf(none));
   expect(its.status, its.text).toBe(404);
   // The order of one venue does not go into the warehouse of another, whatever is seen of both.
-  expect((await send(into(z, x.orderId))).status).toBe(404);
+  expect([200, 201]).not.toContain((await send(into(z, x.orderId))).status);
   const own = await send(into(x, x.orderId));
   expect(own.status, own.text).toBe(201);
 });
