@@ -214,7 +214,7 @@ const TABLE = {
 export type Section = keyof typeof TABLE;
 export const SECTION_NAMES = Object.keys(TABLE) as Section[];
 const LETTERS = ['-', 'S', 'P', 'W', 'D'];
-const LEVELS = ['none', 'sees', 'proposes', 'decides_within', 'decides'] as const;
+export const LEVELS = ['none', 'sees', 'proposes', 'decides_within', 'decides'] as const;
 export type Level = (typeof LEVELS)[number];
 
 export const EVERY_ROLE = COLUMNS;
