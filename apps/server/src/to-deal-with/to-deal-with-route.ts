@@ -3,7 +3,7 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { answerDatabaseFailure, RECORDING_ERRORS } from '../api-errors.ts';
 import { addQuestion } from '../question-route.ts';
 import { CREATED, REFUSALS, REPEATED } from '../refusals.ts';
-import { userOf } from '../users/identify-user.ts';
+import { scopeOf, userOf, viewOf } from '../users/identify-user.ts';
 import { riseReviewSchema, toRiseReview } from './rise-review-body.ts';
 import type { RecordRiseReview } from './rise-review-store.ts';
 import type { ReadToDealWith } from './to-deal-with-reader.ts';
@@ -17,9 +17,9 @@ export const toDealWithRoute: FastifyPluginAsyncZod<ToDealWithRouteOptions> = as
   addQuestion(app, {
     url: '/api/to-deal-with',
     summary: 'What is worth a look today: goods that have become dearer, items below zero and dishes of the till that RMS does not know. Shortages have an address of their own',
-    access: { section: 'cost', level: 'sees' },
+    access: { section: 'cost', level: 'sees', place: 'venues' },
     answer: toDealWithSchema,
-    read: readToDealWith,
+    read: (request) => readToDealWith(viewOf(request)),
   });
 };
 
@@ -31,7 +31,7 @@ export const riseReviewRoute: FastifyPluginAsyncZod<RiseReviewRouteOptions> = as
   app.post(
     '/api/price-rise-reviews',
     {
-      config: { access: { section: 'suppliers', level: 'decides' } },
+      config: { access: { section: 'suppliers', level: 'decides', place: 'venues' } },
       schema: {
         summary: 'Records that somebody has looked at these rises: from now on the next price is compared with the new one. Changes neither prices nor the stock. Safe to repeat with the same id',
         body: riseReviewSchema,
@@ -41,7 +41,7 @@ export const riseReviewRoute: FastifyPluginAsyncZod<RiseReviewRouteOptions> = as
     async (request, reply) => {
       const { id } = request.body;
       try {
-        const outcome = await recordRiseReview(toRiseReview(request.body, userOf(request).id));
+        const outcome = await recordRiseReview(toRiseReview(request.body, userOf(request).id), scopeOf(request));
         if (outcome.state === 'refused') {
           const { status, error } = REFUSALS[outcome.reason];
           return await reply.code(status).send({ error });

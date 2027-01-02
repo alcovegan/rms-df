@@ -4,6 +4,7 @@ import { CircleCheck } from 'lucide-react';
 import { Card } from '@/components/ui/card.tsx';
 import { ActionBar, MainButton, PhaseNotice } from '@/forms/FormParts.tsx';
 import { useChecking } from '@/forms/use-checking.ts';
+import { useRights } from '@/session/person-context.ts';
 
 import type { ReviewForm, ReviewFormState, SeenFacts } from './review-form.ts';
 import type { AskedList, ReviewedThings, ReviewedWarehouse } from './reviewed-things.ts';
@@ -20,14 +21,17 @@ interface ReviewFieldsProps<List extends AskedList, One, Seen extends SeenFacts,
   readonly doneCount: number | undefined;
 }
 
+const NOTHING: ReadonlySet<string> = new Set();
+
 export function ReviewFields<List extends AskedList, One, Seen extends SeenFacts, Body extends { readonly id: string }>({
-  things: { keyOf, describeChoice, Row, texts },
+  things: { reviewedIn, keyOf, describeChoice, Row, texts },
   form,
   formState: { entered, phase },
   warehouses,
   now,
   doneCount,
 }: ReviewFieldsProps<List, One, Seen, Body>) {
+  const { may } = useRights();
   const { fields, isChecked, showMistakes, forget } = useChecking();
   const chosenKeys = new Set(entered.chosen.map(({ key }) => key));
   const chosen = warehouses.flatMap(({ items }) => items.filter((one) => chosenKeys.has(keyOf(one))));
@@ -53,6 +57,20 @@ export function ReviewFields<List extends AskedList, One, Seen extends SeenFacts
     form.clear();
   };
 
+  const showWarehouses = (onChoose: typeof form.setChosen | undefined) =>
+    warehouses.map((warehouse) => (
+      <WarehouseCard key={warehouse.warehouseId} warehouse={warehouse} keyOf={keyOf} Row={Row} chosen={onChoose ? chosenKeys : NOTHING} changed={onChoose ? entered.changed : []} now={now} onChoose={onChoose} />
+    ));
+  if (!may(reviewedIn, 'decides')) {
+    // Something of before, when they still were allowed to, may wait here for an answer that it will not get any more.
+    const isLeft = phase.name === 'unknown' || (phase.name === 'editing' && phase.refusal === 'not_allowed');
+    return (
+      <>
+        {isLeft && <PhaseNotice phase={{ name: phase.name, refusal: 'not_allowed' }} fate={reviewFate} refusals={texts.refusals} clear={reviewTexts.clear} onClear={clear} />}
+        {showWarehouses(undefined)}
+      </>
+    );
+  }
   return (
     <>
       <PhaseNotice phase={phase} fate={reviewFate} refusals={texts.refusals} clear={reviewTexts.clear} onClear={clear} />
@@ -61,9 +79,7 @@ export function ReviewFields<List extends AskedList, One, Seen extends SeenFacts
         <Card className="p-4 shadow-card ring-0 sm:p-5">
           <p className="px-1 text-[15px] leading-snug">{texts.meaning}</p>
         </Card>
-        {warehouses.map((warehouse) => (
-          <WarehouseCard key={warehouse.warehouseId} warehouse={warehouse} keyOf={keyOf} Row={Row} chosen={chosenKeys} changed={entered.changed} now={now} onChoose={form.setChosen} />
-        ))}
+        {showWarehouses(form.setChosen)}
       </fieldset>
       <ActionBar summary={<Summary choice={describeChoice(chosen)} doneCount={doneCount} />} warning={findWarning()}>
         <MainButton phase={phase} name={reviewTexts.send} asAnother={reviewTexts.asAnother} onSend={send} onAnother={form.startAnother} />

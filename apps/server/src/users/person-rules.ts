@@ -1,5 +1,6 @@
-import { type AuditedPersonChange, PERSON_FIELDS, type PersonValues } from '../database/schema.ts';
+import { type AuditedPersonChange, PERSON_FIELDS, type PersonValues, type RoleByIds } from '../database/schema.ts';
 import { refuse, type Refused } from '../stock/document-store.ts';
+import type { PersonWithRole } from './stored-role.ts';
 
 /** A person as they are right now. */
 export interface StoredPerson extends Omit<PersonValues, 'phone'> {
@@ -7,19 +8,27 @@ export interface StoredPerson extends Omit<PersonValues, 'phone'> {
   readonly phone: string | null;
 }
 
-export interface NewPerson extends PersonValues {
+/** With what they may do. */
+export type KnownPerson = StoredPerson & PersonWithRole;
+
+/** Left out: nothing is said about the role. Null: none. */
+interface MaybeRole {
+  readonly role?: RoleByIds | null | undefined;
+}
+
+export interface NewPerson extends PersonValues, MaybeRole {
   /** Made by the page. */
   readonly id: string;
 }
 
 export interface PersonCorrection {
   readonly id: string;
-  readonly wanted: PersonValues;
-  /** What the owner has seen before they have typed. */
-  readonly seen: Omit<StoredPerson, 'id'>;
+  readonly wanted: PersonValues & MaybeRole;
+  /** What the owner has seen before they have typed. With the role, if one is wanted. */
+  readonly seen: Omit<StoredPerson, 'id'> & MaybeRole;
 }
 
-export type PersonRefusal = Refused<'not_found' | 'recorded_differently' | 'changed_meanwhile' | 'phone_taken'>;
+export type PersonRefusal = Refused<'not_found' | 'recorded_differently' | 'changed_meanwhile' | 'phone_taken' | 'owner_keeps_role'>;
 
 /** Two people with one number: nobody could tell who of them signs in. `id`: whoever may have it. */
 export function isPhoneTaken(people: readonly StoredPerson[], phone: string, id: string): boolean {
@@ -28,13 +37,18 @@ export function isPhoneTaken(people: readonly StoredPerson[], phone: string, id:
 
 export type PlannedPersonCorrection = { readonly state: 'planned'; readonly content: AuditedPersonChange } | { readonly state: 'unchanged' } | PersonRefusal;
 
-/** What a correction changes, or why it is not made. */
+/** Whether nobody else has corrected the person since the owner has looked. The role is not compared here. */
+export function isPersonAsSeen(now: StoredPerson, seen: PersonCorrection['seen']): boolean {
+  return PERSON_FIELDS.every((field) => now[field] === seen[field]);
+}
+
+/** What a correction changes, or why it is not made. The role has a plan of its own: `role-rules.ts`. */
 export function planPersonCorrection(people: readonly StoredPerson[], { id, wanted, seen }: PersonCorrection): PlannedPersonCorrection {
   const now = people.find((person) => person.id === id);
   if (!now) return refuse('not_found');
   const changes = PERSON_FIELDS.filter((field) => now[field] !== wanted[field]).map((field) => ({ field, from: now[field], to: wanted[field] }));
   if (changes.length === 0) return { state: 'unchanged' };
-  if (PERSON_FIELDS.some((field) => now[field] !== seen[field])) return refuse('changed_meanwhile');
+  if (!isPersonAsSeen(now, seen)) return refuse('changed_meanwhile');
   if (isPhoneTaken(people, wanted.phone, id)) return refuse('phone_taken');
   return { state: 'planned', content: { changedUserId: id, name: now.name, changes, lines: [] } };
 }

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { askServer, type ServerAnswer } from '../lib/ask-server.ts';
-import type { Memory } from '../lib/use-question.ts';
+import { createMemory } from '../lib/use-question.ts';
 
 const namedSchema = z.object({ id: z.string(), name: z.string() });
 /** Every list by name. */
@@ -17,7 +17,7 @@ const structureSchema = z.object({
 export type Structure = z.infer<typeof structureSchema>;
 
 /** The page of the structure and all of its forms use the same answer. */
-export const structureMemory: Memory<Structure> = { data: undefined };
+export const structureMemory = createMemory<Structure>();
 
 export function askStructure(request: typeof fetch): Promise<ServerAnswer<Structure>> {
   return askServer(request, '/api/structure', structureSchema);

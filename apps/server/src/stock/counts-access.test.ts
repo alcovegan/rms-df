@@ -24,7 +24,7 @@ async function readDeclarations(): Promise<Map<string, AccessDeclaration | undef
   return declarations;
 }
 
-test('the addresses of the stock counts need exactly these sections and levels', async () => {
+test('the addresses of the stock counts need these sections and levels', async () => {
   const declarations = await readDeclarations();
 
   const expected: Record<string, { readonly section: string; readonly level: string }> = {

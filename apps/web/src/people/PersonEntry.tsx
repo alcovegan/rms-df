@@ -2,9 +2,10 @@ import { formatPhone } from '@rms/domain';
 
 import type { JournalEntry } from '@/journal/ask-journal.ts';
 
+import { describeRoleChange } from './role-words.ts';
 import { describePersonChange, personEntryTexts as texts } from './texts.ts';
 
-type EntryOfPerson = Extract<JournalEntry, { readonly action: 'user_added' | 'user_changed' | 'invitation_given' | 'password_set' }>;
+type EntryOfPerson = Extract<JournalEntry, { readonly action: 'user_added' | 'user_changed' | 'role_changed' | 'invitation_given' | 'password_set' }>;
 
 /** Below the author: whom it is about, if that is not said on the other side, and whether it was done on the server. */
 export function AboutPerson({ entry }: { readonly entry: EntryOfPerson }) {
@@ -42,6 +43,15 @@ export function PersonEntry({ entry }: { readonly entry: JournalEntry }) {
           {describePersonChange(change)}
         </p>
       ));
+    case 'role_changed': {
+      const { change, before } = describeRoleChange(entry.name, entry.earlier, entry.now);
+      return (
+        <>
+          <p className={`${LINE} font-medium`}>{change}</p>
+          <p className="text-[15px] wrap-anywhere">{before}</p>
+        </>
+      );
+    }
     case 'invitation_given':
       return (
         <p className={`${LINE} font-medium`}>

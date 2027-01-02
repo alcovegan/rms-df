@@ -1,16 +1,15 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
-import { answerDatabaseFailure, apiErrorSchema, RECORDING_ERRORS } from '../api-errors.ts';
+import { answerDatabaseFailure, READING_ERRORS, RECORDING_ERRORS } from '../api-errors.ts';
 import { CREATED, REFUSALS, REPEATED } from '../refusals.ts';
-import { userOf } from '../users/identify-user.ts';
+import { scopeOf, userOf } from '../users/identify-user.ts';
 import type { CountReader } from './count-reader.ts';
 import type { RecordCount } from './count-store.ts';
 import { idSchema, stockCountSchema, toCount } from './document-body.ts';
 import { countedItemsSchema, countSheetSchema, recordedCountSchema, shownCountSchema } from './stock-schemas.ts';
 
-const SEES_STOCK = { section: 'stock', level: 'sees' } as const;
-const READING_ERRORS = { 400: apiErrorSchema, 401: apiErrorSchema, 404: apiErrorSchema, 503: apiErrorSchema } as const;
+const SEES_STOCK = { section: 'stock', level: 'sees', place: 'venues' } as const;
 
 /** What there is to be counted, when that was done last, and what the counts have found. Only the last one tells quantities. */
 export const countsRoute: FastifyPluginAsyncZod<CountReader> = async (app, { readCountSheet, readCountedItems, readCount }) => {
@@ -27,7 +26,7 @@ export const countsRoute: FastifyPluginAsyncZod<CountReader> = async (app, { rea
     async (request, reply) => {
       reply.header('cache-control', 'no-store');
       try {
-        const items = await readCountSheet(request.params.id);
+        const items = await readCountSheet(request.params.id, scopeOf(request));
         return items ? { items } : await reply.code(404).send({ error: 'not_found' });
       } catch (error) {
         return answerDatabaseFailure(request, reply, error);
@@ -39,7 +38,7 @@ export const countsRoute: FastifyPluginAsyncZod<CountReader> = async (app, { rea
     '/api/warehouses/:id/counted-items',
     {
       // Whoever receives goods needs it, also without a look at the stock: it tells no quantity.
-      config: { access: { section: 'goods_receipts', level: 'sees' } },
+      config: { access: { section: 'goods_receipts', level: 'sees', place: 'venues' } },
       schema: {
         summary: 'When the items of the warehouse were opened and counted last. Says nothing about how much there was',
         params: z.object({ id: idSchema }),
@@ -49,7 +48,7 @@ export const countsRoute: FastifyPluginAsyncZod<CountReader> = async (app, { rea
     async (request, reply) => {
       reply.header('cache-control', 'no-store');
       try {
-        return (await readCountedItems(request.params.id)) ?? (await reply.code(404).send({ error: 'not_found' }));
+        return (await readCountedItems(request.params.id, scopeOf(request))) ?? (await reply.code(404).send({ error: 'not_found' }));
       } catch (error) {
         return answerDatabaseFailure(request, reply, error);
       }
@@ -69,7 +68,7 @@ export const countsRoute: FastifyPluginAsyncZod<CountReader> = async (app, { rea
     async (request, reply) => {
       reply.header('cache-control', 'no-store');
       try {
-        const count = await readCount(request.params.id);
+        const count = await readCount(request.params.id, scopeOf(request));
         return count ? { ...count, lines: [...count.lines] } : await reply.code(404).send({ error: 'not_found' });
       } catch (error) {
         return answerDatabaseFailure(request, reply, error);
@@ -86,7 +85,7 @@ export const countRecordingRoute: FastifyPluginAsyncZod<CountRecordingOptions> =
   app.post(
     '/api/stock-counts',
     {
-      config: { access: { section: 'stock', level: 'decides' } },
+      config: { access: { section: 'stock', level: 'decides', place: 'venues' } },
       schema: {
         summary: 'Records how much there really is, and only then tells what the books say. Safe to repeat with the same id',
         body: stockCountSchema,
@@ -96,7 +95,7 @@ export const countRecordingRoute: FastifyPluginAsyncZod<CountRecordingOptions> =
     async (request, reply) => {
       const { id } = request.body;
       try {
-        const outcome = await recordCount({ id, ...toCount(request.body, userOf(request).id) });
+        const outcome = await recordCount({ id, ...toCount(request.body, userOf(request).id) }, scopeOf(request));
         if (outcome.state === 'refused') {
           const { status, error } = REFUSALS[outcome.reason];
           return await reply.code(status).send({ error });

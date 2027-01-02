@@ -28,8 +28,8 @@ export const preparationsRoute: FastifyPluginAsync<PreparationsRouteOptions> = a
   addQuestion(app, {
     url: '/api/preparations',
     summary: 'What the kitchen makes, with all recipes: earlier ones, the one in force and those that have not begun',
-    access: { section: 'recipes', level: 'sees' },
+    access: { section: 'recipes', level: 'sees', place: 'group' },
     answer: preparationsSchema,
-    read: readPreparations,
+    read: () => readPreparations(),
   });
 };

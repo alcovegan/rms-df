@@ -15,6 +15,7 @@ import { type RiseReviewBody, riseReviewFormOf, type SeenRise } from './rise-rev
 import { listTexts as texts, nothingDearerText, riseTexts } from './texts.ts';
 
 const PRICE_RISES: ReviewedThings<ToDealWith, PriceRise, SeenRise, RiseReviewBody> = {
+  reviewedIn: 'suppliers',
   formOf: riseReviewFormOf,
   memory: toDealWithMemory,
   ask: askToDealWith,

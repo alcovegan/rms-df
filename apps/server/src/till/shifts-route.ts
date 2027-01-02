@@ -1,9 +1,12 @@
+import type { Scope } from '@rms/domain';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
-import { apiErrorSchema } from '../api-errors.ts';
+import { QUESTION_ERRORS } from '../api-errors.ts';
 import { reasonOf } from '../logging.ts';
 import { costingSchema } from '../sales/costing-schema.ts';
+import { withoutCosting } from '../sales/shift-details.ts';
+import { scopeOf, sees } from '../users/identify-user.ts';
 import { EXCHANGE_STATES, type ExchangeReport } from './exchange.ts';
 import type { LoadedShifts } from './shift-store.ts';
 
@@ -18,7 +21,7 @@ export const shiftSchema = z
     closedAt: z.iso.datetime().nullable().describe('Empty while the shift is going on'),
     receiptCount: z.int().min(0),
     total: exactNumberSchema.describe('Roubles, an exact number as text'),
-    costing: costingSchema.optional().describe('The server always sends it'),
+    costing: costingSchema.optional().describe('The server always sends it to whoever sees costs, and leaves it out for the others'),
   })
   .meta({ id: 'Shift' });
 
@@ -42,7 +45,7 @@ const shiftsReportSchema = z
 
 export interface ShiftsRouteOptions {
   /** Rejects in a few seconds if the database does not answer. */
-  readonly readShifts: () => Promise<LoadedShifts>;
+  readonly readShifts: (scope: Scope) => Promise<LoadedShifts>;
   readonly readExchangeReport: () => ExchangeReport;
 }
 
@@ -50,10 +53,10 @@ export const shiftsRoute: FastifyPluginAsyncZod<ShiftsRouteOptions> = async (app
   app.get(
     '/api/shifts',
     {
-      config: { access: { section: 'sales_and_shifts', level: 'sees' } },
+      config: { access: { section: 'sales_and_shifts', level: 'sees', place: 'venues' } },
       schema: {
-        summary: 'Shifts loaded from the till, and how the exchange with it is doing',
-        response: { 200: shiftsReportSchema, 401: apiErrorSchema, 503: apiErrorSchema },
+        summary: 'Shifts of the venues of the person loaded from the till, and how the exchange with it is doing',
+        response: { 200: shiftsReportSchema, ...QUESTION_ERRORS },
       },
     },
     async (request, reply) => {
@@ -61,8 +64,9 @@ export const shiftsRoute: FastifyPluginAsyncZod<ShiftsRouteOptions> = async (app
       // Before the shifts: they may be newer than the report says, but not older.
       const report = readExchangeReport();
       try {
-        const loaded = await readShifts();
-        return { exchange: describeExchange(report, loaded.lastSuccessAt), shifts: [...loaded.shifts] };
+        const loaded = await readShifts(scopeOf(request));
+        const shifts = sees(request, 'cost') ? [...loaded.shifts] : loaded.shifts.map(withoutCosting);
+        return { exchange: describeExchange(report, loaded.lastSuccessAt), shifts };
       } catch (error) {
         request.log.warn({ reason: reasonOf(error) }, 'the database is unavailable');
         return reply.code(503).send({ error: 'database_unavailable' });

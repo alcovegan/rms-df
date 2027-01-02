@@ -1,5 +1,6 @@
-import { type Decimal, decimal, type RecordedCooking, recipeInForce, recordMovements, takeForCooking } from '@rms/domain';
+import { type Decimal, decimal, type RecordedCooking, recipeInForce, recordMovements, type Scope, takeForCooking } from '@rms/domain';
 
+import { mayUseWarehouse } from '../access/scope.ts';
 import type { VenueDay } from '../calendar-day.ts';
 import { documents } from '../database/schema.ts';
 import { waitForDocument, waitForWarehouse } from '../database/turns.ts';
@@ -30,7 +31,7 @@ export type CookingOutcome =
   | Refused<CookingRefusal>;
 
 /** Records a cooking like any other document: everything that follows from it or nothing at all, see `RecordDocument`. */
-export type RecordCooking = (cooking: CookingToRecord) => Promise<CookingOutcome>;
+export type RecordCooking = (cooking: CookingToRecord, scope: Scope) => Promise<CookingOutcome>;
 
 export interface CookingRecorderOptions extends RecorderOptions {
   readonly dayOf: VenueDay;
@@ -41,10 +42,11 @@ function isRepeated(earlier: DocumentVersion, cooking: CookingToRecord): earlier
 }
 
 export function createCookingRecorder({ inShortTransaction, onUselessState, dayOf }: CookingRecorderOptions): RecordCooking {
-  return (cooking) =>
+  return (cooking, scope) =>
     inShortTransaction(async (transaction): Promise<CookingOutcome> => {
       const { id, warehouseId, authorId, happenedAt, preparationId, quantity, recipeId } = cooking;
 
+      if (!(await mayUseWarehouse(transaction, warehouseId, scope))) return refuse('not_found');
       await waitForDocument(transaction, id);
       const earlier = await readVersionNumber(transaction, id, FIRST_VERSION);
       if (earlier) {

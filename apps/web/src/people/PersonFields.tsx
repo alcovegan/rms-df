@@ -9,9 +9,11 @@ import { useChecking } from '@/forms/use-checking.ts';
 import { useLeftFields } from '@/forms/use-left-fields.ts';
 import { cn } from '@/lib/utils.ts';
 
-import type { Employee } from './ask-employees.ts';
+import { type Employee, toSeenPerson } from './ask-employees.ts';
 import { findPersonMistakes, isPersonUnchanged, type PersonField, shownPerson, type TypedPerson } from './entered-person.ts';
 import type { PersonForm, PersonFormState } from './person-form.ts';
+import { describeRoleAlone, toPlacedRole } from './role-words.ts';
+import { RoleFields } from './RoleFields.tsx';
 import { describePhoneTaken, employeesTexts, personFate, personFormTexts as texts, personMistakes, personRefusals } from './texts.ts';
 
 interface PersonFieldsProps {
@@ -28,7 +30,9 @@ interface PersonFieldsProps {
 export function PersonFields({ id, form, formState: { entered, phase }, employee, users, onSend }: PersonFieldsProps) {
   const { fields, isChecked, showMistakes, forget } = useChecking();
   const { isLeft, leave } = useLeftFields<PersonField>();
-  const values = shownPerson(entered.typed, employee);
+  const shown = employee && toSeenPerson(employee);
+  const values = shownPerson(entered.typed, shown);
+  const isOwner = employee?.isOwner ?? false;
   const mistakes = findPersonMistakes(values);
   const hasMistakes = Object.keys(mistakes).length > 0;
   const isNothingNew = id !== undefined && isPersonUnchanged(entered);
@@ -40,7 +44,7 @@ export function PersonFields({ id, form, formState: { entered, phase }, employee
     if (isTaken) showMistakes();
   }, [isTaken, showMistakes]);
   useEffect(() => {
-    if (refusal === 'changed_meanwhile' && employee) form.takeAsSeen(employee);
+    if (refusal === 'changed_meanwhile' && employee) form.takeAsSeen(toSeenPerson(employee));
   }, [refusal, form, employee]);
 
   const send = (): void => {
@@ -55,7 +59,7 @@ export function PersonFields({ id, form, formState: { entered, phase }, employee
     forget();
     form.clear();
   };
-  const type = (change: TypedPerson): void => form.type(change, employee);
+  const type = (change: TypedPerson): void => form.type(change, shown);
   const mistakeOf = (field: PersonField): string | undefined => {
     if (field === 'phone' && isTaken) {
       const phone = readPhone(values.phone);
@@ -70,7 +74,7 @@ export function PersonFields({ id, form, formState: { entered, phase }, employee
       <PhaseNotice phase={isTaken ? { name: 'editing' } : phase} fate={personFate} refusals={personRefusals} onClear={clear}>
         {refusal === 'changed_meanwhile' && employee && (
           <p className="mt-2 font-medium wrap-anywhere">
-            {texts.now} «{employee.name}», {employee.position}, {employee.phone === null ? employeesTexts.noPhone.toLowerCase() : formatPhone(employee.phone)}
+            {texts.now} «{employee.name}», {employee.position}, {employee.phone === null ? employeesTexts.noPhone.toLowerCase() : formatPhone(employee.phone)}. {describeRoleAlone(employee.role && toPlacedRole(employee.role))}
           </p>
         )}
       </PhaseNotice>
@@ -83,6 +87,14 @@ export function PersonFields({ id, form, formState: { entered, phase }, employee
             <p className="px-1 text-sm text-pretty text-muted-foreground">{texts.phoneHint}</p>
           </div>
         </Card>
+        {isOwner ? (
+          <Card className="gap-1 p-4 shadow-card ring-0 sm:p-5">
+            <p className="px-1 text-sm text-muted-foreground">{texts.role}</p>
+            <p className="px-1 text-base">{texts.isOwner}</p>
+          </Card>
+        ) : (
+          <RoleFields role={values.role ?? null} isNowhere={isChecked && mistakes.place !== undefined} onRole={(role) => type({ role })} />
+        )}
       </fieldset>
       <ActionBar warning={isChecked ? (hasMistakes || isTaken ? texts.mistakes : isNothingNew ? texts.unchanged : undefined) : undefined}>
         <MainButton phase={phase} name={id === undefined ? texts.add : texts.correct} asAnother={texts.asAnother} onSend={send} onAnother={form.startAnother} />

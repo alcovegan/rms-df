@@ -1,4 +1,4 @@
-import { formatPhone, LONGEST_PASSWORD, type PasswordProblem, SHORTEST_PASSWORD, type TextProblem } from '@rms/domain';
+import { formatPhone, type GivenRole, LONGEST_PASSWORD, type PasswordProblem, SHORTEST_PASSWORD, type TextProblem } from '@rms/domain';
 
 import { commonRefusals, type FateTexts, type RefusalTexts, sendingTexts } from '../forms/texts.ts';
 
@@ -84,6 +84,9 @@ export function describeUnsent(kinds: readonly string[]): string {
 
 export const meTexts = {
   heading: 'Вы',
+  role: 'Роль',
+  place: 'Где',
+  venues: 'Заведения',
   /** For a screen reader, the name follows. */
   mark: 'Вы:',
   noPhone: 'Номера нет',
@@ -95,11 +98,43 @@ export const meTexts = {
   notOut: 'Вы ещё не вышли. Когда связь вернётся, нажмите «Выйти» ещё раз.',
 } as const;
 
+/** Parts of sentences like «роль «Управляющий», Лесногорье». */
+export const roleTexts = {
+  role: 'роль',
+  everywhere: 'вся группа',
+  noRole: 'Роли нет',
+  taken: 'роль снята',
+  /** The role follows. */
+  before: 'Раньше:',
+  hadNone: 'Раньше роли не было',
+  purposeOfNone: 'Увидит только свою страницу.',
+  purposes: {
+    brand_manager: 'Отвечает за меню и цены блюд, видит выручку и себестоимость.',
+    chef: 'Отвечает за рецептуры, видит склад и себестоимость блюд.',
+    purchasing_manager: 'Договаривается с поставщиками о ценах и заказывает товар.',
+    buyer: 'Принимает товар. Остатков, выручки и себестоимости не видит.',
+    manager: 'Отвечает за заведение: склад, приёмку, заказы и смены.',
+    assistant_manager: 'Принимает товар, видит склад и смены. Себестоимости не видит.',
+    accountant: 'Смотрит закупки, склад, смены и себестоимость.',
+  } satisfies Readonly<Record<GivenRole, string>>,
+} as const;
+
+/** Of a person without a role. */
+export const noRoleText = {
+  heading: 'Роли пока нет',
+  explanation: 'Попросите владельца выдать её. Без роли остальные страницы не открываются.',
+  check: 'Проверить ещё раз',
+  checking: 'Проверяем…',
+  still: 'Роли всё ещё нет.',
+} as const;
+
 export const accessNames = { active: 'Может войти', invited: 'Приглашён, ещё не входил', none: 'Входа нет' } as const;
 
 export const employeesTexts = {
   heading: 'Сотрудники',
-  explanation: 'Все люди группы: должность, номер и есть ли вход.',
+  explanation: 'Все люди группы: должность, роль, номер и есть ли вход.',
+  /** For somebody whose role works only in some of the venues. */
+  ownExplanation: 'Люди ваших заведений: должность, роль, номер и есть ли вход.',
   loading: 'Загружаем список…',
   olderData: 'Ниже — то, что загружено раньше.',
   add: 'Добавить сотрудника',
@@ -151,7 +186,18 @@ export const personFormTexts = {
   correct: 'Исправить',
   asAnother: 'Добавить как нового',
   unchanged: 'Вы ничего не изменили',
-  onlyOwner: 'Добавлять и исправлять людей может только владелец.',
+  role: 'Роль',
+  withoutRole: 'Без роли',
+  /** In the place of the field: no page changes it. */
+  isOwner: 'Владелец. Меняется только командой на сервере.',
+  where: 'Где',
+  wholeGroup: 'Вся группа',
+  choosePlaces: 'Выбрать',
+  wholeCity: 'Весь город',
+  alsoLater: 'и заведения, которые откроются позже',
+  nowhere: 'Выберите хотя бы одно место',
+  loadingPlaces: 'Загружаем заведения…',
+  noPlaces: 'Список заведений не загрузился. Он появится сам, когда связь вернётся.',
   now: 'Сейчас записано:',
   corrected: 'Исправлено',
   added: 'Добавлено',
@@ -191,6 +237,7 @@ export const personRefusals: RefusalTexts = {
     heading: 'Пока вы печатали, это исправил кто-то другой',
     explanation: 'Ваше исправление не записано, но осталось в полях. Если нужно именно оно, нажмите «Исправить» ещё раз.',
   },
+  owner_keeps_role: { heading: 'Это владелец', explanation: 'Ничего не записано. Роль владельца меняется только командой на сервере.' },
 };
 
 export const unknownPersonTexts = {

@@ -11,14 +11,27 @@ export const partTexts = {
   /** «Лесногорье: вчера, 31 декабря» */
   yesterday: 'вчера',
   wholeGroup: 'Вся группа',
+  /** For somebody whose role works only in some of the venues: those are everything that they see. */
+  ownVenues: 'Ваши заведения',
   withoutBrand: 'Без бренда',
 } as const;
 
 /** There is no such part, or not any more. */
 export const unknownPartTexts = {
-  city: { heading: 'Такого города нет', explanation: 'Проверьте адрес страницы или откройте всю группу и выберите город там.' },
-  brand: { heading: 'Такого бренда нет', explanation: 'Возможно, в заведениях теперь работают другие бренды. Откройте всю группу и выберите бренд там.' },
+  city: {
+    heading: 'Такого города нет',
+    explanation: 'Проверьте адрес страницы или откройте всю группу и выберите город там.',
+    inOwnVenues: 'Проверьте адрес страницы или откройте свои заведения и выберите город там.',
+  },
+  brand: {
+    heading: 'Такого бренда нет',
+    explanation: 'Возможно, в заведениях теперь работают другие бренды. Откройте всю группу и выберите бренд там.',
+    inOwnVenues: 'Возможно, в заведениях теперь работают другие бренды. Откройте свои заведения и выберите бренд там.',
+  },
 } as const;
+
+/** For everybody else than an owner: nobody else can choose one. */
+export const targetTexts = { byOwner: 'План задаёт владелец' } as const;
 
 export const brightTexts = {
   overspent: 'Вчера переплатили за продукты',

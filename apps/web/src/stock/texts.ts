@@ -29,6 +29,12 @@ export const emptyStockText: NoticeText = {
     'Посчитайте, что лежит на складе, и введите начальный остаток. Если склад ещё пустой, сразу примите первый товар.',
 };
 
+/** For a role in a city where nothing has opened yet, or in a venue without a warehouse. */
+export const noOwnVenuesText = {
+  heading: 'Здесь пока пусто',
+  explanation: 'Заведения и их склады добавляет владелец. Когда они появятся, эта страница покажет их сама.',
+} as const;
+
 export const noGroupText: NoticeText = {
   heading: 'Сначала нужна группа',
   explanation: `В базе не хватает складов или товаров. Выполните в терминале команду ${GROUP_COMMAND}: она создаст учебную группу или добавит в неё недостающее. Страница обновится сама.`,

@@ -12,7 +12,7 @@ function createServer() {
   return app;
 }
 
-test('a route with a section and a level is accepted', async () => {
+test('a route with a section, a level and a place is accepted', async () => {
   const app = createServer();
   const config = { access: { section: 'menu', level: 'sees', place: 'group' } } as const;
   app.get('/api/menu', { config }, () => 'menu');

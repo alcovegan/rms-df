@@ -12,7 +12,13 @@ const CANTEEN_BRAND = '019b7000-0000-7000-8000-000000010201';
 const COFFEE_BRAND = '019b7000-0000-7000-8000-000000010202';
 const PIE_BRAND = '019b7000-0000-7000-8000-000000010203';
 const OWNER = '019b7000-0000-7000-8000-000000010501';
+const GLEB = '019b7000-0000-7000-8000-000000010502';
+const DARIA = '019b7000-0000-7000-8000-000000010503';
+const YEGOR = '019b7000-0000-7000-8000-000000010504';
+const ZOYA = '019b7000-0000-7000-8000-000000010505';
+const IGOR = '019b7000-0000-7000-8000-000000010506';
 const FIRST_VENUE = '019b7000-0000-7000-8000-000000010301';
+const RIVER_VENUE = '019b7000-0000-7000-8000-000000010305';
 const VENUE_WITH_BAR = '019b7000-0000-7000-8000-000000010302';
 const FIRST_WAREHOUSE = '019b7000-0000-7000-8000-000000010401';
 const KITCHEN_BESIDE_BAR = '019b7000-0000-7000-8000-000000010402';
@@ -40,7 +46,7 @@ export const groupC: TrainingGroup = {
     { id: VENUE_WITH_BAR, name: 'Самовар на Набережной', city: FOREST_CITY, address: 'Набережная, 12' },
     { id: '019b7000-0000-7000-8000-000000010303', name: 'Кофе у окна на Лесной', city: FOREST_CITY, address: 'ул. Лесная, 8' },
     { id: '019b7000-0000-7000-8000-000000010304', name: 'Пироги на Рыночной', city: FOREST_CITY, address: 'пл. Рыночная, 1' },
-    { id: '019b7000-0000-7000-8000-000000010305', name: 'Самовар на Заречной', city: RIVER_CITY, address: 'ул. Заречная, 21' },
+    { id: RIVER_VENUE, name: 'Самовар на Заречной', city: RIVER_CITY, address: 'ул. Заречная, 21' },
     { id: '019b7000-0000-7000-8000-000000010306', name: 'Кофе у окна на Озёрной', city: LAKE_CITY, address: 'ул. Озёрная, 5' },
   ],
   venueBrands: [
@@ -49,7 +55,7 @@ export const groupC: TrainingGroup = {
     { venueId: VENUE_WITH_BAR, brandId: PIE_BRAND, startsOn: OPENED_ON },
     { venueId: '019b7000-0000-7000-8000-000000010303', brandId: COFFEE_BRAND, startsOn: OPENED_ON },
     { venueId: '019b7000-0000-7000-8000-000000010304', brandId: PIE_BRAND, startsOn: OPENED_ON },
-    { venueId: '019b7000-0000-7000-8000-000000010305', brandId: CANTEEN_BRAND, startsOn: OPENED_ON },
+    { venueId: RIVER_VENUE, brandId: CANTEEN_BRAND, startsOn: OPENED_ON },
     { venueId: '019b7000-0000-7000-8000-000000010306', brandId: COFFEE_BRAND, startsOn: OPENED_ON },
   ],
   warehouses: [
@@ -58,20 +64,31 @@ export const groupC: TrainingGroup = {
     { id: '019b7000-0000-7000-8000-000000010403', name: 'Бар на Набережной', venueId: VENUE_WITH_BAR, legalEntityId: ENTREPRENEUR },
     { id: '019b7000-0000-7000-8000-000000010404', name: 'Склад на Лесной', venueId: '019b7000-0000-7000-8000-000000010303', legalEntityId: COMPANY },
     { id: '019b7000-0000-7000-8000-000000010405', name: 'Склад на Рыночной', venueId: '019b7000-0000-7000-8000-000000010304', legalEntityId: COMPANY },
-    { id: '019b7000-0000-7000-8000-000000010406', name: 'Склад на Заречной', venueId: '019b7000-0000-7000-8000-000000010305', legalEntityId: COMPANY },
+    { id: '019b7000-0000-7000-8000-000000010406', name: 'Склад на Заречной', venueId: RIVER_VENUE, legalEntityId: COMPANY },
     { id: '019b7000-0000-7000-8000-000000010407', name: 'Склад на Озёрной', venueId: '019b7000-0000-7000-8000-000000010306', legalEntityId: COMPANY },
   ],
   users: [
     { id: OWNER, name: 'Вера Самойлова', position: 'владелец' },
-    { id: '019b7000-0000-7000-8000-000000010502', name: 'Глеб Воронцов', position: `управляющий, ${FOREST_CITY}` },
-    { id: '019b7000-0000-7000-8000-000000010503', name: 'Дарья Климова', position: `управляющий, ${RIVER_CITY}` },
-    { id: '019b7000-0000-7000-8000-000000010504', name: 'Егор Белов', position: 'помощник управляющего' },
+    { id: GLEB, name: 'Глеб Воронцов', position: `управляющий, ${FOREST_CITY}` },
+    { id: DARIA, name: 'Дарья Климова', position: `управляющий, ${RIVER_CITY}` },
+    { id: YEGOR, name: 'Егор Белов', position: 'помощник управляющего' },
+    { id: ZOYA, name: 'Зоя Орлова', position: 'менеджер по закупкам' },
+    { id: IGOR, name: 'Игорь Лапин', position: 'закупщик' },
   ],
   access: [
     { userId: OWNER, phone: '+70000000201', isOwner: true },
-    { userId: '019b7000-0000-7000-8000-000000010502', phone: '+70000000202' },
-    { userId: '019b7000-0000-7000-8000-000000010503', phone: '+70000000203' },
-    { userId: '019b7000-0000-7000-8000-000000010504', phone: '+70000000204' },
+    { userId: GLEB, phone: '+70000000202' },
+    { userId: DARIA, phone: '+70000000203' },
+    { userId: YEGOR, phone: '+70000000204' },
+    { userId: ZOYA, phone: '+70000000205' },
+    { userId: IGOR, phone: '+70000000206' },
+  ],
+  roles: [
+    { userId: GLEB, role: 'manager', cities: [FOREST_CITY] },
+    { userId: DARIA, role: 'manager', venueIds: [RIVER_VENUE] },
+    { userId: YEGOR, role: 'assistant_manager', venueIds: [FIRST_VENUE] },
+    { userId: ZOYA, role: 'purchasing_manager', cities: [FOREST_CITY] },
+    { userId: IGOR, role: 'buyer', cities: [FOREST_CITY] },
   ],
   ...goods,
   // Every venue sells, so that there is a city to compare another one with. A venue with a bar sells from its kitchen: the dishes are

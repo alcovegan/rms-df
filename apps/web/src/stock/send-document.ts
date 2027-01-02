@@ -17,11 +17,14 @@ export type SentDocument = z.infer<typeof sentDocumentSchema>;
 
 /** What has become of the items of the document. */
 export interface RecordedItems {
-  readonly items: readonly RecordedRow[];
+  /** Not there for somebody who does not see the stock. */
+  readonly items?: readonly RecordedRow[] | undefined;
 }
 export type SendingOutcome = Outcome<RecordedItems>;
 
-const recordedSchema = z.object({ items: z.array(recordedRowSchema) });
+/** Whoever does not see the stock hears only which document is recorded. An answer without either is not one of our server. */
+export const recordedWithoutStockSchema = z.object({ id: z.string() }).transform(() => ({}));
+const recordedSchema: z.ZodType<RecordedItems> = z.union([z.object({ items: z.array(recordedRowSchema) }), recordedWithoutStockSchema]);
 
 /** Never rejects. */
 export function sendDocument(

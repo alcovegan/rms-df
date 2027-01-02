@@ -44,8 +44,8 @@ const unknownDishesSchema = z.object({
 
 export const toDealWithSchema = z
   .object({
-    priceRises: z.array(priceRiseSchema).describe('Goods that came more than 10 % dearer within the last 28 days, the largest extra cost first'),
-    belowZero: z.array(belowZeroSchema).describe('Items with less than nothing on the stock, by name'),
+    priceRises: z.array(priceRiseSchema).optional().describe('Left out for whoever does not see goods receipts. Goods that came more than 10 % dearer within the last 28 days, the largest extra cost first'),
+    belowZero: z.array(belowZeroSchema).optional().describe('Left out for whoever does not see the stock. Items with less than nothing on the stock, by name'),
     unknownDishes: z.array(unknownDishesSchema).describe('What the till has sold within the last 28 days and nobody has matched, one for each point of sale, the largest sum first'),
   })
   .meta({ id: 'ToDealWith' });

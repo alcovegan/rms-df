@@ -76,7 +76,7 @@ const app = await buildApp({
   logger: createLoggerOptions(),
   readDatabaseTime: () => database.readTime(),
   version,
-  shifts: { readShifts: () => reader.readShifts(), readExchangeReport },
+  shifts: { readShifts: reader.readShifts, readExchangeReport },
   shift: reader,
   menu: { readDishes: createDishReader({ ...database, dayOf }) },
   people: { ...createSessionStore(signingIn), ...createInvitationStore(signingIn), ...createPersonEditor(database), isSecure },

@@ -1,6 +1,7 @@
-import { calculateWarehouse, withPrices } from '@rms/domain';
+import { calculateWarehouse, type Scope, withPrices } from '@rms/domain';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
+import { mayUseWarehouse } from '../access/scope.ts';
 import { waitForDocument, waitForWarehouse } from '../database/turns.ts';
 import { type CorrectedRow, describeCorrection, findCorrected } from './balances.ts';
 import { findNewPrices, leadsTo, type PriceCorrection } from './document-content.ts';
@@ -12,7 +13,7 @@ import { readBalances } from './warehouse-writer.ts';
 
 export type CorrectionRefusal =
   | 'recorded_differently'
-  /** No such document, or it is of another kind. */
+  /** No such document in the scope, or it is of another kind. */
   | 'not_found'
   /** Somebody has corrected it since the author has looked at it. */
   | 'changed_meanwhile'
@@ -24,7 +25,7 @@ export type CorrectionOutcome =
   { readonly state: 'recorded' | 'repeated'; readonly items: readonly CorrectedRow[] } | Refused<CorrectionRefusal>;
 
 /** Records a new version of a document and everything that follows from it, or nothing at all, see `RecordDocument`. */
-export type CorrectPrices = (correction: PriceCorrection) => Promise<CorrectionOutcome>;
+export type CorrectPrices = (correction: PriceCorrection, scope: Scope) => Promise<CorrectionOutcome>;
 
 /** The answer to a correction that has been recorded before. Undefined if its id is still free. */
 async function findRepeated(transaction: NodePgDatabase, correction: PriceCorrection): Promise<CorrectionOutcome | undefined> {
@@ -42,18 +43,18 @@ async function findRepeated(transaction: NodePgDatabase, correction: PriceCorrec
 }
 
 export function createPriceCorrector({ inShortTransaction, onUselessState }: RecorderOptions): CorrectPrices {
-  return (correction) =>
+  return (correction, scope) =>
     inShortTransaction(async (transaction): Promise<CorrectionOutcome> => {
       const { id, documentId, kind, authorId, version, prices } = correction;
 
+      // The warehouse of a document never changes, so the first version tells where it is and for which turn to wait. Only then
+      // nobody else adds a version.
+      const first = await readVersionNumber(transaction, documentId, FIRST_VERSION);
+      if (first?.kind !== kind || !(await mayUseWarehouse(transaction, first.warehouseId, scope))) return refuse('not_found');
       await waitForDocument(transaction, id);
       const repeated = await findRepeated(transaction, correction);
       if (repeated) return repeated;
 
-      // The warehouse of a document never changes, so the first version tells for which turn to wait. Only then nobody
-      // else adds a version.
-      const first = await readVersionNumber(transaction, documentId, FIRST_VERSION);
-      if (first?.kind !== kind) return refuse('not_found');
       await waitForWarehouse(transaction, first.warehouseId);
       const last = await readLastVersion(transaction, documentId);
       if (!last || !isPriced(last)) throw new Error(`The document ${documentId} has lost its versions`);

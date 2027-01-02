@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 
 import type { ServerAnswer } from './ask-server.ts';
+import { onForgetting, watchForgetting } from './forgetting.ts';
+import { useIsHeld } from './held.ts';
 import { keepAsking } from './keep-asking.ts';
 
 /** With the time limit of one question it keeps the page at most eight seconds behind the server. */
@@ -17,6 +19,13 @@ export function pauseOfList(length: number): number {
 /** Outlives the page: whoever comes back sees the same at once, and the browser finds the place in it. */
 export interface Memory<T> {
   data: T | undefined;
+}
+
+/** A memory that outlives the page. What one person may see, or saw with their role of before, is not there for the next one. */
+export function createMemory<T>(): Memory<T> {
+  const memory: Memory<T> = { data: undefined };
+  onForgetting(() => (memory.data = undefined));
+  return memory;
 }
 
 export interface QuestionView<T> {
@@ -39,22 +48,25 @@ export function pauseAfter<T>({ state, data }: { readonly state: ServerAnswer<T>
 
 /**
  * Keeps asking the server while somebody sees the page. `ask` and `usualPause` have to be the same as long as the question
- * is the same: with another one the page asks at once.
+ * is the same: with another one the page asks at once. `ask` is undefined for what belongs to a section that is closed to the
+ * person: then nothing is asked, and the page leaves that part out.
  */
-export function useQuestion<T>(memory: Memory<T>, ask: (signal: AbortSignal) => Promise<ServerAnswer<T>>, usualPause: Pause<T> = PAUSE_MS): QuestionView<T> {
+export function useQuestion<T>(memory: Memory<T>, ask: ((signal: AbortSignal) => Promise<ServerAnswer<T>>) | undefined, usualPause: Pause<T> = PAUSE_MS): QuestionView<T> {
   const [view, setView] = useState<QuestionView<T>>(() => ({ state: 'loading', data: memory.data, now: new Date() }));
-  useEffect(
-    () =>
-      keepAsking({
-        ask,
-        onAnswer: (answer) => {
-          if (answer.state === 'answered') memory.data = answer.data;
-          setView({ state: answer.state, data: memory.data, now: new Date() });
-        },
-        pauseAfter: (answer) => pauseAfter(answer, usualPause),
-        page: document,
-      }),
-    [memory, ask, usualPause],
-  );
+  const isHeld = useIsHeld();
+  useEffect(() => {
+    if (isHeld || !ask) return undefined;
+    const isForgotten = watchForgetting();
+    return keepAsking({
+      ask,
+      onAnswer: (answer) => {
+        if (isForgotten()) return;
+        if (answer.state === 'answered') memory.data = answer.data;
+        setView({ state: answer.state, data: memory.data, now: new Date() });
+      },
+      pauseAfter: (answer) => pauseAfter(answer, usualPause),
+      page: document,
+    });
+  }, [memory, ask, usualPause, isHeld]);
   return view;
 }

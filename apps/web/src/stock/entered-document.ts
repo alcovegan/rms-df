@@ -103,6 +103,11 @@ export function hasContent({ stockItemId, quantity, price }: EnteredLine): boole
   return [stockItemId, quantity, price].some((text) => text.trim() !== '');
 }
 
+/** Whether a form is about a warehouse that the person may not see any more, or never did. */
+export function isWarehouseGone(warehouseId: string, warehouses: readonly Warehouse[]): boolean {
+  return warehouseId !== '' && !warehouses.some(({ id }) => id === warehouseId);
+}
+
 /** The one of a form, if it is another one than the person has chosen since. */
 export function findOtherWarehouse(warehouseId: string, warehouses: readonly Warehouse[], chosenId: string | undefined): Warehouse | undefined {
   if (warehouseId === chosenId || !warehouses.some(({ id }) => id === chosenId)) return undefined;

@@ -17,12 +17,14 @@ export type FormPhase<Sent, Answer> =
       /** Only of the refusal `name_taken`. */
       readonly field?: string | undefined;
       readonly trouble?: Trouble;
+      /** Only of the refusal `not_found`: it had been sent before, and nobody knows what has become of it then. */
+      readonly wasUnknown?: boolean;
       /** Nor has it been sent if it would have happened later than this, which was the time of the server. */
       readonly aheadOf?: string;
     }
   | { readonly name: 'sending' }
   /** Nobody knows whether it is recorded. It may only be repeated as it was. */
-  | { readonly name: 'unknown'; readonly trouble?: Trouble }
+  | { readonly name: 'unknown'; readonly trouble?: Trouble; /** The server does not even look at it any more: see `not_allowed`. */ readonly refusal?: 'not_allowed' }
   | ({ readonly name: 'recorded'; readonly sent: Sent } & Answer);
 
 export interface FormState<Entered, Sent, Answer> {
@@ -86,6 +88,8 @@ export interface SendingForm<Entered, Sent, Answer, Context> {
   readonly clear: () => void;
   /** An empty form after a recorded one. */
   readonly startNext: () => void;
+  /** The person may see something else now. What the server has told goes, what was typed stays. */
+  readonly forget: () => void;
 }
 
 /** Survives leaving the page and loading it again. A duplicated tab gets a copy, together with the id. */
@@ -179,6 +183,11 @@ export function createSendingForm<Entered, Sent, Answer extends object, Context>
       }
       return;
     }
+    if (outcome.state === 'refused' && outcome.refusal === 'not_allowed' && isRepeated) {
+      // It may still be recorded from before, and if the person gets their role back, they can find it out.
+      show({ name: 'unknown', refusal: outcome.refusal });
+      return;
+    }
     if (outcome.state === 'unknown') {
       show({ name: 'unknown', trouble: outcome.trouble });
       return;
@@ -186,7 +195,7 @@ export function createSendingForm<Entered, Sent, Answer extends object, Context>
     const { sent: _settled, ...rest } = draft;
     if (outcome.state === 'refused') {
       keep(rest);
-      show({ name: 'editing', refusal: outcome.refusal, shortages: outcome.shortages, ...(outcome.field !== undefined && { field: outcome.field }) });
+      show({ name: 'editing', refusal: outcome.refusal, shortages: outcome.shortages, ...(outcome.field !== undefined && { field: outcome.field }), ...(isRepeated && outcome.refusal === 'not_found' && { wasUnknown: true }) });
       return;
     }
     if (leaveRest) begin(leaveRest(draft.entered, sent));
@@ -259,6 +268,13 @@ export function createSendingForm<Entered, Sent, Answer extends object, Context>
     },
     startNext() {
       if (state.phase.name === 'recorded') startNext();
+    },
+    forget() {
+      const { phase } = state;
+      if (phase.name === 'recorded') startNext();
+      // How much there is of something may be nothing for them any more, and what was closed to them may be open now.
+      else if (phase.name === 'editing' && (phase.shortages || phase.refusal === 'not_allowed')) show({ name: 'editing' });
+      else if (phase.name === 'unknown' && phase.refusal) show({ name: 'unknown' });
     },
   };
 }

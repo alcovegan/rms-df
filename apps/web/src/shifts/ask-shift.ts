@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { askServer, type ServerAnswer } from '../lib/ask-server.ts';
 import { exactNumberSchema } from '../lib/exact-number.ts';
 import { unitSchema } from '../stock/units.ts';
-import { costingSchema, SHIFTS_URL, shiftSchema } from './ask-shifts.ts';
+import { SHIFTS_URL, shiftSchema } from './ask-shifts.ts';
 import { hasSameNumbers } from './same-numbers.ts';
 
 /** Why nobody knows what a dish has cost. Every one of them needs something else to be done. */
@@ -18,9 +18,10 @@ export const soldDishSchema = z.object({
   /** Portions. */
   quantity: exactNumberSchema,
   sum: exactNumberSchema,
-  cost: exactNumberSchema.nullable(),
-  foodCost: exactNumberSchema.nullable(),
-  problem: z.enum(DISH_PROBLEMS).nullable(),
+  /** Not there for somebody who does not see what the dishes cost, like the next two and `missing`. */
+  cost: exactNumberSchema.nullish(),
+  foodCost: exactNumberSchema.nullish(),
+  problem: z.enum(DISH_PROBLEMS).nullish(),
   /** Ingredients that had no price yet when a part of the portions was sold. A page that is newer than its server does without. */
   missing: z.array(missingItemSchema).optional(),
 });
@@ -29,12 +30,12 @@ export const takenItemSchema = z.object({
   name: z.string(),
   unit: unitSchema,
   quantity: exactNumberSchema,
-  cost: exactNumberSchema,
+  /** See above. */
+  cost: exactNumberSchema.optional(),
 });
 const versionSchema = z.object({ version: z.int(), loadedAt: z.iso.datetime(), receiptCount: z.int(), total: exactNumberSchema });
 
 const shiftDetailsSchema = shiftSchema.extend({
-  costing: costingSchema,
   /** Null if nobody has written down where this till works. */
   pointOfSale: z.object({ name: z.string(), warehouseName: z.string() }).nullable(),
   /** The largest sum first. */

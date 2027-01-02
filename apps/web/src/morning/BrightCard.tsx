@@ -8,6 +8,7 @@ import { mainButton } from '@/lib/button-look.ts';
 import { formatCalculatedMoney } from '@/lib/format.ts';
 import { formatSignedMoney } from '@/lib/signed-format.ts';
 import { cn } from '@/lib/utils.ts';
+import { useRights } from '@/session/person-context.ts';
 import type { Shift } from '@/shifts/ask-shifts.ts';
 import { countReceipts, formatMoney } from '@/shifts/format.ts';
 import { useShifts } from '@/shifts/use-shifts.ts';
@@ -20,7 +21,7 @@ import { withoutSign } from './numbers.ts';
 import { explainUnknownCosts } from './explain-costs.ts';
 import type { ShownMorning } from './parts.ts';
 import { ReasonList } from './ReasonList.tsx';
-import { brightTexts as texts } from './texts.ts';
+import { brightTexts as texts, targetTexts } from './texts.ts';
 
 const CHART_HEIGHT = 208;
 
@@ -40,11 +41,12 @@ export function BrightCard({ morning, now }: { readonly morning: ShownMorning; r
 }
 
 function Answer({ view, day, isPart }: { readonly view: OverspendView; readonly day: string; readonly isPart: boolean }) {
+  const { may } = useRights();
   switch (view.kind) {
     case 'compared':
       return <Compared view={view} day={day} />;
     case 'no_shift':
-      return isPart ? <NoShift /> : <NoShiftInGroup day={day} />;
+      return isPart || !may('sales_and_shifts') ? <NoShift /> : <NoShiftInGroup day={day} />;
     case 'no_till':
       return <Missing heading={texts.noTill}>{texts.noTillAdvice}</Missing>;
     case 'unassigned':
@@ -172,11 +174,12 @@ function NoShiftInGroup({ day }: { readonly day: string }) {
 }
 
 function NoShift({ today }: { readonly today?: Shift | undefined }) {
+  const { may } = useRights();
   return (
     <Missing
       heading={texts.noShift}
       action={
-        <AppLink href={SHIFTS_ADDRESS} className={mainButton}>
+        may('sales_and_shifts') && <AppLink href={SHIFTS_ADDRESS} className={mainButton}>
           {texts.openShifts}
         </AppLink>
       }
@@ -186,7 +189,7 @@ function NoShift({ today }: { readonly today?: Shift | undefined }) {
           {texts.shiftOfToday} <span className="num">{countReceipts(today.receiptCount)}</span>, <span className="num">{formatMoney(today.total)}</span>. {texts.tomorrow}
         </p>
       ) : (
-        <p>{texts.noShiftAdvice}</p>
+        may('sales_and_shifts') && <p>{texts.noShiftAdvice}</p>
       )}
     </Missing>
   );
@@ -196,6 +199,15 @@ function NoShift({ today }: { readonly today?: Shift | undefined }) {
 const MOST_BUTTONS = 3;
 
 function NoTarget({ venues }: { readonly venues: readonly MorningVenue[] }) {
+  const { mayForAll } = useRights();
+  if (!mayForAll('group_structure', 'decides')) {
+    return (
+      <Missing heading={texts.noTarget}>
+        <p>{texts.noTargetAdvice}</p>
+        <p className="mt-1.5">{targetTexts.byOwner}</p>
+      </Missing>
+    );
+  }
   const isOne = venues.length === 1;
   const isShort = venues.length <= MOST_BUTTONS;
   return (

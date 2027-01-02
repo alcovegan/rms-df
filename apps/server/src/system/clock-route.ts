@@ -11,7 +11,7 @@ export const clockRoute: FastifyPluginAsync<StatusRouteOptions> = async (app, { 
   addQuestion(app, {
     url: '/api/clock',
     summary: 'The time by which RMS records documents',
-    access: { section: 'system', level: 'sees' },
+    access: { section: 'system', level: 'sees', place: 'none' },
     answer: clockSchema,
     read: async () => ({ now: await readDatabaseTime() }),
   });

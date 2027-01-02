@@ -1,4 +1,4 @@
-import { FileQuestionMark, LockKeyhole } from 'lucide-react';
+import { FileQuestionMark } from 'lucide-react';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import { EMPLOYEES_ADDRESS, employeeLinkAddress } from '@/addresses.ts';
@@ -6,7 +6,6 @@ import { AppLink } from '@/components/AppLink.tsx';
 import { BackLink } from '@/components/BackLink.tsx';
 import { ConnectionNotice } from '@/components/ConnectionNotice.tsx';
 import { EmptyCard } from '@/components/EmptyCard.tsx';
-import { InfoCard } from '@/components/InfoCard.tsx';
 import { LoadingCard } from '@/components/LoadingCard.tsx';
 import { PageHeading } from '@/components/PageHeading.tsx';
 import { usePersonalForm } from '@/forms/personal-forms.ts';
@@ -16,6 +15,7 @@ import { mainButton, secondButton } from '@/lib/button-look.ts';
 import { usePerson } from '@/session/person-context.ts';
 import { openAddress } from '@/use-address.ts';
 
+import { toSeenPerson } from './ask-employees.ts';
 import { describeGivingTrouble } from './describe-giving-trouble.ts';
 import type { PersonBody } from './entered-person.ts';
 import { giveLink } from './given-link.ts';
@@ -24,16 +24,16 @@ import { PersonFields } from './PersonFields.tsx';
 import { employeesTexts, personFate, personFormTexts as texts, unknownPersonTexts } from './texts.ts';
 import { useEmployees } from './use-employees.ts';
 
-/** Adds a person or corrects one. Only an owner may do either. */
+/** Adds a person or corrects one. Only an owner gets here. */
 export function PersonFormPage({ id }: { readonly id: string | undefined }) {
   const person = usePerson();
   return (
     <>
       <div>
         <BackLink href={EMPLOYEES_ADDRESS}>{employeesTexts.toEmployees}</BackLink>
-        <PageHeading explanation={id === undefined && person.isOwner && texts.newExplanation}>{id === undefined ? texts.newHeading : texts.correctionHeading}</PageHeading>
+        <PageHeading explanation={id === undefined && texts.newExplanation}>{id === undefined ? texts.newHeading : texts.correctionHeading}</PageHeading>
       </div>
-      {person.isOwner ? <FormOf id={id} ownerId={person.id} /> : <InfoCard Icon={LockKeyhole}>{texts.onlyOwner}</InfoCard>}
+      <FormOf id={id} ownerId={person.id} />
     </>
   );
 }
@@ -64,7 +64,7 @@ function FormOf({ id, ownerId }: { readonly id: string | undefined; readonly own
     else setGiving({ state: 'failed', problem });
   };
   const send = async (): Promise<void> => {
-    await form.send(employee);
+    await form.send(employee && toSeenPerson(employee));
     const { phase: next } = form.getState();
     if (next.name === 'recorded') await give(next.sent.body);
   };

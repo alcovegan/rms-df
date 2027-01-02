@@ -83,6 +83,10 @@ export function createDocumentForm({ askClock, ...options }: DocumentFormOptions
 
   return {
     ...form,
+    forget() {
+      postponedOrder = undefined;
+      form.forget();
+    },
     open() {
       clearTimeout(leaving);
       const leave = form.open();

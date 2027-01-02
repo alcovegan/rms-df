@@ -17,7 +17,7 @@ export const recipesRoute: FastifyPluginAsyncZod<RecipesRouteOptions> = async (a
   app.post(
     '/api/recipes',
     {
-      config: { access: { section: 'recipes', level: 'decides' } },
+      config: { access: { section: 'recipes', level: 'decides', place: 'group' } },
       schema: {
         summary: 'Records a recipe that is valid from a day on. Safe to repeat with the same id',
         body: recipeSchema,

@@ -52,7 +52,7 @@ export const morningSchema = z
     day: daySchema.describe('Yesterday in the venues, by the clock of the database'),
     comparedDay: daySchema.describe('The same weekday a week before'),
     exchange: exchangeSchema,
-    group: groupFiguresSchema,
+    group: groupFiguresSchema.describe('All venues that the person sees together'),
     venues: z
       .array(
         figuresSchema.extend({
@@ -90,7 +90,7 @@ export const morningSchema = z
         }),
       )
       .describe(`One for every set of brands: the venues in which exactly these brands work. All of them together are the group. ${PARTS_IN_ORDER}`),
-    unassigned: z.object({ shiftCount: countSchema, revenue: roublesSchema }).describe('Shifts of the day that belong to no venue. They are in no other sum'),
+    unassigned: z.object({ shiftCount: countSchema, revenue: roublesSchema }).describe('Shifts of the day that belong to no venue. They are in no other sum. Only somebody with a role for the whole group is told of them, for the others there are none'),
     days: chartDaysSchema,
   })
   .meta({ id: 'Morning' });
@@ -119,8 +119,8 @@ export const venueDaySchema = figuresSchema
       .array(
         takenItemSchema.extend({
           averagePrice: exactNumberSchema.describe('Roubles for a unit'),
-          documents: z.array(documentSchema).describe('What has brought the item into the warehouse before its last sale of the day, the newest first, at most 10'),
-          hasEarlierDocuments: z.boolean(),
+          documents: z.array(documentSchema).optional().describe('This and the next one are left out for whoever does not see goods receipts. What has brought the item into the warehouse before its last sale of the day, the newest first, at most 10'),
+          hasEarlierDocuments: z.boolean().optional(),
         }),
       )
       .describe('What the sales with a known cost have taken, the largest cost first'),

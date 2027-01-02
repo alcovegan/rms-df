@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { askServer, type ServerAnswer } from '../lib/ask-server.ts';
 import { exactNumberSchema } from '../lib/exact-number.ts';
-import type { Memory } from '../lib/use-question.ts';
+import { createMemory } from '../lib/use-question.ts';
 import { unitSchema } from '../stock/units.ts';
 
 const agreedPriceSchema = z.object({
@@ -28,7 +28,7 @@ export type SuppliersReport = z.infer<typeof suppliersSchema>;
 export type Supplier = SuppliersReport['suppliers'][number];
 
 /** All pages of the purchases use the same answer. */
-export const suppliersMemory: Memory<SuppliersReport> = { data: undefined };
+export const suppliersMemory = createMemory<SuppliersReport>();
 
 export function askSuppliers(request: typeof fetch): Promise<ServerAnswer<SuppliersReport>> {
   return askServer(request, '/api/suppliers', suppliersSchema);

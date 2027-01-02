@@ -26,6 +26,8 @@ const REFUSALS = [
   'user_unknown',
   'user_changed',
   'owner_only',
+  'owner_keeps_role',
+  'not_allowed',
   'phone_taken',
   'phone_missing',
   'not_found',
@@ -91,7 +93,7 @@ export async function sendToServer<Answer extends object>(
     const answer: unknown = await response.json();
     if (response.ok) return { ...answerSchema.parse(answer), state: 'recorded' };
     if (response.status < FIRST_SERVER_FAILURE) {
-      reportIdentityRefusal(answer);
+      await reportIdentityRefusal(answer);
       const { error, shortages, field } = refusalSchema.parse(answer);
       return { state: 'refused', refusal: error, ...(shortages && { shortages }), ...(field !== undefined && { field }) };
     }

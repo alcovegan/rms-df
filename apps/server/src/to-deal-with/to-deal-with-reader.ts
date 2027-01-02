@@ -1,11 +1,13 @@
-import { decimal } from '@rms/domain';
-import { asc, eq, inArray, lt } from 'drizzle-orm';
+import { decimal, type Scope } from '@rms/domain';
+import { and, asc, eq, inArray, lt } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
+import { venueInScope } from '../access/scope.ts';
 import type { Database } from '../database/database.ts';
 import { cities, purchaseOrders, stockBalances, stockItems, suppliers, venues, warehouses } from '../database/schema.ts';
 import { readItems } from '../stock/document-versions.ts';
-import { type Place, PLACE } from '../structure/places.ts';
+import { type Place, placeFor } from '../structure/places.ts';
+import type { View } from '../users/identify-user.ts';
 import { type OpenRise, readOpenRises } from './open-rises.ts';
 import { readFirstShown, type VenueClock } from './shown-days.ts';
 import { readUnknownDishes, type UnknownDishes } from './unknown-dishes.ts';
@@ -29,13 +31,15 @@ export interface ShownBelowZero extends Place, Pick<StockItem, 'name' | 'unit' |
 }
 
 export interface ToDealWith {
-  readonly priceRises: ShownRise[];
-  readonly belowZero: ShownBelowZero[];
+  /** Left out for whoever does not see goods receipts. */
+  readonly priceRises?: ShownRise[];
+  /** Left out for whoever does not see the stock. */
+  readonly belowZero?: ShownBelowZero[];
   readonly unknownDishes: UnknownDishes[];
 }
 
-/** Everything that is worth a look, read at one moment. */
-export type ReadToDealWith = () => Promise<ToDealWith>;
+/** Everything in the scope that is worth a look, read at one moment. */
+export type ReadToDealWith = (view: Pick<View, 'scope' | 'sees'>) => Promise<ToDealWith>;
 
 export interface ToDealWithReaderOptions extends Pick<Database, 'inSnapshot'>, VenueClock {}
 
@@ -57,13 +61,13 @@ async function readSuppliers(transaction: NodePgDatabase, orderIds: readonly str
   return new Map(rows.map(({ orderId, name }) => [orderId, name]));
 }
 
-async function readRises(transaction: NodePgDatabase, since: Date): Promise<ShownRise[]> {
-  const rises = Map.groupBy(await readOpenRises(transaction, since), ({ stockItemId }) => stockItemId);
+async function readRises(transaction: NodePgDatabase, since: Date, scope: Scope): Promise<ShownRise[]> {
+  const rises = Map.groupBy(await readOpenRises(transaction, since, scope), ({ stockItemId }) => stockItemId);
   if (rises.size === 0) return [];
   const open = [...rises.values()].flat();
   const supplierOf = await readSuppliers(transaction, [...new Set(open.flatMap(({ lastOrderId }) => lastOrderId ?? []))]);
   const places = await transaction
-    .select(PLACE)
+    .select(placeFor(scope))
     .from(warehouses)
     .leftJoin(venues, eq(venues.id, warehouses.venueId))
     .leftJoin(cities, eq(cities.id, venues.cityId))
@@ -83,10 +87,10 @@ async function readRises(transaction: NodePgDatabase, since: Date): Promise<Show
 }
 
 /** More was sold than there was by the books, by name. */
-async function readBelowZero(transaction: NodePgDatabase): Promise<ShownBelowZero[]> {
+async function readBelowZero(transaction: NodePgDatabase, scope: Scope): Promise<ShownBelowZero[]> {
   const rows = await transaction
     .select({
-      ...PLACE,
+      ...placeFor(scope),
       stockItemId: stockItems.id,
       name: stockItems.name,
       unit: stockItems.unit,
@@ -98,19 +102,19 @@ async function readBelowZero(transaction: NodePgDatabase): Promise<ShownBelowZer
     .innerJoin(warehouses, eq(warehouses.id, stockBalances.warehouseId))
     .leftJoin(venues, eq(venues.id, warehouses.venueId))
     .leftJoin(cities, eq(cities.id, venues.cityId))
-    .where(lt(stockBalances.quantity, '0'))
+    .where(and(lt(stockBalances.quantity, '0'), venueInScope(warehouses.venueId, scope)))
     .orderBy(asc(stockItems.name), asc(stockItems.id), asc(warehouses.name), asc(warehouses.id));
   return rows.map((row) => ({ ...row, quantity: decimal(row.quantity).toString(), since: null }));
 }
 
 export function createToDealWithReader({ inSnapshot, ...clock }: ToDealWithReaderOptions): ReadToDealWith {
-  return () =>
+  return ({ scope, sees }) =>
     inSnapshot(async (transaction) => {
       const first = await readFirstShown(transaction, clock);
       return {
-        priceRises: await readRises(transaction, first.moment),
-        belowZero: await readBelowZero(transaction),
-        unknownDishes: byMoney(await readUnknownDishes(transaction, first.day), ({ sum }) => sum),
+        ...(sees('goods_receipts') && { priceRises: await readRises(transaction, first.moment, scope) }),
+        ...(sees('stock') && { belowZero: await readBelowZero(transaction, scope) }),
+        unknownDishes: byMoney(await readUnknownDishes(transaction, first.day, scope), ({ sum }) => sum),
       };
     });
 }

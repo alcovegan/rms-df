@@ -1,7 +1,8 @@
-import { type Decimal, decimal, findPriceRise, receiptPriceOf } from '@rms/domain';
+import { type Decimal, decimal, findPriceRise, receiptPriceOf, type Scope } from '@rms/domain';
 import { and, eq, gte, inArray, type SQL, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
+import { orEverything, warehouseInScope } from '../access/scope.ts';
 import { documentLines, documents, documentVersions, priceRiseReviewLines } from '../database/schema.ts';
 import { FIRST_VERSION } from '../stock/document-versions.ts';
 
@@ -47,15 +48,21 @@ export function reviewedKeyOf({ receiptId, stockItemId }: Pick<ReceiptRow, 'rece
   return `${receiptId}/${stockItemId}`;
 }
 
-function onlyWanted(wanted: Wanted | undefined): SQL {
-  return (wanted && and(inArray(documentVersions.warehouseId, [...wanted.warehouseIds]), inArray(documentLines.stockItemId, [...wanted.stockItemIds]))) ?? sql`true`;
+function onlyWanted(scope: Scope, wanted: Wanted | undefined): SQL {
+  return orEverything(
+    and(
+      warehouseInScope(documentVersions.warehouseId, scope),
+      wanted && inArray(documentVersions.warehouseId, [...wanted.warehouseIds]),
+      wanted && inArray(documentLines.stockItemId, [...wanted.stockItemIds]),
+    ),
+  );
 }
 
 /**
  * All receipts since that moment, and of each of their items the last one before it: with that the comparison begins. What
  * nobody has brought since then cannot have become dearer, so nothing is told of it.
  */
-async function readReceipts(transaction: NodePgDatabase, since: Date, wanted: Wanted | undefined): Promise<ReceiptRow[]> {
+async function readReceipts(transaction: NodePgDatabase, since: Date, scope: Scope, wanted: Wanted | undefined): Promise<ReceiptRow[]> {
   const { rows } = await transaction.execute<ReceiptRow & Record<string, unknown>>(sql`
     with brought as not materialized (
       select ${documentVersions.warehouseId} as warehouse_id, ${documentLines.stockItemId} as stock_item_id, ${documentVersions.happenedAt} as happened_at, ${documents.recordingOrder} as recording_order,
@@ -64,7 +71,7 @@ async function readReceipts(transaction: NodePgDatabase, since: Date, wanted: Wa
         join ${documentVersions} on ${documentVersions.documentId} = ${documents.id}
           and not exists (select from ${documentVersions} as newer where newer.document_id = ${documents.id} and newer.version > ${documentVersions.version})
         join ${documentLines} on ${documentLines.documentVersionId} = ${documentVersions.id}
-      where ${documents.kind} = 'goods_receipt' and ${documentLines.quantity} > 0 and ${onlyWanted(wanted)}
+      where ${documents.kind} = 'goods_receipt' and ${documentLines.quantity} > 0 and ${onlyWanted(scope, wanted)}
     ),
     recent as (
       select warehouse_id, stock_item_id, happened_at, recording_order, receipt_id, order_id, sum(cost) as cost, sum(quantity) as quantity
@@ -114,9 +121,9 @@ export function toOpenRise(receipts: readonly ReceiptRow[], reviewed: ReviewedPr
   return { warehouseId, stockItemId, earlierPrice, price, percent, extraCost, since: first.happenedAt, receipts: receipts.length - rise.first, lastReceiptId: receiptId, lastOrderId: orderId };
 }
 
-/** Everything that has become dearer since that moment and that nobody has reviewed. The caller sees to it that all of it is of one moment. */
-export async function readOpenRises(transaction: NodePgDatabase, since: Date, wanted?: Wanted): Promise<OpenRise[]> {
-  const receipts = await readReceipts(transaction, since, wanted);
+/** Everything in the scope that has become dearer since that moment and that nobody has reviewed. The caller sees to it that all of it is of one moment. */
+export async function readOpenRises(transaction: NodePgDatabase, since: Date, scope: Scope, wanted?: Wanted): Promise<OpenRise[]> {
+  const receipts = await readReceipts(transaction, since, scope, wanted);
   const reviewed = await readReviewedPrices(transaction, since);
   return [...Map.groupBy(receipts, ({ warehouseId, stockItemId }) => `${warehouseId}/${stockItemId}`).values()].flatMap((own) => toOpenRise(own, reviewed) ?? []);
 }

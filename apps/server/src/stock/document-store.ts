@@ -1,5 +1,6 @@
 import { type MovementKind, type MovementRefusal, type RecordedMovement, recordMovements, type Shortage } from '@rms/domain';
 
+import { mayUseWarehouse } from '../access/scope.ts';
 import type { Database } from '../database/database.ts';
 import { type AnsweredBalance, type DocumentAction, documents } from '../database/schema.ts';
 import { waitForDocument, waitForWarehouse } from '../database/turns.ts';
@@ -7,6 +8,7 @@ import { describeRecorded, type NamedItem, type RecordedRow, toStoredBalances } 
 import { findCountsAfter } from './counted-after.ts';
 import { type DocumentContent, isSameContent, type RecordedDocument } from './document-content.ts';
 import { findOrderedFrom } from '../purchases/order-link.ts';
+import type { View } from '../users/identify-user.ts';
 import { FIRST_VERSION, isPriced, nameItems, readItems, readVersionNumber } from './document-versions.ts';
 import { readWarehouse, writeChange } from './document-writer.ts';
 import { type OnUselessState, readHistory } from './warehouse-states.ts';
@@ -51,8 +53,10 @@ export type RecordingOutcome =
 /**
  * Records a document together with everything that follows from it, or nothing at all. If it rejects, nobody knows
  * whether the document is recorded. The same document may be sent again then.
+ *
+ * A warehouse or an order that the author does not see is not found.
  */
-export type RecordDocument = (document: RecordedDocument) => Promise<RecordingOutcome>;
+export type RecordDocument = (document: RecordedDocument, author: Pick<View, 'scope' | 'sees'>) => Promise<RecordingOutcome>;
 
 export function refuse<Reason>(reason: Reason): Refused<Reason> {
   return { state: 'refused', reason };
@@ -76,11 +80,14 @@ export interface RecorderOptions extends Pick<Database, 'inShortTransaction'> {
 
 /** For a receipt or a stocktake. */
 export function createDocumentRecorder({ inShortTransaction, onUselessState }: RecorderOptions): RecordDocument {
-  return (document) =>
+  return (document, { scope, sees }) =>
     inShortTransaction(async (transaction): Promise<RecordingOutcome> => {
       const { id, kind, lines, warehouseId, authorId, happenedAt, purchase } = document;
       const itemIds = [...new Set(lines.map(({ stockItemId }) => stockItemId))];
 
+      // Before anything is said about an earlier document with this id: only whoever may write there is told what became of it.
+      if (!(await mayUseWarehouse(transaction, warehouseId, scope))) return refuse('not_found');
+      if (purchase?.orderId && !sees('purchase_orders')) return refuse('not_found');
       await waitForDocument(transaction, id);
       const earlier = await readVersionNumber(transaction, id, FIRST_VERSION);
       if (earlier) {
@@ -91,7 +98,7 @@ export function createDocumentRecorder({ inShortTransaction, onUselessState }: R
       await waitForWarehouse(transaction, warehouseId);
       const { isTooLate, warehouseName } = await readWarehouse(transaction, warehouseId, happenedAt);
       const items = await readItems(transaction, itemIds);
-      const order = purchase?.orderId ? await findOrderedFrom(transaction, purchase.orderId) : undefined;
+      const order = purchase?.orderId ? await findOrderedFrom(transaction, purchase.orderId, scope) : undefined;
       if (warehouseName === null || items.length < itemIds.length || (purchase?.orderId && !order)) return refuse('not_found');
       if (order && order.warehouseId !== warehouseId) return refuse('order_of_another_warehouse');
       if (kind === 'goods_receipt' && items.some((item) => item.kind === 'preparation')) return refuse('wrong_kind_of_item');

@@ -6,6 +6,7 @@ import { createSendingForm, type FormOwner, type FormState, type SendingForm } f
 import { exactNumberSchema } from '../lib/exact-number.ts';
 import type { TextStorage } from '../lib/storage.ts';
 import { stockRowSchema } from '../stock/ask-stock.ts';
+import { recordedWithoutStockSchema } from '../stock/send-document.ts';
 import type { PricedDocument } from './ask-document.ts';
 import { correctionBodySchema, type EnteredCorrection, enteredCorrectionSchema, toCorrectionBody } from './entered-correction.ts';
 
@@ -14,8 +15,11 @@ export type SentCorrection = z.infer<typeof sentCorrectionSchema>;
 
 const correctedRowSchema = stockRowSchema.extend({ averagePriceBefore: exactNumberSchema.nullable() });
 export type CorrectedRow = z.infer<typeof correctedRowSchema>;
-const recordedSchema = z.object({ items: z.array(correctedRowSchema) });
-type RecordedCorrection = z.infer<typeof recordedSchema>;
+interface RecordedCorrection {
+  /** Not there for somebody who does not see the stock. */
+  readonly items?: readonly CorrectedRow[] | undefined;
+}
+const recordedSchema: z.ZodType<RecordedCorrection> = z.union([z.object({ items: z.array(correctedRowSchema) }), recordedWithoutStockSchema]);
 
 /** The document as the person sees it. */
 interface CorrectionContext {

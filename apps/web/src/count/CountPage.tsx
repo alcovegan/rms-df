@@ -6,12 +6,14 @@ import { usePersonalForm } from '@/forms/personal-forms.ts';
 import { isComplete } from '@/stock/ask-stock.ts';
 import { ChoicesTrouble } from '@/stock/ChoicesTrouble.tsx';
 import { useChoices } from '@/stock/use-choices.ts';
+import { isWarehouseGone } from '@/stock/entered-document.ts';
 import { useSuggestedWarehouse } from '@/stock/use-suggested-warehouse.ts';
 import { openAddress } from '@/use-address.ts';
 
 import { type CountFormState, toShownCount } from './count-form.ts';
 import { countFormOf, rememberRecorded } from './count-memory.ts';
 import { CountFields } from './CountFields.tsx';
+import { quantitiesOf } from './entered-count.ts';
 import { countFate, countTexts } from './texts.ts';
 
 /**
@@ -44,7 +46,10 @@ function OpenCount({ formState }: { readonly formState: CountFormState }) {
   const { phase } = formState;
   const refusal = phase.name === 'editing' ? phase.refusal : undefined;
   const { state, choices } = useChoices(refusal === 'not_found');
-  useSuggestedWarehouse(countForm.suggestWarehouse, choices);
+  const { entered } = formState;
+  // What was counted in a warehouse that is closed to the person now would be out of sight.
+  const isClosed = choices !== undefined && Object.keys(quantitiesOf(entered)).length > 0 && isWarehouseGone(entered.warehouseId, choices.warehouses);
+  useSuggestedWarehouse(countForm.suggestWarehouse, isClosed ? undefined : choices);
 
   if (choices && isComplete(choices)) return <CountFields form={countForm} formState={formState} choices={choices} />;
   return (

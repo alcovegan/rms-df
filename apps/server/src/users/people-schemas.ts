@@ -1,4 +1,4 @@
-import { findPasswordProblem, findTextProblem, LONGEST_NAME, readPhone, SHORTEST_PASSWORD, LONGEST_PASSWORD, tidyText } from '@rms/domain';
+import { ACCESS_LEVELS, findPasswordProblem, findTextProblem, GIVEN_ROLES, GROUP_SECTIONS, LONGEST_NAME, readPhone, type Role, ROLES, SHORTEST_PASSWORD, LONGEST_PASSWORD, tidyText } from '@rms/domain';
 import { z } from 'zod';
 
 import { apiErrorSchema } from '../api-errors.ts';
@@ -9,8 +9,20 @@ const phoneSchema = z.string().describe('+79001234567');
 const personSchema = z.object({ id: z.uuid(), name: z.string(), position: z.string() });
 const knownPhoneSchema = phoneSchema.nullable().describe('+79001234567, or null if nobody has written it down');
 
+const placesSchema = z.array(z.object({ id: z.uuid(), name: z.string() })).readonly();
+const scopeSchema = z.object({
+  wholeGroup: z.boolean(),
+  cities: placesSchema.describe('With every venue in them, also those that open later. By name. Empty for the whole group'),
+  venues: placesSchema.describe('By name. Empty for the whole group'),
+});
+const roleNameSchema = z.enum(Object.keys(ROLES) as [Role, ...Role[]]);
+const accessSchema = z
+  .object({ role: roleNameSchema, scope: scopeSchema, sections: z.record(z.enum(GROUP_SECTIONS), z.enum(ACCESS_LEVELS)) })
+  .nullable()
+  .describe('What the person may do and where, as it is right now. Null: no role, so they see nothing but themself');
+
 export const signedInSchema = z
-  .object({ user: personSchema.extend({ phone: knownPhoneSchema, isOwner: z.boolean().describe('May add people and give them links') }) })
+  .object({ user: personSchema.extend({ phone: knownPhoneSchema, isOwner: z.boolean().describe('May add people and give them links'), access: accessSchema }) })
   .meta({ id: 'SignedIn' });
 
 export const usersSchema = z
@@ -22,6 +34,7 @@ export const usersSchema = z
         access: z
           .enum(ACCESS_STATES)
           .describe('invited: no password yet, but a link that still works. active: has a password'),
+        role: scopeSchema.extend({ role: roleNameSchema }).nullable().optional().describe('Always there. Null: none. Whoever is no owner sees only the places that are theirs too'),
       }),
     ),
   })
@@ -41,7 +54,18 @@ const textSchema = z
   .refine((text) => findTextProblem(text, LONGEST_NAME) === undefined)
   .transform(tidyText)
   .describe(`1 to ${LONGEST_NAME} characters without control characters. Spaces around it are cut off, several in a row become one`);
-const valuesSchema = z.object({ name: textSchema, position: textSchema, phone: enteredPhoneSchema });
+const roleSchema = z
+  .object({ role: z.enum(GIVEN_ROLES), wholeGroup: z.boolean(), cityIds: z.array(idSchema), venueIds: z.array(idSchema) })
+  .refine(({ wholeGroup, cityIds, venueIds }) => wholeGroup === (cityIds.length + venueIds.length === 0), { error: 'Either the whole group or at least one place' })
+  .nullable()
+  .meta({ id: 'GivenRole' })
+  .describe('Null: no role. Otherwise the whole group or at least one city or venue');
+const valuesSchema = z.object({
+  name: textSchema,
+  position: textSchema,
+  phone: enteredPhoneSchema,
+  role: roleSchema.optional().describe('Left out: a new person has none, and one who is there keeps theirs'),
+});
 
 export const newPersonSchema = valuesSchema
   .extend({ id: idSchema.describe('Made by the page. The same person sent again has the same id') })
@@ -50,8 +74,9 @@ export const newPersonSchema = valuesSchema
 export const correctedPersonSchema = valuesSchema
   .extend({
     // Exactly as the server has told it: names from before the rules of today are not changed on the way.
-    seen: z.object({ name: z.string(), position: z.string(), phone: z.string().nullable() }).describe('What the owner has seen before they have typed'),
+    seen: z.object({ name: z.string(), position: z.string(), phone: z.string().nullable(), role: roleSchema.optional() }).describe('What the owner has seen before they have typed'),
   })
+  .refine(({ role, seen }) => role === undefined || seen.role !== undefined, { error: 'Whoever gives a role has seen the one from before', path: ['seen', 'role'] })
   .meta({ id: 'CorrectedPerson' })
   .transform(({ seen, ...wanted }) => ({ wanted, seen }));
 

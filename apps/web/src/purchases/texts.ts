@@ -30,8 +30,11 @@ export const differenceTexts = {
 export const purchasesTexts = {
   heading: 'Закупки',
   explanation: 'Сначала договариваются о цене, потом заказывают. Когда товар привезли, RMS показывает, чем он отличается от заказа.',
-  loading: 'Загружаем заказы…',
+  /** For somebody who receives goods and sees no orders. */
+  receiverExplanation: 'Когда привезли товар, запишите приёмку: что, сколько и по какой цене.',
+  loading: 'Загружаем закупки…',
   olderData: 'Ниже — то, что загружено раньше.',
+  toReceipt: 'Приёмка',
   order: 'Заказать',
   agree: 'Договорная цена',
   waiting: 'Ждём',

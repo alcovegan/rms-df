@@ -1,4 +1,4 @@
-import { type Decimal, decimal, sumOf } from '@rms/domain';
+import { type Decimal, decimal, type Scope, sumOf } from '@rms/domain';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { addDays, type DayStart, type VenueDay } from '../calendar-day.ts';
@@ -33,9 +33,9 @@ export interface Morning {
   /** In the same order. Every venue is in exactly one city and in exactly one set of brands, so each of both lists adds up to the group. */
   readonly cities: CityPart[];
   readonly brands: BrandsPart[];
-  /** Shifts of the day that belong to no venue. They are in no other sum. */
+  /** Shifts of the day that belong to no venue. They are in no other sum. Only told for the whole group: for a smaller scope there are none. */
   readonly unassigned: { readonly shiftCount: number; readonly revenue: string };
-  /** Of the whole group, the oldest first. */
+  /** Of all venues together, the oldest first. */
   readonly days: ShownChartDay[];
   /** When the till has answered last, as far as the database knows. */
   readonly lastSuccessAt: string | undefined;
@@ -50,14 +50,14 @@ function textOf(number: Decimal | undefined): string | null {
   return number?.toString() ?? null;
 }
 
-async function readAll(transaction: NodePgDatabase, { dayOf, startOf }: MorningReaderOptions): Promise<Morning> {
+async function readAll(transaction: NodePgDatabase, { dayOf, startOf }: MorningReaderOptions, scope: Scope): Promise<Morning> {
   const today = await readToday(transaction, dayOf);
   const day = addDays(today, -1);
   const comparedDay = addDays(day, -DAYS_OF_WEEK);
   const days = Array.from({ length: SHOWN_DAYS }, (_, index) => addDays(day, index + 1 - SHOWN_DAYS));
-  const venues = await readVenues(transaction, day, today);
-  const targets = await readTargets(transaction);
-  const shifts = await readDayShifts(transaction, days);
+  const venues = await readVenues(transaction, day, today, scope);
+  const targets = await readTargets(transaction, scope);
+  const shifts = await readDayShifts(transaction, days, scope);
   const [exchange] = await transaction.select({ lastSuccessAt: tillExchange.lastSuccessAt }).from(tillExchange);
 
   const byVenue = Map.groupBy(shifts, ({ venueId }) => venueId);
@@ -105,9 +105,9 @@ async function readAll(transaction: NodePgDatabase, { dayOf, startOf }: MorningR
   };
 }
 
-/** Everything about yesterday, read at one moment. */
-export type ReadMorning = () => Promise<Morning>;
+/** Everything about yesterday in these venues as if there were no others, read at one moment. */
+export type ReadMorning = (scope: Scope) => Promise<Morning>;
 
 export function createMorningReader(options: MorningReaderOptions): ReadMorning {
-  return () => options.inSnapshot((transaction) => readAll(transaction, options));
+  return (scope) => options.inSnapshot((transaction) => readAll(transaction, options, scope));
 }

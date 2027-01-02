@@ -1,5 +1,6 @@
-import { type RecordedCount, recordMovements } from '@rms/domain';
+import { type RecordedCount, recordMovements, type Scope } from '@rms/domain';
 
+import { mayUseWarehouse } from '../access/scope.ts';
 import { type AnsweredBalance, documents, type FoundDifference } from '../database/schema.ts';
 import { waitForDocument, waitForWarehouse } from '../database/turns.ts';
 import { describeStock, type NamedItem, type StockRow, toStoredBalances } from './balances.ts';
@@ -17,7 +18,7 @@ export interface CountedStock extends StockRow, FoundDifference {}
 export type CountOutcome = { readonly state: 'recorded' | 'repeated'; readonly items: readonly CountedStock[] } | Refused<DocumentRefusal>;
 
 /** Records a count together with everything that follows from it, or nothing at all, see `RecordDocument`. */
-export type RecordCount = (count: CountToRecord) => Promise<CountOutcome>;
+export type RecordCount = (count: CountToRecord, scope: Scope) => Promise<CountOutcome>;
 
 function describeCounted(items: readonly NamedItem[], answered: readonly AnsweredBalance[]): CountedStock[] {
   const found = new Map(answered.map((balance) => [balance.stockItemId, balance.found]));
@@ -29,11 +30,12 @@ function describeCounted(items: readonly NamedItem[], answered: readonly Answere
 }
 
 export function createCountRecorder({ inShortTransaction, onUselessState }: RecorderOptions): RecordCount {
-  return (count) =>
+  return (count, scope) =>
     inShortTransaction(async (transaction): Promise<CountOutcome> => {
       const { id, warehouseId, authorId, happenedAt, lines } = count;
       const itemIds = lines.map(({ stockItemId }) => stockItemId);
 
+      if (!(await mayUseWarehouse(transaction, warehouseId, scope))) return refuse('not_found');
       await waitForDocument(transaction, id);
       const earlier = await readVersionNumber(transaction, id, FIRST_VERSION);
       if (earlier) {

@@ -1,7 +1,8 @@
-import { decimal } from '@rms/domain';
+import { decimal, type Scope } from '@rms/domain';
 import { aliasedTable, and, asc, desc, eq, inArray, isNotNull, notExists, or, type SQL, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
+import { warehouseInScope } from '../access/scope.ts';
 import type { Database } from '../database/database.ts';
 import {
   documentLines,
@@ -31,13 +32,14 @@ export interface OffAgreementReceipt {
   readonly lines: { readonly name: string; readonly unit: Unit; readonly quantity: string; readonly price: string }[];
 }
 
+/** An order belongs to the venue of its warehouse, and so does everything that has come for it. */
 export interface OrderReader {
   /** All orders that wait, and of the received ones those that have got something last. The newest order first. */
-  readonly readOrders: () => Promise<ShownOrder[]>;
-  /** Undefined if there is no such order. */
-  readonly readOrder: (id: string) => Promise<ShownOrder | undefined>;
+  readonly readOrders: (scope: Scope) => Promise<ShownOrder[]>;
+  /** Undefined if there is no such order in the scope. */
+  readonly readOrder: (id: string, scope: Scope) => Promise<ShownOrder | undefined>;
   /** The last recorded first. */
-  readonly readOffAgreementReceipts: () => Promise<OffAgreementReceipt[]>;
+  readonly readOffAgreementReceipts: (scope: Scope) => Promise<OffAgreementReceipt[]>;
 }
 
 /** One parameter, however many ids there are. */
@@ -53,7 +55,7 @@ const firstVersion = aliasedTable(documentVersions, 'first_version');
  * All that wait and the last ones that have got something. An order is looked up by the first versions of its receipts:
  * a corrected price is no delivery. Both questions are answered from the indexes of `document_versions`.
  */
-function isShownInList(database: NodePgDatabase): SQL | undefined {
+function isShownInList(database: NodePgDatabase, scope: Scope): SQL | undefined {
   const received = database
     .select({ found: sql`1` })
     .from(receipt)
@@ -72,7 +74,7 @@ function isShownInList(database: NodePgDatabase): SQL | undefined {
   const lastReceived = database
     .select({ id: receipt.purchaseOrderId })
     .from(receipt)
-    .where(and(isNotNull(receipt.purchaseOrderId), sql`${receipt.version} = 1`, notExists(later)))
+    .where(and(isNotNull(receipt.purchaseOrderId), sql`${receipt.version} = 1`, notExists(later), warehouseInScope(receipt.warehouseId, scope)))
     .orderBy(desc(receipt.recordedAt))
     .limit(SHOWN);
   return or(notExists(received), inArray(purchaseOrders.id, lastReceived));
@@ -125,7 +127,7 @@ async function readReceipts(database: NodePgDatabase, orderIds: readonly string[
 }
 
 /** Four questions, however many orders there are. */
-async function readOrdersWhere(database: NodePgDatabase, condition: SQL | undefined): Promise<ShownOrder[]> {
+async function readOrdersWhere(database: NodePgDatabase, scope: Scope, condition: SQL | undefined): Promise<ShownOrder[]> {
   const orders = await database
     .select({
       id: purchaseOrders.id,
@@ -138,7 +140,7 @@ async function readOrdersWhere(database: NodePgDatabase, condition: SQL | undefi
     .innerJoin(users, eq(users.id, purchaseOrders.authorId))
     .innerJoin(suppliers, eq(suppliers.id, purchaseOrders.supplierId))
     .innerJoin(warehouses, eq(warehouses.id, purchaseOrders.warehouseId))
-    .where(condition)
+    .where(and(warehouseInScope(purchaseOrders.warehouseId, scope), condition))
     .orderBy(desc(purchaseOrders.recordingOrder));
   if (orders.length === 0) return [];
   const ids = orders.map(({ id }) => id);
@@ -162,13 +164,13 @@ async function readOrdersWhere(database: NodePgDatabase, condition: SQL | undefi
   );
 }
 
-async function readOffAgreement(database: NodePgDatabase): Promise<OffAgreementReceipt[]> {
+async function readOffAgreement(database: NodePgDatabase, scope: Scope): Promise<OffAgreementReceipt[]> {
   const receipts = await database
     .select({ documentId: receipt.documentId, happenedAt: receipt.happenedAt, userName: users.name, warehouseName: warehouses.name })
     .from(receipt)
     .innerJoin(users, eq(users.id, receipt.authorId))
     .innerJoin(warehouses, eq(warehouses.id, receipt.warehouseId))
-    .where(and(eq(receipt.isOffAgreement, true), sql`${receipt.version} = 1`))
+    .where(and(eq(receipt.isOffAgreement, true), sql`${receipt.version} = 1`, warehouseInScope(receipt.warehouseId, scope)))
     .orderBy(desc(receipt.recordedAt))
     .limit(SHOWN);
   const lastVersions = await database
@@ -192,8 +194,8 @@ async function readOffAgreement(database: NodePgDatabase): Promise<OffAgreementR
 
 export function createOrderReader({ inSnapshot }: Pick<Database, 'inSnapshot'>): OrderReader {
   return {
-    readOrders: () => inSnapshot((database) => readOrdersWhere(database, isShownInList(database))),
-    readOrder: async (id) => (await inSnapshot((database) => readOrdersWhere(database, eq(purchaseOrders.id, id))))[0],
-    readOffAgreementReceipts: () => inSnapshot(readOffAgreement),
+    readOrders: (scope) => inSnapshot((database) => readOrdersWhere(database, scope, isShownInList(database, scope))),
+    readOrder: async (id, scope) => (await inSnapshot((database) => readOrdersWhere(database, scope, eq(purchaseOrders.id, id))))[0],
+    readOffAgreementReceipts: (scope) => inSnapshot((database) => readOffAgreement(database, scope)),
   };
 }

@@ -1,12 +1,13 @@
-import { DatabaseZap, FileQuestionMark, FileWarning, type LucideIcon, ServerOff } from 'lucide-react';
+import { DatabaseZap, FileQuestionMark, FileWarning, LockKeyhole, type LucideIcon, ServerOff } from 'lucide-react';
 import { type ReactNode, useEffect, useRef } from 'react';
 
 import { Notice } from '@/components/Notice.tsx';
 import { mainButton, secondButton } from '@/lib/button-look.ts';
+import { useIsHeld } from '@/lib/held.ts';
 import { cn } from '@/lib/utils.ts';
 
 import type { Refusal, Shortage, Trouble } from './send.ts';
-import { commonRefusals, type FateTexts, type RefusalTexts, sendingTexts, troubleHeadings } from './texts.ts';
+import { commonRefusals, type FateTexts, notAcceptedTexts, type RefusalTexts, sendingTexts, troubleHeadings } from './texts.ts';
 
 /** What the parts below need to know of a form, whatever it sends. */
 export interface ShownPhase {
@@ -14,6 +15,7 @@ export interface ShownPhase {
   readonly refusal?: Refusal | undefined;
   readonly shortages?: readonly Shortage[] | undefined;
   readonly trouble?: Trouble | undefined;
+  readonly wasUnknown?: boolean | undefined;
 }
 
 interface MainButtonProps {
@@ -55,6 +57,8 @@ interface ActionBarProps {
 
 /** Stays at the lower edge of the screen, where the thumb is, however long the form is. */
 export function ActionBar({ summary, warning, note, children }: ActionBarProps) {
+  // Nobody can press anything in it.
+  if (useIsHeld()) return undefined;
   return (
     <div
       data-action-bar
@@ -92,17 +96,21 @@ interface PhaseNoticeProps {
   /** What the button for `onClear` is called. */
   readonly clear?: string;
   readonly onClear: () => void;
+  /** Something is written for a warehouse that is not among those of the person any more. */
+  readonly isPlaceClosed?: boolean;
   /** More about a refusal than words that are always the same. */
   readonly children?: ReactNode;
 }
 
 /** What has become of the last sending, if it did not work out. Takes the focus: the button is far away from it. */
-export function PhaseNotice({ phase, fate, refusals, clear = sendingTexts.clear, onClear, children }: PhaseNoticeProps) {
+export function PhaseNotice({ phase, fate, refusals, clear = sendingTexts.clear, onClear, isPlaceClosed = false, children }: PhaseNoticeProps) {
   const notice = useRef<HTMLDivElement>(null);
-  const refusal = phase.name === 'editing' ? phase.refusal : undefined;
+  const isHeld = useIsHeld();
+  const isNotAccepted = isHeld || phase.refusal === 'not_allowed' || (phase.name === 'editing' && isPlaceClosed);
+  const refusal = phase.name === 'editing' && !isNotAccepted ? phase.refusal : undefined;
   const refused = refusal && (refusals[refusal] ?? commonRefusals.invalid_request);
-  const trouble = findTrouble(phase);
-  const isShown = refused !== undefined || trouble !== undefined;
+  const trouble = isNotAccepted ? undefined : findTrouble(phase);
+  const isShown = isNotAccepted || refused !== undefined || trouble !== undefined;
   useEffect(() => {
     if (!isShown) return;
     window.scrollTo(0, 0);
@@ -114,6 +122,17 @@ export function PhaseNotice({ phase, fate, refusals, clear = sendingTexts.clear,
       {trouble !== undefined && (
         <Notice Icon={troubleIcons[trouble]} heading={troubleHeadings[trouble]}>
           {phase.name === 'unknown' ? fate.unknown : fate.notSent}
+        </Notice>
+      )}
+      {isNotAccepted && (
+        <Notice Icon={LockKeyhole} heading={notAcceptedTexts.heading}>
+          {(phase.name === 'unknown' || phase.wasUnknown) && <p>{notAcceptedTexts.wasUnknown}</p>}
+          <p>{notAcceptedTexts.explanation}</p>
+          {phase.name === 'editing' && !isHeld && (
+            <button type="button" onClick={onClear} className={cn(secondButton, 'mt-4')}>
+              {clear}
+            </button>
+          )}
         </Notice>
       )}
       {refused && (

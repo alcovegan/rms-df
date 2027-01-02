@@ -1,11 +1,12 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
-import { answerDatabaseFailure, apiErrorSchema } from '../api-errors.ts';
+import { answerDatabaseFailure, READING_ERRORS } from '../api-errors.ts';
 import { addQuestion } from '../question-route.ts';
 import { daySchema, idSchema } from '../stock/document-body.ts';
 import type { ExchangeReport } from '../till/exchange.ts';
 import { describeExchange } from '../till/shifts-route.ts';
+import { scopeOf, viewOf } from '../users/identify-user.ts';
 import type { ReadMorning } from './morning-reader.ts';
 import { dishSalesSchema, morningSchema, venueDaySchema } from './morning-schemas.ts';
 import type { DayAnswer, VenueDayReader } from './venue-day-reader.ts';
@@ -15,14 +16,13 @@ export interface MorningRouteOptions extends VenueDayReader {
   readonly readExchangeReport: () => ExchangeReport;
 }
 
-const SEES_COSTS = { section: 'cost', level: 'sees' } as const;
+const SEES_COSTS = { section: 'cost', level: 'sees', place: 'venues' } as const;
 /** Nobody has sold anything here before, and a week before the first days of all there are none in PostgreSQL. */
 const EARLIEST_DAY = '2000-01-01';
 const dayParams = z.object({
   id: idSchema,
   day: daySchema.refine((day) => day >= EARLIEST_DAY).describe('An accounting day of the till, from the year 2000 until today'),
 });
-const REFUSED = { 400: apiErrorSchema, 401: apiErrorSchema, 404: apiErrorSchema, 503: apiErrorSchema } as const;
 
 const NO_DAY = {
   not_found: { status: 404, error: 'not_found' },
@@ -33,13 +33,13 @@ const NO_DAY = {
 export const morningRoute: FastifyPluginAsyncZod<MorningRouteOptions> = async (app, { readMorning, readVenueDay, readDishSales, readExchangeReport }) => {
   addQuestion(app, {
     url: '/api/morning',
-    summary: 'Revenue, food cost and overspend of yesterday, for every venue, city and set of brands and for all of them together, with 28 days to compare',
+    summary: 'Revenue, food cost and overspend of yesterday, for every venue of the person, for their cities and sets of brands and for all of them together, with 28 days to compare',
     access: SEES_COSTS,
     answer: morningSchema,
-    read: async () => {
+    read: async (request) => {
       // Before the shifts: they may be newer than the report says, but not older.
       const report = readExchangeReport();
-      const { lastSuccessAt, ...morning } = await readMorning();
+      const { lastSuccessAt, ...morning } = await readMorning(scopeOf(request));
       return { ...morning, exchange: describeExchange(report, lastSuccessAt) };
     },
   });
@@ -50,13 +50,13 @@ export const morningRoute: FastifyPluginAsyncZod<MorningRouteOptions> = async (a
       schema: {
         summary: 'One day of a venue: its shifts, the dishes that were sold, what they have taken and what had brought that',
         params: dayParams,
-        response: { 200: venueDaySchema, ...REFUSED },
+        response: { 200: venueDaySchema, ...READING_ERRORS },
       },
     },
     async (request, reply) => {
       reply.header('cache-control', 'no-store');
       try {
-        const answer = await readVenueDay(request.params.id, request.params.day);
+        const answer = await readVenueDay(request.params.id, request.params.day, viewOf(request));
         if (typeof answer !== 'string') return answer;
         const { status, error } = NO_DAY[answer];
         return await reply.code(status).send({ error });
@@ -76,14 +76,14 @@ export const morningRoute: FastifyPluginAsyncZod<MorningRouteOptions> = async (a
           dishCode: z.string().optional().describe('Left out: the till has told none'),
           dishName: z.string().optional().describe('Left out: the till has told none'),
         }),
-        response: { 200: dishSalesSchema, ...REFUSED },
+        response: { 200: dishSalesSchema, ...READING_ERRORS },
       },
     },
     async (request, reply) => {
       reply.header('cache-control', 'no-store');
       const { dishCode = null, dishName = null } = request.query;
       try {
-        const answer = await readDishSales(request.params.id, request.params.day, { dishCode, dishName });
+        const answer = await readDishSales(request.params.id, request.params.day, { dishCode, dishName }, scopeOf(request));
         if (typeof answer !== 'string') return answer;
         const { status, error } = NO_DAY[answer];
         return await reply.code(status).send({ error });
