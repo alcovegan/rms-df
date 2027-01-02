@@ -17,6 +17,7 @@ import { counted, countOf, CountsApi } from './stock-counts-api.js';
 import type { StockSystem } from './stock-system.js';
 import { newId, ownName } from './structure-api.js';
 import { Founder } from './structure-system.js';
+import { strangeDish } from './to-deal-with-system.js';
 
 /**
  * Two cities that no other scenario knows, in the shared system: two venues in the first and one in the second, each with a
@@ -46,6 +47,8 @@ export interface Site {
   /** What the goods have cost, and what the later receipt asked. */
   readonly price: string;
   readonly rise: string;
+  /** Sold some days before, and RMS does not know the dish: the till has told its name. */
+  readonly strange: string;
 }
 
 export interface World {
@@ -109,6 +112,9 @@ export async function buildWorld(stock: StockSystem): Promise<World> {
     const sold = shop.receipt(minutesTo(shop, `${day}T13:00:00`), shop.line(dish, '3'));
     const [shift] = await venue.sell(shop, venue.dayShift(shop, day, [sold]));
     if (!shift) throw new Error('The shift has not come');
+    // Not yesterday: the sums of that day stay as they are.
+    const [strange, earlier] = [strangeDish('Гость из кассы'), dayAfter(day, -3)];
+    await venue.sell(shop, venue.dayShift(shop, earlier, [shop.receipt(minutesTo(shop, `${earlier}T13:00:00`), shop.line({ ...strange, id: '', price: '17' }, '1'))]));
     await venue.plan('20');
     const riseId = await shop.receive([[item, '11.5', money.rise]], 30);
     const count = countOf(shop.warehouse, [counted(item, '900')]);
@@ -138,6 +144,7 @@ export async function buildWorld(stock: StockSystem): Promise<World> {
       cost: money.cost,
       price: money.price,
       rise: money.rise,
+      strange: strange.name,
     };
   };
 
@@ -184,8 +191,8 @@ export async function buildWorld(stock: StockSystem): Promise<World> {
 }
 
 /** Everything that tells about a site and belongs to nobody else. Goods, dishes and agreed prices are common to the group. */
-export function secretsOf({ brand, venue, warehouse, office, receiptId, riseId, shiftId, countId, orderId, revenue, cost, price, rise }: Site): readonly string[] {
-  return [brand.id, brand.name, venue.id, venue.name, warehouse.id, warehouse.name, office.id, office.name, receiptId, riseId, shiftId, countId, orderId, revenue, cost, price, rise];
+export function secretsOf({ brand, venue, warehouse, office, receiptId, riseId, shiftId, countId, orderId, revenue, cost, price, rise, strange }: Site): readonly string[] {
+  return [brand.id, brand.name, venue.id, venue.name, warehouse.id, warehouse.name, office.id, office.name, receiptId, riseId, shiftId, countId, orderId, revenue, cost, price, rise, strange];
 }
 
 /** And about its city, for who has no venue in it. */
