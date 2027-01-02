@@ -69,6 +69,8 @@ async function recorded(name: string): Promise<void> {
 test('the way in is a link of the card «Заведения», and the structure has all the actions', async ({ page }) => {
   const pages = pagesOf(page);
   await pages.openMorning();
+  // The cards about shortages and the goods to look at come a moment later and push the link down, away from the finger.
+  await page.waitForLoadState('networkidle');
   await pages.link(WAY_IN).tap();
   await expect(pages.structureHeading).toBeVisible();
   await expect(page).toHaveURL(`${running().system.webUrl}structure`);
